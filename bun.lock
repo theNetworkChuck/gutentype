@@ -112,6 +112,29 @@
       "name": "@gutentype/deploy",
       "version": "0.0.0",
     },
+    "packages/gutentype-ink": {
+      "name": "@gutentype/ink",
+      "version": "0.0.0",
+      "dependencies": {
+        "@keybr/chart": "*",
+        "@keybr/intl": "*",
+        "@keybr/keyboard": "*",
+        "@keybr/lang": "*",
+        "@keybr/lesson-ui": "*",
+        "@keybr/math": "*",
+        "@keybr/page-practice": "*",
+        "@keybr/page-typing-test": "*",
+        "@keybr/pages-shared": "*",
+        "@keybr/result": "*",
+        "@keybr/settings": "*",
+        "@keybr/textinput": "*",
+        "@keybr/textinput-events": "*",
+        "@keybr/textinput-sounds": "*",
+        "@keybr/textinput-ui": "*",
+        "@keybr/themes": "*",
+        "@keybr/widget": "*",
+      },
+    },
     "packages/gutentype-lesson": {
       "name": "@gutentype/lesson",
       "version": "0.0.0",
@@ -133,6 +156,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@gutentype/content": "*",
+        "@gutentype/ink": "*",
         "@gutentype/profile": "*",
         "@gutentype/read": "*",
         "@keybr/intl": "*",
@@ -159,6 +183,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@gutentype/content": "*",
+        "@gutentype/ink": "*",
         "@keybr/chart": "*",
         "@keybr/intl": "*",
         "@keybr/keyboard": "*",
@@ -178,6 +203,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@gutentype/content": "*",
+        "@gutentype/ink": "*",
         "@keybr/intl": "*",
         "@keybr/pages-shared": "*",
         "@keybr/request": "*",
@@ -271,6 +297,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@gutentype/content": "*",
+        "@gutentype/ink": "*",
         "@keybr/content": "*",
         "@keybr/debug": "*",
         "@keybr/intl": "*",
@@ -1193,6 +1220,8 @@
     "@gutentype/content": ["@gutentype/content@workspace:packages/gutentype-content"],
 
     "@gutentype/deploy": ["@gutentype/deploy@workspace:packages/gutentype-deploy"],
+
+    "@gutentype/ink": ["@gutentype/ink@workspace:packages/gutentype-ink"],
 
     "@gutentype/lesson": ["@gutentype/lesson@workspace:packages/gutentype-lesson"],
 

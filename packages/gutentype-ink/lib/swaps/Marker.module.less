@@ -1,0 +1,75 @@
+/* A chart key's little mark, in the shape graph.ts draws that line's points with. */
+:root {
+  --gt-swap-marker: 1;
+}
+
+.root {
+  display: inline-block;
+  vertical-align: -0.15em;
+  box-sizing: border-box;
+  inline-size: 0.9em;
+  block-size: 0.9em;
+  overflow: hidden;
+  line-height: 0.9em;
+}
+
+.slow {
+  composes: root;
+  border: 1.5px dashed var(--edge);
+  background-color: var(--slow-key-color);
+}
+
+.fast {
+  composes: root;
+  border: 2.5px solid var(--edge);
+  background-color: var(--fast-key-color);
+}
+
+.speed {
+  composes: root;
+  background-color: var(--Chart-speed__color);
+}
+
+.accuracy {
+  composes: root;
+  border: 2px solid var(--Chart-accuracy__color);
+  border-radius: 50%;
+}
+
+.complexity {
+  composes: root;
+  background:
+    linear-gradient(var(--Chart-complexity__color) 0 0) center / 100% 2px
+      no-repeat,
+    linear-gradient(var(--Chart-complexity__color) 0 0) center / 2px 100%
+      no-repeat;
+}
+
+.threshold {
+  composes: root;
+  background: repeating-linear-gradient(
+      90deg,
+      var(--Chart-threshold__color) 0 4px,
+      transparent 4px 6px
+    )
+    center / 100% 2px no-repeat;
+}
+
+.histogram_h {
+  composes: root;
+  background-color: var(--Chart-hist-h__color);
+}
+
+.histogram_m {
+  composes: root;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--Chart-hist-m__color) 0 2px,
+    transparent 2px 5px
+  );
+}
+
+.histogram_r {
+  composes: root;
+  border: 2px solid var(--Chart-hist-r__color);
+}

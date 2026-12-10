@@ -1,8 +1,8 @@
 /*
  * ISC-5 (what can be checked without a real browser): key confidence and textinput error marks carry a shape as
  * well as a color. Key confidence is a bar along the key's bottom edge as long as the confidence (an inline style
- * from keybr-lesson-ui/lib/styles.ts); a missed character is underlined wavy and a stray one is struck through
- * (selectors in the Gutentype stylesheet, matched here against the markup Keybr's text input really renders).
+ * from keybr-lesson-ui/lib/styles.ts); a missed character is underlined twice and a stray one is struck through
+ * (selectors in the ink stylesheet, matched here against the markup Keybr's text input really renders).
  */
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -82,11 +82,11 @@ test("a correct character carries no error mark", () => {
 
 test("the stylesheet gives each selector a shape", () => {
   const less = readFileSync(
-    new URL("./gutentype.less", import.meta.url),
+    new URL("./styles/typing.less", import.meta.url),
     "utf-8",
   ).replace(/\s+/g, " ");
   for (const [selector, shape] of [
-    [errorMarkSelectors.miss, "underline wavy"],
+    [errorMarkSelectors.miss, "underline double"],
     [errorMarkSelectors.garbage, "line-through"],
   ] as const) {
     const at = less.indexOf(`${selector} {`);

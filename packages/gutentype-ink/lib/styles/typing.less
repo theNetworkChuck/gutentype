@@ -1,0 +1,140 @@
+/*
+ * The typing screen. Keybr's text area is itself the dark screen (swaps/TextArea.module.less), so Learn, Read, the
+ * Typing Test and every preview get it with no markup of their own. `.gt-type` is the same screen with a line of words
+ * above and below the text; inside it the text area goes bare.
+ *
+ * The marks read the inline styles Keybr's textinput-ui/lib/styles.ts puts on each character, so they survive its hashed
+ * class names. Each one is a shape first (ISC-5): typed is underlined, typed after a miss is underlined twice, a stray
+ * character is struck through, a wrong key draws a double box round the place you are.
+ */
+
+.gt-type {
+  position: relative;
+  padding: 16px 24px 20px;
+  border: 1.5px solid var(--outer-edge);
+  border-radius: var(--r-card);
+  box-shadow: 3px 3px 0 var(--screen-drop);
+  .gt-brackets();
+
+  @media (max-width: 760px) {
+    padding: 14px 14px 16px;
+  }
+}
+
+.gt-type--verse {
+  --gt-type-size: 24px;
+
+  @media (max-width: 760px) {
+    --gt-type-size: 19px;
+  }
+}
+
+.gt-type__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  justify-content: space-between;
+  color: var(--screen-dim);
+  font: 500 11.5px / 1.4 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+
+  b {
+    color: var(--screen-hi);
+    font-weight: 500;
+  }
+}
+
+:root .gt-type__meta {
+  margin: 0 0 10px;
+}
+
+.gt-type__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  border-block-start: 1.5px dashed var(--screen-rule);
+  color: var(--screen-dim);
+  font: 500 11px / 1.4 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+
+  li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+}
+
+:root .gt-type__foot {
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+}
+
+/* A sample of one character state, for the legend under the text. */
+.gt-swatch {
+  padding-inline: 4px;
+  color: var(--screen-hi);
+  font: 500 13px / 1.3 var(--mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.gt-swatch--typed {
+  color: var(--screen-dim);
+  text-decoration: underline 2px;
+  text-underline-offset: 0.24em;
+}
+
+.gt-swatch--missed {
+  color: var(--screen-dim);
+  text-decoration: underline double 2px var(--screen-text);
+  text-underline-offset: 0.24em;
+}
+
+.gt-swatch--here {
+  border-radius: 2px;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.gt-swatch--wrong {
+  border-radius: 2px;
+  color: var(--on-dark);
+  background: var(--hot);
+  outline: 3px double var(--on-dark);
+  outline-offset: 1px;
+}
+
+/* Keybr's own characters. */
+
+span[style*="--textinput--hit__color"] {
+  text-decoration: underline 2px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 0.24em;
+}
+
+span[style*="--textinput--miss__color"]:not([style*="background"]) {
+  text-decoration: underline double 2px;
+  text-decoration-color: var(--textinput--miss__line, currentColor);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 0.2em;
+}
+
+span[style*="--textinput--miss__color"][style*="background"] {
+  color: var(--on-dark) !important;
+  background-color: var(--hot) !important;
+  text-decoration: line-through 2px;
+}
+
+/*
+ * The wrong key: set by the screen that heard it, cleared by the next right one. The colors go on the caret itself,
+ * because the dark screen between the two sets its own.
+ */
+[data-gt-miss] span[style*="--textinput-cursor__background-color"] {
+  --textinput-cursor__color: var(--on-dark);
+  --textinput-cursor__background-color: var(--hot);
+
+  outline: 3px double var(--on-dark);
+  outline-offset: 1px;
+}

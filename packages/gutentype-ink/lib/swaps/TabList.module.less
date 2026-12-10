@@ -1,0 +1,59 @@
+/* Keybr's tabs: the open one is underlined thick, as the page links are. */
+@import "@keybr/widget/lib/index.less";
+
+:root {
+  --gt-swap-tab-list: 1;
+}
+
+.root {
+  display: flex;
+  flex-wrap: wrap;
+  margin-block-end: 18px;
+  border-block-end: 1.5px solid var(--edge);
+}
+
+.item {
+  box-sizing: border-box;
+  min-block-size: 42px;
+  padding-inline: 14px;
+  color: var(--ink);
+  font: 500 13px / 42px var(--mono);
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.item:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -4px;
+}
+
+.item_active {
+  box-shadow: inset 0 -4px 0 var(--ink);
+  font-weight: 600;
+}
+
+.item_inactive {
+  color: var(--ink-2);
+}
+
+.spacer {
+  block-size: 0;
+}
+
+.spacer_middle {
+  inline-size: 4px;
+}
+
+.spacer_first {
+  inline-size: 0;
+}
+
+.spacer_last {
+  flex: 1;
+}
+
+.disabled {
+  .is-disabled();
+}

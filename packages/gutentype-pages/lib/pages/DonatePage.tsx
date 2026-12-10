@@ -1,4 +1,5 @@
 import { donateCopy } from "@gutentype/content";
+import { PageName } from "@gutentype/ink";
 import * as styles from "./pages.module.less";
 
 /**
@@ -9,7 +10,7 @@ import * as styles from "./pages.module.less";
 export function DonatePage() {
   return (
     <article className={styles.page} data-gt="page">
-      <h1 className={styles.title}>{donateCopy.title}</h1>
+      <PageName>{donateCopy.title}</PageName>
       {donateCopy.paragraphs.map((text) => (
         <p key={text}>{text}</p>
       ))}

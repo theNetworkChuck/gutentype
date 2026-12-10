@@ -1,10 +1,9 @@
-import { GutentypeFooter, GutentypeNav } from "@gutentype/pages";
+import { GutentypeLayout } from "@gutentype/pages";
 import { PortalContainer, Toaster } from "@keybr/widget";
 import { type ReactNode } from "react";
-import { ThemeSwitcher } from "./themes/ThemeSwitcher.tsx";
 
-// Gutentype: one layout for everyone (no ad slots, no premium variant), Gutentype's nav and footer, and data-gt
-// hooks the Gutentype stylesheet stacks under 40rem (CONTRACTS § 7).
+// Gutentype: one layout for everyone (no ad slots, no premium variant), and no theme menu: the look is the top bar's
+// Night and Kraft switch, so Keybr's theme designer never reaches the bundle (ISC-95).
 export function Template({
   path,
   children,
@@ -13,18 +12,14 @@ export function Template({
   readonly children: ReactNode;
 }) {
   return (
-    <div data-gt="layout">
-      <main data-gt="main">
+    <>
+      <GutentypeLayout path={path}>
         {children}
         <PortalContainer />
         <Toaster />
-      </main>
-      <nav data-gt="nav">
-        <GutentypeNav currentPath={path} extra={<ThemeSwitcher />} />
-      </nav>
-      <GutentypeFooter />
+      </GutentypeLayout>
       <EnvName />
-    </div>
+    </>
   );
 }
 

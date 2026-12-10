@@ -217,8 +217,6 @@
   margin-block: 0.5rem;
   padding-inline: 0;
   padding-block: 0.75rem;
-  border: 2px solid var(--text-color);
-  border-radius: 0.4rem;
   scroll-margin-block: 1rem;
 }
 
@@ -347,16 +345,12 @@
   text-decoration: none;
 }
 
-/* Phones: the 16px gutter, a narrower number column, and Keybr's 2rem typing text scaled to fit. */
+/* Phones: the 16px gutter, and a narrower number column. */
 @media (width <= 40rem) {
   .verse,
   .active {
     grid-template-columns: 2rem minmax(0, 1fr);
     gap: 0.5rem;
-  }
-
-  .typing {
-    zoom: 0.62;
   }
 
   .cardBook {

@@ -1,0 +1,50 @@
+/* Keybr's text field, with the kit's edge and focus ring. */
+@import "@keybr/widget/lib/index.less";
+
+:root {
+  --gt-swap-text-field: 1;
+}
+
+.root {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  margin: 0;
+  border: 1.5px solid var(--TextField__border-color);
+  border-radius: var(--r-sm);
+  color: var(--TextField__color);
+  background-color: var(--TextField__background-color);
+  font: 400 15px / 1.4 var(--sans);
+}
+
+.root:focus {
+  border-color: var(--TextField--focused__border-color);
+  color: var(--TextField--focused__color);
+  background-color: var(--TextField--focused__background-color);
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.root:invalid {
+  border-style: dashed;
+  color: var(--error);
+}
+
+input.root {
+  display: inline-block;
+  min-block-size: 40px;
+  padding-inline: 12px;
+  padding-block: 0;
+}
+
+textarea.root {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 10em;
+  padding-inline: 12px;
+  padding-block: 8px;
+  resize: block;
+}
+
+.disabled {
+  .is-disabled();
+}

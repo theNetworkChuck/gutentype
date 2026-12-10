@@ -1,0 +1,54 @@
+/* Keybr's button as the kit's. */
+@import "@keybr/widget/lib/index.less";
+
+:root {
+  --gt-swap-button: 1;
+}
+
+.root {
+  .text-truncate();
+  display: inline-block;
+  position: relative;
+  vertical-align: middle;
+  box-sizing: border-box;
+  min-inline-size: 8rem;
+  max-inline-size: 100%;
+  min-block-size: 38px;
+  margin: 0;
+  padding-inline: 13px;
+  padding-block: 0;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  background-color: var(--card);
+  font: 600 12.5px / 35px var(--mono);
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: pointer;
+
+  @media (max-width: 760px) {
+    min-block-size: 40px;
+    line-height: 37px;
+  }
+}
+
+.root:hover {
+  box-shadow: 0 0 0 2px var(--hud);
+}
+
+.root:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Keybr gives an icon in a button the fill of its solid buttons; on a card the button's own text colour shows. */
+.root.root svg {
+  --Button__background-color: currentColor;
+
+  fill: currentColor;
+}
+
+.disabled {
+  .is-disabled();
+}

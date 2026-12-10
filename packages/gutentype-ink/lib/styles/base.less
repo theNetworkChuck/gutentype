@@ -1,0 +1,56 @@
+/*
+ * The page under everything. `html` in front outranks Keybr's own element rules whichever file lands first, and any
+ * class still outranks these.
+ */
+
+:root {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+html body {
+  min-block-size: 100vb;
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-attachment: scroll;
+  background-position: 0 0;
+  background-size: 36px 36px;
+  background-repeat: repeat;
+  font: 400 1rem / 1.5 var(--sans);
+  overflow-wrap: break-word;
+}
+
+html :is(h1, h2, h3) {
+  font-family: var(--hand);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+html input[type="range"] {
+  max-inline-size: 100%;
+}
+
+html p {
+  text-align: start;
+}
+
+/*
+ * A kit part on a heading, a paragraph or a list starts with no margin or list marks, whatever Keybr gives the element
+ * (its `p:not(:first-child)` is the rule to beat). A part that wants a margin says so as `:root .gt-part`.
+ */
+html :is(h1, h2, h3, p, ul, ol, dl, dd, figure)[class*="gt-"] {
+  list-style: none;
+  margin: 0;
+}
+
+html :is(ul, ol)[class*="gt-"] {
+  padding: 0;
+}
+
+html :is(a, button):focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}

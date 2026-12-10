@@ -7,12 +7,17 @@ import {
   readChapterPath,
   translationLabel,
 } from "@gutentype/content";
+import { PageName, TypingScreen } from "@gutentype/ink";
 import { LoadingProgress } from "@keybr/pages-shared";
 import { useSettings } from "@keybr/settings";
-import { toTextDisplaySettings, toTextInputSettings } from "@keybr/textinput";
+import {
+  Feedback,
+  toTextDisplaySettings,
+  toTextInputSettings,
+} from "@keybr/textinput";
 import { type IInputEvent } from "@keybr/textinput-events";
 import { TextArea } from "@keybr/textinput-ui";
-import { type Focusable, Header, Para } from "@keybr/widget";
+import { type Focusable, Para } from "@keybr/widget";
 import { clsx } from "clsx";
 import {
   type ReactNode,
@@ -180,6 +185,7 @@ export function Chapter({
     makeSession(nextVerse(verses, typed, 0)),
   );
   const [lines, setLines] = useState(() => session?.lines ?? null);
+  const [miss, setMiss] = useState(false);
   const active = session?.ref.verse ?? null;
 
   const start = useCallback(
@@ -187,6 +193,7 @@ export function Chapter({
       const next = makeSession(verse);
       setSession(next);
       setLines(next?.lines ?? null);
+      setMiss(false);
     },
     [makeSession],
   );
@@ -215,8 +222,9 @@ export function Chapter({
 
   const handleInput = (event: IInputEvent) => {
     if (session == null) return;
-    const { row } = session.onInput(event);
+    const { feedback, row } = session.onInput(event);
     setLines(session.lines);
+    setMiss(feedback === Feedback.Failed);
     if (row != null) {
       finishVerse(readProgress, row, pack);
       const done = typedVerses(
@@ -257,7 +265,7 @@ export function Chapter({
             {readCopy.backToBook(info.name)}
           </Link>
         </nav>
-        <Header level={1}>{readCopy.chapterTitle(info.name, chapter)}</Header>
+        <PageName>{readCopy.chapterTitle(info.name, chapter)}</PageName>
         <PackLabel pack={pack} />
         <Stats summary={summary}>
           <Stat
@@ -294,14 +302,16 @@ export function Chapter({
               <span>{session.ref.verse}</span>
             </div>
             <div className={styles.typing}>
-              <TextArea
-                focusRef={focusRef}
-                settings={textDisplay}
-                lines={lines}
-                wrap={true}
-                onInput={handleInput}
-                onFocus={handleFocus}
-              />
+              <TypingScreen verse={true} miss={miss}>
+                <TextArea
+                  focusRef={focusRef}
+                  settings={textDisplay}
+                  lines={lines}
+                  wrap={true}
+                  onInput={handleInput}
+                  onFocus={handleFocus}
+                />
+              </TypingScreen>
             </div>
           </section>
         )}
