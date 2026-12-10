@@ -95,9 +95,17 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 - **Address:** `/`
 - **Reached by:** Type a lesson to its end.
-- **A person can:** Go straight on: the next lesson appears and the numbers move.
-- **Proof:** The text changes and the streak counts 31 lessons or the score changes.
+- **A person can:** Go straight on: the next lesson appears and the numbers move. A top speed or a top score shows a trophy for a moment.
+- **Proof:** The text changes, the streak counts 31 lessons, and the Top speed trophy appears.
 - **Capture:** `learn-finished-lesson-1440.png`, `learn-finished-lesson-390.png`
+
+### learn-paused
+
+- **Address:** `/`
+- **Reached by:** Type three letters, then click beside the lesson.
+- **A person can:** Click the lesson or press Enter to take it up again from its start.
+- **Proof:** The text blurs, a message says how to go on and two hands show on the keyboard; a click on the text takes all that away and no letter is marked.
+- **Capture:** `learn-paused-1440.png`, `learn-paused-390.png`
 
 ### learn-key-details
 
@@ -123,6 +131,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The practice text grows again; three presses come back round.
 - **Capture:** `learn-view-bare-1440.png`, `learn-view-bare-390.png`
 
+### learn-move-and-zoom
+
+- **Address:** `/`
+- **Reached by:** On a wide window, turn the mouse wheel over the keyboard, then drag it.
+- **A person can:** Make the keyboard, or the text, bigger or smaller and put it anywhere; it stays so until the page is loaded again. Alt + click puts it back.
+- **Proof:** The keyboard is scaled to 1.1 and moved by 60 pixels; Alt + click undoes both.
+- **Capture:** `learn-move-and-zoom-1440.png`, `learn-move-and-zoom-390.png`
+
 ### learn-controls
 
 - **Address:** `/`
@@ -146,6 +162,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Pick guided lessons or your own text, the speed goal, the daily goal, typing help, the typing font, the space mark, the caret's shape and movement, sounds, the keyboard layout and its picture; Reset or Done.
 - **Proof:** The block caret and the bar space mark are kept: after Done and a reload the settings still have them chosen.
 - **Capture:** `practice-settings-1440.png`, `practice-settings-390.png`
+
+### practice-settings-custom-text
+
+- **Address:** `/`
+- **Reached by:** In the practice settings, press Custom text.
+- **A person can:** Paste your own text to type, or take one of the samples.
+- **Proof:** The sample sentence is the lesson after Done and after a reload.
+- **Capture:** `practice-settings-custom-text-1440.png`, `practice-settings-custom-text-390.png`
 
 ### practice-settings-fonts
 
@@ -226,6 +250,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Pick up at the next verse: the omitted verse 4 is stepped over.
 - **Proof:** Verse 3 is typed with its speed, and verse 5 is current, before and after the reload.
 - **Capture:** `chapter-resume-1440.png`, `chapter-resume-390.png`
+
+### chapter-paused
+
+- **Address:** `/read/john/5`
+- **Reached by:** Type three letters of the current verse, then click beside it.
+- **A person can:** Click the verse or press Enter to go on.
+- **Proof:** The verse says how to go on; a click on it puts the keys back into the verse.
+- **Capture:** `chapter-paused-1440.png`, `chapter-paused-390.png`
 
 ### chapter-pick-verse
 

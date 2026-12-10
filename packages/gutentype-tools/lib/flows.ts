@@ -117,10 +117,10 @@ export class Visit {
     return keysFor(await this.page.until<string>(currentText));
   }
 
-  async typeKeys(keys: readonly string[]): Promise<void> {
+  async typeKeys(keys: readonly string[], pauseMs = 25): Promise<void> {
     for (const key of keys) {
       await this.page.press(key);
-      await delay(25);
+      await delay(pauseMs);
     }
   }
 
@@ -279,18 +279,44 @@ export const flows: readonly Flow[] = [
     id: "learn-finished-lesson",
     address: "/",
     reach: "Type a lesson to its end.",
-    can: "Go straight on: the next lesson appears and the numbers move.",
+    can: "Go straight on: the next lesson appears and the numbers move. A top speed or a top score shows a trophy for a moment.",
     proof:
-      "The text changes and the streak counts 31 lessons or the score changes.",
+      "The text changes, the streak counts 31 lessons, and the Top speed trophy appears.",
     run: async (visit) => {
       await visit.learn();
       await visit.startTyping();
       const before = await visit.page.evaluate<string>(currentText);
-      await visit.typeKeys(await visit.keys());
+      await visit.typeKeys(await visit.keys(), 60); // A lesson typed faster than a person can is not counted.
+      await visit.sees("31 lessons", "Top speed!");
       await visit.check(
         "a new lesson appears",
         `(${currentText}) !== ${JSON.stringify(before)}`,
       );
+    },
+  },
+  {
+    id: "learn-paused",
+    address: "/",
+    reach: "Type three letters, then click beside the lesson.",
+    can: "Click the lesson or press Enter to take it up again from its start.",
+    proof:
+      "The text blurs, a message says how to go on and two hands show on the keyboard; a click on the text takes all that away and no letter is marked.",
+    run: async (visit) => {
+      const pause = async () => {
+        await visit.page.evaluate(`document.activeElement.blur()`);
+        await visit.sees("Click or press Enter to activate");
+      };
+      await visit.learn();
+      await visit.startTyping();
+      await visit.typeKeys((await visit.keys()).slice(0, 3));
+      await pause();
+      await visit.page.click(one("div[dir]"));
+      await visit.check(
+        "the lesson goes on",
+        `!${says("Click or press Enter to activate")}`,
+      );
+      await visit.checkLetters(0, 0);
+      await pause();
       await delay(500);
     },
   },
@@ -351,6 +377,55 @@ export const flows: readonly Flow[] = [
         await delay(400);
       }
       await visit.check("the line is bigger", `${size} > ${first}`);
+    },
+  },
+  {
+    id: "learn-move-and-zoom",
+    address: "/",
+    reach:
+      "On a wide window, turn the mouse wheel over the keyboard, then drag it.",
+    can: "Make the keyboard, or the text, bigger or smaller and put it anywhere; it stays so until the page is loaded again. Alt + click puts it back.",
+    proof:
+      "The keyboard is scaled to 1.1 and moved by 60 pixels; Alt + click undoes both.",
+    run: async (visit) => {
+      const box = `document.querySelector('main svg [data-key]')?.closest('div[style*="scale"]') ?? [...document.querySelectorAll('main div[style*="scale"]')].at(-1)`;
+      const look = `(() => { const e = ${box}; return [e.style.transform, e.style.left, e.style.top].join(" "); })()`;
+      const mouse = (type: string, x: number, y: number, more = {}) =>
+        visit.page.call("Input.dispatchMouseEvent", { type, x, y, ...more });
+      await visit.learn();
+      if (visit.width < 640) {
+        return; // Nothing moves on a screen this narrow.
+      }
+      const { x, y } = await visit.page.evaluate<{ x: number; y: number }>(
+        `(() => { const r = (${box}).getBoundingClientRect(); return { x: r.left + 80, y: r.top + 80 }; })()`,
+      );
+      for (let i = 0; i < 2; i++) {
+        await mouse("mouseWheel", x, y, { deltaX: 0, deltaY: -100 });
+        await delay(200);
+      }
+      await visit.check("the wheel zooms", `${look}.startsWith("scale(1.1)")`);
+      await mouse("mousePressed", x, y, { button: "left", clickCount: 1 });
+      await delay(100);
+      await mouse("mouseMoved", x + 60, y, { button: "left", buttons: 1 });
+      await mouse("mouseReleased", x + 60, y, {
+        button: "left",
+        clickCount: 1,
+      });
+      await visit.check(
+        "the drag moves",
+        `${look}.startsWith("scale(1.1) 60px")`,
+      );
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await mouse(type, x + 60, y, {
+          button: "left",
+          clickCount: 1,
+          modifiers: 1,
+        });
+        await delay(100);
+      }
+      await visit.check("it goes back", `${look}.startsWith("scale(1) ")`);
+      await mouse("mouseWheel", x, y, { deltaX: 0, deltaY: -100 });
+      await delay(300);
     },
   },
   {
@@ -424,6 +499,36 @@ export const flows: readonly Flow[] = [
         );
       }
       await delay(500);
+    },
+  },
+  {
+    id: "practice-settings-custom-text",
+    address: "/",
+    reach: "In the practice settings, press Custom text.",
+    can: "Paste your own text to type, or take one of the samples.",
+    proof: "The sample sentence is the lesson after Done and after a reload.",
+    run: async (visit) => {
+      await visit.learn();
+      await visit.pressIcon("Change lesson settings");
+      await visit.sees("Custom text");
+      await visit.page.click(
+        `[...document.querySelectorAll("span, div, li, button")].find((e) => e.children.length === 0 && e.textContent.trim() === "Custom text")`,
+      );
+      await visit.check(
+        "the text can be changed",
+        `${one("main textarea")} != null`,
+      );
+      const sample = `(${currentText} ?? "").startsWith("the")`;
+      await visit.pressButton("Done");
+      await visit.check("the sample is the lesson", sample);
+      await visit.learn();
+      await visit.check("it still is", sample);
+      await visit.pressIcon("Change lesson settings");
+      await visit.check(
+        "the sample can be changed",
+        `${one("main textarea")}?.value.startsWith("The quick brown fox")`,
+      );
+      await delay(400);
     },
   },
   {
@@ -622,6 +727,28 @@ export const flows: readonly Flow[] = [
       await visit.page.reload();
       await visit.check("verse 5 is still next", resumed);
       await visit.check("verse 3 is kept", verseState(3, "typed"));
+      await delay(500);
+    },
+  },
+  {
+    id: "chapter-paused",
+    address: "/read/john/5",
+    reach: "Type three letters of the current verse, then click beside it.",
+    can: "Click the verse or press Enter to go on.",
+    proof:
+      "The verse says how to go on; a click on it puts the keys back into the verse.",
+    run: async (visit) => {
+      await visit.goTo("/read/john/5");
+      await visit.startTyping();
+      await visit.typeKeys((await visit.keys()).slice(0, 3));
+      await visit.page.evaluate(`document.activeElement.blur()`);
+      await delay(500);
+      await visit.page.click(one("div[dir]"));
+      await visit.check(
+        "the verse takes the keys",
+        `document.activeElement?.tagName === "TEXTAREA"`,
+      );
+      await visit.page.evaluate(`document.activeElement.blur()`);
       await delay(500);
     },
   },
