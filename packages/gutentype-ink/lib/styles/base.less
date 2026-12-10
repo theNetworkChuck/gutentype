@@ -20,12 +20,17 @@ html body {
   background-size: 36px 36px;
   background-repeat: repeat;
   font: 400 1rem / 1.5 var(--sans);
+  overflow-wrap: break-word;
 }
 
 html :is(h1, h2, h3) {
   font-family: var(--hand);
   font-weight: 700;
   line-height: 1.2;
+}
+
+html input[type="range"] {
+  max-inline-size: 100%;
 }
 
 html p {

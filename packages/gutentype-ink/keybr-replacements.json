@@ -8,6 +8,7 @@
   "packages/page-typing-test/lib/components/TestScreen.module.less": "packages/gutentype-ink/lib/swaps/TestScreen.module.less",
   "packages/keybr-widget/lib/components/button/Button.module.less": "packages/gutentype-ink/lib/swaps/Button.module.less",
   "packages/keybr-widget/lib/components/optionlist/OptionListButton.module.less": "packages/gutentype-ink/lib/swaps/OptionListButton.module.less",
+  "packages/keybr-widget/lib/components/fieldlist/FieldList.module.less": "packages/gutentype-ink/lib/swaps/FieldList.module.less",
   "packages/keybr-widget/lib/components/textfield/TextField.module.less": "packages/gutentype-ink/lib/swaps/TextField.module.less",
   "packages/keybr-widget/lib/components/tablist/TabList.module.less": "packages/gutentype-ink/lib/swaps/TabList.module.less",
   "packages/keybr-widget/lib/components/text/Article.module.less": "packages/gutentype-ink/lib/swaps/Article.module.less",

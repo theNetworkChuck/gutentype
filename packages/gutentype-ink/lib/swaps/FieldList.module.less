@@ -1,0 +1,49 @@
+/* Keybr's row of fields, wrapping where it would push a phone sideways. */
+@import "@keybr/widget/lib/index.less";
+
+:root {
+  --gt-swap-field-list: 1;
+}
+
+.root {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  min-block-size: @field-height;
+  margin-inline: 0;
+  margin-block: 0;
+  padding-inline: 0;
+  padding-block: 0;
+
+  @media (max-width: 760px) {
+    flex-wrap: wrap;
+  }
+}
+
+.root:not(:first-child) {
+  margin-block-start: 1rem;
+}
+
+.root:not(:last-child) {
+  margin-block-end: 1rem;
+}
+
+.flexGrow1 {
+  flex: 1;
+}
+
+.flexGrow2 {
+  flex: 2;
+}
+
+.flexGrow3 {
+  flex: 3;
+}
+
+.flexGrow4 {
+  flex: 4;
+}
+
+.flexGrow5 {
+  flex: 5;
+}
