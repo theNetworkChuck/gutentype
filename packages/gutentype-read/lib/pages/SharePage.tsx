@@ -23,13 +23,15 @@ export function SharePage(): ReactNode {
       {card != null ? (
         <ShareCardView card={card} />
       ) : (
-        <p className="gt-lead">{readCopy.shareInvalid}</p>
+        <>
+          <p className="gt-lead">{readCopy.shareInvalid}</p>
+          <div>
+            <Link className="gt-btn gt-btn--lg" to={GutentypePaths.read}>
+              {readCopy.typeABook}
+            </Link>
+          </div>
+        </>
       )}
-      <div>
-        <Link className="gt-btn gt-btn--lg" to={GutentypePaths.read}>
-          {readCopy.typeABook}
-        </Link>
-      </div>
     </Page>
   );
 }

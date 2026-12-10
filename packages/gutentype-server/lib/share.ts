@@ -121,32 +121,41 @@ function bookVerseCount(pack: Pack, book: BookInfo): number {
 const escapeXml = (s: string) =>
   s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+export type ShareCardReadout = {
+  readonly value: string;
+  readonly label: string;
+};
+
+/** The five readouts shown on the finished-book card (shared by SSR `/share` and `/share.png`). */
+export function shareCardReadouts(
+  card: Pick<ShareCard, "pack" | "book" | "wpm" | "acc" | "date">,
+): readonly ShareCardReadout[] {
+  const chapters = card.book.chapters.length;
+  const verses = bookVerseCount(card.pack, card.book);
+  const dateParts = shortDateParts(card.date);
+  return [
+    {
+      value: String(chapters),
+      label: chapters === 1 ? "Chapter" : "Chapters",
+    },
+    { value: String(verses), label: "Verses" },
+    { value: String(Math.round(card.wpm)), label: "Words a minute" },
+    { value: `${Math.round(card.acc * 100)}%`, label: "Accuracy" },
+    { value: dateParts.day, label: dateParts.year },
+  ];
+}
+
 export function shareSvg(
   card: Pick<ShareCard, "pack" | "book" | "wpm" | "acc" | "date">,
 ): string {
   const { width, height } = shareImageSize;
   const lines = shareLines(card);
-  const chapters = card.book.chapters.length;
-  const verses = bookVerseCount(card.pack, card.book);
-  const dateParts = shortDateParts(card.date);
   const titleSize = Math.min(
     180,
     Math.floor(1060 / (lines.book.length * 0.62)),
   );
   const titleY = 205 + Math.round(titleSize * 0.78);
-  const readouts: readonly {
-    readonly value: string;
-    readonly label: string;
-  }[] = [
-    {
-      value: String(chapters),
-      label: chapters === 1 ? "CHAPTER" : "CHAPTERS",
-    },
-    { value: String(verses), label: "VERSES" },
-    { value: String(Math.round(card.wpm)), label: "WORDS A MINUTE" },
-    { value: `${Math.round(card.acc * 100)}%`, label: "ACCURACY" },
-    { value: dateParts.day, label: dateParts.year },
-  ];
+  const readouts = shareCardReadouts(card);
   const cardWidth = 203;
   const cardGap = 14;
   const cardY = 462;
@@ -158,7 +167,7 @@ export function shareSvg(
         `<rect x="${x}" y="${cardY}" width="${cardWidth}" height="${cardHeight}" rx="6" fill="#0C0D0E" stroke="#BCB49E" stroke-width="2"/>`,
         `<rect x="${x + 2}" y="${cardY + 2}" width="${cardWidth - 4}" height="${cardHeight - 4}" rx="4" fill="#F0A119" fill-opacity="0.07"/>`,
         `<text x="${x + 18}" y="${cardY + 52}" font-family="${monoFontFamily}" font-weight="600" font-size="36" fill="#F0A119">${escapeXml(item.value)}</text>`,
-        `<text x="${x + 18}" y="${cardY + 84}" font-family="${monoFontFamily}" font-weight="500" font-size="13" letter-spacing="1.1" fill="#C2B08A">${escapeXml(item.label)}</text>`,
+        `<text x="${x + 18}" y="${cardY + 84}" font-family="${monoFontFamily}" font-weight="500" font-size="13" letter-spacing="1.1" fill="#C2B08A">${escapeXml(item.label.toUpperCase())}</text>`,
       ].join("");
     })
     .join("");
@@ -193,7 +202,7 @@ export function shareSvg(
 let fontFiles: Promise<string[]> | null = null;
 
 /** The shipped fonts as files resvg can load; written once per process to a private temp directory. */
-function shippedFontFiles(): Promise<string[]> {
+export function shippedFontFiles(): Promise<string[]> {
   if (fontFiles == null) {
     fontFiles = (async () => {
       const hash = createHash("sha256")
@@ -245,12 +254,15 @@ export type ShareImage = {
 };
 
 /** Renders a share-card SVG with the shipped fonts only (system fonts off). */
-export async function renderShareSvg(svg: string): Promise<ShareImage> {
+export async function renderShareSvg(
+  svg: string,
+  options?: { readonly fontFiles?: readonly string[] },
+): Promise<ShareImage> {
   const { Resvg } = await loadResvg();
   const rendered = new Resvg(svg, {
     font: {
       loadSystemFonts: false,
-      fontFiles: await shippedFontFiles(),
+      fontFiles: [...(options?.fontFiles ?? (await shippedFontFiles()))],
       defaultFontFamily: monoFontFamily,
     },
   }).render();

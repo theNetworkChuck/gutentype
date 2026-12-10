@@ -215,7 +215,7 @@ export const flows: readonly Flow[] = [
       await visit.sees(
         "Learn to touch-type",
         "Next verse to type: John 1:1",
-        "All keys",
+        "Letters",
       );
       await visit.pressButton("Start typing");
       await visit.check(
@@ -265,11 +265,10 @@ export const flows: readonly Flow[] = [
     run: async (visit) => {
       await visit.learn();
       await visit.sees(
-        "Speed:",
-        "Accuracy:",
-        "Score:",
-        "All keys",
-        "Current key",
+        "Words a minute",
+        "Accuracy",
+        "Score",
+        "Letters",
         "30 lessons",
         "Daily goal",
       );
@@ -619,13 +618,19 @@ export const flows: readonly Flow[] = [
     reach: "Press Read in the nav.",
     can: "See all 66 books, John first, each with its chapters done, and open one.",
     proof:
-      "66 books; John says 1 of 21 chapters done, 3 John is done, and the translation is named.",
+      "66 books across Old and New Testament shelves; John leads in the top card with 1 of 21 chapters done, 3 John is done, and the translation is named.",
     run: async (visit) => {
       await visit.goTo("/read");
-      await visit.sees("1 of 21 chapters done", "Berean Standard Bible");
+      await visit.sees(
+        "Old Testament",
+        "New Testament",
+        "John",
+        "1 of 21 chapters done",
+        "Berean Standard Bible",
+      );
       await visit.check(
-        "66 books, John first",
-        `[...document.querySelectorAll("[data-gt-book]")].length === 66 && ${one("[data-gt-book]")}.dataset.gtBook === "john"`,
+        "66 books across both shelves, John in the top card",
+        `[...document.querySelectorAll("[data-gt-book]")].length === 66 && ${one("[data-gt-book]")}.dataset.gtBook === "genesis" && ${one('.gt-keep a[href^="/read/john/"]')} != null`,
       );
       await visit.check(
         "3 John is done",
@@ -794,10 +799,17 @@ export const flows: readonly Flow[] = [
     reach: "Open a finished book.",
     can: "See its card, download the card as a picture, copy or read its link.",
     proof:
-      "Download image saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's five fields.",
+      "Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's five fields.",
     run: async (visit) => {
       await visit.goTo("/read/3-john");
-      await visit.sees("Book finished", "3 John", "97% accuracy");
+      await visit.sees(
+        "Book finished",
+        "3 John",
+        "97% accuracy",
+        "Download the card",
+        "Copy the link",
+        "Pick the next book",
+      );
       await visit.check(
         "the link carries the card",
         `${one('[data-gt="share-card"] input')}.value.includes("/share?pack=bsb&book=3-john&wpm=")`,
@@ -945,10 +957,10 @@ export const flows: readonly Flow[] = [
     address: "/profile",
     reach: "Press Profile in the nav, with thirty lessons behind you.",
     can: "Read all-time and today's numbers, streaks, speed, per-letter charts, histograms beside other people's, the calendar; pick letters and smoothing; hide the explanations; download or delete the data.",
-    proof: "30 lessons, 46.0wpm top speed, and at least five charts drawn.",
+    proof: "30 lessons, 46.0 top speed, and at least five charts drawn.",
     run: async (visit) => {
       await visit.goTo("/profile");
-      await visit.sees("All Time Statistics", "46.0wpm", "Accuracy Streaks");
+      await visit.sees("All time", "Today", "46.0", "Accuracy Streaks");
       await visit.check(
         "the charts are drawn",
         `document.querySelectorAll("canvas").length >= 5`,
@@ -1195,12 +1207,13 @@ export const flows: readonly Flow[] = [
     id: "unknown-address",
     address: "/nope",
     reach: "Type an address no page has.",
-    can: "Nothing: it is two words of plain text.",
-    proof: "404 and the words Not found, with no page around them.",
+    can: "Start over from the home page.",
+    proof:
+      "404 with the server's error page in HTML for a browser, and 404 plain text for bare fetch.",
     fresh: true,
     run: async (visit) => {
       await visit.goTo("/nope");
-      await visit.sees("Not found");
+      await visit.sees("404", "Start over");
       await visit.answers("/nope", 404, "text/plain");
     },
   },
@@ -1338,7 +1351,7 @@ async function runFlow(
   }
 }
 
-/** Presses Download image on the finished-book card and keeps the file it saves. */
+/** Presses Download the card on the finished-book card and keeps the file it saves. */
 async function download(page: Page, file: string): Promise<void> {
   const folder = await mkdtemp(join(tmpdir(), "gutentype-download-"));
   try {
@@ -1347,7 +1360,7 @@ async function download(page: Page, file: string): Promise<void> {
       browserContextId: page.browserContextId,
       downloadPath: folder,
     });
-    await page.click(byText("button", "Download image"));
+    await page.click(byText("button", "Download the card"));
     for (let i = 0; i < 100; i++) {
       const name = (await readdir(folder)).find((item) =>
         /^gutentype-3-john-bsb-\d{4}-\d\d-\d\d\.png$/.test(item),

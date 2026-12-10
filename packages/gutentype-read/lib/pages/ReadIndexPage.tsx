@@ -13,6 +13,7 @@ import {
   Readouts,
   Sym,
 } from "@gutentype/ink";
+import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link } from "react-router";
 import { readCopy } from "../copy.ts";
@@ -30,21 +31,18 @@ import {
   bookFrames,
   featuredBookId,
   kitState,
-  markState,
+  type MarkState,
   Page,
   StateLegend,
   stateSym,
   usePack,
 } from "./parts.tsx";
 
-/** Every book of the pack, the featured book first, then the pack's own order. */
+const oldTestamentCount = 39;
+
+/** Every book of the pack in canonical Bible order. */
 export function readIndexBooks(pack: Pack): BookInfo[] {
-  const books = [...pack.info.books];
-  const featured = books.findIndex((b) => b.id === featuredBookId);
-  if (featured > 0) {
-    books.unshift(...books.splice(featured, 1));
-  }
-  return books;
+  return [...pack.info.books];
 }
 
 /** Picks the best book for the Keep going card: most recently typed unfinished book, or John. */
@@ -74,6 +72,8 @@ export function ReadIndexPage(): ReactNode {
   const pack = usePack();
   const { rows } = useReadProgress(pack);
   const books = readIndexBooks(pack);
+  const oldTestament = books.slice(0, oldTestamentCount);
+  const newTestament = books.slice(oldTestamentCount);
   const keepBook = keepGoingBook(pack, rows, books);
   const keepProgress = bookProgress(rows, pack, keepBook);
   const keepSummary = summarize(rowsOf(rows, pack, keepBook.id));
@@ -113,12 +113,12 @@ export function ReadIndexPage(): ReactNode {
             />
           )}
         </div>
-        <div className="gt-keep__side">
+        <div className={clsx("gt-keep__side", styles.keepSide)}>
           {keepSummary != null && (
             <Readouts>
               <Readout
                 value={(keepSummary.speed / 5).toFixed(1)}
-                name="Words a minute"
+                name={readCopy.speed}
               />
               <Readout
                 value={`${Math.round(keepSummary.accuracy * 100)}%`}
@@ -128,7 +128,10 @@ export function ReadIndexPage(): ReactNode {
           )}
           {keepNext != null ? (
             <Link
-              className="gt-btn gt-btn--main gt-btn--lg"
+              className={clsx(
+                "gt-btn gt-btn--main gt-btn--lg",
+                styles.resumeBtn,
+              )}
               to={readChapterPath(keepBook.id, keepNext.chapter)}
             >
               {keepProgress.typed > 0
@@ -141,7 +144,10 @@ export function ReadIndexPage(): ReactNode {
             </Link>
           ) : (
             <Link
-              className="gt-btn gt-btn--main gt-btn--lg"
+              className={clsx(
+                "gt-btn gt-btn--main gt-btn--lg",
+                styles.resumeBtn,
+              )}
               to={readBookPath(keepBook.id)}
             >
               {keepBook.name}
@@ -152,13 +158,15 @@ export function ReadIndexPage(): ReactNode {
 
       <div className="gt-stack">
         <div className="gt-row">
-          <Heading label={`${books.length} books · the count is chapters done`}>
-            {readCopy.booksLabel}
+          <Heading
+            label={`${oldTestament.length} books · the count is chapters done`}
+          >
+            {readCopy.oldTestament}
           </Heading>
           <StateLegend />
         </div>
-        <ul className="gt-books" aria-label={readCopy.booksLabel}>
-          {books.map((book) => (
+        <ul className="gt-books" aria-label={readCopy.oldTestament}>
+          {oldTestament.map((book) => (
             <BookItem
               key={book.id}
               pack={pack}
@@ -169,6 +177,25 @@ export function ReadIndexPage(): ReactNode {
           ))}
         </ul>
       </div>
+
+      {newTestament.length > 0 && (
+        <div className="gt-stack">
+          <Heading label={`${newTestament.length} books`}>
+            {readCopy.newTestament}
+          </Heading>
+          <ul className="gt-books" aria-label={readCopy.newTestament}>
+            {newTestament.map((book) => (
+              <BookItem
+                key={book.id}
+                pack={pack}
+                book={book}
+                rows={rows}
+                featured={book.id === featuredBookId}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
     </Page>
   );
 }
@@ -186,13 +213,13 @@ function BookItem({
 }): ReactNode {
   const progress = bookProgress(rows, pack, book);
   const total = book.chapters.length;
-  const state = markState(progress.chaptersDone, total);
-  const dataState = kitState(
-    progress.done ? "done" : progress.typed > 0 ? "partial" : "none",
-  );
-  const sym = stateSym(
-    progress.done ? "done" : progress.typed > 0 ? "partial" : "none",
-  );
+  const state: MarkState = progress.done
+    ? "done"
+    : progress.typed > 0
+      ? "partial"
+      : "none";
+  const dataState = kitState(state);
+  const sym = stateSym(state);
   return (
     <li data-gt-book={book.id}>
       <Link
@@ -208,10 +235,10 @@ function BookItem({
           {featured && (
             <span className={styles.srOnly}>{readCopy.featured} </span>
           )}
-          {progress.chaptersDone} / {total}
+          {progress.chaptersDone} of {total}
           <span className={styles.srOnly}>
             {" "}
-            {readCopy.chaptersDone(progress.chaptersDone, total)}
+            {total === 1 ? "chapter done" : "chapters done"}
           </span>
         </small>
       </Link>

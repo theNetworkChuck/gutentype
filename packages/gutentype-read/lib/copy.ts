@@ -9,6 +9,8 @@ export const readCopy = {
   indexIntro:
     "Type a book of the Bible verse by verse. There is no timer; stop whenever you like and pick up at the next verse.",
   booksLabel: "Books",
+  oldTestament: "Old Testament",
+  newTestament: "New Testament",
   featured: "Featured",
   chaptersLabel: "Chapters",
   versesLabel: "Verses",
@@ -24,6 +26,7 @@ export const readCopy = {
     `${typed} of ${total} verses typed`,
   done: "Done",
   notStarted: "Not started",
+  verseCount: (total: number) => `${total} ${total === 1 ? "verse" : "verses"}`,
   inProgress: (typed: number, total: number) => `${typed} of ${total} verses`,
   chapterTitle: (book: string, chapter: number) => `${book} ${chapter}`,
   chapterLink: (chapter: number) => `Chapter ${chapter}`,
@@ -36,13 +39,13 @@ export const readCopy = {
   typeVerse: (verse: number) => `Type verse ${verse}`,
   typed: "Typed",
   notInTranslation: "Not in this translation",
-  speed: "Speed",
+  speed: "Words a minute",
   accuracy: "Accuracy",
   noStatsYet: "No verses typed yet",
   wpm: (cpm: number) => `${Math.round(cpm / 5)} wpm`,
   percent: (accuracy: number) => `${(accuracy * 100).toFixed(1)}%`,
   verseStats: (cpm: number, accuracy: number) =>
-    `${Math.round(cpm / 5)} wpm, ${(accuracy * 100).toFixed(1)}%`,
+    `${(cpm / 5).toFixed(1)} a minute · ${Math.round(accuracy * 100)}%`,
   loading: "Loading…",
   loadFailed: "This book could not be loaded. Reload the page to try again.",
   noSuchBook: (book: string, translation: string) =>
@@ -52,10 +55,11 @@ export const readCopy = {
   nextVerse: (book: string, chapter: number, verse: number) =>
     `Next verse to type: ${book} ${chapter}:${verse}`,
   shareTitle: "Book finished",
-  downloadPng: "Download image",
+  downloadPng: "Download the card",
   downloading: "Drawing…",
   downloadFailed: "The image could not be made in this browser.",
-  copyLink: "Copy link",
+  copyLink: "Copy the link",
+  pickNextBook: "Pick the next book",
   linkCopied: "Link copied",
   copyFailed: "Copy the link below",
   shareLink: "Share link",
@@ -73,7 +77,7 @@ export function summaryText(summary: Summary | null): {
     return { speed: "–", accuracy: "–" };
   }
   return {
-    speed: readCopy.wpm(summary.speed),
-    accuracy: readCopy.percent(summary.accuracy),
+    speed: (summary.speed / 5).toFixed(1),
+    accuracy: `${Math.round(summary.accuracy * 100)}%`,
   };
 }

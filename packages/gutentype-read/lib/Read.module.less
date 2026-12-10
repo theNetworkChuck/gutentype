@@ -19,10 +19,18 @@
   clip-path: inset(50%);
 }
 
+.verseFlow {
+  display: block;
+}
+
 .verses {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.versesAfter > :first-child {
+  border-block-start: 0;
 }
 
 .verseBtn {
@@ -79,26 +87,42 @@
 
 .activeSection {
   scroll-margin-block: 16px;
+
+  /*
+   * Overlay Keybr's pause / Caps Lock banner inside the typing screen so toggling focus or Caps Lock
+   * never changes the screen's height or shifts the verses below (in any locale), and leaves no blank
+   * band while typing.
+   */
+  :global(.gt-type--verse)
+    > div
+    > div:not([dir]):not(:has(textarea)):not(:has([dir])) {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 2;
+    pointer-events: none;
+
+    > div {
+      margin-block-start: 0;
+      padding-inline: 12px;
+      padding-block: 4px;
+      font-size: 12px;
+    }
+  }
 }
 
-/*
- * Reserves the exact vertical space of Keybr's TextArea pause banner ("Click or press Enter to activate...")
- * while the verse is focused, so blurring mid-verse to click another verse number never shifts the page.
- */
-.messageReserve {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  visibility: hidden;
-  pointer-events: none;
-  user-select: none;
+.keepSide {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
 
-  span {
-    margin-block-start: 10px;
-    padding-inline: 20px;
-    padding-block: 8px;
-    border: 1.5px solid transparent;
-    font: 500 13px / 1.4 var(--mono);
+.resumeBtn {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+
+  @media (max-width: 760px) {
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 }
 

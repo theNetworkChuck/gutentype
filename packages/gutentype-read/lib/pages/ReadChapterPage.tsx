@@ -13,21 +13,24 @@ import {
   Readout,
   Readouts,
   Sym,
-  TypingLegend,
   TypingScreen,
 } from "@gutentype/ink";
 import { LoadingProgress } from "@keybr/pages-shared";
 import { useSettings } from "@keybr/settings";
 import {
   Feedback,
+  type TextDisplaySettings,
+  type TextInputSettings,
   toTextDisplaySettings,
   toTextInputSettings,
 } from "@keybr/textinput";
-import { type IInputEvent } from "@keybr/textinput-events";
+import { type IInputEvent, ModifierState } from "@keybr/textinput-events";
 import { TextArea } from "@keybr/textinput-ui";
 import { type Focusable } from "@keybr/widget";
 import { clsx } from "clsx";
 import {
+  memo,
+  type MouseEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -173,109 +176,58 @@ export function Chapter({
   );
   const textInput = useMemo(() => toTextInputSettings(settings), [settings]);
   const { rows } = useReadProgress(pack);
-  const chapterRows = rowsOf(rows, pack, info.id, chapter);
-  const typed = typedVerses(chapterRows);
+  const chapterRows = useMemo(
+    () => rowsOf(rows, pack, info.id, chapter),
+    [rows, pack, info.id, chapter],
+  );
+  const typed = useMemo(() => typedVerses(chapterRows), [chapterRows]);
   const verses = useMemo(
     () => chapterVerses(book, pack, chapter),
     [book, pack, chapter],
   );
 
-  const makeSession = useCallback(
-    (verse: number | null) => {
-      const entry = verse == null ? null : verses[verse - 1];
-      return entry == null || entry.omitted
-        ? null
-        : new VerseSession(
-            { pack: pack.id, book: info.id, chapter, verse: entry.verse },
-            entry.text,
-            textInput,
-          );
-    },
-    [verses, pack, info, chapter, textInput],
-  );
-
   // On arrival the cursor sits on the first untyped verse of the chapter (CONTRACTS § 2 cursor rule).
-  const [session, setSession] = useState<VerseSession | null>(() =>
-    makeSession(nextVerse(verses, typed, 0)),
-  );
-  const [lines, setLines] = useState(() => session?.lines ?? null);
-  const [miss, setMiss] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const active = session?.ref.verse ?? null;
-
-  const start = useCallback(
-    (verse: number | null) => {
-      const next = makeSession(verse);
-      setSession(next);
-      setLines(next?.lines ?? null);
-      setMiss(false);
-    },
-    [makeSession],
+  const [active, setActive] = useState<number | null>(() =>
+    nextVerse(verses, typed, 0),
   );
 
-  const activeRef = useRef<HTMLElement>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const focusRef = useRef<Focusable>(null);
-  useKeepVisible(activeRef, active != null);
+  const handleSelect = useCallback((verse: number) => {
+    setActive(verse);
+  }, []);
 
-  // The hidden textarea Keybr types into gets a name, so the verse is a labeled textbox.
-  useEffect(() => {
-    rootRef.current
-      ?.querySelector("textarea")
-      ?.setAttribute("aria-label", readCopy.verseLabel);
-  }, [active]);
-
-  useEffect(() => {
-    if (active != null && finePointer()) {
-      focusRef.current?.focus();
-    }
-  }, [active]);
-
-  useEffect(() => {
-    keepVisible(activeRef.current);
-  }, [active]);
-
-  const handleInput = (event: IInputEvent) => {
-    if (session == null) return;
-    const { feedback, row } = session.onInput(event);
-    setLines(session.lines);
-    setMiss(feedback === Feedback.Failed);
-    if (row != null) {
+  const handleFinish = useCallback(
+    (row: VerseRow) => {
       finishVerse(readProgress, row, pack);
       const done = typedVerses(
         rowsOf(readProgress.rows(pack.id), pack, info.id, chapter),
       );
-      start(nextVerse(verses, done, row.verse));
-    } else {
-      const box = activeRef.current;
-      keepVisible(box, undefined, undefined, undefined, lastTypedChar(box));
-    }
-  };
+      setActive(nextVerse(verses, done, row.verse));
+    },
+    [pack, info.id, chapter, verses],
+  );
 
-  const handleFocus = useCallback(() => {
-    setFocused(true);
-    requestAnimationFrame(() => keepVisible(activeRef.current));
-  }, []);
-
-  const handleBlur = useCallback(() => {
-    setFocused(false);
-    setMiss(false);
-  }, []);
-
-  const progress = chapterProgress(rows, pack, info.id, chapter, info);
-  const summary = summarize(chapterRows);
-  const { speed, accuracy } = summaryText(summary);
-  const card = active == null ? shareCardFor(rows, pack, info.id) : null;
-  const before = active == null ? verses : verses.slice(0, active - 1);
-  const after = active == null ? [] : verses.slice(active);
-
-  const renderVerse = (v: ChapterVerse) => (
-    <VerseItem
-      key={v.verse}
-      verse={v}
-      row={typed.get(v.verse) ?? null}
-      onSelect={start}
-    />
+  const progress = useMemo(
+    () => chapterProgress(rows, pack, info.id, chapter, info),
+    [rows, pack, info, chapter],
+  );
+  const summary = useMemo(() => summarize(chapterRows), [chapterRows]);
+  const { speed, accuracy } = useMemo(() => summaryText(summary), [summary]);
+  const card = useMemo(
+    () => (active == null ? shareCardFor(rows, pack, info.id) : null),
+    [active, rows, pack, info.id],
+  );
+  const before = useMemo(
+    () => (active == null ? verses : verses.slice(0, active - 1)),
+    [active, verses],
+  );
+  const after = useMemo(
+    () => (active == null ? [] : verses.slice(active)),
+    [active, verses],
+  );
+  const activeVerse = active == null ? null : (verses[active - 1] ?? null);
+  const versesTypedText = useMemo(
+    () => readCopy.versesTyped(progress.typed, progress.total),
+    [progress.typed, progress.total],
   );
 
   return (
@@ -289,7 +241,7 @@ export function Chapter({
         </p>
       </BandAside>
 
-      <div ref={rootRef} className="gt-chapter gt-stack">
+      <div className="gt-chapter gt-stack">
         <div className="gt-row">
           <Readouts>
             <Readout name={readCopy.speed} value={speed} />
@@ -318,47 +270,52 @@ export function Chapter({
 
         {card != null && <ShareCardView card={card} />}
 
-        <ol className={styles.verses} aria-label={readCopy.versesLabel}>
-          {before.map(renderVerse)}
-        </ol>
+        <div className={styles.verseFlow}>
+          {before.length > 0 && (
+            <ol className={styles.verses} aria-label={readCopy.versesLabel}>
+              {before.map((v) => (
+                <VerseItem
+                  key={v.verse}
+                  verse={v}
+                  row={typed.get(v.verse) ?? null}
+                  onSelect={handleSelect}
+                />
+              ))}
+            </ol>
+          )}
 
-        {session != null && lines != null && (
-          <section
-            ref={activeRef}
-            className={clsx("gt-v gt-v--now", styles.activeSection)}
-            aria-label={readCopy.verseNumber(session.ref.verse)}
-            data-gt-active-verse={session.ref.verse}
-          >
-            <TypingScreen
-              verse={true}
-              miss={miss}
-              meta={[
-                <>
-                  Verse <span className="gt-vnum">{session.ref.verse}</span>
-                </>,
-                readCopy.versesTyped(progress.typed, progress.total),
-              ]}
-              foot={<TypingLegend />}
+          {activeVerse != null && !activeVerse.omitted && (
+            <ActiveVerse
+              key={activeVerse.verse}
+              pack={pack}
+              info={info}
+              chapter={chapter}
+              verse={activeVerse}
+              textInput={textInput}
+              textDisplay={textDisplay}
+              versesTypedText={versesTypedText}
+              onFinish={handleFinish}
+            />
+          )}
+
+          {after.length > 0 && (
+            <ol
+              className={clsx(styles.verses, styles.versesAfter)}
+              aria-label={
+                before.length === 0 ? readCopy.versesLabel : undefined
+              }
             >
-              <TextArea
-                focusRef={focusRef}
-                settings={textDisplay}
-                lines={lines}
-                wrap={true}
-                onInput={handleInput}
-                onFocus={handleFocus}
-                onBlur={handleBlur}
-              />
-              {focused && (
-                <div className={styles.messageReserve} aria-hidden="true">
-                  <span>Click or press Enter to activate...</span>
-                </div>
-              )}
-            </TypingScreen>
-          </section>
-        )}
-
-        <ol className={styles.verses}>{after.map(renderVerse)}</ol>
+              {after.map((v) => (
+                <VerseItem
+                  key={v.verse}
+                  verse={v}
+                  row={typed.get(v.verse) ?? null}
+                  onSelect={handleSelect}
+                />
+              ))}
+            </ol>
+          )}
+        </div>
 
         <nav className={styles.pager} aria-label="Chapters">
           {chapter > 1 ? (
@@ -384,7 +341,128 @@ export function Chapter({
   );
 }
 
-function VerseItem({
+/**
+ * Isolated active-verse typing state so every keystroke re-renders only this section and never
+ * the chapter's verse list, readouts or band.
+ */
+const ActiveVerse = memo(function ActiveVerse({
+  pack,
+  info,
+  chapter,
+  verse,
+  textInput,
+  textDisplay,
+  versesTypedText,
+  onFinish,
+}: {
+  readonly pack: Pack;
+  readonly info: BookInfo;
+  readonly chapter: number;
+  readonly verse: ChapterVerse;
+  readonly textInput: TextInputSettings;
+  readonly textDisplay: TextDisplaySettings;
+  readonly versesTypedText: string;
+  readonly onFinish: (row: VerseRow) => void;
+}): ReactNode {
+  const [session] = useState(
+    () =>
+      new VerseSession(
+        { pack: pack.id, book: info.id, chapter, verse: verse.verse },
+        verse.text,
+        textInput,
+      ),
+  );
+  const [lines, setLines] = useState(() => session.lines);
+  const [miss, setMiss] = useState(false);
+  const [, setCapsLock] = useState(false);
+
+  const activeRef = useRef<HTMLElement>(null);
+  const focusRef = useRef<Focusable>(null);
+  useKeepVisible(activeRef, true);
+
+  // The hidden textarea Keybr types into gets a name, so the verse is a labeled textbox.
+  useEffect(() => {
+    activeRef.current
+      ?.querySelector("textarea")
+      ?.setAttribute("aria-label", readCopy.verseLabel);
+  }, []);
+
+  useEffect(() => {
+    if (finePointer()) {
+      focusRef.current?.focus();
+    }
+    keepVisible(activeRef.current);
+  }, []);
+
+  const handleInput = useCallback(
+    (event: IInputEvent) => {
+      const { feedback, row } = session.onInput(event);
+      setLines(session.lines);
+      setMiss(feedback === Feedback.Failed);
+      if (row != null) {
+        onFinish(row);
+      } else {
+        const box = activeRef.current;
+        keepVisible(box, undefined, undefined, undefined, lastTypedChar(box));
+      }
+    },
+    [session, onFinish],
+  );
+
+  const handleFocus = useCallback(() => {
+    setCapsLock(ModifierState.capsLock);
+    requestAnimationFrame(() => keepVisible(activeRef.current));
+  }, []);
+
+  const handleBlur = useCallback(() => {
+    setMiss(false);
+  }, []);
+
+  const syncCapsLock = useCallback(() => {
+    setCapsLock(ModifierState.capsLock);
+  }, []);
+
+  return (
+    <section
+      ref={activeRef}
+      className={clsx("gt-v gt-v--now", styles.activeSection)}
+      aria-label={readCopy.verseNumber(verse.verse)}
+      data-gt-active-verse={verse.verse}
+    >
+      <TypingScreen
+        verse={true}
+        miss={miss}
+        meta={[
+          <>
+            <span className="gt-vnum">
+              {info.name} {chapter}:{verse.verse}
+            </span>{" "}
+            · You are here
+          </>,
+          versesTypedText,
+        ]}
+      >
+        <TextArea
+          focusRef={focusRef}
+          settings={textDisplay}
+          lines={lines}
+          wrap={true}
+          onInput={handleInput}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
+          onKeyDown={syncCapsLock}
+          onKeyUp={syncCapsLock}
+        />
+      </TypingScreen>
+    </section>
+  );
+});
+
+const preventBlur = (event: MouseEvent<HTMLButtonElement>) => {
+  event.preventDefault();
+};
+
+const VerseItem = memo(function VerseItem({
   verse,
   row,
   onSelect,
@@ -409,6 +487,7 @@ function VerseItem({
             className={styles.verseBtn}
             aria-label={readCopy.typeVerse(verse.verse)}
             title={readCopy.typeVerse(verse.verse)}
+            onMouseDown={preventBlur}
             onClick={() => onSelect(verse.verse)}
           >
             {state === "typed" && (
@@ -432,9 +511,10 @@ function VerseItem({
       )}
       {row != null && (
         <span className="gt-v__stat">
-          {readCopy.typed} · {readCopy.verseStats(row.speed, row.accuracy)}
+          <span className={styles.srOnly}>{readCopy.typed} </span>
+          {readCopy.verseStats(row.speed, row.accuracy)}
         </span>
       )}
     </li>
   );
-}
+});

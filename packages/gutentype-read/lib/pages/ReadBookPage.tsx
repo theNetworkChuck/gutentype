@@ -5,13 +5,13 @@ import {
 } from "@gutentype/content";
 import {
   BandAside,
-  FilmStrip,
   Heading,
   PageName,
   Readout,
   Readouts,
   Sym,
 } from "@gutentype/ink";
+import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { readCopy, summaryText } from "../copy.ts";
@@ -22,10 +22,10 @@ import {
   summarize,
 } from "../progress/rows.ts";
 import { useReadProgress } from "../progress/store.ts";
+import * as styles from "../Read.module.less";
 import { shareCardFor } from "../share/card.ts";
 import { ShareCardView } from "../share/ShareCardView.tsx";
 import {
-  bookFrames,
   kitState,
   markState,
   Page,
@@ -60,7 +60,6 @@ export function ReadBookPage(): ReactNode {
   const { speed, accuracy } = summaryText(summary);
   const next = nextUntypedVerse(rows, pack, info.id, info);
   const card = progress.done ? shareCardFor(rows, pack, info.id) : null;
-  const frames = bookFrames(progress);
 
   return (
     <Page>
@@ -82,33 +81,23 @@ export function ReadBookPage(): ReactNode {
       {card != null ? (
         <ShareCardView card={card} />
       ) : (
-        <div className="gt-stack">
-          <div className="gt-row">
-            <Readouts>
-              <Readout large={true} name={readCopy.speed} value={speed} />
-              <Readout large={true} name={readCopy.accuracy} value={accuracy} />
-              <Readout
-                large={true}
-                name={readCopy.chaptersLabel}
-                value={`${progress.chaptersDone} / ${info.chapters.length}`}
-              />
-            </Readouts>
-            {!loading && next != null && (
-              <Link
-                className="gt-btn gt-btn--main gt-btn--lg"
-                to={readChapterPath(info.id, next.chapter)}
-              >
-                {progress.typed > 0
-                  ? readCopy.continueAt(info.name, next.chapter, next.verse)
-                  : readCopy.startAt(info.name)}
-              </Link>
-            )}
-          </div>
-          {frames.length <= 36 && (
-            <FilmStrip
-              frames={frames}
-              label={`${info.name}: ${readCopy.chaptersDone(progress.chaptersDone, info.chapters.length)}`}
-            />
+        <div className="gt-row">
+          <Readouts>
+            <Readout large={true} name={readCopy.speed} value={speed} />
+            <Readout large={true} name={readCopy.accuracy} value={accuracy} />
+          </Readouts>
+          {!loading && next != null && (
+            <Link
+              className={clsx(
+                "gt-btn gt-btn--main gt-btn--lg",
+                styles.resumeBtn,
+              )}
+              to={readChapterPath(info.id, next.chapter)}
+            >
+              {progress.typed > 0
+                ? readCopy.continueAt(info.name, next.chapter, next.verse)
+                : readCopy.startAt(info.name)}
+            </Link>
           )}
         </div>
       )}
@@ -143,7 +132,7 @@ export function ReadBookPage(): ReactNode {
                       ? readCopy.done
                       : typed > 0
                         ? readCopy.inProgress(typed, total)
-                        : readCopy.notStarted}
+                        : readCopy.verseCount(total)}
                   </small>
                 </Link>
               </li>

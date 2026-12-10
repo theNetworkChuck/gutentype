@@ -1,7 +1,8 @@
-import { type BookInfo, Pack } from "@gutentype/content";
+import { type BookInfo, GutentypePaths, Pack } from "@gutentype/content";
 import { Heading, Readout, Readouts, Sym } from "@gutentype/ink";
 import { clsx } from "clsx";
 import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
 import { readCopy } from "../copy.ts";
 import * as styles from "../Read.module.less";
 import { type ShareCard, shareCardText, shareUrl } from "./card.ts";
@@ -138,6 +139,9 @@ export function ShareCardView({
             readCopy.copyLink
           )}
         </button>
+        <Link className="gt-btn gt-btn--lg" to={GutentypePaths.read}>
+          {readCopy.pickNextBook}
+        </Link>
         {status === "png-failed" && (
           <span className="gt-hint" role="status">
             {readCopy.downloadFailed}
