@@ -1,0 +1,129 @@
+/*
+ * Keybr's drawn keyboard in ink. Keybr tells the finger zones apart by hue; here each finger has an edge of its own:
+ * pinky dotted, ring dashed, middle thin, index thick, thumb long-dashed.
+ */
+:root {
+  --gt-swap-key: 1;
+}
+
+.button {
+  fill: var(--KeyboardKey-button__color);
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+
+.symbol {
+  fill: var(--KeyboardKey-symbol__color);
+  font-family: var(--mono);
+  font-size: 10px;
+  cursor: default;
+  user-select: none;
+}
+
+.primarySymbol {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.secondarySymbol {
+  font-size: 11px;
+}
+
+.deadSymbol {
+  fill: var(--KeyboardKey-symbol--dead__color);
+  font-family: sans-serif;
+  text-decoration: underline;
+}
+
+.ligatureSymbol {
+  fill: var(--KeyboardKey-symbol--ligature__color);
+  font-style: italic;
+}
+
+.bump {
+  fill: var(--KeyboardKey-symbol__color);
+}
+
+.handLeft {
+  .button {
+    /* Empty. */
+  }
+}
+
+.handRight {
+  .button {
+    /* Empty. */
+  }
+}
+
+.fingerPinky {
+  .button {
+    fill: var(--pinky-zone-color);
+    stroke-width: 1.5;
+    stroke-dasharray: 1.5 2.5;
+  }
+}
+
+.fingerRing {
+  .button {
+    fill: var(--ring-zone-color);
+    stroke-dasharray: 5 3;
+  }
+}
+
+.fingerMiddle {
+  .button {
+    fill: var(--middle-zone-color);
+  }
+}
+
+.fingerLeftIndex {
+  .button {
+    fill: var(--left-index-zone-color);
+    stroke-width: 2.5;
+  }
+}
+
+.fingerRightIndex {
+  .button {
+    fill: var(--right-index-zone-color);
+    stroke-width: 2.5;
+  }
+}
+
+.fingerThumb {
+  .button {
+    fill: var(--thumb-zone-color);
+    stroke-dasharray: 12 5;
+  }
+}
+
+.key {
+  .button {
+    /* Empty. */
+  }
+
+  .symbol {
+    /* Empty. */
+  }
+}
+
+.depressedKey {
+  .button {
+    fill: var(--KeyboardKey-button--depressed__color);
+  }
+
+  .symbol {
+    fill: var(--KeyboardKey-symbol--depressed__color);
+  }
+}
+
+.toggledKey {
+  .button {
+    /* Empty. */
+  }
+
+  .symbol {
+    /* Empty. */
+  }
+}

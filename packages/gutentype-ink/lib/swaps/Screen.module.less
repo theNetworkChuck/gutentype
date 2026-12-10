@@ -1,0 +1,18 @@
+/* Keybr's page column, in pixels and free to narrow. */
+:root {
+  --gt-swap-screen: 1;
+}
+
+.screen {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 1128px;
+  margin-inline: auto;
+  margin-block: 0;
+  padding: 26px 32px 80px;
+
+  @media (max-width: 760px) {
+    padding: 20px 16px 64px;
+  }
+}

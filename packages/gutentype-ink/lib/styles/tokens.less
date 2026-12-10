@@ -1,0 +1,97 @@
+/*
+ * The ink tokens: Night on :root, Kraft over it, and the dark screen both skins share. The frozen values are in
+ * gutentype-tools/fixtures/ink-tokens.json and tokens.test.ts compares them one by one (ISC-83).
+ */
+
+:root {
+  --paper: #1b1917;
+  --card: #23221f;
+  --ink: #ece6d4;
+  --ink-2: #b8b19d;
+  --ink-3: #9a9074;
+  --accent: #f0a119;
+  --accent-ink: #f0a119;
+  --on-accent: #1e1f21;
+  --well: #272522;
+  --edge: #bcb49e;
+  --butter: #e3cb88;
+  --done: #c4983a;
+  --hot: #b8330b;
+  --on-dark: #fff8ec;
+  --frame: #3a3835;
+  --hatch: #93381a;
+  --strip: #0a0a0a;
+  --strip-edge: rgba(188, 180, 158, 0.5);
+  --strip-dot: #817b6a;
+  --dash: rgba(192, 185, 165, 0.26);
+  --hud: #4fe3ea;
+  --hud-text: #4fe3ea;
+  --grid: rgba(79, 227, 234, 0.05);
+  --shadow-ink: #000;
+  --scrim-ink: #000;
+  --screen: #0c0d0e;
+  --screen-2: #16181b;
+  --screen-well: #1d2024;
+  --screen-text: #f3c77a;
+  --screen-hi: #ffe2a8;
+  --screen-dim: #c2b08a;
+  --screen-line: rgba(243, 199, 122, 0.34);
+  --screen-rule: rgba(243, 199, 122, 0.16);
+  --screen-frame: #34312c;
+  --screen-hatch: #93381a;
+  --neon: #4fe3ea;
+  --glow-accent: rgba(241, 162, 26, 0.55);
+  --outer-edge: var(--edge);
+  --screen-drop: transparent;
+  --r-card: 5px;
+  --r-sm: 3px;
+  --sans: "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --hand: "Shantell Sans", "Comic Neue", "Marker Felt", system-ui, sans-serif;
+
+  color-scheme: dark;
+}
+
+:root[data-color="kraft"] {
+  --paper: #ccbb9a;
+  --card: #d3c8b2;
+  --ink: #1e1f21;
+  --ink-2: #272520;
+  --ink-3: #433f37;
+  --accent-ink: #1e1f21;
+  --well: #c3b08a;
+  --edge: #1e1f21;
+  --butter: #f6e0a0;
+  --done: #cfa03c;
+  --frame: #e2dcd1;
+  --hatch: #d08c71;
+  --strip: #1e1f21;
+  --strip-edge: transparent;
+  --strip-dot: #d3c8b2;
+  --dash: rgba(30, 31, 33, 0.34);
+  --hud: #0b5f68;
+  --hud-text: #07474d;
+  --grid: rgba(30, 31, 33, 0.06);
+  --shadow-ink: #1e1f21;
+  --screen-drop: rgba(30, 31, 33, 0.18);
+
+  color-scheme: light;
+}
+
+.gt-screen {
+  --paper: var(--screen);
+  --card: var(--screen-2);
+  --well: var(--screen-well);
+  --ink: var(--screen-text);
+  --ink-2: var(--screen-dim);
+  --ink-3: var(--screen-dim);
+  --accent-ink: var(--accent);
+  --edge: var(--screen-line);
+  --dash: var(--screen-rule);
+  --frame: var(--screen-frame);
+  --hatch: var(--screen-hatch);
+  --hud: var(--neon);
+  --hud-text: var(--neon);
+
+  color-scheme: dark;
+}

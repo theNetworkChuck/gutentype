@@ -1,0 +1,64 @@
+/* The line being typed, in its own size whatever the page's root size is. */
+:root {
+  --gt-swap-text-lines: 1;
+}
+
+.root {
+  display: block;
+  font-kerning: none;
+  font-variant: none;
+  line-height: 1.72;
+  user-select: none;
+}
+
+.wrap {
+  overflow: visible;
+  white-space: break-spaces;
+}
+
+.nowrap {
+  overflow: visible;
+  white-space: nowrap;
+}
+
+.focus {
+  filter: none;
+}
+
+.blur {
+  filter: blur(3px);
+}
+
+.size_X0 {
+  font-size: var(--gt-type-size, 27px);
+}
+
+.size_X1 {
+  font-size: 36px;
+}
+
+.size_X2 {
+  font-size: 48px;
+}
+
+.size_X3 {
+  font-size: 60px;
+}
+
+@media (max-width: 760px) {
+  .size_X0 {
+    font-size: var(--gt-type-size, 20px);
+  }
+
+  .size_X1 {
+    font-size: 24px;
+  }
+
+  .size_X2 {
+    font-size: 28px;
+  }
+
+  .size_X3 {
+    font-size: 32px;
+  }
+}

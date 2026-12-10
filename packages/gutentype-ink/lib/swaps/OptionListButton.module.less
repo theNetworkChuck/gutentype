@@ -1,0 +1,58 @@
+/* Keybr's drop-down as the kit's button. */
+@import "@keybr/widget/lib/index.less";
+
+:root {
+  --gt-swap-option-list: 1;
+}
+
+.root {
+  display: inline-block;
+  position: relative;
+  vertical-align: middle;
+  box-sizing: border-box;
+  min-inline-size: min(20rem, 100%);
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  background-color: var(--card);
+  font: 400 15px / 1.2 var(--sans);
+  text-align: start;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.focused {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.disabled {
+  .is-disabled();
+}
+
+.placeholder {
+  display: flex;
+}
+
+.placeholderName {
+  .text-truncate();
+  flex: 1;
+  vertical-align: middle;
+  block-size: 38px;
+  margin: 0;
+  padding-inline: 13px;
+  padding-block: 0;
+  line-height: 38px;
+}
+
+.placeholderArrow {
+  vertical-align: middle;
+  block-size: 38px;
+  margin: 0;
+  padding-inline: 0 13px;
+  padding-block: 0;
+  line-height: 38px;
+}

@@ -3,7 +3,8 @@
 # replacements. For every packages/gutentype-*/keybr-replacements.json ({"<Keybr path>": "<Gutentype path>"}):
 #   - both paths exist (an upstream rename or a moved Gutentype file fails here, not silently in the bundle),
 #   - each Gutentype module names a marker, `displayName = "<marker>"` or `replacementMarker = "<marker>"` (a
-#     property assignment or a used string survives minification; a comment does not),
+#     property assignment or a used string survives minification; a comment does not); a replaced stylesheet names its
+#     marker as a custom property, `--gt-swap-<name>`,
 #   - a production build (`bun run build`, output root/public/assets) contains every marker,
 #   - thin-fork-check.sh still reports the expected count of modified upstream files and no errors.
 # Usage: replacements-check.sh [--no-build]   (--no-build checks the existing root/public/assets)
@@ -60,6 +61,16 @@ while IFS=$'\t' read -r file from to; do
     continue
   fi
   [[ "$to" == packages/gutentype-* ]] || fail "$file: $to is not under packages/gutentype-*"
+  if [[ "$to" == *.less ]]; then
+    marker="$(sed -nE 's/^[[:space:]]*(--gt-swap-[a-z-]+)[[:space:]]*:.*/\1/p' "$to" | head -n 1)"
+    if [[ -z "$marker" ]]; then
+      fail "$to has no --gt-swap-<name> marker"
+      continue
+    fi
+    markers+=("$marker|$to")
+    echo "swap: $from -> $to (marker $marker)"
+    continue
+  fi
   marker="$(sed -nE 's/.*(displayName|replacementMarker)[[:space:]]*=[[:space:]]*"([^"]+)".*/\2/p' "$to" | head -n 1)"
   if [[ -z "$marker" ]]; then
     fail "$to has no displayName = \"...\" or replacementMarker = \"...\" marker"
@@ -84,7 +95,9 @@ for entry in "${markers[@]+"${markers[@]}"}"; do
   marker="${entry%%|*}"
   to="${entry#*|}"
   absent="$(sed -nE 's/.*replacementAbsent[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$to" | head -n 1)"
-  if grep -lF --include='*.js' -r "$marker" "$assets" >/dev/null; then
+  kind="js"
+  [[ "$to" == *.less ]] && kind="css"
+  if grep -lF --include="*.$kind" -r -e "$marker" "$assets" >/dev/null; then
     echo "bundle: $marker found ($to)"
   elif [[ -n "$absent" ]] && ! grep -lF --include='*.js' -r "$absent" "$assets" >/dev/null; then
     # A swap whose every caller is itself swapped is dropped from the bundle; it then passes only if the

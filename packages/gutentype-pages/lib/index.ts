@@ -1,3 +1,4 @@
+import "@gutentype/ink";
 import "./gutentype.less";
 
 export * from "./account/AccountView.tsx";

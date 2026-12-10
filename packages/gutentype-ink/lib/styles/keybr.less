@@ -1,0 +1,185 @@
+/*
+ * Keybr's own colour names, said in ink tokens, so a page nobody restyles still lands in the look (ISC-82, ISC-95).
+ * `:root` is enough: Keybr sets the same names at `:where(html)`, which any selector outranks. `.gt-screen` repeats
+ * the list so the names pick up the screen's tokens inside a dark screen.
+ */
+
+:root,
+.gt-screen {
+  --primary-d2: var(--frame);
+  --primary-d1: var(--well);
+  --primary: var(--paper);
+  --primary-l1: var(--card);
+  --primary-l2: var(--card);
+  --secondary-d1: var(--ink);
+  --secondary: var(--ink);
+  --secondary-l1: var(--ink);
+  --secondary-l2: var(--ink);
+  --secondary-f1: var(--ink-2);
+  --secondary-f2: var(--ink-3);
+  --accent-d2: color-mix(in srgb, var(--accent) 72%, #000);
+  --accent-d1: color-mix(in srgb, var(--accent) 86%, #000);
+  --accent-l1: color-mix(in srgb, var(--accent) 86%, #fff);
+  --accent-l2: color-mix(in srgb, var(--accent) 72%, #fff);
+  --error-d1: color-mix(in srgb, var(--error) 86%, #000);
+  --error-l1: color-mix(in srgb, var(--error) 86%, #fff);
+  --background-color: var(--paper);
+  --background-image: none;
+  --text-color: var(--ink);
+  --text-color-f1: var(--ink-2);
+  --text-color-f2: var(--ink-3);
+  --separator-color: var(--edge);
+  --separator-border: 1.5px solid var(--edge);
+
+  /* Text shown but not typed: previews, replays, help. The typing screen sets its own (typing.less). */
+  --textinput__color: var(--ink);
+  --textinput--special__color: var(--ink-3);
+  --textinput--hit__color: var(--ink-2);
+  --textinput--miss__color: var(--ink-2);
+  --textinput-cursor__color: var(--on-accent);
+  --textinput-cursor__background-color: var(--accent);
+
+  /* The keys: the fill differs a little, and each key's bar says the same thing as a length (ISC-5). */
+  --LessonKey--included__color: var(--ink);
+  --LessonKey--included__background-color: var(--card);
+  --LessonKey--included__outline-color: var(--edge);
+  --LessonKey--excluded__color: var(--ink-3);
+  --LessonKey--excluded__background-color: transparent;
+  --LessonKey--excluded__outline-color: var(--dash);
+  --LessonKey--uncalibrated__color: var(--ink);
+  --LessonKey--uncalibrated__background-color: var(--well);
+  --LessonKey--uncalibrated__outline-color: var(--edge);
+  --LessonKey--focused__outline-color: var(--hud);
+  --LessonKey--forced__outline-color: var(--edge);
+  --LessonKey--current__outline-color: var(--ink);
+
+  --Keyboard-frame__color: var(--well);
+  --KeyboardKey-button__color: var(--card);
+  --KeyboardKey-button--depressed__color: var(--ink);
+  --KeyboardKey-symbol__color: var(--ink);
+  --KeyboardKey-symbol--depressed__color: var(--paper);
+  --KeyboardKey-symbol--dead__color: var(--error);
+  --KeyboardKey-symbol--ligature__color: var(--hud-text);
+  --KeyboardKey-pointer__color: var(--hud);
+
+  /* Finger zones: a step of lightness here, and a dash of its own per finger in Key.module.less. */
+  --pinky-zone-color: var(--card);
+  --ring-zone-color: var(--well);
+  --middle-zone-color: var(--card);
+  --left-index-zone-color: var(--well);
+  --right-index-zone-color: var(--well);
+  --thumb-zone-color: var(--card);
+
+  /* Charts: lightness here, a mark and a dash of its own per line in graph.ts. */
+  --Chart-frame__color: var(--ink-3);
+  --Chart-speed__color: var(--accent-ink);
+  --Chart-accuracy__color: var(--ink);
+  --Chart-complexity__color: var(--hud-text);
+  --Chart-threshold__color: var(--ink-2);
+  --Chart-hist-h__color: var(--ink-2);
+  --Chart-hist-m__color: var(--error);
+  --Chart-hist-r__color: var(--accent-ink);
+
+  --DailyGoal-bar__color: var(--accent-ink);
+  --DailyGoal-frame__color: var(--edge);
+
+  --Calendar-caption__background-color: var(--well);
+  --Calendar-headerCell__background-color: var(--frame);
+  --Calendar-cell--background-color: var(--card);
+
+  --Player__background-color: var(--card);
+  --Player--me__background-color: var(--well);
+  --PlayerDetails__color: var(--ink);
+  --PlayerDetails__background-color: var(--card);
+
+  --Name-color: var(--ink-2);
+  --Value-color: var(--ink);
+
+  /* Keybr paints icons, checks and sliders with the button colours, so these two stay ink on paper. */
+  --Button__color: var(--paper);
+  --Button__background-color: var(--ink);
+  --Button--focused__color: var(--paper);
+  --Button--focused__background-color: var(--ink);
+
+  --MenuItem__color: var(--ink);
+  --MenuItem__background-color: var(--card);
+  --MenuItem--hover__color: var(--ink);
+  --MenuItem--hover__background-color: var(--well);
+  --MenuItem--selected__color: var(--paper);
+  --MenuItem--selected__background-color: var(--ink);
+
+  --TextField__color: var(--ink);
+  --TextField__background-color: var(--card);
+  --TextField__border-color: var(--edge);
+  --TextField--focused__color: var(--ink);
+  --TextField--focused__background-color: var(--card);
+  --TextField--focused__border-color: var(--hud);
+
+  --Popup__color: var(--ink);
+  --Popup__background-color: var(--card);
+  --Popup__box-shadow: 0 0 0 1.5px var(--edge), 0 10px 40px var(--shadow-color);
+  --Popup--small__box-shadow: 0 0 0 1.5px var(--edge);
+
+  --Spotlight__background-color: #00000066;
+  --Spotlight__border-color: var(--ink);
+  --Spotlight-marker__shadow-color: var(--shadow-color);
+
+  --Surface__box-shadow: none;
+  --Surface__backdrop-filter: none;
+  --shadow-color: color-mix(in srgb, var(--shadow-ink) 45%, transparent);
+
+  --default-font-family: var(--sans);
+  --header-font-family: var(--hand);
+  --value-font-family: var(--mono);
+  --monospace-font-family: var(--mono);
+
+  scrollbar-color: var(--ink-3) transparent;
+}
+
+/*
+ * Inside the typing screen. To type is bright; typed is dimmer and underlined; typed after a miss is underlined twice;
+ * the place you are is a lit block (the shapes are in typing.less).
+ */
+.ink-typing-colors() {
+  --textinput__color: var(--screen-hi);
+  --textinput--special__color: var(--screen-dim);
+  --textinput--hit__color: var(--screen-dim);
+  --textinput--miss__color: var(--screen-dim);
+  --textinput--miss__line: var(--screen-text);
+  --textinput-cursor__color: var(--on-accent);
+  --textinput-cursor__background-color: var(--accent);
+}
+
+/* What a hue has to say is also said by a sign or a word; the two skins differ only so the text stays readable. */
+:root,
+.gt-screen,
+:root[data-color="kraft"] .gt-screen {
+  --error: #f4a08a;
+  --Value--more__color: #9fd394;
+  --Value--less__color: #f4a08a;
+  --slow-key-color: #23221f;
+  --fast-key-color: #6b5420;
+  --effort-color: #8f6a1c;
+  --syntax-keyword: #f0a119;
+  --syntax-string: #9fd394;
+  --syntax-number: #4fe3ea;
+  --syntax-comment: #9a9074;
+}
+
+:root[data-color="kraft"] {
+  --error: #7d1f04;
+  --Value--more__color: #17441a;
+  --Value--less__color: #7d1f04;
+  --slow-key-color: #d3c8b2;
+  --fast-key-color: #b08d45;
+  --effort-color: #9c762c;
+  --syntax-keyword: #6b3a00;
+  --syntax-string: #17441a;
+  --syntax-number: #07474d;
+  --syntax-comment: #433f37;
+}
+
+::selection {
+  color: var(--on-accent);
+  background-color: var(--accent);
+}

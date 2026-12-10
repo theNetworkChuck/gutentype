@@ -1,0 +1,579 @@
+/* stylelint-disable no-descending-specificity -- each part keeps its own rules together. */
+/* The kit: the parts every screen shares. Phone rules sit beside the part they change; the fold is 760px. */
+
+.gt-wrap {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 1128px;
+  margin-inline: auto;
+  padding-inline: 32px;
+
+  @media (max-width: 760px) {
+    padding-inline: 16px;
+  }
+}
+
+.gt-main {
+  padding-block: 26px 80px;
+
+  @media (max-width: 760px) {
+    padding-block: 20px 64px;
+  }
+}
+
+.gt-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.gt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gt-label {
+  color: var(--ink-2);
+  font: 500 11.5px / 1.3 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.gt-num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.gt-lead {
+  max-inline-size: 64ch;
+  font: 400 17px / 1.5 var(--sans);
+}
+
+.gt-hint {
+  color: var(--ink-2);
+  font: 400 14px / 1.45 var(--sans);
+
+  @media (max-width: 760px) {
+    font-size: 16px;
+  }
+}
+
+.gt-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  font: 500 12px / 1.3 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 34px;
+    color: inherit;
+
+    @media (max-width: 760px) {
+      min-block-size: 40px;
+    }
+  }
+}
+
+/* Card: a bracket in two opposite corners. */
+
+.gt-card {
+  position: relative;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-card);
+  color: var(--ink);
+  background: var(--card);
+}
+
+.gt-brackets() {
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inline-size: 14px;
+    block-size: 14px;
+    pointer-events: none;
+  }
+
+  &::before {
+    inset-inline-start: -5px;
+    inset-block-start: -5px;
+    border-inline-start: 2.5px solid var(--hud);
+    border-block-start: 2.5px solid var(--hud);
+  }
+
+  &::after {
+    inset-inline-end: -5px;
+    inset-block-end: -5px;
+    border-inline-end: 2.5px solid var(--hud);
+    border-block-end: 2.5px solid var(--hud);
+  }
+}
+
+.gt-card:not(.gt-card--plain) {
+  .gt-brackets();
+}
+
+/* Heading */
+
+.gt-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: baseline;
+
+  .gt-label {
+    color: var(--ink-3);
+  }
+}
+
+.gt-h2 {
+  position: relative;
+  padding-block-end: 9px;
+  font: 700 31px / 1.1 var(--hand);
+
+  @media (max-width: 760px) {
+    font-size: 26px;
+  }
+
+  &::before {
+    content: "//";
+    vertical-align: 0.25em;
+    margin-inline-end: 0.55em;
+    color: var(--hud-text);
+    font: 600 0.5em / 1 var(--mono);
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0 -4px;
+    inset-block-end: 0;
+    block-size: 3px;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--ink) 0 14px,
+      transparent 14px 18px
+    );
+  }
+}
+
+.gt-h2--sm {
+  padding-block-end: 7px;
+  font-size: 22px;
+
+  &::after {
+    block-size: 2px;
+  }
+}
+
+/* Readout: a lit number and its name. */
+
+.gt-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+
+  @media (max-width: 760px) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.gt-readout {
+  display: inline-grid;
+  position: relative;
+  gap: 5px;
+  align-content: center;
+  box-sizing: border-box;
+  min-inline-size: 98px;
+  padding: 9px 12px 8px;
+  border: 1.5px solid var(--outer-edge);
+  border-radius: 4px;
+  background: var(--screen);
+
+  @media (max-width: 760px) {
+    min-inline-size: 0;
+  }
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 14px var(--glow-accent);
+    opacity: 0.36;
+    pointer-events: none;
+  }
+
+  b {
+    color: var(--accent);
+    font: 600 20px / 1 var(--mono);
+    letter-spacing: -0.02em;
+    text-shadow: 0 0 8px var(--glow-accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  small {
+    color: var(--screen-dim);
+    font: 500 10px / 1.25 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* What changed since last time: a drawn triangle and a signed number. */
+  i {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    color: var(--screen-hi);
+    font: 500 11px / 1 var(--mono);
+    font-style: normal;
+  }
+}
+
+.gt-readout--lg {
+  min-inline-size: 124px;
+  padding: 11px 14px 10px;
+
+  @media (max-width: 760px) {
+    min-inline-size: 0;
+  }
+
+  b {
+    font-size: 27px;
+  }
+}
+
+/* Tag */
+
+.gt-tag {
+  display: inline-block;
+  padding: 5px 8px;
+  border: 1.5px solid var(--edge);
+  border-radius: 2px;
+  color: var(--on-accent);
+  background: var(--butter);
+  font: 600 11px / 1 var(--mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.gt-tag--quiet {
+  color: var(--ink);
+  background: var(--well);
+  font-weight: 500;
+}
+
+.gt-tag--none {
+  border-style: dashed;
+  color: var(--ink-3);
+  background: transparent;
+  font-weight: 500;
+}
+
+/* Buttons */
+
+.gt-btn,
+.gt-chipbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+
+  @media (max-width: 760px) {
+    min-block-size: 40px;
+  }
+
+  &:hover {
+    color: var(--ink);
+    box-shadow: 0 0 0 2px var(--hud);
+  }
+
+  &:disabled {
+    border-style: dashed;
+    color: var(--ink-3);
+    box-shadow: none;
+    cursor: default;
+  }
+}
+
+.gt-btn {
+  gap: 6px;
+  min-block-size: 38px;
+  padding: 9px 13px;
+  background: var(--card);
+  font: 600 12.5px / 1.15 var(--mono);
+  letter-spacing: 0.08em;
+}
+
+.gt-chipbtn {
+  gap: 7px;
+  min-block-size: 36px;
+  padding: 0 11px;
+  background: transparent;
+  font: 600 12px / 1 var(--mono);
+  letter-spacing: 0.08em;
+}
+
+@media (max-width: 760px) {
+  .gt-btn,
+  .gt-chipbtn {
+    min-block-size: 40px;
+  }
+}
+
+.gt-screen .gt-btn {
+  background: transparent;
+}
+
+.gt-btn--main,
+.gt-screen .gt-btn--main {
+  color: var(--on-accent);
+  background: var(--accent);
+
+  &:hover {
+    color: var(--on-accent);
+  }
+
+  &::before {
+    content: "›";
+  }
+}
+
+.gt-screen .gt-btn--main {
+  border-color: var(--accent);
+}
+
+.gt-btn--lg {
+  min-block-size: 46px;
+  padding: 12px 18px;
+  font-size: 14px;
+}
+
+/* Two-way switch: the pressed side is filled and carries a drawn tick. */
+
+.gt-seg {
+  display: inline-flex;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 34px;
+    margin: 0;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 0;
+    color: var(--ink);
+    background: transparent;
+    font: 600 11.5px / 1 var(--mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+
+    @media (max-width: 980px) {
+      min-block-size: 40px;
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--ink);
+      outline-offset: -5px;
+    }
+  }
+
+  button + button {
+    border-inline-start: 1.5px solid var(--edge);
+  }
+
+  button[aria-pressed="true"] {
+    color: var(--paper);
+    background: var(--ink);
+
+    &::before {
+      content: "";
+      inline-size: 0.34em;
+      block-size: 0.68em;
+      margin-inline: 0.2em 0.5em;
+      border: solid currentColor;
+      border-width: 0 0.15em 0.15em 0;
+      transform: translateY(-0.12em) rotate(40deg);
+    }
+
+    &:focus-visible {
+      outline-color: var(--paper);
+    }
+  }
+}
+
+/* Dark screen: dark in both skins; everything inside reads the screen's own tokens (tokens.less). */
+
+.gt-screen {
+  color: var(--ink);
+  background-color: var(--screen);
+}
+
+.gt-screen--box {
+  position: relative;
+  border: 1.5px solid var(--outer-edge);
+  border-radius: var(--r-card);
+  box-shadow: 3px 3px 0 var(--screen-drop);
+}
+
+/* Notice */
+
+.gt-notice {
+  display: block;
+  padding: 10px 14px;
+  border: 1.5px solid var(--edge);
+  border-inline-start-width: 6px;
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  background: var(--card);
+  font: 400 14px / 1.45 var(--sans);
+
+  @media (max-width: 760px) {
+    font-size: 16px;
+  }
+}
+
+/* Drawn symbols: shapes in the text's own colour, so no font has to carry the glyph. */
+
+.gt-sym {
+  display: inline-block;
+  position: relative;
+  vertical-align: -0.1em;
+  inline-size: 1em;
+  block-size: 1em;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 50%;
+    inset-block-start: 50%;
+    box-sizing: border-box;
+    transform: translate(-50%, -50%);
+  }
+}
+
+.gt-sym[data-sym="tick"]::before {
+  inline-size: 0.4em;
+  block-size: 0.76em;
+  border: solid currentColor;
+  border-width: 0 0.15em 0.15em 0;
+  transform: translate(-50%, -62%) rotate(40deg);
+}
+
+.gt-sym[data-sym="dot"]::before {
+  inline-size: 0.56em;
+  block-size: 0.56em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.gt-sym[data-sym="ring"]::before {
+  inline-size: 0.6em;
+  block-size: 0.6em;
+  border: 0.13em solid currentColor;
+  border-radius: 50%;
+}
+
+.gt-sym[data-sym="half"]::before {
+  inline-size: 0.66em;
+  block-size: 0.66em;
+  border: 0.1em solid currentColor;
+  border-radius: 50%;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+
+.gt-sym[data-sym="square"]::before {
+  inline-size: 0.56em;
+  block-size: 0.56em;
+  background: currentColor;
+}
+
+.gt-sym[data-sym="left"]::before,
+.gt-sym[data-sym="right"]::before {
+  inline-size: 0.48em;
+  block-size: 0.62em;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.gt-sym[data-sym="left"]::before {
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.gt-sym[data-sym="up"]::before,
+.gt-sym[data-sym="down"]::before {
+  inline-size: 0.62em;
+  block-size: 0.52em;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.gt-sym[data-sym="down"]::before {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* Legend */
+
+.gt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--ink-2);
+  font: 500 11px / 1.4 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+
+  li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+}
+
+/* Two columns that fold to one. */
+
+.gt-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 22px;
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Shown on one side of the phone fold only. */
+
+@media (max-width: 760px) {
+  .gt-only-desk {
+    display: none !important;
+  }
+}
+
+@media (min-width: 761px) {
+  .gt-only-phone {
+    display: none !important;
+  }
+}

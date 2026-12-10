@@ -1,0 +1,58 @@
+/* stylelint-disable at-rule-descriptor-value-no-unknown -- the weight is a Less variable. */
+/*
+ * The three faces, all from our own files (ISC-84). Inter and IBM Plex Mono are the official releases, untouched, with
+ * their licences beside them; Shantell Sans is the file Keybr already ships and declares.
+ */
+
+@font-face {
+  font-family: "Inter";
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  src: url("../../assets/fonts/InterVariable.woff2") format("woff2");
+}
+
+.plex(@weight, @name) {
+  @font-face {
+    font-family: "IBM Plex Mono";
+    font-weight: @weight;
+    font-style: normal;
+    font-display: swap;
+    src: url("../../assets/fonts/IBMPlexMono-@{name}-Latin1.woff2")
+      format("woff2");
+    unicode-range:
+      U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC,
+      U+2013-2014, U+2018-201A, U+201C-201E, U+2020-2022, U+2026, U+2030,
+      U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+FB01-FB02;
+  }
+
+  @font-face {
+    font-family: "IBM Plex Mono";
+    font-weight: @weight;
+    font-style: normal;
+    font-display: swap;
+    src: url("../../assets/fonts/IBMPlexMono-@{name}-Latin2.woff2")
+      format("woff2");
+    unicode-range:
+      U+0100-0101, U+0104-0130, U+0132-0151, U+0154-017F, U+018F, U+0192,
+      U+01A0-01A1, U+01AF-01B0, U+01FA-01FF, U+0218-021B, U+0237, U+0259,
+      U+1E80-1E85, U+1E9E, U+20A1, U+20A4, U+20A6, U+20A8-20AA, U+20AD-20AE,
+      U+20B1-20B2, U+20B4-20B5, U+20B8-20BA, U+20BD, U+20BF;
+  }
+
+  /* The mark a typed space shows: Keybr's own glyphs, half an em wide, brought up to a Plex letter's 0.6 em. */
+  @font-face {
+    font-family: "IBM Plex Mono";
+    font-weight: @weight;
+    font-style: normal;
+    font-display: block;
+    src: url("../../../keybr-themes/assets/whitespace-em1000.woff2")
+      format("woff2");
+    unicode-range: U+E000-E003;
+    size-adjust: 120%;
+  }
+}
+
+.plex(400, "Regular");
+.plex(500, "Medium");
+.plex(600, "SemiBold");
