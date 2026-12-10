@@ -15,7 +15,12 @@ import {
 /** The mark one line's points are drawn with. */
 export type Mark = "square" | "ring" | "plus";
 
+/** The fill pattern a histogram bar is drawn with, matching Marker.module.less. */
+export type BarStyle = "solid" | "hatch" | "outline";
+
 export type MarkedStyle = GraphicsStyle & { readonly mark?: Mark };
+
+export type HistogramStyle = GraphicsStyle & { readonly barStyle?: BarStyle };
 
 export type Projection = {
   readonly box: Rect;
@@ -119,22 +124,72 @@ export function paintHistogram(
     style,
   }: {
     readonly margin?: number;
-    readonly style: GraphicsStyle;
+    readonly style: HistogramStyle;
   },
 ): ShapeList {
   const { min, max } = range;
-  return Shapes.fill(
-    style,
-    vBoxes(box, [...data], { margin }).map(({ value, rect }) => {
-      if (value > 0) {
+  const { barStyle = "solid" } = style;
+  const bars = vBoxes(box, [...data], { margin });
+  if (barStyle === "solid") {
+    return Shapes.fill(
+      style,
+      bars.map(({ value, rect }) => {
+        if (value > 0) {
+          const width = rect.width;
+          const height = Math.round(((value - min) / (max - min)) * box.height);
+          const x = rect.x;
+          const y = Math.round(box.y + box.height - height);
+          return Shapes.rect({ x, y, width, height });
+        } else {
+          return null;
+        }
+      }),
+    );
+  }
+  return (g: Graphics): void => {
+    const { context } = g;
+    const strokeColor = style.fillStyle ?? style.strokeStyle;
+    g.withStyle({ ...style, strokeStyle: strokeColor, lineWidth: 2 }, () => {
+      for (const { value, rect } of bars) {
+        if (value <= 0) {
+          continue;
+        }
         const width = rect.width;
         const height = Math.round(((value - min) / (max - min)) * box.height);
+        if (height <= 0 || width <= 0) {
+          continue;
+        }
         const x = rect.x;
         const y = Math.round(box.y + box.height - height);
-        return Shapes.rect({ x, y, width, height });
-      } else {
-        return null;
+        if (barStyle === "outline") {
+          if (width <= 3 || height <= 3) {
+            g.fillRect(x, y, width, height);
+          } else {
+            g.strokeRect(x + 1, y + 1, width - 2, height - 2);
+          }
+        } else {
+          context.save();
+          context.beginPath();
+          context.rect(x, y, width, height);
+          context.clip();
+          context.lineWidth = 1.75;
+          context.beginPath();
+          const step = 8;
+          for (let offset = -height; offset < width + height; offset += step) {
+            context.moveTo(x + offset, y + height);
+            context.lineTo(x + offset + height, y);
+          }
+          context.stroke();
+          context.lineWidth = 1;
+          context.strokeRect(
+            x + 0.5,
+            y + 0.5,
+            Math.max(width - 1, 1),
+            Math.max(height - 1, 1),
+          );
+          context.restore();
+        }
       }
-    }),
-  );
+    });
+  };
 }

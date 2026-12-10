@@ -1,4 +1,4 @@
-import { type Mark } from "@gutentype/ink/lib/swaps/graph.ts";
+import { type BarStyle, type Mark } from "@gutentype/ink/lib/swaps/graph.ts";
 import * as styles from "@keybr/chart/lib/styles.module.less";
 import { useComputedStyles } from "@keybr/themes";
 import { useMemo } from "react";
@@ -24,9 +24,9 @@ export function useChartStyles() {
       complexity: marked(computeStyle(styles.complexity), "plus"),
       accuracy: marked(computeStyle(styles.accuracy), "ring"),
       speed: marked(computeStyle(styles.speed), "square"),
-      histHit: computeStyle(styles.hist_h),
-      histMiss: computeStyle(styles.hist_m),
-      histRatio: computeStyle(styles.hist_r),
+      histHit: bars(computeStyle(styles.hist_h), "solid"),
+      histMiss: bars(computeStyle(styles.hist_m), "hatch"),
+      histRatio: bars(computeStyle(styles.hist_r), "outline"),
       lineHeight: computeLineHeight(null),
     };
   }, [computeStyle, computeLineHeight]);
@@ -35,4 +35,8 @@ useChartStyles.displayName = "GutentypeInkChartStyles";
 
 function marked<T extends object>(style: T, mark: Mark) {
   return { ...style, mark };
+}
+
+function bars<T extends object>(style: T, barStyle: BarStyle) {
+  return { ...style, barStyle };
 }

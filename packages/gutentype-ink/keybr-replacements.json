@@ -7,6 +7,7 @@
   "packages/keybr-pages-shared/lib/Screen.module.less": "packages/gutentype-ink/lib/swaps/Screen.module.less",
   "packages/page-typing-test/lib/components/TestScreen.module.less": "packages/gutentype-ink/lib/swaps/TestScreen.module.less",
   "packages/keybr-widget/lib/components/button/Button.module.less": "packages/gutentype-ink/lib/swaps/Button.module.less",
+  "packages/keybr-widget/lib/components/button/IconButton.module.less": "packages/gutentype-ink/lib/swaps/IconButton.module.less",
   "packages/keybr-widget/lib/components/optionlist/OptionListButton.module.less": "packages/gutentype-ink/lib/swaps/OptionListButton.module.less",
   "packages/keybr-widget/lib/components/fieldlist/FieldList.module.less": "packages/gutentype-ink/lib/swaps/FieldList.module.less",
   "packages/keybr-widget/lib/components/tour/Slide.module.less": "packages/gutentype-ink/lib/swaps/Slide.module.less",
