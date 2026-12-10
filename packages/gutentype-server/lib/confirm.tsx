@@ -22,7 +22,7 @@ export function renderSignInConfirm(token: string): string {
             {"*{box-sizing:border-box}" +
               "body{margin:0;min-height:100vh;background:#1B1917;color:#ECE6D4;font:400 16px/1.5 system-ui,-apple-system,sans-serif}" +
               "header{border-bottom:2.5px solid #BCB49E;padding:12px 24px}" +
-              "header a{display:inline-flex;flex-direction:column;gap:3px;color:inherit;text-decoration:none}" +
+              "header a{display:inline-flex;flex-direction:column;justify-content:center;gap:3px;min-height:40px;box-sizing:border-box;color:inherit;text-decoration:none}" +
               ".brand-big{font:700 24px/1 system-ui,-apple-system,sans-serif;color:#F0A119}" +
               ".brand-sm{font:600 12px/1 ui-monospace,Menlo,monospace;color:#ECE6D4}" +
               "main{max-width:30rem;margin:2.5rem auto;padding:0 16px}" +

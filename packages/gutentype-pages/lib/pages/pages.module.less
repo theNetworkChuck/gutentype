@@ -44,6 +44,12 @@
   a {
     color: var(--ink);
     text-underline-offset: 3px;
+
+    @media (max-width: 760px) {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 40px;
+    }
   }
 }
 
@@ -59,4 +65,9 @@
   display: inline-flex;
   gap: 6px;
   align-items: center;
+}
+
+:root .copy,
+:root .source {
+  margin: 0;
 }

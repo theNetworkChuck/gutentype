@@ -1,3 +1,4 @@
+import { activePack, type Pack } from "@gutentype/content";
 import {
   BandAside,
   fraction,
@@ -7,6 +8,7 @@ import {
 } from "@gutentype/ink";
 import * as styles from "@gutentype/profile/lib/profile.module.less";
 import { useIntlNumbers } from "@keybr/intl";
+import { type Keyboard, useKeyboard } from "@keybr/keyboard";
 import { useFormatter } from "@keybr/lesson-ui";
 import { AccuracyStreaksSection } from "@keybr/page-profile/lib/profile/AccuracyStreaksSection.tsx";
 import { CalendarSection } from "@keybr/page-profile/lib/profile/CalendarSection.tsx";
@@ -26,14 +28,32 @@ import { type NamedUser, Screen, usePageData } from "@keybr/pages-shared";
 import {
   DailyStatsMap,
   type KeyStatsMap,
+  makeKeyStatsMap,
   makeSummaryStats,
   type Result,
+  speedToTime,
   type SummaryStats,
 } from "@keybr/result";
+import {
+  booleanProp,
+  numberProp,
+  type Settings,
+  useSettings,
+} from "@keybr/settings";
 import { ExplainerBoundary, formatDuration } from "@keybr/widget";
 import { clsx } from "clsx";
 import { type ReactNode } from "react";
-import { FormattedMessage, useIntl } from "react-intl";
+import { useIntl } from "react-intl";
+
+const propAlphabetSize = numberProp("lesson.guided.alphabetSize", 0, {
+  min: 0,
+  max: 1,
+});
+const propRecoverKeys = booleanProp("lesson.guided.recoverKeys", false);
+const propTargetSpeed = numberProp("lesson.targetSpeed", 175, {
+  min: 75,
+  max: 750,
+});
 
 /*
  * Replaces `@keybr/page-profile/lib/ProfilePage.tsx` at bundle time (keybr-replacements.json, ISC-74).
@@ -46,9 +66,6 @@ export function ProfilePage(): ReactNode {
     <Screen>
       <ExplainerBoundary>
         <div className="gt-stack">
-          <div className={styles.controls}>
-            <ExplainProfile />
-          </div>
           <ResultGrouper>
             {(keyStatsMap) => <ProfileContent keyStatsMap={keyStatsMap} />}
           </ResultGrouper>
@@ -67,11 +84,18 @@ export function ProfileContent({
 }): ReactNode {
   const { publicUser } = usePageData();
   const { formatNumber } = useIntlNumbers();
+  const { settings } = useSettings();
+  const keyboard = useKeyboard();
+  const pack = activePack(settings);
   const { results } = keyStatsMap;
   const stats = makeSummaryStats(results);
   const dailyStatsMap = new DailyStatsMap(results);
-  const unlocked = [...keyStatsMap].filter((s) => s.samples.length > 0).length;
-  const totalLetters = keyStatsMap.letters.length;
+  const { unlocked, total: totalLetters } = countUnlockedLetters(
+    pack,
+    keyboard,
+    settings,
+    results,
+  );
 
   return (
     <div className="gt-stack">
@@ -88,34 +112,28 @@ export function ProfileContent({
       </BandAside>
 
       <SummaryBlock
-        title={
-          <FormattedMessage
-            id="t_All_Time_Statistics"
-            defaultMessage="All Time Statistics"
-          />
-        }
+        title="All time"
         label="Learn lessons"
         stats={stats}
         large={true}
       />
 
       <SummaryBlock
-        title={
-          <FormattedMessage
-            id="t_Statistics_for_Today"
-            defaultMessage="Statistics for Today"
-          />
-        }
+        title="Today"
         stats={dailyStatsMap.today.stats}
         large={false}
       />
 
       <div className="gt-two">
         <RecentSpeedAccuracyChart results={results} />
-        <SpeedByKeyBars keyStatsMap={keyStatsMap} />
+        <SpeedByKeyBars keyStatsMap={keyStatsMap} pack={pack} />
       </div>
 
       <div className={styles.details}>
+        <div className={styles.controls}>
+          <ExplainProfile />
+        </div>
+
         <AccuracyStreaksSection results={results} />
 
         <HistogramsSection stats={stats} />
@@ -184,7 +202,9 @@ function SummaryBlock({
             id: "t_Top_speed",
             defaultMessage: "Top speed",
           })}
-          value={speed.max > 0 ? formatSpeed(speed.max) : "N/A"}
+          value={
+            speed.max > 0 ? formatSpeed(speed.max, { unit: false }) : "N/A"
+          }
         />
         <Readout
           large={large}
@@ -192,7 +212,9 @@ function SummaryBlock({
             id: "t_Average_speed",
             defaultMessage: "Average speed",
           })}
-          value={speed.avg > 0 ? formatSpeed(speed.avg) : "N/A"}
+          value={
+            speed.avg > 0 ? formatSpeed(speed.avg, { unit: false }) : "N/A"
+          }
         />
         <Readout
           large={large}
@@ -341,7 +363,7 @@ function ChartCard({
         </li>
       </ul>
 
-      <div className="gt-chart__plot">
+      <div className="gt-chart__plot" dir="ltr">
         <div className="gt-chart__axis" aria-hidden="true">
           {speedTicks.map((tick, i) => (
             <span key={i}>{tick}</span>
@@ -386,7 +408,7 @@ function ChartCard({
         </div>
       </div>
 
-      <div className="gt-chart__x">
+      <div className="gt-chart__x" dir="ltr">
         <span>Lesson {startIndex}</span>
         <span>Lesson {endIndex}</span>
       </div>
@@ -396,16 +418,32 @@ function ChartCard({
 
 function SpeedByKeyBars({
   keyStatsMap,
+  pack,
 }: {
   readonly keyStatsMap: KeyStatsMap;
+  readonly pack: Pack;
 }): ReactNode {
   const { speedUnit, formatSpeed } = useFormatter();
+  const unlockIndex = new Map<number, number>();
+  let pos = 0;
+  for (const ch of pack.letterOrder) {
+    const cp = ch.codePointAt(0);
+    if (cp != null && !unlockIndex.has(cp)) {
+      unlockIndex.set(cp, pos++);
+    }
+  }
   const entries = [...keyStatsMap]
     .filter((s) => s.timeToType != null && s.timeToType > 0)
     .map((s) => ({
+      codePoint: s.letter.codePoint,
       label: s.letter.label,
       cpm: 60_000 / s.timeToType!,
-    }));
+    }))
+    .sort(
+      (a, b) =>
+        (unlockIndex.get(a.codePoint) ?? Number.POSITIVE_INFINITY) -
+        (unlockIndex.get(b.codePoint) ?? Number.POSITIVE_INFINITY),
+    );
   const maxCpm = Math.max(1, ...entries.map((e) => e.cpm));
 
   return (
@@ -421,7 +459,7 @@ function SpeedByKeyBars({
           <p className="gt-hint">No per-key speeds yet.</p>
         </div>
       ) : (
-        <ul className="gt-card gt-card--plain gt-bars">
+        <ul className={clsx("gt-card gt-card--plain gt-bars", styles.bars)}>
           {entries.map(({ label, cpm }) => (
             <li key={label}>
               <span>{label}</span>
@@ -435,6 +473,80 @@ function SpeedByKeyBars({
       )}
     </section>
   );
+}
+
+/**
+ * Computes the real guided-lesson unlocked letter count using the same rule as Keybr's `GuidedLesson.update`:
+ * starts at 6 of the pack's keyboard-supported letters and unlocks the next letter when all previous included
+ * letters reach target speed (independent of Profile's character-class filter).
+ */
+export function countUnlockedLetters(
+  pack: Pack,
+  keyboard: Keyboard,
+  settings: Settings,
+  results: readonly Result[],
+): { readonly unlocked: number; readonly total: number } {
+  const codePoints = keyboard.getCodePoints();
+  const letters: KeyStatsMap["letters"][number][] = [];
+  for (const [ch, count] of pack.info.letters) {
+    const codePoint = ch.codePointAt(0)!;
+    if (codePoints.has(codePoint)) {
+      letters.push({
+        codePoint,
+        f: count,
+        label: ch.toUpperCase(),
+      } as KeyStatsMap["letters"][number]);
+    }
+  }
+  const total = letters.length;
+  if (total === 0) {
+    return { unlocked: 0, total: 0 };
+  }
+
+  const alphabetSize = settings.get(propAlphabetSize);
+  const recoverKeys = settings.get(propRecoverKeys);
+  const targetTime = speedToTime(settings.get(propTargetSpeed));
+  const confidenceOf = (timeToType: number | null): number =>
+    timeToType != null && Number.isFinite(timeToType) && timeToType > 0
+      ? targetTime / timeToType
+      : 0;
+
+  const letterStats = makeKeyStatsMap(letters, results);
+  const minSize = 6;
+  const maxSize = minSize + Math.round((total - minSize) * alphabetSize);
+
+  const included: {
+    readonly confidence: number;
+    readonly bestConfidence: number;
+  }[] = [];
+
+  for (const letter of letters) {
+    const stats = letterStats.get(letter);
+    const confidence = confidenceOf(stats.timeToType);
+    const bestConfidence = confidenceOf(stats.bestTimeToType);
+
+    if (included.length < minSize || included.length < maxSize) {
+      included.push({ confidence, bestConfidence });
+      continue;
+    }
+
+    if (bestConfidence >= 1) {
+      included.push({ confidence, bestConfidence });
+      continue;
+    }
+
+    if (recoverKeys) {
+      if (included.every((k) => k.confidence >= 1)) {
+        included.push({ confidence, bestConfidence });
+      }
+    } else {
+      if (included.every((k) => k.bestConfidence >= 1)) {
+        included.push({ confidence, bestConfidence });
+      }
+    }
+  }
+
+  return { unlocked: included.length, total };
 }
 
 function formatTypedTime(ms: number): string {

@@ -22,7 +22,6 @@ export function TranslationsPage() {
         <BandAside>
           <p>{copy.intro}</p>
         </BandAside>
-        <p className="gt-lead">{copy.intro}</p>
         <ul className={clsx("gt-stack", styles.packs)} aria-label="Packs">
           {copy.packs.map(({ id, license, sourceUrl }) => {
             const pack = Pack.ALL.get(id);

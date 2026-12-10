@@ -2,7 +2,10 @@ import { type Context, type Middleware, type Next } from "@fastr/core";
 import { NotFoundError } from "@fastr/errors";
 import { flaggedRoutes } from "@gutentype/content";
 import { Logger } from "@keybr/logger";
-import { ThemePrefs } from "@keybr/themes";
+import { View } from "@keybr/pages-server";
+import { staticTheme, ThemeContext, ThemePrefs } from "@keybr/themes";
+import { createElement } from "react";
+import { ErrorPage } from "./ErrorPage.tsx";
 import { ensureDatabase } from "./schema.ts";
 
 /** Keybr's keybr.com privacy policy and terms of service: Gutentype's `/privacy` replaces them, always. */
@@ -48,6 +51,11 @@ function readThemePrefs(ctx: Context): ThemePrefs {
   return ThemePrefs.deserialize(cookie);
 }
 
+function acceptsHtml(ctx: Context): boolean {
+  const accept = ctx.request.headers.get("accept");
+  return accept != null && /\btext\/html\b/i.test(accept);
+}
+
 /**
  * Runs before Keybr's routes: switched-off routes answer 404 (multiplayer and highscores by env flag, default off;
  * Keybr's legal pages always), and the Gutentype tables and sqlite pragmas are in place before the first request.
@@ -70,14 +78,38 @@ export function gutentypeGate(): Middleware<any> {
       if (
         ctx.state.router == null &&
         ctx.response.body == null &&
-        !ctx.response.res.headersSent
+        !ctx.response.res.headersSent &&
+        (ctx.request.method === "GET" || ctx.request.method === "HEAD") &&
+        acceptsHtml(ctx)
       ) {
-        throw new NotFoundError();
+        const theme = readThemePrefs(ctx);
+        const view = ctx.container.get(View);
+        ctx.response.status = 404;
+        ctx.response.type = "text/html";
+        ctx.response.headers.set("Cache-Control", "private, no-store");
+        ctx.response.body =
+          ctx.request.method === "HEAD"
+            ? ""
+            : view.renderPage(
+                createElement(
+                  ThemeContext.Provider,
+                  { value: staticTheme(theme) },
+                  createElement(ErrorPage, {
+                    error: {
+                      status: 404,
+                      message: "Not Found",
+                      expose: true,
+                      theme,
+                    },
+                  }),
+                ),
+              );
       }
     } catch (err: any) {
       if (err != null && typeof err === "object" && !("theme" in err)) {
         err.theme = readThemePrefs(ctx);
       }
+      ctx.response.headers.set("Cache-Control", "private, no-store");
       throw err;
     }
   };

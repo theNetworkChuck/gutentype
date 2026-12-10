@@ -4,7 +4,8 @@
  * ISC-45 nothing reaches the ads package or the Paddle checkout; ISC-4 no third-party host is named;
  * ISC-62 the donate page never mentions a surplus.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 import { test } from "node:test";
 import {
   donateCopy,
@@ -14,6 +15,7 @@ import {
   tagline,
   translationsCopy,
 } from "@gutentype/content";
+import { ErrorPage } from "@gutentype/server/lib/ErrorPage.tsx";
 import { equal } from "rich-assert";
 
 const pagesLib = new URL("../../gutentype-pages/lib/", import.meta.url);
@@ -140,5 +142,21 @@ test("ISC-45: nothing in the shell reaches the ads package, the Paddle checkout 
 test("ISC-4: the Shell lane names no outside host", () => {
   for (const url of [...sources, ...keybrEdits]) {
     equal(/https?:\/\//.test(code(url)), false, url.pathname);
+  }
+});
+
+test("ISC-74: server ErrorPage carries its positive swap marker and root/lib/index.js includes it when built", () => {
+  equal(ErrorPage.displayName, "GutentypeErrorPage");
+  const serverBundle = resolve(
+    import.meta.dirname,
+    "../../../root/lib/index.js",
+  );
+  if (existsSync(serverBundle)) {
+    const content = readFileSync(serverBundle, "utf-8");
+    equal(
+      content.includes("GutentypeErrorPage"),
+      true,
+      "root/lib/index.js lacks GutentypeErrorPage marker",
+    );
   }
 });
