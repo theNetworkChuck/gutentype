@@ -47,6 +47,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+:root .gt-lead,
+:root .gt-hint,
+:root .gt-crumbs,
+:root .gt-h2,
+:root .gt-notice,
+:root .gt-legend {
+  margin: 0;
+}
+
 .gt-lead {
   max-inline-size: 64ch;
   font: 400 17px / 1.5 var(--sans);
@@ -287,6 +296,7 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+  max-inline-size: 100%;
   border: 1.5px solid var(--edge);
   border-radius: var(--r-sm);
   color: var(--ink);
@@ -298,6 +308,8 @@
 
   @media (max-width: 760px) {
     min-block-size: 40px;
+    text-align: center;
+    white-space: normal;
   }
 
   &:hover {
