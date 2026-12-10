@@ -38,7 +38,7 @@ export function GutentypeBand({ path }: { readonly path: string }): ReactNode {
   const label = translationLabel(pack);
   const { kicker, title } = bookBand(pack, params) ?? {
     kicker: null,
-    title: names[path] ?? keybrName(path) ?? "Page not found",
+    title: names[path] ?? keybrName(path) ?? "Page not found.",
   };
   return (
     <header className="gt-band gt-screen" data-gt="band">

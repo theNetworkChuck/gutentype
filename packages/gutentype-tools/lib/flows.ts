@@ -343,6 +343,8 @@ export const flows: readonly Flow[] = [
     proof: "The practice text grows, and the choice survives a reload.",
     run: async (visit) => {
       await visit.learn();
+      const size = `parseFloat(getComputedStyle(${one("div[dir]")}).fontSize)`;
+      const first = await visit.page.evaluate<number>(size);
       await visit.pressIcon("Switch the current interface layout");
       await delay(500);
       await visit.check(
@@ -350,10 +352,7 @@ export const flows: readonly Flow[] = [
         `localStorage.getItem("prefs.practice.view") !== null`,
       );
       await visit.learn();
-      await visit.check(
-        "the line is bigger",
-        `parseFloat(getComputedStyle(${one("div[dir]")}).fontSize) > 2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize)`,
-      );
+      await visit.check("the line is bigger", `${size} > ${first}`);
     },
   },
   {
@@ -550,7 +549,7 @@ export const flows: readonly Flow[] = [
         await visit.check("the menu opens", `${items}.length > 10`);
       };
       await visit.learn();
-      await openMenu("Ubuntu Mono");
+      await openMenu("IBM Plex Mono (Medium)");
       // Not a mouse click: the long menu scrolls back to the current font whenever the page redraws.
       await visit.page.evaluate(
         `${items}.find((e) => e.textContent.trim() === "Roboto Mono").click()`,

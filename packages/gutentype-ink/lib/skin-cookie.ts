@@ -35,7 +35,8 @@ export function keepEverywhere(): void {
 
 /** An old copy left under one folder answers for that folder alone: drops it, and shows what every other page shows. */
 export function dropStrayCopies(): void {
-  if (copies().length > 1) {
+  // The server's own tests load this package too, with no page around it.
+  if (typeof document !== "undefined" && copies().length > 1) {
     dropBelowTheTop();
     const [kept] = copies();
     if (kept != null) {
