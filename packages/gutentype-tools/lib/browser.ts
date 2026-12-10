@@ -193,6 +193,8 @@ export class Browser {
     await page.call("Page.enable");
     await page.call("Runtime.enable");
     await page.call("Emulation.setFocusEmulationEnabled", { enabled: true });
+    // Like a phone, and like a desktop browser's overlay scrollbars: the page is as wide as the window.
+    await page.call("Emulation.setScrollbarsHidden", { hidden: true });
     await page.resize(viewport);
     return page;
   }
@@ -378,7 +380,10 @@ export class Page {
     return {
       x: 0,
       y: 0,
-      width: cssLayoutViewport.clientWidth,
+      width: Math.max(
+        cssLayoutViewport.clientWidth,
+        Math.ceil(cssContentSize.width),
+      ),
       height: Math.ceil(cssContentSize.height),
       scale: 1,
     };

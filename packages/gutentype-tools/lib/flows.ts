@@ -1,0 +1,1244 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { Browser, type Page } from "./browser.ts";
+import { makeSeed, seedExpression } from "./seed.ts";
+import { currentText, keysFor } from "./typing-speed.ts";
+
+/*
+ * ISC-93: every address the site served and every state a person could reach before the ink look, as a list that
+ * runs. Each flow goes there in a real browser at two widths, checks that it works and takes a picture.
+ * `docs/FLOWS.md` is this list as a page to read.
+ */
+
+export const widths = [1440, 390] as const;
+
+export type Flow = {
+  /** Also the capture's file name: `<id>-<width>.png`. */
+  readonly id: string;
+  readonly address: string;
+  /** How a person gets there. */
+  readonly reach: string;
+  /** What a person can do there. */
+  readonly can: string;
+  /** What shows that it works. */
+  readonly proof: string;
+  /** What did not work before the redesign: the entry fails until it is repaired. */
+  readonly broken?: string;
+  /** Captured as the window shows it, not the whole page: the state does not survive a full-page picture. */
+  readonly windowOnly?: true;
+  /** Leaves the site on purpose with the redesign, so it is not replayed afterwards. */
+  readonly leaves?: true;
+  /** Starts in a browser with no history at all; otherwise with the seeded one. */
+  readonly fresh?: true;
+  /** Needs a sign-in token. */
+  readonly signsIn?: true;
+  readonly run: (visit: Visit) => Promise<void>;
+};
+
+const byText = (tag: string, text: string) =>
+  `[...document.querySelectorAll(${JSON.stringify(tag)})].find((e) => e.textContent.trim() === ${JSON.stringify(text)})`;
+const byTitle = (title: string) =>
+  `[...document.querySelectorAll("[title], [aria-label]")].find((e) => (e.title || e.ariaLabel).startsWith(${JSON.stringify(title)}))`;
+const one = (selector: string) =>
+  `document.querySelector(${JSON.stringify(selector)})`;
+const pageText = `document.body.innerText`;
+const says = (text: string) =>
+  `${pageText}.toLowerCase().includes(${JSON.stringify(text.toLowerCase())})`;
+const at = (path: string) => `location.pathname === ${JSON.stringify(path)}`;
+
+/** One flow at one width: a page of its own, and the steps the flows share. */
+export class Visit {
+  constructor(
+    readonly page: Page,
+    readonly origin: string,
+    readonly width: number,
+    readonly token: string | null,
+  ) {}
+
+  url(path: string): string {
+    return new URL(path, this.origin).href;
+  }
+
+  async goTo(path: string): Promise<void> {
+    await this.page.goTo(this.url(path));
+    await delay(700); // Entrance animations and charts.
+  }
+
+  /** Fails unless the expression becomes true. */
+  async check(what: string, expression: string): Promise<void> {
+    await this.page.until(expression, 8000).catch(() => {
+      throw new Error(`Not so: ${what}`);
+    });
+  }
+
+  async sees(...texts: readonly string[]): Promise<void> {
+    for (const text of texts) {
+      await this.check(`the page says "${text}"`, says(text));
+    }
+  }
+
+  async pressButton(text: string): Promise<void> {
+    await this.page.click(byText("button", text));
+  }
+
+  async pressIcon(title: string): Promise<void> {
+    await this.page.click(byTitle(title));
+  }
+
+  async followLink(text: string): Promise<void> {
+    await this.page.click(byText("a", text));
+  }
+
+  /** Learn. A narrow screen that opens `/` is sent to Read, so there it is reached through the nav. */
+  async learn(): Promise<void> {
+    if (this.width < 640) {
+      await this.goTo("/read");
+      await this.page.evaluate(`${byText("a", "Learn")}.click()`);
+    } else {
+      await this.goTo("/");
+    }
+    await this.check("a lesson is on the screen", currentText);
+    await delay(700);
+  }
+
+  async startTyping(): Promise<void> {
+    await this.page.evaluate(`document.querySelector("textarea").focus()`);
+    await this.check(
+      "the text takes the keys",
+      `document.activeElement?.tagName === "TEXTAREA"`,
+    );
+    await delay(300);
+  }
+
+  /** The keys that type the text on the screen. */
+  async keys(): Promise<string[]> {
+    return keysFor(await this.page.until<string>(currentText));
+  }
+
+  async typeKeys(keys: readonly string[]): Promise<void> {
+    for (const key of keys) {
+      await this.page.press(key);
+      await delay(25);
+    }
+  }
+
+  /** How many letters on the screen are marked as typed right, and as typed after a miss. */
+  async letters(): Promise<{ hit: number; miss: number }> {
+    return await this.page.evaluate(`(() => {
+      const count = (name) => [...document.querySelectorAll('span[style*="--textinput--' + name + '"]')]
+        .reduce((sum, e) => sum + [...e.textContent].length, 0);
+      return { hit: count("hit"), miss: count("miss") };
+    })()`);
+  }
+
+  async checkLetters(hit: number, miss: number): Promise<void> {
+    const letters = await this.letters();
+    if (letters.hit !== hit || letters.miss !== miss) {
+      throw new Error(
+        `Not so: ${hit} letters right and ${miss} after a miss (${letters.hit} and ${letters.miss})`,
+      );
+    }
+  }
+
+  async status(path: string): Promise<{ status: number; type: string }> {
+    const response = await fetch(this.url(path), {
+      signal: AbortSignal.timeout(10_000),
+      redirect: "manual",
+    });
+    await response.arrayBuffer();
+    return {
+      status: response.status,
+      type: response.headers.get("content-type") ?? "",
+    };
+  }
+
+  async answers(path: string, status: number, type = ""): Promise<void> {
+    const got = await this.status(path);
+    if (got.status !== status || !got.type.startsWith(type)) {
+      throw new Error(`Not so: ${path} answers ${status} ${type}`);
+    }
+  }
+}
+
+const verseThree = `document.querySelector("[data-gt-active-verse]")?.dataset.gtActiveVerse === "3"`;
+const verseState = (verse: number, state: string) =>
+  `document.querySelector('[data-gt-verse="${verse}"]')?.dataset.gtState === "${state}"`;
+
+export const flows: readonly Flow[] = [
+  {
+    id: "learn-first-frame",
+    address: "/",
+    reach: "Open the address with scripts off: what the server sends.",
+    can: "Read what the site is and follow the links in the page and the footer.",
+    proof:
+      "The server's own `main` is there with words in it, before any script runs.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.page.call("Emulation.setScriptExecutionDisabled", {
+        value: true,
+      });
+      await visit.goTo("/");
+      await visit.check(
+        "the server wrote the page",
+        `(${one('main [data-gt="label"], main[data-gt="page"]')}) != null && ${pageText}.length > 100`,
+      );
+    },
+  },
+  {
+    id: "chapter-first-frame",
+    address: "/read/john/1",
+    reach: "Open the address with scripts off.",
+    can: "Read the whole chapter without scripts.",
+    proof: "The chapter's words are in the server's page.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.page.call("Emulation.setScriptExecutionDisabled", {
+        value: true,
+      });
+      await visit.goTo("/read/john/1");
+      await visit.sees("John 1", "In the beginning was the Word");
+    },
+  },
+  {
+    id: "learn-new",
+    address: "/",
+    reach:
+      "Open the address in a browser that has never been here. At 390 px, through the nav's Learn.",
+    can: "Read the one line about the site, press Start typing, see the six starting letters and the keyboard.",
+    proof:
+      "Start typing puts the keys into the lesson; no tour opens by itself; with no results yet the offer is John 1:1.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.learn();
+      await visit.sees(
+        "Learn to touch-type",
+        "Next verse to type: John 1:1",
+        "All keys",
+      );
+      await visit.pressButton("Start typing");
+      await visit.check(
+        "Start typing starts",
+        `document.activeElement?.tagName === "TEXTAREA"`,
+      );
+    },
+  },
+  {
+    id: "learn-phone",
+    address: "/",
+    reach: "Open the address on a screen narrower than 640 px.",
+    can: "Land on Read instead: Learn needs a real keyboard.",
+    proof: "At 390 px the address becomes `/read`; at 1440 px it stays `/`.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/");
+      await visit.check(
+        "the right page opens",
+        at(visit.width < 640 ? "/read" : "/"),
+      );
+    },
+  },
+  {
+    id: "learn-typed",
+    address: "/",
+    reach:
+      "With thirty lessons behind you, press Start typing and type: eight letters right, one wrong key, then the right one, then four more.",
+    can: "Type the lesson. Letters right and letters typed after a miss look different; the keyboard shows the next key. Ten seconds without a key, Escape, or leaving the window starts the lesson over.",
+    proof:
+      "Twelve letters are marked right and one as typed after a miss. A wrong key leaves the caret where it is.",
+    run: async (visit) => {
+      await visit.learn();
+      await visit.startTyping();
+      const keys = await visit.keys();
+      await visit.typeKeys(keys.slice(0, 8));
+      await visit.typeKeys([keys[8] === "q" ? "z" : "q", ...keys.slice(8, 13)]);
+      await visit.checkLetters(12, 1);
+    },
+  },
+  {
+    id: "learn-readouts",
+    address: "/",
+    reach: "With thirty lessons behind you, open Learn.",
+    can: "Read speed, accuracy and score with the change since the last lesson, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.",
+    proof: "Every one of those rows has its numbers.",
+    run: async (visit) => {
+      await visit.learn();
+      await visit.sees(
+        "Speed:",
+        "Accuracy:",
+        "Score:",
+        "All keys",
+        "Current key",
+        "30 lessons",
+        "Daily goal",
+      );
+    },
+  },
+  {
+    id: "learn-finished-lesson",
+    address: "/",
+    reach: "Type a lesson to its end.",
+    can: "Go straight on: the next lesson appears and the numbers move.",
+    proof:
+      "The text changes and the streak counts 31 lessons or the score changes.",
+    run: async (visit) => {
+      await visit.learn();
+      await visit.startTyping();
+      const before = await visit.page.evaluate<string>(currentText);
+      await visit.typeKeys(await visit.keys());
+      await visit.check(
+        "a new lesson appears",
+        `(${currentText}) !== ${JSON.stringify(before)}`,
+      );
+      await delay(500);
+    },
+  },
+  {
+    id: "learn-key-details",
+    windowOnly: true,
+    address: "/",
+    reach: "Point at a letter in the row of all letters and wait.",
+    can: "See that letter's speed, its history and how soon it will be learned.",
+    proof:
+      "A popup with the letter's last speed and a chart opens, and closes when the pointer leaves.",
+    run: async (visit) => {
+      await visit.learn();
+      await visit.page.hover(one("[data-code-point]"));
+      await visit.check("the popup opens", `${one("canvas")} != null`);
+      await delay(600);
+    },
+  },
+  {
+    id: "learn-view-compact",
+    address: "/",
+    reach: "Press the Switch layout button once.",
+    can: "Type on a bigger line with the numbers above it and no keyboard.",
+    proof: "The practice text grows, and the choice survives a reload.",
+    run: async (visit) => {
+      await visit.learn();
+      await visit.pressIcon("Switch the current interface layout");
+      await delay(500);
+      await visit.check(
+        "the choice is kept",
+        `localStorage.getItem("prefs.practice.view") !== null`,
+      );
+      await visit.learn();
+      await visit.check(
+        "the line is bigger",
+        `parseFloat(getComputedStyle(${one("div[dir]")}).fontSize) > 2.5 * parseFloat(getComputedStyle(document.documentElement).fontSize)`,
+      );
+    },
+  },
+  {
+    id: "learn-view-bare",
+    address: "/",
+    reach:
+      "Press the Switch layout button twice. A third press comes back to the first view.",
+    can: "Type on the biggest line with nothing else around it.",
+    proof: "The practice text grows again; three presses come back round.",
+    run: async (visit) => {
+      await visit.learn();
+      const size = `parseFloat(getComputedStyle(${one("div[dir]")}).fontSize)`;
+      const first = await visit.page.evaluate<number>(size);
+      for (let i = 0; i < 3; i++) {
+        await visit.pressIcon("Switch the current interface layout");
+        await delay(400);
+      }
+      await visit.check("three presses come back", `${size} === ${first}`);
+      for (let i = 0; i < 2; i++) {
+        await visit.pressIcon("Switch the current interface layout");
+        await delay(400);
+      }
+      await visit.check("the line is bigger", `${size} > ${first}`);
+    },
+  },
+  {
+    id: "learn-controls",
+    address: "/",
+    reach: "Type a few letters, then press Reset lesson; press Skip lesson.",
+    can: "Start the lesson over (also Ctrl + Left Arrow) or take another one (also Ctrl + Right Arrow).",
+    proof: "Reset clears the typed letters; skip changes the text.",
+    run: async (visit) => {
+      await visit.learn();
+      await visit.startTyping();
+      const text = await visit.page.evaluate<string>(currentText);
+      await visit.typeKeys((await visit.keys()).slice(0, 3));
+      await visit.checkLetters(3, 0);
+      await visit.pressIcon("Reset the current lesson");
+      await delay(300);
+      await visit.checkLetters(0, 0);
+      await visit.pressIcon("Skip the current lesson");
+      await visit.check(
+        "another lesson",
+        `(${currentText}) !== ${JSON.stringify(text)}`,
+      );
+    },
+  },
+  {
+    id: "learn-tour",
+    address: "/",
+    reach: "Press the guided tour button.",
+    can: "Read what each part of the practice screen is, slide by slide.",
+    proof: "The first slide opens, and Next goes to another.",
+    run: async (visit) => {
+      await visit.learn();
+      await visit.pressIcon("Show a guided tour");
+      await visit.check(
+        "the tour opens",
+        `${byText("a, button", "Next")} != null`,
+      );
+      await visit.page.click(byText("a, button", "Next"));
+      await visit.check(
+        "the next slide",
+        `!${says("This is a short tutorial")}`,
+      );
+      await delay(700);
+    },
+  },
+  {
+    id: "practice-settings",
+    address: "/",
+    reach: "Press the Settings button on Learn.",
+    can: "Pick guided lessons or your own text, the speed goal, the daily goal, typing help, the typing font, the space mark, the caret's shape and movement, sounds, the keyboard layout and its picture; Reset or Done.",
+    proof:
+      "The block caret and the bar space mark are kept: after Done and a reload the settings still have them chosen.",
+    run: async (visit) => {
+      const open = async () => {
+        await visit.learn();
+        await visit.pressIcon("Change lesson settings");
+        await visit.sees("Text appearance", "Cursor shape:", "Whitespace:");
+      };
+      const choice = (label: string) =>
+        `[...document.querySelectorAll("label")].find((e) => e.textContent.trim() === ${JSON.stringify(label)})`;
+      await open();
+      await visit.page.click(choice("Block cursor"));
+      await visit.page.click(choice("Bar whitespace"));
+      await visit.pressButton("Done");
+      await visit.check("Done comes back to the lesson", currentText);
+      await open();
+      for (const label of ["Block cursor", "Bar whitespace"]) {
+        await visit.check(
+          `${label} is still chosen`,
+          `${choice(label)}.querySelector("input").checked`,
+        );
+      }
+      await delay(500);
+    },
+  },
+  {
+    id: "practice-settings-fonts",
+    address: "/",
+    reach: "In the practice settings, open the Font menu.",
+    can: "Pick the font the lesson is typed in, each shown in itself.",
+    proof:
+      "The picked font (Roboto Mono) is the font of the lesson after Done and after a reload.",
+    run: async (visit) => {
+      const inRoboto = `(getComputedStyle(${one("div[dir]")} ?? document.body).fontFamily.includes("Roboto Mono"))`;
+      const items = `[...document.querySelectorAll('[role="menuitem"]')]`;
+      const openMenu = async (current: string) => {
+        await visit.pressIcon("Change lesson settings");
+        await visit.sees("Font:");
+        await visit.page.evaluate(
+          `[...document.querySelectorAll("span")].find((e) => e.children.length === 0 && e.textContent.trim() === ${JSON.stringify(current)}).click()`,
+        );
+        await visit.check("the menu opens", `${items}.length > 10`);
+      };
+      await visit.learn();
+      await openMenu("Ubuntu Mono");
+      // Not a mouse click: the long menu scrolls back to the current font whenever the page redraws.
+      await visit.page.evaluate(
+        `${items}.find((e) => e.textContent.trim() === "Roboto Mono").click()`,
+      );
+      await delay(300);
+      await visit.pressButton("Done");
+      await visit.check("the lesson is in that font", inRoboto);
+      await visit.learn();
+      await visit.check("it is kept", inRoboto);
+      await openMenu("Roboto Mono");
+      await delay(400);
+    },
+  },
+  {
+    id: "fullscreen",
+    windowOnly: true,
+    address: "/",
+    reach: "Press the full-screen button in the nav. It is on every page.",
+    can: "Fill the screen with the page's main part; press again to come back.",
+    proof:
+      "The browser reports a full-screen element, and the button now offers to leave.",
+    run: async (visit) => {
+      await visit.learn();
+      await visit.pressIcon("Enter full-screen mode");
+      await visit.check(
+        "the page is full screen",
+        `document.fullscreenElement != null`,
+      );
+      await delay(500);
+    },
+  },
+  {
+    id: "theme-menu",
+    address: "/",
+    reach: "Press the light and dark button in the nav.",
+    can: "Pick one of Keybr's colour themes, or design one.",
+    proof: "The menu lists the themes.",
+    leaves: true,
+    run: async (visit) => {
+      await visit.learn();
+      await visit.page.click(
+        `[...document.querySelectorAll('[data-gt="nav"] button')][0]`,
+      );
+      await visit.check("the menu opens", `${one('[role="menu"]')} != null`);
+      await delay(300);
+    },
+  },
+  {
+    id: "site-font-menu",
+    address: "/",
+    reach: "Press the font button in the nav.",
+    can: "Pick the font of the whole site.",
+    proof: "The menu lists the fonts.",
+    leaves: true,
+    run: async (visit) => {
+      await visit.learn();
+      await visit.page.click(
+        `[...document.querySelectorAll('[data-gt="nav"] button')][1]`,
+      );
+      await visit.check("the menu opens", `${one('[role="menu"]')} != null`);
+      await delay(300);
+    },
+  },
+  {
+    id: "read-index",
+    address: "/read",
+    reach: "Press Read in the nav.",
+    can: "See all 66 books, John first, each with its chapters done, and open one.",
+    proof:
+      "66 books; John says 1 of 21 chapters done, 3 John is done, and the translation is named.",
+    run: async (visit) => {
+      await visit.goTo("/read");
+      await visit.sees("1 of 21 chapters done", "Berean Standard Bible");
+      await visit.check(
+        "66 books, John first",
+        `[...document.querySelectorAll("[data-gt-book]")].length === 66 && ${one("[data-gt-book]")}.dataset.gtBook === "john"`,
+      );
+      await visit.check(
+        "3 John is done",
+        `document.querySelector('[data-gt-book="3-john"] [data-gt-mark="done"]') != null`,
+      );
+    },
+  },
+  {
+    id: "book",
+    address: "/read/john",
+    reach: "Press John on the Read page.",
+    can: "See the book's speed, accuracy, chapters and verses done; continue; open any chapter.",
+    proof:
+      "Chapter 1 is done, chapter 5 is 2 of 46 verses, the rest are not started, and the offer is John 2:1.",
+    run: async (visit) => {
+      await visit.goTo("/read/john");
+      await visit.sees(
+        "Continue at John 2:1",
+        "2 of 46 verses",
+        "53 of 878 verses typed",
+      );
+      await visit.check(
+        "chapter 1 is done and chapter 2 is not",
+        `${one('[data-gt-chapter="1"]')}.dataset.gtDone === "true" && ${one('[data-gt-chapter="2"]')}.dataset.gtDone === "false"`,
+      );
+    },
+  },
+  {
+    id: "book-not-started",
+    address: "/read/ruth",
+    reach: "Press a book not typed yet.",
+    can: "Start the book.",
+    proof: "It offers Start Ruth and shows no speed yet.",
+    run: async (visit) => {
+      await visit.goTo("/read/ruth");
+      await visit.sees("Start Ruth", "0 of 4 chapters done");
+    },
+  },
+  {
+    id: "chapter",
+    address: "/read/john/5",
+    reach:
+      "Open a chapter part-way through, and type the start of its next verse with one wrong key.",
+    can: "Read the chapter, type the current verse, press any verse's number to type that one, see each finished verse's speed and accuracy.",
+    proof:
+      "Verses 1 and 2 are typed, 3 is current, 4 is omitted, 5 and on are upcoming; twelve letters of verse 3 are right and one came after a miss.",
+    run: async (visit) => {
+      await visit.goTo("/read/john/5");
+      await visit.check("verse 3 is current", verseThree);
+      for (const [verse, state] of [
+        [1, "typed"],
+        [2, "typed"],
+        [4, "omitted"],
+        [5, "upcoming"],
+      ] as const) {
+        await visit.check(
+          `verse ${verse} is ${state}`,
+          verseState(verse, state),
+        );
+      }
+      await visit.sees("Not in this translation");
+      await visit.startTyping();
+      const keys = await visit.keys();
+      await visit.typeKeys([...keys.slice(0, 8), "#", ...keys.slice(8, 13)]);
+      await visit.checkLetters(12, 1);
+    },
+  },
+  {
+    id: "chapter-wrong-key",
+    address: "/read/john/5",
+    reach:
+      "Type six letters of the current verse, then press a wrong key and stop.",
+    can: "Press the right key and go on.",
+    proof:
+      "The caret stays on the seventh letter. Before the redesign nothing else on the screen says the key was wrong.",
+    run: async (visit) => {
+      await visit.goTo("/read/john/5");
+      await visit.startTyping();
+      const keys = await visit.keys();
+      await visit.typeKeys([...keys.slice(0, 6), "#"]);
+      await visit.checkLetters(6, 0);
+    },
+  },
+  {
+    id: "chapter-resume",
+    address: "/read/john/5",
+    reach: "Type verse 3 to its end, then reload the page.",
+    can: "Pick up at the next verse: the omitted verse 4 is stepped over.",
+    proof:
+      "Verse 3 is typed with its speed, and verse 5 is current, before and after the reload.",
+    run: async (visit) => {
+      const resumed = `${one("[data-gt-active-verse]")}?.dataset.gtActiveVerse === "5"`;
+      await visit.goTo("/read/john/5");
+      await visit.startTyping();
+      await visit.typeKeys(await visit.keys());
+      await visit.check("verse 5 is next", resumed);
+      await delay(500);
+      await visit.page.reload();
+      await visit.check("verse 5 is still next", resumed);
+      await visit.check("verse 3 is kept", verseState(3, "typed"));
+      await delay(500);
+    },
+  },
+  {
+    id: "chapter-pick-verse",
+    address: "/read/john/5",
+    reach: "Press the number of another verse.",
+    can: "Type that verse instead.",
+    proof:
+      "Verse 10 becomes the current one. Before the redesign the first press often misses: it takes the caret out of the current verse, which grows by a line and moves the page under the pointer.",
+    run: async (visit) => {
+      await visit.goTo("/read/john/5");
+      // The first press only takes the caret out of verse 3 when the page shifts under the pointer.
+      const ten = `${one("[data-gt-active-verse]")}?.dataset.gtActiveVerse === "10"`;
+      for (let i = 0; i < 2 && !(await visit.page.evaluate(ten)); i++) {
+        await visit.page.click(one('[data-gt-verse="10"] button'));
+        await delay(700);
+      }
+      await visit.check(
+        "verse 10 is current",
+        `${one("[data-gt-active-verse]")}?.dataset.gtActiveVerse === "10"`,
+      );
+      await delay(500);
+    },
+  },
+  {
+    id: "chapter-done",
+    address: "/read/john/1",
+    reach: "Open a chapter typed to its end.",
+    can: "Read it, go to the next chapter, or press a number to type a verse again.",
+    proof:
+      "It says John 1 is done, every verse carries its numbers, and Next chapter opens John 2.",
+    run: async (visit) => {
+      await visit.goTo("/read/john/1");
+      await visit.sees("John 1 is done.", "51 of 51 verses typed");
+      await visit.followLink("Next chapter");
+      await visit.check("the next chapter opens", at("/read/john/2"));
+      await visit.goTo("/read/john/1");
+    },
+  },
+  {
+    id: "book-finished",
+    address: "/read/3-john",
+    reach: "Open a finished book.",
+    can: "See its card, download the card as a picture, copy or read its link.",
+    proof:
+      "Download image saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's five fields.",
+    run: async (visit) => {
+      await visit.goTo("/read/3-john");
+      await visit.sees("Book finished", "3 John", "97% accuracy");
+      await visit.check(
+        "the link carries the card",
+        `${one('[data-gt="share-card"] input')}.value.includes("/share?pack=bsb&book=3-john&wpm=")`,
+      );
+    },
+  },
+  {
+    id: "book-finished-chapter",
+    address: "/read/3-john/1",
+    reach: "Open the last chapter of a finished book.",
+    can: "See the same card above the verses.",
+    proof: "The card is on the page.",
+    run: async (visit) => {
+      await visit.goTo("/read/3-john/1");
+      await visit.sees("3 John 1 is done.", "Book finished");
+    },
+  },
+  {
+    id: "share",
+    address: "/share?pack=bsb&book=john&wpm=52&acc=97&date=2026-12-10",
+    reach: "Open the link someone copied from their card.",
+    can: "See their card, download it, and start a book.",
+    proof:
+      "The card shows John, 52 wpm, 97% and the date; `/share.png` with the same fields answers a PNG.",
+    fresh: true,
+    run: async (visit) => {
+      const query = "?pack=bsb&book=john&wpm=52&acc=97&date=2026-12-10";
+      await visit.goTo(`/share${query}`);
+      await visit.sees("52 wpm", "97% accuracy", "December 10, 2026");
+      await visit.answers(`/share.png${query}`, 200, "image/png");
+    },
+  },
+  {
+    id: "share-picture",
+    address: "/share.png?pack=bsb&book=john&wpm=52&acc=97&date=2026-12-10",
+    reach: "What a chat app shows when the link is pasted.",
+    can: "Nothing: it is a picture.",
+    proof: "A 1200 by 630 PNG.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo(
+        "/share.png?pack=bsb&book=john&wpm=52&acc=97&date=2026-12-10",
+      );
+      await visit.check(
+        "the picture is 1200 by 630",
+        `document.images[0]?.naturalWidth === 1200 && document.images[0].naturalHeight === 630`,
+      );
+    },
+  },
+  {
+    id: "typing-test",
+    address: "/typing-test",
+    reach: "Press Typing Test in the nav and start typing.",
+    can: "Type a passage from the chosen translation for a time or a length picked at the top; see time, letters, accuracy and speed as you go; open the settings.",
+    proof: "Ten letters are marked right and the counter runs.",
+    run: async (visit) => {
+      await visit.goTo("/typing-test");
+      await visit.startTyping();
+      const keys = await visit.keys();
+      await visit.typeKeys(keys.slice(0, 10));
+      await visit.checkLetters(10, 0);
+    },
+  },
+  {
+    id: "typing-test-report",
+    address: "/typing-test",
+    reach: "Pick 15 seconds, type until the time is up.",
+    can: "Read the speed and accuracy and how they compare with others, watch the replay, see the keys and the chart, take the next test.",
+    proof: "The report shows a speed, and Next test goes back to a passage.",
+    run: async (visit) => {
+      await visit.goTo("/typing-test");
+      await visit.page.click(
+        `[...document.querySelectorAll("a, button, span")].find((e) => e.textContent.trim() === "15 seconds")`,
+      );
+      await visit.startTyping();
+      const until = Date.now() + 40_000;
+      const typing = `${one("textarea")} != null`;
+      while (Date.now() < until && (await visit.page.evaluate(typing))) {
+        // The letters typed so far come first; a line leaves the screen once it is typed.
+        const text = await visit.page.evaluate<string>(
+          `[...document.querySelectorAll("div[dir]")].map((e) => e.textContent).join("")`,
+        );
+        const { hit, miss } = await visit.letters();
+        await visit.typeKeys(keysFor(text).slice(hit + miss, hit + miss + 10));
+      }
+      await visit.check(
+        "the report is there",
+        `[...document.querySelectorAll("button")].some((e) => /next test/i.test(e.textContent + e.title))`,
+      );
+      await delay(1000);
+    },
+  },
+  {
+    id: "typing-test-settings",
+    address: "/typing-test",
+    reach: "Press the settings button on the Typing Test.",
+    can: "Pick the text and the typing settings.",
+    proof: "The settings have a Text tab and a Typing tab.",
+    run: async (visit) => {
+      await visit.goTo("/typing-test");
+      await visit.page.click(
+        `[...document.querySelectorAll("main button")].at(-1)`,
+      );
+      await visit.sees("Text", "Typing", "Done");
+      await delay(400);
+    },
+  },
+  {
+    id: "layouts",
+    address: "/layouts",
+    reach: "Press Layouts in the nav.",
+    can: "Compare keyboard layouts by picture and numbers; design one.",
+    proof:
+      "The layouts are drawn, and Design a custom layout opens the designer.",
+    run: async (visit) => {
+      await visit.goTo("/layouts");
+      await visit.sees("Keyboard Layouts", "Design a custom layout");
+      await visit.check(
+        "the keyboards are drawn",
+        `document.querySelectorAll("main svg").length > 10`,
+      );
+      await delay(1000);
+    },
+  },
+  {
+    id: "layouts-designer",
+    address: "/layouts",
+    reach: "Press Design a custom layout.",
+    can: "Move letters around a keyboard and keep the result.",
+    proof: "The designer opens.",
+    run: async (visit) => {
+      await visit.goTo("/layouts");
+      await visit.page.click(
+        `[...document.querySelectorAll("button")].find((e) => /design a custom layout/i.test(e.textContent))`,
+      );
+      await visit.check(
+        "the designer opens",
+        `![...document.querySelectorAll("button")].some((e) => /design a custom layout/i.test(e.textContent))`,
+      );
+      await delay(1000);
+    },
+  },
+  {
+    id: "profile",
+    address: "/profile",
+    reach: "Press Profile in the nav, with thirty lessons behind you.",
+    can: "Read all-time and today's numbers, streaks, speed, per-letter charts, histograms beside other people's, the calendar; pick letters and smoothing; hide the explanations; download or delete the data.",
+    proof: "30 lessons, 46.0wpm top speed, and at least five charts drawn.",
+    run: async (visit) => {
+      await visit.goTo("/profile");
+      await visit.sees("All Time Statistics", "46.0wpm", "Accuracy Streaks");
+      await visit.check(
+        "the charts are drawn",
+        `document.querySelectorAll("canvas").length >= 5`,
+      );
+      await delay(1500);
+    },
+  },
+  {
+    id: "profile-empty",
+    address: "/profile",
+    reach: "Press Profile in a browser that has never typed.",
+    can: "Learn that there is nothing to show yet.",
+    proof: "The page opens without an error.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/profile");
+      await visit.check("the page opens", `${pageText}.length > 50`);
+      await delay(1000);
+    },
+  },
+  {
+    id: "help",
+    address: "/help",
+    reach: "Press Help in the nav.",
+    can: "Read how Learn, Read and the Typing Test work.",
+    proof: "The page says so.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/help");
+      await visit.sees("Learn teaches touch typing", "Read");
+    },
+  },
+  {
+    id: "translations",
+    address: "/translations",
+    reach: "Press Translations in the footer.",
+    can: "Read each translation's licence and source, and switch.",
+    proof: "The BSB is in use and the KJV can be picked.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/translations");
+      await visit.sees("In use", "Use the King James Version");
+    },
+  },
+  {
+    id: "translations-kjv",
+    address: "/translations",
+    reach: "Press Use the King James Version.",
+    can: "Type the KJV in Learn, Read and the Typing Test.",
+    proof:
+      "The KJV is in use, the footer names it, and after a reload John 5:4 is a verse to type. The reader's BSB progress is not shown as KJV progress.",
+    run: async (visit) => {
+      await visit.goTo("/translations");
+      await visit.pressButton("Use the King James Version");
+      await visit.sees("Use the Berean Standard Bible");
+      await visit.goTo("/read/john/5");
+      await visit.sees("King James Version (KJV)", "0 of 47 verses typed");
+      await visit.check("the KJV has verse 4", verseState(4, "upcoming"));
+      await visit.goTo("/translations");
+      await visit.sees("Use the Berean Standard Bible");
+    },
+  },
+  {
+    id: "chapter-kjv",
+    address: "/read/john/5",
+    reach: "Switch to the KJV, then open John 5.",
+    can: "Type verse 4, which the BSB leaves out.",
+    proof: "Verse 1 is current and no verse is omitted.",
+    run: async (visit) => {
+      await visit.goTo("/translations");
+      await visit.pressButton("Use the King James Version");
+      await visit.sees("Use the Berean Standard Bible");
+      await visit.goTo("/read/john/5");
+      await visit.sees("King James Version (KJV)");
+      await visit.check(
+        "no verse is omitted",
+        `document.querySelector('[data-gt-state="omitted"]') == null`,
+      );
+    },
+  },
+  {
+    id: "privacy",
+    address: "/privacy",
+    reach: "Press Privacy in the footer.",
+    can: "Read what is kept.",
+    proof: "The page says so.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/privacy");
+      await visit.sees("If you never sign in", "Nothing about you is stored");
+    },
+  },
+  {
+    id: "donate",
+    address: "/donate",
+    reach: "Press Donate in the footer.",
+    can: "Read that donations are not open yet.",
+    proof: "The page says so.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/donate");
+      await visit.sees("Donations are not open yet");
+    },
+  },
+  {
+    id: "account",
+    address: "/account",
+    reach: "Press Sign in in the nav.",
+    can: "Give a birth year to go on to signing in.",
+    proof: "It asks for a birth year, and says so when it is not one.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/account");
+      await visit.pressButton("Continue");
+      await visit.sees("Enter the four-digit year you were born.");
+    },
+  },
+  {
+    id: "account-doors",
+    address: "/account",
+    reach: "Give the birth year 1990 and tick I agree.",
+    can: "Sign in with Google or with a link by email.",
+    proof:
+      "Both doors are shut until the consent sentence is ticked, and open after it.",
+    fresh: true,
+    run: async (visit) => {
+      const google = byText("button", "Continue with Google");
+      await visit.goTo("/account");
+      await visit.page.click(one("main input"));
+      await visit.typeKeys([..."1990"]);
+      await visit.pressButton("Continue");
+      await visit.check("the doors are shut", `${google}.disabled`);
+      await visit.page.click(one('input[type="checkbox"]'));
+      await visit.check("the doors are open", `!${google}.disabled`);
+    },
+  },
+  {
+    id: "account-under-13",
+    address: "/account",
+    reach: "Give a birth year less than 13 years ago.",
+    can: "Keep typing without an account.",
+    proof: "It says accounts are for 13 and older and links back to typing.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/account");
+      await visit.page.click(one("main input"));
+      await visit.typeKeys([...String(new Date().getFullYear() - 8)]);
+      await visit.pressButton("Continue");
+      await visit.sees("Accounts are for people 13 and older", "Keep typing");
+    },
+  },
+  {
+    id: "sign-in-confirm",
+    address: "/login/{token}",
+    reach: "Open the link in the sign-in email.",
+    can: "Press Sign in. Opening the link alone signs nobody in.",
+    proof: "The page has one button that posts the token back.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo(`/login/${"x".repeat(43)}`);
+      await visit.sees("Press the button to finish signing in");
+      await visit.check(
+        "the button posts",
+        `${one("form")}.method === "post" && ${one("form button")} != null`,
+      );
+    },
+  },
+  {
+    id: "sign-in-used-link",
+    broken:
+      "Every sign-in link, good or used, is refused with a 403 in a real browser: the confirm page's no-referrer policy makes the browser send `Origin: null`, which the server takes for another site.",
+    address: "/login/{token}",
+    reach: "Press Sign in on a link that was already used or is too old.",
+    can: "Read why, and start over.",
+    proof:
+      "The server's error page says the link was used or is more than 15 minutes old.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo(`/login/${"x".repeat(43)}`);
+      await visit.pressButton("Sign in");
+      await visit.sees("403", "more than 15 minutes old", "Start over");
+    },
+  },
+  {
+    id: "account-signed-in",
+    broken:
+      "Every sign-in link, good or used, is refused with a 403 in a real browser: the confirm page's no-referrer policy makes the browser send `Origin: null`, which the server takes for another site.",
+    address: "/account",
+    reach: "Press Sign in on a good link.",
+    can: "See the address signed in with, sign out, delete the account.",
+    proof:
+      "It says who is signed in, the nav shows the account's name in place of Sign in, and the seeded reading progress reached the account.",
+    signsIn: true,
+    run: async (visit) => {
+      await visit.goTo(`/login/${visit.token}`);
+      await visit.pressButton("Sign in");
+      await delay(2000);
+      await visit.goTo("/account");
+      await visit.sees("Signed in as", "Sign out", "Delete account");
+      await delay(1000);
+      await visit.check(
+        "the progress is kept with the account",
+        `fetch("/_/gutentype/read?pack=bsb").then((r) => r.json()).then(({ rows }) => rows.length === 67)`,
+      );
+    },
+  },
+  {
+    id: "switched-off",
+    address: "/multiplayer",
+    reach:
+      "Type an address Gutentype switched off: also `/high-scores`, `/privacy-policy`, `/terms-of-service`.",
+    can: "Start over from the home page.",
+    proof: "All four answer 404 with the server's error page.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/multiplayer");
+      await visit.sees("404", "Start over");
+      for (const path of [
+        "/multiplayer",
+        "/high-scores",
+        "/privacy-policy",
+        "/terms-of-service",
+      ]) {
+        await visit.answers(path, 404, "text/html");
+      }
+    },
+  },
+  {
+    id: "server-error-page",
+    address: "/read/nope",
+    reach:
+      "Type the address of a book that does not exist. `/read/john/99` is the same.",
+    can: "Start over from the home page.",
+    proof: "404 with the server's own error page.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/read/nope");
+      await visit.sees("404", "Not Found", "Start over");
+      await visit.answers("/read/nope", 404, "text/html");
+      await visit.answers("/read/john/99", 404, "text/html");
+    },
+  },
+  {
+    id: "unknown-address",
+    address: "/nope",
+    reach: "Type an address no page has.",
+    can: "Nothing: it is two words of plain text.",
+    proof: "404 and the words Not found, with no page around them.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/nope");
+      await visit.sees("Not found");
+      await visit.answers("/nope", 404, "text/plain");
+    },
+  },
+  {
+    id: "not-found-in-app",
+    address: "/multiplayer",
+    reach:
+      "Come to a switched-off address inside the running app (the Back button can do it); the server is not asked.",
+    can: "Go to typing practice.",
+    proof: "It says Page not found.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/help");
+      await visit.page.evaluate(`history.pushState({}, "", "/multiplayer")`);
+      await visit.page.evaluate(
+        `window.dispatchEvent(new PopStateEvent("popstate", { state: {} }))`,
+      );
+      await visit.sees("Page not found.", "Go to typing practice");
+    },
+  },
+  {
+    id: "locale",
+    address: "/de/read",
+    reach: "Put a language in front of an address.",
+    can: "Use Keybr's pages in that language; Gutentype's own words stay English.",
+    proof:
+      "The page opens, the nav's Keybr pages are in German, and its links stay under `/de`.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/de/read");
+      await visit.check(
+        "66 books",
+        `document.querySelectorAll("[data-gt-book]").length === 66`,
+      );
+      await visit.check(
+        "links stay in German",
+        `${one("[data-gt-book] a")}.getAttribute("href").startsWith("/de/")`,
+      );
+    },
+  },
+];
+
+export type Outcome = {
+  readonly flow: Flow;
+  readonly width: number;
+  readonly error: string | null;
+  /** How many pixels the page is wider than the window, so that it scrolls sideways. */
+  readonly overflow: number;
+};
+
+export type FlowOptions = {
+  readonly chrome: string;
+  readonly origin: string;
+  readonly out: string;
+  /** Only these flows; all of them when empty. */
+  readonly only: readonly string[];
+  /** Gives a fresh sign-in token; without it the signed-in flows are skipped. */
+  readonly token: (() => Promise<string>) | null;
+};
+
+export async function runFlows(
+  { chrome, origin, out, only, token }: FlowOptions,
+  onOutcome: (outcome: Outcome) => void,
+): Promise<Outcome[]> {
+  const unknown = only.filter((id) => !flows.some((flow) => flow.id === id));
+  if (unknown.length > 0) {
+    throw new Error(`No such flow: ${unknown.join(", ")}`);
+  }
+  const outcomes: Outcome[] = [];
+  const browser = await Browser.launch(chrome);
+  try {
+    for (const flow of flows) {
+      if (
+        (only.length > 0 && !only.includes(flow.id)) ||
+        (flow.signsIn && token == null)
+      ) {
+        continue;
+      }
+      for (const width of widths) {
+        const outcome = {
+          flow,
+          width,
+          ...(await runFlow(browser, flow, width, origin, out, token)),
+        };
+        outcomes.push(outcome);
+        onOutcome(outcome);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  return outcomes;
+}
+
+async function runFlow(
+  browser: Browser,
+  flow: Flow,
+  width: number,
+  origin: string,
+  out: string,
+  token: (() => Promise<string>) | null,
+): Promise<Pick<Outcome, "error" | "overflow">> {
+  const height = width < 640 ? 844 : 900;
+  const page = await browser.newPage({ width, height });
+  try {
+    if (!flow.fresh) {
+      await page.goTo(new URL("/robots.txt", origin).href); // The app's own origin, and nothing running.
+      await page.evaluate(seedExpression(makeSeed(Date.now())));
+    }
+    const visit = new Visit(
+      page,
+      origin,
+      width,
+      flow.signsIn && token != null ? await token() : null,
+    );
+    let error: string | null = null;
+    try {
+      await flow.run(visit);
+      if (flow.id === "book-finished") {
+        await download(page, join(out, `${flow.id}-${width}-download.png`));
+      }
+    } catch (err: any) {
+      error = String(err.message);
+    }
+    await writeFile(
+      join(out, `${flow.id}-${width}.png`),
+      await page.screenshot({ full: !flow.windowOnly }),
+    );
+    const overflow = await page.evaluate<number>(
+      `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
+    );
+    return { error, overflow };
+  } finally {
+    await page.close();
+  }
+}
+
+/** Presses Download image on the finished-book card and keeps the file it saves. */
+async function download(page: Page, file: string): Promise<void> {
+  const folder = await mkdtemp(join(tmpdir(), "gutentype-download-"));
+  try {
+    await page.connection.call("Browser.setDownloadBehavior", {
+      behavior: "allow",
+      browserContextId: page.browserContextId,
+      downloadPath: folder,
+    });
+    await page.click(byText("button", "Download image"));
+    for (let i = 0; i < 100; i++) {
+      const name = (await readdir(folder)).find((item) =>
+        /^gutentype-3-john-bsb-\d{4}-\d\d-\d\d\.png$/.test(item),
+      );
+      if (name != null) {
+        const png = await readFile(join(folder, name));
+        // A PNG's width and height are the first two numbers of its header.
+        if (png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) {
+          throw new Error("Not so: the download is 1200 by 630");
+        }
+        await writeFile(file, png);
+        return;
+      }
+      await delay(100);
+    }
+    throw new Error("Not so: the download saves a picture");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}

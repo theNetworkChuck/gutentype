@@ -157,7 +157,7 @@ export function keyCosts(trace: readonly TraceEvent[]): KeyCost[] {
 }
 
 /** The text being typed now: the one line of text beside the hidden input that takes the keys. */
-const currentText = `(() => {
+export const currentText = `(() => {
   for (let e = document.querySelector("textarea"); e != null; e = e.parentElement) {
     const line = e.querySelector('div[dir]');
     if (line != null) return line.textContent;
