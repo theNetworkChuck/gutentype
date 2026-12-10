@@ -127,13 +127,14 @@ span[style*="--textinput--miss__color"][style*="background"] {
   text-decoration: line-through 2px;
 }
 
-/* The wrong key: set by the screen that heard it, cleared by the next right one. */
-[data-gt-miss] {
-  --textinput-cursor__color: var(--on-dark) !important;
-  --textinput-cursor__background-color: var(--hot) !important;
-}
-
+/*
+ * The wrong key: set by the screen that heard it, cleared by the next right one. The colors go on the caret itself,
+ * because the dark screen between the two sets its own.
+ */
 [data-gt-miss] span[style*="--textinput-cursor__background-color"] {
+  --textinput-cursor__color: var(--on-dark);
+  --textinput-cursor__background-color: var(--hot);
+
   outline: 3px double var(--on-dark);
   outline-offset: 1px;
 }
