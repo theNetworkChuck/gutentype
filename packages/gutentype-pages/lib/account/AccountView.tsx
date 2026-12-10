@@ -1,6 +1,7 @@
-import { PageName } from "@gutentype/ink";
+import { BandAside, PageName } from "@gutentype/ink";
 import { syncReadProgress } from "@gutentype/read";
 import { usePageData } from "@keybr/pages-shared";
+import { clsx } from "clsx";
 import * as styles from "./account.module.less";
 import { SignedIn } from "./SignedIn.tsx";
 import {
@@ -30,20 +31,29 @@ export function AccountView({
 }) {
   const { user } = usePageData();
   return (
-    <article className={styles.page} data-gt="page">
-      <PageName>Account</PageName>
-      {user != null ? (
-        <SignedIn user={user} service={service} />
-      ) : (
-        <>
+    <div className="gt-wrap gt-main">
+      <article className={clsx("gt-stack", styles.page)} data-gt="page">
+        <PageName>Account</PageName>
+        <BandAside>
           <p>
-            You do not need an account to type. Signing in only carries your
-            progress to your other devices.
+            {user != null
+              ? "Manage your account and synced progress."
+              : "Carry your progress to your other devices."}
           </p>
-          <SignInForm service={service} thisYear={thisYear} />
-        </>
-      )}
-    </article>
+        </BandAside>
+        {user != null ? (
+          <SignedIn user={user} service={service} />
+        ) : (
+          <>
+            <p className="gt-lead">
+              You do not need an account to type. Signing in only carries your
+              progress to your other devices.
+            </p>
+            <SignInForm service={service} thisYear={thisYear} />
+          </>
+        )}
+      </article>
+    </div>
   );
 }
 

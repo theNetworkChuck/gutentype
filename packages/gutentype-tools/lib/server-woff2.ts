@@ -152,7 +152,7 @@ function decodeGlyf(buf: Buffer) {
   r.u16(); // reserved
   const optionFlags = r.u16();
   const numGlyphs = r.u16();
-  const indexFormat = r.u16();
+  let indexFormat = r.u16();
   const sizes = Array.from({ length: 7 }, () => r.u32());
   const streams = sizes.map((n) => new Reader(Buffer.from(r.bytes(n))));
   const [nContourS, nPointsS, flagS, glyphS, compositeS, bboxS, instructionS] =
@@ -271,6 +271,7 @@ function decodeGlyf(buf: Buffer) {
     at += g.length + pad;
   }
   offsets.push(at);
+  if (at > 131070) indexFormat = 1;
   const loca = Buffer.alloc(offsets.length * (indexFormat ? 4 : 2));
   offsets.forEach((v, k) => {
     if (indexFormat) loca.writeUInt32BE(v, k * 4);

@@ -1,147 +1,26 @@
 /*
- * Read track layout. It never uses Keybr's Screen (its 60rem minimum width breaks phones): pages are a centered
- * column that narrows to the 16px phone gutter. Status is never color alone: every mark is a glyph plus a word.
+ * Read track layout helpers on top of @gutentype/ink kit parts.
+ * Kit classes (.gt-card, .gt-keep, .gt-books, .gt-chaps, .gt-chapter, .gt-v, .gt-share, .gt-btn, etc.)
+ * carry the visual system; this stylesheet only adds Read-specific layout and the focus/blur height reserve.
  */
 
 .page {
   box-sizing: border-box;
   inline-size: 100%;
-  max-inline-size: 52rem;
-  margin-inline: auto;
-  padding-inline: 1rem;
-  padding-block: 1rem 4rem;
+  min-inline-size: 0;
 }
 
-.label {
-  margin-block: 0 1rem;
-  color: var(--text-color-f1);
-  font-size: 0.9rem;
+.srOnly {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 
-.intro {
-  max-inline-size: 40rem;
-}
-
-.crumbs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
-  margin-block: 0 1rem;
-  font-size: 0.9rem;
-}
-
-.stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 2rem;
-  margin-inline: 0;
-  margin-block: 1rem;
-  padding: 0;
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-}
-
-.statName {
-  color: var(--text-color-f1);
-  font-size: 0.8rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.statValue {
-  margin: 0;
-  font-size: 1.4rem;
-  font-weight: bold;
-  font-variant-numeric: tabular-nums;
-}
-
-.list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: 0.5rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.chapterList {
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-}
-
-.tile {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  box-sizing: border-box;
-  block-size: 100%;
-  padding-inline: 0.8rem;
-  padding-block: 0.6rem;
-  border: 1px solid var(--separator-color);
-  border-radius: 0.4rem;
-  color: inherit;
-  text-decoration: none;
-
-  &:hover,
-  &:focus-visible {
-    border-color: var(--text-color);
-  }
-}
-
-.tileDone {
-  border-width: 2px;
-  border-style: solid;
-}
-
-.tileName {
-  font-weight: bold;
-}
-
-.featured {
-  grid-column: 1 / -1;
-
-  .tile {
-    border-width: 2px;
-  }
-
-  .tileName {
-    font-size: 1.3rem;
-  }
-}
-
-.featuredTag {
-  font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.mark {
-  display: inline-flex;
-  gap: 0.35em;
-  align-items: center;
-  font-size: 0.85rem;
-}
-
-.glyph {
-  display: inline-block;
-  inline-size: 1.1em;
-  font-weight: bold;
-  text-align: center;
-}
-
-.resume {
-  display: inline-block;
-  margin-block: 0.5rem 1.5rem;
-  padding-inline: 0.9rem;
-  padding-block: 0.5rem;
-  border: 2px solid var(--text-color);
-  border-radius: 0.4rem;
-  color: inherit;
-  font-weight: bold;
-  text-decoration: none;
+.verseFlow {
+  display: block;
 }
 
 .verses {
@@ -150,216 +29,162 @@
   padding: 0;
 }
 
-.verse {
-  display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr);
-  gap: 0.75rem;
-  padding-block: 0.5rem;
-  border-block-end: 1px solid var(--separator-color);
+.versesAfter > :first-child {
+  border-block-start: 0;
 }
 
-.number {
-  align-self: start;
-  padding: 0;
-  border: none;
-  color: var(--text-color-f1);
-  background: none;
+.verseBtn {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: flex-end;
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: inherit;
+  background: transparent;
   font: inherit;
-  text-align: end;
   cursor: pointer;
-  font-variant-numeric: tabular-nums;
+
+  @media (max-width: 760px) {
+    min-block-size: 40px;
+  }
 
   &:hover,
   &:focus-visible {
-    color: var(--text-color);
+    color: var(--ink);
     text-decoration: underline;
+    text-underline-offset: 3px;
   }
 }
 
-.numberStatic {
-  cursor: default;
-
-  &:hover {
-    text-decoration: none;
-  }
-}
-
-.verseBody {
+.omittedText {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-inline-size: 0;
-}
-
-.verseText {
-  font-size: 1.15rem;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.upcoming .verseText {
-  color: var(--text-color-f1);
-}
-
-.omitted .verseText {
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--ink-2);
   font-style: italic;
 }
 
-.verseStats {
-  color: var(--text-color-f1);
-  font-size: 0.85rem;
+.punctHint {
+  max-inline-size: 42ch;
 }
 
-.active {
-  display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr);
-  gap: 0.75rem;
-  margin-block: 0.5rem;
-  padding-inline: 0;
-  padding-block: 0.75rem;
-  scroll-margin-block: 1rem;
+:root .punctHint {
+  margin: 0;
 }
 
-.activeLabel {
+.doneNotice {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  color: var(--text-color);
-  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.activeTag {
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.activeSection {
+  scroll-margin-block: 16px;
+
+  /*
+   * Overlay Keybr's pause / Caps Lock banner inside the typing screen so toggling focus or Caps Lock
+   * never changes the screen's height or shifts the verses below (in any locale), and leaves no blank
+   * band while typing.
+   */
+  :global(.gt-type--verse)
+    > div
+    > div:not([dir]):not(:has(textarea)):not(:has([dir])) {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 2;
+    pointer-events: none;
+
+    > div {
+      margin-block-start: 0;
+      padding-inline: 12px;
+      padding-block: 4px;
+      font-size: 12px;
+    }
+  }
 }
 
-.typing {
-  position: relative;
+.keepSide {
   min-inline-size: 0;
-  padding-inline-end: 0.75rem;
+  max-inline-size: 100%;
 }
 
-.notice {
-  margin-block: 1rem;
-  padding-inline: 1rem;
-  padding-block: 0.75rem;
-  border: 2px solid var(--text-color);
-  border-radius: 0.4rem;
+.resumeBtn {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+
+  @media (max-width: 760px) {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
 }
 
 .pager {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: 12px;
+  align-items: center;
   justify-content: space-between;
-  margin-block: 1.5rem 0;
+  padding-block-start: 12px;
+  border-block-start: 1.5px dashed var(--dash);
 }
 
 .card {
-  margin-block: 1.5rem;
+  min-inline-size: 0;
 }
 
-.cardFace {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  box-sizing: border-box;
-  max-inline-size: 36rem;
-  aspect-ratio: 1200 / 630;
-  padding: 1.5rem;
-  border: 2px solid var(--text-color);
-  border-radius: 0.6rem;
+.shareWrap {
+  inline-size: 100%;
+  max-inline-size: 900px;
+  margin-inline: auto;
+  overflow: hidden;
 }
 
-.cardSite {
-  display: flex;
-  justify-content: space-between;
-  font-weight: bold;
+.shareSummary {
+  text-align: center;
 }
 
-.cardHeading {
-  color: var(--text-color-f1);
-}
-
-.cardBook {
-  font-size: 2.6rem;
-  font-weight: 800;
-  line-height: 1.1;
-}
-
-.cardTranslation {
-  color: var(--text-color-f1);
-}
-
-.cardStats {
-  margin-block-start: auto;
-  font-size: 1.3rem;
-  font-weight: bold;
-}
-
-.cardDate {
-  color: var(--text-color-f1);
+:root .shareSummary {
+  margin: 0;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 10px 14px;
   align-items: center;
-  margin-block: 1rem;
+  justify-content: center;
 }
 
 .shareField {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  max-inline-size: 36rem;
-  font-size: 0.9rem;
+  display: grid;
+  gap: 6px;
+  inline-size: 100%;
+  max-inline-size: 900px;
+  margin-inline: auto;
 }
 
 .shareInput {
   box-sizing: border-box;
   inline-size: 100%;
-  padding: 0.4rem;
-  border: 1px solid var(--separator-color);
-  border-radius: 0.3rem;
-  color: inherit;
-  background: none;
-  font: inherit;
-}
-
-.note {
-  color: var(--text-color-f1);
-  font-size: 0.85rem;
+  min-block-size: 40px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  background: var(--card);
+  font: 500 13px / 1.4 var(--mono);
 }
 
 .offer {
-  display: inline-block;
-  padding-inline: 0.9rem;
-  padding-block: 0.5rem;
-  border: 2px solid var(--text-color);
-  border-radius: 0.4rem;
-  color: inherit;
-  font-weight: bold;
-  text-decoration: none;
-}
-
-/* Phones: the 16px gutter, and a narrower number column. */
-@media (width <= 40rem) {
-  .verse,
-  .active {
-    grid-template-columns: 2rem minmax(0, 1fr);
-    gap: 0.5rem;
-  }
-
-  .cardBook {
-    font-size: 2rem;
-  }
-}
-
-.hint {
-  margin-block: 0 0.5rem;
-  color: var(--text-color-f1);
-  font-size: 0.85rem;
+  max-inline-size: 100%;
+  text-align: start;
+  white-space: normal;
 }

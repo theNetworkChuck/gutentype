@@ -1,5 +1,6 @@
 import { donateCopy } from "@gutentype/content";
-import { PageName } from "@gutentype/ink";
+import { BandAside, PageName } from "@gutentype/ink";
+import { clsx } from "clsx";
 import * as styles from "./pages.module.less";
 
 /**
@@ -8,12 +9,23 @@ import * as styles from "./pages.module.less";
  * is picked (ISC-60).
  */
 export function DonatePage() {
+  const [lead, ...rest] = donateCopy.paragraphs;
   return (
-    <article className={styles.page} data-gt="page">
-      <PageName>{donateCopy.title}</PageName>
-      {donateCopy.paragraphs.map((text) => (
-        <p key={text}>{text}</p>
-      ))}
-    </article>
+    <div className="gt-wrap gt-main">
+      <article className={clsx("gt-stack", styles.page)} data-gt="page">
+        <PageName>{donateCopy.title}</PageName>
+        <BandAside>
+          <p>{lead}</p>
+        </BandAside>
+        <section className={clsx("gt-card", styles.section)}>
+          <p className="gt-lead">{lead}</p>
+          {rest.map((text) => (
+            <p key={text} className="gt-notice">
+              {text}
+            </p>
+          ))}
+        </section>
+      </article>
+    </div>
   );
 }

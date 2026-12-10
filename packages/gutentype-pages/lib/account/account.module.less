@@ -1,67 +1,62 @@
 .page {
-  max-inline-size: 36rem;
-  padding-inline: 1rem;
-  padding-block: 1.5rem;
-  line-height: 1.5;
+  max-inline-size: 42rem;
 }
 
-.title {
-  margin-block: 0 1rem;
-  font-size: 1.75rem;
+.card {
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px;
+
+  @media (max-width: 760px) {
+    padding: 16px;
+  }
 }
 
-.heading {
-  margin-block: 2rem 0.5rem;
-  font-size: 1.25rem;
+.copy {
+  max-inline-size: 64ch;
+  font: 400 16px / 1.6 var(--sans);
 }
 
 .form {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
+  gap: 10px 12px;
   align-items: center;
 }
 
 .label {
   flex: 0 0 100%;
-  font-weight: bold;
 }
 
 .input {
-  min-inline-size: 12rem;
-  padding-inline: 0.5rem;
-  padding-block: 0.4rem;
-  border: 1px solid currentcolor;
-  border-radius: 0.25rem;
-  color: var(--text-color);
-  background-color: transparent;
-  font-size: 1rem;
+  flex: 1 1 14rem;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 40px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  background: var(--well);
+  font: 500 16px / 1.25 var(--mono);
+
+  &:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
 
   &[aria-invalid="true"] {
-    border-width: 2px;
+    border-width: 2.5px;
     border-style: dashed;
   }
 }
 
-.action,
-.danger {
-  display: inline-block;
-  padding-inline: 1rem;
-  padding-block: 0.45rem;
-  border: 2px solid currentcolor;
-  border-radius: 0.4rem;
-  color: var(--text-color);
-  background-color: transparent;
-  font-size: 1rem;
-  font-weight: bold;
-  text-decoration: none;
-  cursor: pointer;
-
-  &:disabled {
-    border-style: dashed;
-    opacity: 0.6;
-    cursor: not-allowed;
-  }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
 }
 
 .danger {
@@ -69,32 +64,35 @@
   border-style: double;
 }
 
-.consent {
-  padding-inline: 0.75rem;
-  padding-block: 0.5rem;
-  border-inline-start: 4px solid currentcolor;
-}
-
 .check {
-  font-weight: bold;
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  min-block-size: 40px;
+  font: 600 16px / 1.3 var(--sans);
+  cursor: pointer;
 }
 
-.door {
-  margin-block: 1.25rem;
+.checkbox {
+  inline-size: 20px;
+  block-size: 20px;
+  cursor: pointer;
+  accent-color: var(--accent);
 }
 
 .error {
   flex: 0 0 100%;
-  margin: 0;
-  font-weight: bold;
 
   &::before {
     content: "Error: ";
+    font-weight: 600;
   }
 }
 
 .note {
   flex: 0 0 100%;
+}
+
+:root .copy {
   margin: 0;
-  font-size: 0.875rem;
 }

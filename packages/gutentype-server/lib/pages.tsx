@@ -4,6 +4,7 @@ import { NotFoundError } from "@fastr/errors";
 import { type RouteOptions, type RouterState } from "@fastr/middleware-router";
 import {
   activePackFromJson,
+  type BookInfo,
   donateCopy,
   helpCopy,
   homeLine,
@@ -47,6 +48,7 @@ import { loadReadProgress, type VerseRow } from "./read.ts";
 import {
   parseShareCard,
   type ShareCard,
+  shareCardReadouts,
   shareLines,
   sharePng,
 } from "./share.ts";
@@ -204,7 +206,7 @@ async function renderPage(
                       </div>
                     </div>
                   </div>
-                  <div className="gt-wrap gt-main gt-firstpaint">
+                  <div className="gt-wrap gt-main gt-firstpaint gt-stack">
                     {rendered.body}
                   </div>
                 </main>
@@ -219,30 +221,103 @@ async function renderPage(
 
 // Progress, for the signed-in person's own counts on `/read` and the book page.
 
-type Progress = (book: string, chapter: number) => boolean;
+type MarkState = "done" | "partial" | "none";
 
-async function progress(ctx: Ctx, pack: Pack): Promise<Progress> {
+const markState = (done: boolean, typed: number): MarkState =>
+  done ? "done" : typed > 0 ? "partial" : "none";
+
+const kitState = (state: MarkState) =>
+  state === "done" ? "done" : state === "partial" ? "work" : "new";
+
+const stateSym = (state: MarkState) =>
+  state === "done" ? "tick" : state === "partial" ? "half" : "ring";
+
+type ChapterProgress = {
+  readonly chapter: number;
+  readonly typed: number;
+  readonly total: number;
+  readonly done: boolean;
+};
+
+type BookProgress = {
+  readonly chapters: readonly ChapterProgress[];
+  readonly chaptersDone: number;
+  readonly typed: number;
+  readonly total: number;
+  readonly done: boolean;
+};
+
+async function loadProgressRows(
+  ctx: Ctx,
+  pack: Pack,
+): Promise<readonly VerseRow[]> {
   const { user } = ctx.state;
-  if (user == null) return () => false;
-  const typed = new Set(
-    (await loadReadProgress(user.id!, pack)).map(
-      (r: VerseRow) => `${r.book}/${r.chapter}/${r.verse}`,
-    ),
-  );
-  return (bookId, chapter) => {
-    const book = pack.book(bookId);
-    if (book == null) return false;
-    const verses = book.chapters[chapter - 1] ?? 0;
-    for (let v = 1; v <= verses; v++) {
+  if (user == null) return [];
+  return await loadReadProgress(user.id!, pack);
+}
+
+function bookProgress(
+  rows: readonly VerseRow[],
+  pack: Pack,
+  book: BookInfo,
+): BookProgress {
+  const typed = new Set<string>();
+  for (const r of rows) {
+    if (r.book === book.id) {
+      typed.add(`${r.chapter}:${r.verse}`);
+    }
+  }
+  const chapters: ChapterProgress[] = [];
+  let chaptersDone = 0;
+  let typedAll = 0;
+  let totalAll = 0;
+  book.chapters.forEach((count, index) => {
+    const chapter = index + 1;
+    let n = 0;
+    let total = 0;
+    for (let v = 1; v <= count; v++) {
+      if (pack.isOmitted(book.id, chapter, v)) continue;
+      total += 1;
+      if (typed.has(`${chapter}:${v}`)) n += 1;
+    }
+    const done = n === total && total > 0;
+    if (done) chaptersDone += 1;
+    typedAll += n;
+    totalAll += total;
+    chapters.push({ chapter, typed: n, total, done });
+  });
+  return {
+    chapters,
+    chaptersDone,
+    typed: typedAll,
+    total: totalAll,
+    done: chaptersDone === book.chapters.length,
+  };
+}
+
+function nextUntypedVerse(
+  rows: readonly VerseRow[],
+  pack: Pack,
+  book: BookInfo,
+): { readonly chapter: number; readonly verse: number } | null {
+  const typed = new Set<string>();
+  for (const r of rows) {
+    if (r.book === book.id) {
+      typed.add(`${r.chapter}:${r.verse}`);
+    }
+  }
+  for (let chapter = 1; chapter <= book.chapters.length; chapter++) {
+    const count = book.chapters[chapter - 1] ?? 0;
+    for (let verse = 1; verse <= count; verse++) {
       if (
-        !pack.isOmitted(bookId, chapter, v) &&
-        !typed.has(`${bookId}/${chapter}/${v}`)
+        !pack.isOmitted(book.id, chapter, verse) &&
+        !typed.has(`${chapter}:${verse}`)
       ) {
-        return false;
+        return { chapter, verse };
       }
     }
-    return true;
-  };
+  }
+  return null;
 }
 
 const plural = (n: number, one: string, many: string) =>
@@ -261,52 +336,167 @@ const home: Page = {
     body: (
       <>
         <h1>{siteName}</h1>
-        <p data-gt="intro">{homeLine(pack)}</p>
-        <p>
-          <a href="/read">Read</a>
+        <p className="gt-lead" data-gt="intro">
+          {homeLine(pack)}
         </p>
+        <div className="gt-row">
+          <a className="gt-btn gt-btn--main gt-btn--lg" href="/read">
+            Read
+          </a>
+        </div>
       </>
     ),
   }),
 };
 
 const featured = "john";
+const oldTestamentCount = 39;
+
+function keepGoingBook(rows: readonly VerseRow[], pack: Pack): BookInfo {
+  let best: BookInfo | null = null;
+  let bestTs = -1;
+  for (const book of pack.info.books) {
+    const bookRows = rows.filter((r) => r.book === book.id);
+    if (bookRows.length === 0) continue;
+    const bp = bookProgress(rows, pack, book);
+    if (bp.done) continue;
+    const lastTs = Math.max(...bookRows.map((r) => r.ts));
+    if (lastTs > bestTs) {
+      bestTs = lastTs;
+      best = book;
+    }
+  }
+  return best ?? pack.book(featured) ?? pack.info.books[0];
+}
 
 const readIndex: Page = {
   path: "/read",
   render: async (ctx, pack) => {
-    const isDone = await progress(ctx, pack);
-    const books = [
-      ...pack.info.books.filter((b) => b.id === featured),
-      ...pack.info.books.filter((b) => b.id !== featured),
-    ];
+    const rows = await loadProgressRows(ctx, pack);
+    const books = pack.info.books;
+    const oldTestament = books.slice(0, oldTestamentCount);
+    const newTestament = books.slice(oldTestamentCount);
+    const keepBook = keepGoingBook(rows, pack);
+    const keepProgress = bookProgress(rows, pack, keepBook);
+    const keepNext = nextUntypedVerse(rows, pack, keepBook);
+    const keepChap =
+      keepNext != null ? keepProgress.chapters[keepNext.chapter - 1] : null;
+
+    const renderBook = (book: BookInfo) => {
+      const bp = bookProgress(rows, pack, book);
+      const total = book.chapters.length;
+      const state = markState(bp.done, bp.typed);
+      return (
+        <li
+          key={book.id}
+          data-gt="book"
+          data-gt-book={book.id}
+          data-book={book.id}
+          data-done={String(bp.done)}
+        >
+          <a
+            className="gt-book"
+            data-state={kitState(state)}
+            href={readBookPath(book.id)}
+          >
+            <span data-gt-mark={state}>
+              <span
+                className="gt-sym"
+                data-sym={stateSym(state)}
+                aria-hidden="true"
+              />
+            </span>
+            <b>{book.name}</b>
+            <small>
+              {bp.chaptersDone} of {total}
+              <DoneMark done={bp.done} />
+            </small>
+          </a>
+        </li>
+      );
+    };
+
     return {
       title: "Read",
       body: (
         <>
           <h1>Read</h1>
-          <ul data-gt="books">
-            {books.map((book) => {
-              const total = book.chapters.length;
-              const done = book.chapters.filter((_, i) =>
-                isDone(book.id, i + 1),
-              ).length;
-              return (
-                <li
-                  key={book.id}
-                  data-gt="book"
-                  data-book={book.id}
-                  data-done={String(done === total)}
+          <article className="gt-card gt-keep" data-gt="keep">
+            <div>
+              <span className="gt-label">
+                {keepProgress.typed > 0 ? "Keep going" : "Featured"}
+              </span>
+              <h2 className="gt-keep__name">{keepBook.name}</h2>
+              <p className="gt-hint">
+                {keepNext != null && keepChap != null
+                  ? `${keepChap.typed} of ${keepChap.total} verses typed in chapter ${keepNext.chapter} · `
+                  : ""}
+                {keepProgress.chaptersDone} of {keepBook.chapters.length}{" "}
+                chapters done
+              </p>
+            </div>
+            <div className="gt-keep__side">
+              {keepNext != null ? (
+                <a
+                  className="gt-btn gt-btn--main gt-btn--lg"
+                  href={readChapterPath(keepBook.id, keepNext.chapter)}
                 >
-                  <a href={readBookPath(book.id)}>{book.name}</a>{" "}
-                  <span>
-                    {done} of {plural(total, "chapter", "chapters")}
-                  </span>
-                  <DoneMark done={done === total} />
+                  {keepProgress.typed > 0
+                    ? `Continue at ${keepBook.name} ${keepNext.chapter}:${keepNext.verse}`
+                    : `Start ${keepBook.name}`}
+                </a>
+              ) : (
+                <a
+                  className="gt-btn gt-btn--main gt-btn--lg"
+                  href={readBookPath(keepBook.id)}
+                >
+                  {keepBook.name}
+                </a>
+              )}
+            </div>
+          </article>
+          <div className="gt-stack">
+            <div className="gt-row">
+              <div className="gt-head">
+                <h2 className="gt-h2">Old Testament</h2>
+                <span className="gt-label">
+                  {oldTestament.length} books · the count is chapters done
+                </span>
+              </div>
+              <ul className="gt-legend">
+                <li>
+                  <span className="gt-sym" data-sym="tick" aria-hidden="true" />
+                  finished
                 </li>
-              );
-            })}
-          </ul>
+                <li>
+                  <span className="gt-sym" data-sym="half" aria-hidden="true" />
+                  in progress
+                </li>
+                <li>
+                  <span className="gt-sym" data-sym="ring" aria-hidden="true" />
+                  not started
+                </li>
+              </ul>
+            </div>
+            <ul className="gt-books" data-gt="books" aria-label="Old Testament">
+              {oldTestament.map(renderBook)}
+            </ul>
+          </div>
+          {newTestament.length > 0 && (
+            <div className="gt-stack">
+              <div className="gt-head">
+                <h2 className="gt-h2">New Testament</h2>
+                <span className="gt-label">{newTestament.length} books</span>
+              </div>
+              <ul
+                className="gt-books"
+                data-gt="books"
+                aria-label="New Testament"
+              >
+                {newTestament.map(renderBook)}
+              </ul>
+            </div>
+          )}
         </>
       ),
     };
@@ -330,25 +520,60 @@ const readBook: Page = {
   path: "/read/{book}",
   render: async (ctx, pack) => {
     const book = bookParam(ctx, pack);
-    const isDone = await progress(ctx, pack);
+    const rows = await loadProgressRows(ctx, pack);
+    const bp = bookProgress(rows, pack, book);
     return {
       title: book.name,
       body: (
         <>
           <h1>{book.name}</h1>
-          <ol data-gt="chapters">
-            {book.chapters.map((verses, i) => {
-              const done = isDone(book.id, i + 1);
+          <nav className="gt-crumbs" aria-label="Breadcrumb">
+            <a href="/read">
+              <span className="gt-sym" data-sym="left" aria-hidden="true" />
+              All books
+            </a>
+          </nav>
+          <div className="gt-head">
+            <h2 className="gt-h2">Chapters</h2>
+            <span className="gt-label">
+              {plural(book.chapters.length, "chapter", "chapters")}
+            </span>
+          </div>
+          <ol className="gt-chaps" data-gt="chapters">
+            {bp.chapters.map(({ chapter, typed, total, done }) => {
+              const state = markState(done, typed);
               return (
                 <li
-                  key={i}
+                  key={chapter}
                   data-gt="chapter"
-                  data-chapter={i + 1}
+                  data-gt-chapter={chapter}
+                  data-chapter={chapter}
                   data-done={String(done)}
+                  data-gt-done={String(done)}
                 >
-                  <a href={readChapterPath(book.id, i + 1)}>Chapter {i + 1}</a>{" "}
-                  <span>{plural(verses, "verse", "verses")}</span>
-                  <DoneMark done={done} />
+                  <a
+                    className="gt-chap"
+                    data-state={kitState(state)}
+                    href={readChapterPath(book.id, chapter)}
+                  >
+                    <span className="gt-chap__top">
+                      <b>{chapter}</b>
+                      <span data-gt-mark={state}>
+                        <span
+                          className="gt-sym"
+                          data-sym={stateSym(state)}
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </span>
+                    <small>
+                      {done
+                        ? "Done"
+                        : typed > 0
+                          ? `${typed} of ${total} verses`
+                          : plural(total, "verse", "verses")}
+                    </small>
+                  </a>
                 </li>
               );
             })}
@@ -373,14 +598,33 @@ const readChapter: Page = {
           <h1>
             {info.name} {chapter}
           </h1>
-          <div data-gt="verses">
-            {verses.map((verse, i) =>
-              verse === "" || pack.isOmitted(info.id, chapter, i + 1) ? null : (
-                <p key={i} data-gt="verse" data-verse={i + 1}>
-                  <span data-gt="verse-number">{i + 1}</span> {verse}
-                </p>
-              ),
-            )}
+          <div className="gt-chapter gt-stack">
+            <nav className="gt-crumbs" aria-label="Breadcrumb">
+              <a href="/read">
+                <span className="gt-sym" data-sym="left" aria-hidden="true" />
+                All books
+              </a>
+              <span>/</span>
+              <a href={readBookPath(info.id)}>{info.name}</a>
+            </nav>
+            <div data-gt="verses">
+              {verses.map((verse, i) =>
+                verse === "" ||
+                pack.isOmitted(info.id, chapter, i + 1) ? null : (
+                  <div
+                    key={i}
+                    className="gt-v"
+                    data-gt="verse"
+                    data-verse={i + 1}
+                  >
+                    <span className="gt-v__n" data-gt="verse-number">
+                      {i + 1}
+                    </span>
+                    <p>{verse}</p>
+                  </div>
+                ),
+              )}
+            </div>
           </div>
         </>
       ),
@@ -421,21 +665,43 @@ const share: Page = {
         { name: "twitter:card", content: "summary_large_image" },
       ],
       body: (
-        <section data-gt="share">
+        <>
           <h1>{lines.book}</h1>
-          <p>Finished</p>
-          <p>{lines.translation}</p>
-          <p>
-            {lines.speed} · {lines.accuracy}
-          </p>
-          <p>{lines.date}</p>
-          <img
-            src={image}
-            alt={`${lines.book}, finished: ${lines.speed}, ${lines.accuracy}`}
-            width={600}
-            height={315}
-          />
-        </section>
+          <section className="gt-stack" data-gt="share">
+            <div className="gt-head">
+              <h2 className="gt-h2">You finished {lines.book}</h2>
+              <span className="gt-label">Book finished</span>
+            </div>
+            <div className="gt-share gt-screen gt-screen--box">
+              <div>
+                <div className="gt-share__top">
+                  <p className="gt-kicker">Finished · {lines.translation}</p>
+                  <span className="gt-share__site">gutentype.app</span>
+                </div>
+                <p className="gt-share__title">{lines.book}</p>
+              </div>
+              <div className="gt-share__foot">
+                <ul className="gt-readouts">
+                  {shareCardReadouts(card).map((item) => (
+                    <li key={item.label} className="gt-readout gt-readout--lg">
+                      <b>{item.value}</b>
+                      <small>{item.label}</small>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <p className="gt-hint">
+              {lines.book} · {lines.speed} · {lines.accuracy} · {lines.date}
+            </p>
+            <img
+              src={image}
+              alt={`${lines.book}, finished: ${lines.speed}, ${lines.accuracy}`}
+              width={600}
+              height={315}
+            />
+          </section>
+        </>
       ),
     };
   },
@@ -450,20 +716,25 @@ const translations: Page = {
       body: (
         <>
           <h1>{copy.title}</h1>
-          <p>{copy.intro}</p>
-          <ul data-gt="packs">
+          <p className="gt-lead">{copy.intro}</p>
+          <ul className="gt-stack" data-gt="packs">
             {copy.packs.map((p) => (
               <li
                 key={p.id}
+                className="gt-card gt-stack"
+                style={{ padding: "18px 20px" }}
                 data-gt="pack"
                 data-pack={p.id}
                 data-active={String(p.id === active.id)}
               >
-                <h2>
-                  {p.label} ({p.short})
-                </h2>
+                <div className="gt-head">
+                  <h2 className="gt-h2 gt-h2--sm">
+                    {p.label} ({p.short})
+                  </h2>
+                  {p.id === active.id && <span className="gt-tag">Active</span>}
+                </div>
                 <p>{p.license}</p>
-                <p>
+                <p className="gt-hint">
                   Source: <a href={p.sourceUrl}>{p.sourceUrl}</a>
                 </p>
               </li>
@@ -483,10 +754,14 @@ const privacy: Page = {
       <>
         <h1>{privacyCopy.title}</h1>
         {privacyCopy.sections.map((s) => (
-          <section key={s.heading}>
-            <h2>{s.heading}</h2>
+          <section key={s.heading} className="gt-stack">
+            <div className="gt-head">
+              <h2 className="gt-h2 gt-h2--sm">{s.heading}</h2>
+            </div>
             {s.paragraphs.map((p, i) => (
-              <p key={i}>{p}</p>
+              <p key={i} className="gt-lead">
+                {p}
+              </p>
             ))}
           </section>
         ))}
@@ -503,10 +778,14 @@ const help: Page = {
       <>
         <h1>{helpCopy.title}</h1>
         {helpCopy.sections.map((s) => (
-          <section key={s.heading}>
-            <h2>{s.heading}</h2>
+          <section key={s.heading} className="gt-stack">
+            <div className="gt-head">
+              <h2 className="gt-h2 gt-h2--sm">{s.heading}</h2>
+            </div>
             {s.paragraphs.map((p, i) => (
-              <p key={i}>{p}</p>
+              <p key={i} className="gt-lead">
+                {p}
+              </p>
             ))}
           </section>
         ))}
@@ -522,9 +801,13 @@ const donate: Page = {
     body: (
       <>
         <h1>{donateCopy.title}</h1>
-        {donateCopy.paragraphs.map((p, i) => (
-          <p key={i}>{p}</p>
-        ))}
+        <div className="gt-card gt-stack" style={{ padding: "20px 22px" }}>
+          {donateCopy.paragraphs.map((p, i) => (
+            <p key={i} className="gt-lead">
+              {p}
+            </p>
+          ))}
+        </div>
       </>
     ),
   }),

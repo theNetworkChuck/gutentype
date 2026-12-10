@@ -1,4 +1,6 @@
+import { Heading, Readout, Readouts } from "@gutentype/ink";
 import { type Comparison } from "@gutentype/profile/lib/population.ts";
+import * as styles from "@gutentype/profile/lib/report.module.less";
 import { useComparison } from "@gutentype/profile/lib/useComparison.ts";
 import {
   AccuracyHistogram,
@@ -9,34 +11,24 @@ import {
 import { useIntlNumbers } from "@keybr/intl";
 import { useFormatter } from "@keybr/lesson-ui";
 import { Replay } from "@keybr/page-typing-test/lib/components/Replay.tsx";
-import * as styles from "@keybr/page-typing-test/lib/components/ReportScreen.module.less";
 import { type TestResult } from "@keybr/page-typing-test/lib/session/index.ts";
 import { views } from "@keybr/page-typing-test/lib/views.tsx";
 import { Screen } from "@keybr/pages-shared";
 import {
-  Box,
-  Button,
-  Field,
-  FieldList,
   formatDuration,
-  Icon,
   Kbd,
   Name,
-  NameValue,
-  Para,
-  Spacer,
   useHotkeys,
   useView,
   Value,
 } from "@keybr/widget";
-import { mdiSkipNext } from "@mdi/js";
+import { clsx } from "clsx";
 import { type ReactNode } from "react";
 
 /*
  * Replaces `@keybr/page-typing-test/lib/components/ReportScreen.tsx` at bundle time (keybr-replacements.json,
- * ISC-74). Keybr's report, unchanged except its two "faster than N% of all other people" blocks, which drew
- * keybr.com's shipped distribution: they now read Gutentype's 90-day Learn lesson counts (ISC-75), and say there
- * is not enough data yet under 100 lessons.
+ * ISC-74). Keybr's report, dressed in the ink kit and fitted to 390px, with Gutentype's 90-day Learn lesson
+ * comparison in place of keybr.com's shipped distribution (ISC-75).
  */
 
 export function ReportScreen({ result }: { result: TestResult }) {
@@ -55,82 +47,77 @@ export function ReportScreen({ result }: { result: TestResult }) {
 
   return (
     <Screen>
-      <Box alignItems="center" justifyContent="center">
-        <Indicator
-          name="Speed"
-          value={
-            <Metric
-              value={formatSpeed(speed, { unit: false })}
-              unit={speedUnit.id}
+      <div className="gt-stack">
+        <section className={clsx("gt-card", styles.card)}>
+          <Heading small={true}>Test results</Heading>
+          <Readouts>
+            <Readout
+              large={true}
+              name="Speed"
+              value={`${formatSpeed(speed, { unit: false })} ${speedUnit.id}`}
             />
-          }
+            <Readout
+              large={true}
+              name="Accuracy"
+              value={`${formatNumber(accuracy * 100, 2)}%`}
+            />
+            <Readout name="Characters" value={formatNumber(length)} />
+            <Readout name="Errors" value={formatNumber(errors)} />
+            <Readout
+              name="Time"
+              value={formatDuration(time, { showMillis: true })}
+            />
+          </Readouts>
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className="gt-btn gt-btn--main gt-btn--lg"
+              onClick={handleNext}
+            >
+              Next test
+            </button>
+            <p className="gt-hint">
+              Press <Kbd>Enter</Kbd> to start a new test.
+            </p>
+          </div>
+        </section>
+
+        <ReportComparison
+          comparison={comparison}
+          speed={speed}
+          accuracy={accuracy}
         />
-        <Separator />
-        <Indicator
-          name="Accuracy"
-          value={
-            <Metric value={`${formatNumber(accuracy * 100, 2)}`} unit="%" />
-          }
-        />
-      </Box>
 
-      <Para align="center">
-        <NameValue name="Characters" value={formatNumber(length)} />
-        <NameValue name="Errors" value={formatNumber(errors)} />
-        <NameValue
-          name="Time"
-          value={formatDuration(time, { showMillis: true })}
-        />
-      </Para>
+        <section className={clsx("gt-card gt-card--plain", styles.card)}>
+          <Heading small={true}>Time to type a character</Heading>
+          <div className={styles.chartBox}>
+            <TimeToTypeHistogram
+              steps={result.steps}
+              width="100%"
+              height="15rem"
+            />
+          </div>
+        </section>
 
-      <ReportComparison
-        comparison={comparison}
-        speed={speed}
-        accuracy={accuracy}
-      />
+        <section className={clsx("gt-card gt-card--plain", styles.card)}>
+          <Heading small={true}>Typing speed over time</Heading>
+          <div className={styles.chartBox}>
+            <RollingSpeedChart
+              stats={result.stats}
+              steps={result.steps}
+              width="100%"
+              height="15rem"
+            />
+          </div>
+        </section>
 
-      <Box alignItems="center" justifyContent="center">
-        <TimeToTypeHistogram
-          steps={result.steps}
-          width="45rem"
-          height="15rem"
-        />
-      </Box>
-
-      <Para align="center">Time to type a character histogram.</Para>
-
-      <Box alignItems="center" justifyContent="center">
-        <RollingSpeedChart
-          stats={result.stats}
-          steps={result.steps}
-          width="45rem"
-          height="15rem"
-        />
-      </Box>
-
-      <Para align="center">Typing speed change over time chart.</Para>
-
-      <Spacer size={3} />
-
-      <Replay result={result} />
-
-      <Spacer size={3} />
-
-      <FieldList>
-        <Field.Filler />
-        <Field>
-          <Button
-            label="Next test"
-            icon={<Icon shape={mdiSkipNext} />}
-            onClick={handleNext}
-          />
-        </Field>
-        <Field.Filler />
-      </FieldList>
-
-      <Para align="center">
-        Press <Kbd>Enter</Kbd> to start a new test.
-      </Para>
+        <section className={clsx("gt-card gt-card--plain", styles.card)}>
+          <Heading small={true}>Replay</Heading>
+          <div className={styles.replayBox}>
+            <Replay result={result} />
+          </div>
+        </section>
+      </div>
     </Screen>
   );
 }
@@ -149,21 +136,21 @@ function ReportComparison({
   switch (comparison.kind) {
     case "loading":
       return (
-        <Para align="center">
+        <p className="gt-notice">
           Loading the comparison with other Gutentype lessons.
-        </Para>
+        </p>
       );
     case "unavailable":
       return (
-        <Para align="center">
+        <p className="gt-notice">
           The comparison with other Gutentype lessons could not be loaded.
-        </Para>
+        </p>
       );
     case "not-enough":
       return (
-        <Para align="center">
+        <p className="gt-notice">
           Not enough data yet to compare you with other Gutentype lessons.
-        </Para>
+        </p>
       );
     case "ready": {
       const pSpeed = comparison.speed.cdf(speed);
@@ -172,75 +159,55 @@ function ReportComparison({
       );
       return (
         <>
-          <Box alignItems="center" justifyContent="center">
-            <SpeedHistogram
-              distribution={comparison.speed}
-              thresholds={[{ label: "Speed", value: speed }]}
-              width="45rem"
-              height="15rem"
-            />
-          </Box>
+          <section className={clsx("gt-card gt-card--plain", styles.card)}>
+            <Heading small={true}>Relative speed</Heading>
+            <div className={styles.chartBox}>
+              <SpeedHistogram
+                distribution={comparison.speed}
+                thresholds={[{ label: "Speed", value: speed }]}
+                width="100%"
+                height="15rem"
+              />
+            </div>
+            <p className="gt-hint">
+              <Name>
+                Faster than <Value value={formatPercents(pSpeed)} /> of the
+                Learn lessons typed on Gutentype in the last {comparison.days}{" "}
+                days.
+              </Name>{" "}
+              <Name>
+                You are in the top <Value value={formatPercents(top(pSpeed))} />
+                .
+              </Name>
+            </p>
+          </section>
 
-          <Para align="center">
-            <Name>
-              Faster than <Value value={formatPercents(pSpeed)} /> of the Learn
-              lessons typed on Gutentype in the last {comparison.days} days.
-            </Name>{" "}
-            <Name>
-              You are in the top <Value value={formatPercents(top(pSpeed))} />.
-            </Name>
-          </Para>
-
-          <Box alignItems="center" justifyContent="center">
-            <AccuracyHistogram
-              distribution={comparison.accuracy}
-              thresholds={[{ label: "Accuracy", value: accuracy }]}
-              width="45rem"
-              height="15rem"
-            />
-          </Box>
-
-          <Para align="center">
-            <Name>
-              More accurate than <Value value={formatPercents(pAccuracy)} /> of
-              the Learn lessons typed on Gutentype in the last {comparison.days}{" "}
-              days.
-            </Name>{" "}
-            <Name>
-              You are in the top{" "}
-              <Value value={formatPercents(top(pAccuracy))} />.
-            </Name>
-          </Para>
+          <section className={clsx("gt-card gt-card--plain", styles.card)}>
+            <Heading small={true}>Relative accuracy</Heading>
+            <div className={styles.chartBox}>
+              <AccuracyHistogram
+                distribution={comparison.accuracy}
+                thresholds={[{ label: "Accuracy", value: accuracy }]}
+                width="100%"
+                height="15rem"
+              />
+            </div>
+            <p className="gt-hint">
+              <Name>
+                More accurate than <Value value={formatPercents(pAccuracy)} />{" "}
+                of the Learn lessons typed on Gutentype in the last{" "}
+                {comparison.days} days.
+              </Name>{" "}
+              <Name>
+                You are in the top{" "}
+                <Value value={formatPercents(top(pAccuracy))} />.
+              </Name>
+            </p>
+          </section>
         </>
       );
     }
   }
-}
-
-function Indicator({ name, value }: { name: ReactNode; value: ReactNode }) {
-  return (
-    <div className={styles.indicator}>
-      <div className={styles.indicatorValue}>
-        <Value>{value}</Value>
-      </div>
-      <div className={styles.indicatorName}>
-        <Name>{name}</Name>
-      </div>
-    </div>
-  );
-}
-
-function Metric({ value, unit }: { value: ReactNode; unit: ReactNode }) {
-  return (
-    <>
-      <span className={styles.valueLabel}>{value}</span>
-      <span className={styles.unitLabel}>{unit}</span>
-    </>
-  );
-}
-
-function Separator() {
-  return <div className={styles.separator} />;
 }
 
 function top(value: number) {

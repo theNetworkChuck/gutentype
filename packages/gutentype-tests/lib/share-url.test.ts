@@ -8,14 +8,7 @@
  */
 import { afterEach, beforeEach, test } from "node:test";
 import { counterPath, Pack } from "@gutentype/content";
-import {
-  deepEqual,
-  equal,
-  includes,
-  isNotNull,
-  isNull,
-  isTrue,
-} from "rich-assert";
+import { deepEqual, equal, isNotNull, isNull, isTrue } from "rich-assert";
 import { read, type ShareCard, type VerseRow } from "./read-lane.ts";
 
 const {
@@ -198,11 +191,21 @@ test("the PNG is drawn in the browser with every card field and exported as imag
   };
   const { ctx, texts } = recordingContext();
   drawShareCard(ctx, card);
-  includes(texts.join("\n"), "John");
-  includes(texts.join("\n"), "King James Version (KJV)");
-  includes(texts.join("\n"), "48 wpm");
-  includes(texts.join("\n"), "99% accuracy");
-  includes(texts.join("\n"), "November 2, 2026");
+  deepEqual(texts, [
+    "> FINISHED · KING JAMES VERSION (KJV)",
+    "gutentype.app",
+    "John",
+    "21",
+    "CHAPTERS",
+    "879",
+    "VERSES",
+    "48",
+    "WORDS A MINUTE",
+    "99%",
+    "ACCURACY",
+    "Nov 2",
+    "2026",
+  ]);
 
   let askedType = "";
   const canvas = {

@@ -192,7 +192,7 @@ export function FilmStrip({
             frame === "work" && "gt-fr--work",
           )}
         >
-          {frame !== "done" && i + 1}
+          {frame !== "done" && <span>{i + 1}</span>}
         </span>
       ))}
     </div>

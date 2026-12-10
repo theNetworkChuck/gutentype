@@ -1,0 +1,5 @@
+{
+  "packages/page-practice/lib/practice/Presenter.tsx": "packages/gutentype-pages/lib/practice/Presenter.tsx",
+  "packages/page-practice/lib/practice/Indicators.tsx": "packages/gutentype-pages/lib/practice/Indicators.tsx",
+  "packages/page-practice/lib/practice/KeyboardPresenter.tsx": "packages/gutentype-pages/lib/practice/KeyboardPresenter.tsx"
+}

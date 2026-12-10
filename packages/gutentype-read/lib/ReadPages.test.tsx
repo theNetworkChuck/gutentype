@@ -5,7 +5,8 @@
  * the share page (ISC-18) and the Learn offer (ISC-38). Real-browser checks still follow at integration.
  */
 import { afterEach, beforeEach, test } from "node:test";
-import { loadBook, Pack } from "@gutentype/content";
+import { loadBook, Pack, translationLabel } from "@gutentype/content";
+import { BandProvider, BandSlot } from "@gutentype/ink";
 import { FakeIntlProvider } from "@keybr/intl";
 import { FakeSettingsContext } from "@keybr/settings";
 import {
@@ -73,17 +74,44 @@ afterEach(async () => {
   globalThis.fetch = saved;
 });
 
-test("/read lists every book with chapters done, John first", async () => {
+test("/read shows Old and New Testament shelves in Bible order with John in the top card", async () => {
   const r = app("/read");
-  const list = r.getByRole("list", { name: "Books" });
-  const items = within(list).getAllByRole("listitem");
-  equal(items.length, Pack.BSB.info.books.length);
-  equal(items.length, 66);
-  includes(items[0].textContent!, "John");
-  includes(items[0].textContent!, "Featured");
-  includes(items[0].textContent!, "of 21 chapters done");
-  includes(items[1].textContent!, "Genesis");
-  includes(r.container.textContent!, "Berean Standard Bible (BSB)");
+  const ot = r.getByRole("list", { name: "Old Testament" });
+  const nt = r.getByRole("list", { name: "New Testament" });
+  const otItems = within(ot).getAllByRole("listitem");
+  const ntItems = within(nt).getAllByRole("listitem");
+  equal(otItems.length, 39);
+  equal(ntItems.length, 27);
+  equal(otItems.length + ntItems.length, Pack.BSB.info.books.length);
+  includes(otItems[0].textContent!, "Genesis");
+  includes(otItems[0].textContent!, "0 of 50");
+  includes(ntItems[0].textContent!, "Matthew");
+  const keep = r.container.querySelector(".gt-keep")!;
+  isNotNull(keep);
+  includes(keep.textContent!, "John");
+  includes(keep.textContent!, "Start John");
+  includes(keep.textContent!, "0 of 21 chapters done");
+});
+
+test("/read renders translation label and page aside inside BandProvider + BandSlot", () => {
+  const r = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext>
+        <MemoryRouter initialEntries={["/read"]}>
+          <BandProvider>
+            <header className="gt-band">
+              <p className="gt-kicker">{translationLabel(Pack.BSB)}</p>
+              <BandSlot />
+            </header>
+            <ReadIndexPage />
+          </BandProvider>
+        </MemoryRouter>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+  const band = r.container.querySelector(".gt-band")!;
+  includes(band.textContent!, "Berean Standard Bible (BSB)");
+  includes(band.textContent!, "Type a book of the Bible verse by verse.");
 });
 
 test("a chapter is typed verse by verse; the last key records the row and moves on", async () => {
@@ -91,6 +119,8 @@ test("a chapter is typed verse by verse; the last key records the row and moves 
   const box = await r.findByRole("textbox", { name: "Verse" });
   const active = r.container.querySelector("[data-gt-active-verse]")!;
   equal(active.getAttribute("data-gt-active-verse"), "1");
+  includes(active.textContent!, "John 1:1 · You are here");
+  isNull(active.querySelector(".gt-type__foot"));
 
   // The other verses are listed with their numbers, as stored.
   const john = await loadBook(Pack.BSB, "john");
@@ -123,7 +153,7 @@ test("a chapter is typed verse by verse; the last key records the row and moves 
   equal(rows[0].verse, 1);
   isTrue(rows[0].accuracy === 1);
 
-  // Verse 1 now shows as typed (a glyph and a word) and verse 2 is being typed.
+  // Verse 1 now shows as typed (a tick symbol and its rate) and verse 2 is being typed.
   await waitFor(() => {
     equal(
       r.container
@@ -134,10 +164,18 @@ test("a chapter is typed verse by verse; the last key records the row and moves 
   });
   const v1 = r.container.querySelector('[data-gt-verse="1"]')!;
   equal(v1.getAttribute("data-gt-state"), "typed");
-  includes(v1.textContent!, "✓");
-  includes(v1.textContent!, "Typed");
-  includes(v1.textContent!, "wpm");
+  isNotNull(v1.querySelector('[data-gt-mark="done"] [data-sym="tick"]'));
+  includes(v1.textContent!, "a minute · 100%");
   includes(r.container.textContent!, "1 of 51 verses typed");
+
+  // On /read, John now shows partial progress with the half symbol.
+  cleanup();
+  const idx = app("/read");
+  const johnTile = idx.container.querySelector('[data-gt-book="john"]')!;
+  equal(johnTile.querySelector("a")!.getAttribute("data-state"), "work");
+  isNotNull(
+    johnTile.querySelector('[data-gt-mark="partial"] [data-sym="half"]'),
+  );
 });
 
 test("returning to a chapter puts the cursor on the next untyped verse", async () => {
@@ -173,16 +211,23 @@ test("a completed chapter shows as done on the book page, with the book's speed 
   for (let v = 1; v <= count; v++) readProgress.record(row(1, v, 300));
   const r = app("/read/john");
   const chapters = r.getByRole("list", { name: "Chapters" });
-  const first = within(chapters).getAllByRole("listitem")[0];
+  const items = within(chapters).getAllByRole("listitem");
+  const first = items[0];
   equal(first.getAttribute("data-gt-done"), "true");
-  includes(first.textContent!, "✓");
+  isNotNull(first.querySelector('[data-gt-mark="done"] [data-sym="tick"]'));
   includes(first.textContent!, "Done");
-  const second = within(chapters).getAllByRole("listitem")[1];
-  includes(second.textContent!, "Not started");
+  const second = items[1];
+  includes(second.textContent!, "25 verses");
+  // Chapter 5 has 3 verses typed from the earlier omitted-verse test -> partial with half symbol.
+  const fifth = items[4];
+  isNotNull(fifth.querySelector('[data-gt-mark="partial"] [data-sym="half"]'));
+  isNull(r.container.querySelector(".gt-strip"));
+  equal(r.container.querySelectorAll(".gt-readout").length, 2);
   includes(r.container.textContent!, "1 of 21 chapters done");
-  includes(r.container.textContent!, "Speed");
-  includes(r.container.textContent!, "wpm");
+  includes(r.container.textContent!, "Words a minute");
+  includes(r.container.textContent!, "59.4");
   includes(r.container.textContent!, "Accuracy");
+  includes(r.container.textContent!, "98%");
 
   // The chapter page agrees, and offers the next chapter.
   cleanup();
@@ -200,9 +245,15 @@ test("the share page shows the card from the URL's fields, or says the link is i
   includes(card.textContent!, "61 wpm");
   includes(card.textContent!, "97% accuracy");
   includes(card.textContent!, "November 2, 2026");
+  isNotNull(r.getByRole("button", { name: "Download the card" }));
+  isNotNull(r.getByRole("button", { name: "Copy the link" }));
+  const next = r.getByRole("link", { name: "Pick the next book" });
+  equal(next.getAttribute("href"), "/read");
+  isNull(r.queryByRole("link", { name: "Type a book" }));
   cleanup();
   const bad = app("/share?pack=bsb&book=john");
   includes(bad.container.textContent!, "missing something");
+  isNotNull(bad.getByRole("link", { name: "Type a book" }));
 });
 
 test("Learn's offer links to the next untyped verse of John", async () => {

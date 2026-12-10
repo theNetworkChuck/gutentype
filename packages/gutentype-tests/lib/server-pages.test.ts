@@ -77,41 +77,76 @@ test("the homepage names the Bible and the translation in its first lines", asyn
   match(first, /Berean Standard Bible \(BSB\)/);
 });
 
-test("/read lists every BSB book with chapters done out of total, John first", async () => {
+test("/read lists Old and New Testament shelves in Bible order, with John first through the top card", async () => {
   const { $ } = await page("/read");
+  const keep = $("[data-gt=keep]");
+  equal(keep.length, 1);
+  match(keep.text(), /John/);
+  match(keep.text(), /0 of 21 chapters done/);
+  equal(keep.find("a").attr("href"), "/read/john/1");
+
+  const shelves = $("[data-gt=books]");
+  equal(shelves.length, 2);
+  equal(shelves.eq(0).find("[data-gt=book]").length, 39);
+  equal(shelves.eq(1).find("[data-gt=book]").length, 27);
+
   const books = $("[data-gt=books] [data-gt=book]");
   equal(books.length, 66);
-  equal(books.first().attr("data-book"), "john");
-  match(books.first().text(), /John/);
-  match(books.first().text(), /0 of 21 chapters/);
+  equal(books.first().attr("data-book"), "genesis");
+  equal(books.first().attr("data-gt-book"), "genesis");
+  match(books.first().text(), /Genesis/);
+  match(books.first().text(), /0 of 50/);
+  equal(books.first().find("a").attr("href"), "/read/genesis");
   equal(new Set(books.map((_, b) => $(b).attr("data-book")).get()).size, 66);
-  const genesis = books.filter((_, b) => $(b).attr("data-book") === "genesis");
-  match(genesis.text(), /0 of 50 chapters/);
-  equal(genesis.find("a").attr("href"), "/read/genesis");
+  const john = books.filter((_, b) => $(b).attr("data-book") === "john");
+  match(john.text(), /John/);
+  match(john.text(), /0 of 21/);
 });
 
-test("signed in, /read counts the chapters the person finished, in their pack", async () => {
+test("signed in, /read and /read/:book reflect done and partial progress in the person's pack", async () => {
   const request = startApp(context.get(Application, kMain));
   const user = await findUser("user1@keybr.com");
   await request.become(user.id!);
   await request.PUT("/_/sync/settings").send({ "gutentype.pack": "kjv" });
   const verses = Pack.KJV.book("jude")!.chapters[0];
-  const rows = Array.from({ length: verses }, (_, i) => ({
-    pack: "kjv",
-    book: "jude",
-    chapter: 1,
-    verse: i + 1,
-    speed: 200,
-    accuracy: 1,
-    ts: 1,
-  }));
+  const rows = [
+    ...Array.from({ length: verses }, (_, i) => ({
+      pack: "kjv",
+      book: "jude",
+      chapter: 1,
+      verse: i + 1,
+      speed: 200,
+      accuracy: 1,
+      ts: 1,
+    })),
+    {
+      pack: "kjv",
+      book: "john",
+      chapter: 1,
+      verse: 1,
+      speed: 220,
+      accuracy: 0.98,
+      ts: 2,
+    },
+  ];
   equal((await request.PUT("/_/gutentype/read").send({ rows })).status, 204);
 
   const { $ } = await page("/read", "user1@keybr.com");
   match($("body").text(), /King James Version \(KJV\)/);
   const jude = $("[data-gt=books] [data-gt=book][data-book=jude]");
-  match(jude.text(), /1 of 1 chapter/);
+  match(jude.text(), /1 of 1/);
   equal(jude.attr("data-done"), "true");
+  equal(jude.find('[data-gt-mark="done"] [data-sym="tick"]').length, 1);
+
+  const john = $("[data-gt=books] [data-gt=book][data-book=john]");
+  equal(john.find("a").attr("data-state"), "work");
+  equal(john.find('[data-gt-mark="partial"] [data-sym="half"]').length, 1);
+
+  const johnPage = await page("/read/john", "user1@keybr.com");
+  const ch1 = johnPage.$('[data-gt=chapter][data-chapter="1"]');
+  equal(ch1.find("a").attr("data-state"), "work");
+  equal(ch1.find('[data-gt-mark="partial"] [data-sym="half"]').length, 1);
+  match(ch1.text(), /1 of 51 verses/);
 });
 
 test("a book page lists its chapters; a chapter page shows numbered verses", async () => {

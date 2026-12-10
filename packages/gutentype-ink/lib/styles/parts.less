@@ -150,6 +150,7 @@
   border: 1.5px solid var(--edge);
   border-radius: 8px;
   background: var(--well);
+  direction: ltr;
 
   @media (max-width: 760px) {
     display: none;
@@ -316,7 +317,7 @@
 
 .gt-fr--work {
   justify-items: start;
-  padding-inline-start: 5px;
+  padding-inline-start: 3px;
   color: var(--on-accent);
   background: linear-gradient(
     90deg,
@@ -325,6 +326,13 @@
   );
   box-shadow: 0 0 10px var(--glow-accent);
   font-weight: 700;
+
+  > span {
+    padding: 2px 3px;
+    border-radius: 2px;
+    color: var(--on-accent);
+    background: var(--accent);
+  }
 }
 
 /* Books */
@@ -568,6 +576,28 @@
   text-transform: none;
 }
 
+.gt-share .gt-readouts {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 1.1cqi;
+  inline-size: 100%;
+}
+
+.gt-share .gt-readout {
+  flex: 1 1 0;
+  gap: 0.55cqi;
+  min-inline-size: 0;
+  padding: 1.2cqi 1.5cqi 1.1cqi;
+
+  b {
+    font-size: 3cqi;
+  }
+
+  small {
+    font-size: 1.1cqi;
+  }
+}
+
 /* Charts: the plot's frame, its axes' words, and a key that draws each line's own mark. */
 
 .gt-chart {
@@ -580,6 +610,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
+  direction: ltr;
 }
 
 .gt-chart__axis {
@@ -602,6 +633,7 @@
   justify-content: space-between;
   color: var(--ink-2);
   font: 500 11px / 1 var(--mono);
+  direction: ltr;
 }
 
 .gt-chart__key {

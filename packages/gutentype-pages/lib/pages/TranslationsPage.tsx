@@ -5,8 +5,9 @@ import {
   translationLabel,
   translationsCopy,
 } from "@gutentype/content";
-import { PageName } from "@gutentype/ink";
+import { BandAside, Heading, PageName, Sym } from "@gutentype/ink";
 import { useSettings } from "@keybr/settings";
+import { clsx } from "clsx";
 import * as styles from "./pages.module.less";
 
 /** `/translations`: every installed pack with its license and source (ISC-28); picking one switches Learn and Read (ISC-27). */
@@ -15,39 +16,53 @@ export function TranslationsPage() {
   const active = activePack(settings);
   const copy = translationsCopy();
   return (
-    <article className={styles.page} data-gt="page">
-      <PageName>{copy.title}</PageName>
-      <p>{copy.intro}</p>
-      <ul className={styles.packs} aria-label="Packs">
-        {copy.packs.map(({ id, license, sourceUrl }) => {
-          const pack = Pack.ALL.get(id);
-          const inUse = pack === active;
-          return (
-            <li key={id} className={styles.pack} data-in-use={inUse}>
-              <h2 className={styles.packName}>{translationLabel(pack)}</h2>
-              <p>{license}</p>
-              <p>
-                Source: <a href={sourceUrl}>{sourceUrl}</a>
-              </p>
-              {inUse ? (
-                <p className={styles.inUse}>
-                  <span aria-hidden="true">✓ </span>In use
+    <div className="gt-wrap gt-main">
+      <article className={clsx("gt-stack", styles.page)} data-gt="page">
+        <PageName>{copy.title}</PageName>
+        <BandAside>
+          <p>{copy.intro}</p>
+        </BandAside>
+        <ul className={clsx("gt-stack", styles.packs)} aria-label="Packs">
+          {copy.packs.map(({ id, license, sourceUrl }) => {
+            const pack = Pack.ALL.get(id);
+            const inUse = pack === active;
+            return (
+              <li
+                key={id}
+                className={clsx(
+                  "gt-card",
+                  !inUse && "gt-card--plain",
+                  styles.pack,
+                )}
+                data-in-use={inUse}
+              >
+                <Heading small={true}>{translationLabel(pack)}</Heading>
+                <p className={styles.copy}>{license}</p>
+                <p className={clsx("gt-hint", styles.source)}>
+                  Source: <a href={sourceUrl}>{sourceUrl}</a>
                 </p>
-              ) : (
-                <button
-                  className={styles.action}
-                  type="button"
-                  onClick={() => {
-                    updateSettings(settings.set(gutentypeProps.pack, pack));
-                  }}
-                >
-                  Use the {pack.info.label}
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </article>
+                <div className={styles.actions}>
+                  {inUse ? (
+                    <span className={clsx("gt-tag", styles.inUse)}>
+                      <Sym name="tick" /> In use
+                    </span>
+                  ) : (
+                    <button
+                      className="gt-btn gt-btn--main"
+                      type="button"
+                      onClick={() => {
+                        updateSettings(settings.set(gutentypeProps.pack, pack));
+                      }}
+                    >
+                      Use the {pack.info.label}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </article>
+    </div>
   );
 }

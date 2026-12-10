@@ -1,0 +1,347 @@
+/* Practice screen layout, keyboard enhancements, mono detail line, and bottom controls row. */
+
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.bareStack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  padding-block-start: 4rem;
+
+  @media (max-width: 760px) {
+    padding-block-start: 1rem;
+  }
+}
+
+.topRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.srOnly {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.lettersSection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+
+  :global(.gt-lk) > * {
+    pointer-events: none;
+  }
+}
+
+.lettersHead {
+  margin-block-end: 2px;
+}
+
+.monoLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--ink-2);
+  font: 500 12px / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+
+  b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+}
+
+.monoSep {
+  color: var(--ink-3);
+}
+
+.bottomRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  align-items: center;
+  justify-content: center;
+}
+
+.controlsWrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  max-inline-size: 100%;
+
+  @media (max-width: 760px) {
+    button {
+      min-inline-size: 40px;
+      min-block-size: 40px;
+    }
+  }
+
+  > div {
+    display: inline-flex;
+    position: static;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+/* Keyboard wrapper: 2D stage for full key geometry, ISO Enter shapes, paused hands, and after-lesson overlay. */
+
+.kbHost {
+  display: flex;
+  justify-content: center;
+  max-inline-size: 100%;
+
+  @media (max-width: 760px) {
+    display: none;
+  }
+}
+
+.kbWrap {
+  position: relative;
+  direction: ltr;
+}
+
+.kbStage {
+  position: relative;
+}
+
+.keyAbs {
+  position: absolute;
+}
+
+.keyLabel {
+  position: relative;
+  z-index: 1;
+}
+
+/* Multi-layer / dead-key legends (non-US layouts and keys with AltGr / Shift+AltGr / dead keys). */
+.keyLegends {
+  position: relative;
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  text-transform: none;
+}
+
+.keyLegendItem {
+  position: absolute;
+  font: 600 10px / 1 var(--mono);
+}
+
+.keyLegendPrimary {
+  font-size: 12px;
+}
+
+.keyLegendBl {
+  inset-inline-start: 5px;
+  inset-block-end: 5px;
+}
+
+.keyLegendTl {
+  inset-inline-start: 5px;
+  inset-block-start: 6px;
+}
+
+.keyLegendBr {
+  inset-inline-end: 5px;
+  inset-block-end: 5px;
+  color: var(--ink-2);
+}
+
+.keyLegendTr {
+  inset-inline-end: 5px;
+  inset-block-start: 6px;
+  color: var(--ink-2);
+}
+
+.keyLegendDead {
+  text-decoration: underline;
+  text-underline-offset: 1px;
+}
+
+/* Non-rectangular shaped keys (e.g. ISO two-row stepped Enter). */
+.keyShaped {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.keyShapeSvg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.keyShapePath {
+  fill: var(--card);
+  stroke: var(--edge);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.keyShaped:global(.gt-key--next) .keyShapePath {
+  fill: var(--accent);
+  stroke: var(--hud);
+  stroke-width: 2.5;
+}
+
+.keyShaped.keyDepressed .keyShapePath {
+  fill: var(--ink);
+  stroke: var(--ink);
+}
+
+/* Sequence emphasis for dead-key prefix and required modifiers in multi-key combos. */
+.keyNextPrefix {
+  box-shadow:
+    0 0 0 2px var(--well),
+    0 0 0 4.5px var(--accent);
+}
+
+.keyNextMod {
+  box-shadow:
+    0 0 0 2px var(--well),
+    0 0 0 4px var(--hud);
+}
+
+.keyDepressed {
+  color: var(--paper);
+  background: var(--ink);
+  transform: translateY(1px);
+}
+
+.keyToggled {
+  box-shadow: inset 0 0 0 2px var(--hud);
+}
+
+/*
+ * Finger-zone stripe bars when keyboard colour help is enabled.
+ * Each finger has a distinct visual pattern as well as colour (never a dashed
+ * outer key border, so locked `.gt-key--off` keys stay unambiguous).
+ */
+.fingerStripe {
+  position: absolute;
+  inset-inline: 3px;
+  inset-block-start: 2px;
+  z-index: 1;
+  block-size: 4px;
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+/* Pinky: solid thick bar */
+.zonePinky {
+  background: var(--hot);
+}
+
+/* Ring: double horizontal bar */
+.zoneRing {
+  background: linear-gradient(
+    to bottom,
+    var(--accent) 0 1.5px,
+    transparent 1.5px 2.5px,
+    var(--accent) 2.5px 4px
+  );
+}
+
+/* Middle: diagonal hatched stripe */
+.zoneMiddle {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--hud) 0 2px,
+    transparent 2px 4px
+  );
+}
+
+/* Left index: dotted bar */
+.zoneLeftIndex {
+  background: radial-gradient(circle, var(--done) 1.5px, transparent 1.6px) 0
+    center / 6px 4px repeat-x;
+}
+
+/* Right index: notched / segmented bar */
+.zoneRightIndex {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--ink) 0 6px,
+    transparent 6px 9px
+  );
+}
+
+/* Thumb: long-short dash bar */
+.zoneThumb {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--ink-2) 0 10px,
+    transparent 10px 12px,
+    var(--ink-2) 12px 14px,
+    transparent 14px 16px
+  );
+}
+
+/* Paused hands & finished-lesson hit/miss/transition SVG overlays. */
+.kbHands,
+.kbOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.handPath {
+  fill: color-mix(in srgb, var(--paper) 62%, transparent);
+  stroke: var(--ink-2);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.markHit {
+  fill: color-mix(in srgb, var(--hud) 45%, transparent);
+  stroke: var(--hud);
+  stroke-width: 1.4;
+}
+
+.markMiss {
+  stroke: var(--hot);
+  stroke-width: 1.5;
+}
+
+.arcHit {
+  fill: none;
+  stroke: var(--hud);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.arcMiss {
+  fill: none;
+  stroke: var(--hot);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 4 3;
+}
