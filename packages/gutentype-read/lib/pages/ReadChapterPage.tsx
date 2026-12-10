@@ -7,7 +7,15 @@ import {
   readChapterPath,
   translationLabel,
 } from "@gutentype/content";
-import { PageName, TypingScreen } from "@gutentype/ink";
+import {
+  BandAside,
+  PageName,
+  Readout,
+  Readouts,
+  Sym,
+  TypingLegend,
+  TypingScreen,
+} from "@gutentype/ink";
 import { LoadingProgress } from "@keybr/pages-shared";
 import { useSettings } from "@keybr/settings";
 import {
@@ -17,7 +25,7 @@ import {
 } from "@keybr/textinput";
 import { type IInputEvent } from "@keybr/textinput-events";
 import { TextArea } from "@keybr/textinput-ui";
-import { type Focusable, Para } from "@keybr/widget";
+import { type Focusable } from "@keybr/widget";
 import { clsx } from "clsx";
 import {
   type ReactNode,
@@ -28,7 +36,7 @@ import {
   useState,
 } from "react";
 import { Link, useParams } from "react-router";
-import { readCopy } from "../copy.ts";
+import { readCopy, summaryText } from "../copy.ts";
 import { keepVisible, lastTypedChar, useKeepVisible } from "../keep-visible.ts";
 import {
   chapterProgress,
@@ -45,15 +53,7 @@ import {
   chapterVerses,
   VerseSession,
 } from "../verse-session.ts";
-import {
-  Mark,
-  PackLabel,
-  Page,
-  Stat,
-  Stats,
-  useBookText,
-  usePack,
-} from "./parts.tsx";
+import { Page, useBookText, usePack } from "./parts.tsx";
 
 /**
  * `/read/:book/:chapter`: the chapter is the page (ISC-14). Its verses with their numbers, one verse typed at a time
@@ -67,8 +67,15 @@ export function ReadChapterPage(): ReactNode {
   if (info == null) {
     return (
       <Page>
-        <Para>{readCopy.noSuchBook(bookId, translationLabel(pack))}</Para>
-        <Link to={GutentypePaths.read}>{readCopy.allBooks}</Link>
+        <p className="gt-lead">
+          {readCopy.noSuchBook(bookId, translationLabel(pack))}
+        </p>
+        <nav className="gt-crumbs" aria-label="Breadcrumb">
+          <Link to={GutentypePaths.read}>
+            <Sym name="left" />
+            {readCopy.allBooks}
+          </Link>
+        </nav>
       </Page>
     );
   }
@@ -76,8 +83,15 @@ export function ReadChapterPage(): ReactNode {
   if (chapter < 1 || chapter > info.chapters.length) {
     return (
       <Page>
-        <Para>{readCopy.noSuchChapter(info.name, chapterParam)}</Para>
-        <Link to={readBookPath(info.id)}>{readCopy.backToBook(info.name)}</Link>
+        <p className="gt-lead">
+          {readCopy.noSuchChapter(info.name, chapterParam)}
+        </p>
+        <nav className="gt-crumbs" aria-label="Breadcrumb">
+          <Link to={readBookPath(info.id)}>
+            <Sym name="left" />
+            {readCopy.backToBook(info.name)}
+          </Link>
+        </nav>
       </Page>
     );
   }
@@ -105,7 +119,7 @@ function ChapterLoader({
   if (text.state === "failed") {
     return (
       <Page>
-        <Para>{readCopy.loadFailed}</Para>
+        <p className="gt-lead">{readCopy.loadFailed}</p>
       </Page>
     );
   }
@@ -186,6 +200,7 @@ export function Chapter({
   );
   const [lines, setLines] = useState(() => session?.lines ?? null);
   const [miss, setMiss] = useState(false);
+  const [focused, setFocused] = useState(false);
   const active = session?.ref.verse ?? null;
 
   const start = useCallback(
@@ -237,12 +252,19 @@ export function Chapter({
     }
   };
 
-  const handleFocus = () => {
+  const handleFocus = useCallback(() => {
+    setFocused(true);
     requestAnimationFrame(() => keepVisible(activeRef.current));
-  };
+  }, []);
+
+  const handleBlur = useCallback(() => {
+    setFocused(false);
+    setMiss(false);
+  }, []);
 
   const progress = chapterProgress(rows, pack, info.id, chapter, info);
   const summary = summarize(chapterRows);
+  const { speed, accuracy } = summaryText(summary);
   const card = active == null ? shareCardFor(rows, pack, info.id) : null;
   const before = active == null ? verses : verses.slice(0, active - 1);
   const after = active == null ? [] : verses.slice(active);
@@ -258,75 +280,102 @@ export function Chapter({
 
   return (
     <Page>
-      <div ref={rootRef}>
-        <nav className={styles.crumbs}>
-          <Link to={GutentypePaths.read}>{readCopy.allBooks}</Link>
-          <Link to={readBookPath(info.id)}>
-            {readCopy.backToBook(info.name)}
-          </Link>
-        </nav>
-        <PageName>{readCopy.chapterTitle(info.name, chapter)}</PageName>
-        <PackLabel pack={pack} />
-        <Stats summary={summary}>
-          <Stat
-            name={readCopy.versesLabel}
-            value={readCopy.versesTyped(progress.typed, progress.total)}
-          />
-        </Stats>
-        <p className={styles.hint}>{readCopy.punctuationHint}</p>
+      <PageName>{readCopy.chapterTitle(info.name, chapter)}</PageName>
+      <BandAside>
+        <p className="gt-band__stats">
+          <b>{progress.typed}</b> of {progress.total} verses typed
+          <br />
+          No timer
+        </p>
+      </BandAside>
+
+      <div ref={rootRef} className="gt-chapter gt-stack">
+        <div className="gt-row">
+          <Readouts>
+            <Readout name={readCopy.speed} value={speed} />
+            <Readout name={readCopy.accuracy} value={accuracy} />
+          </Readouts>
+          <p className={clsx("gt-hint", styles.punctHint)}>
+            {readCopy.punctuationHint}
+          </p>
+        </div>
+
         {active == null && (
-          <div className={styles.notice} role="status">
-            <Mark
-              state="done"
-              label={readCopy.chapterDone(info.name, chapter)}
-            />{" "}
+          <div className={clsx("gt-notice", styles.doneNotice)} role="status">
+            <span data-gt-mark="done">
+              <Sym name="tick" /> {readCopy.chapterDone(info.name, chapter)}
+            </span>
             {chapter < info.chapters.length && (
-              <Link to={readChapterPath(info.id, chapter + 1)}>
+              <Link
+                className="gt-btn gt-btn--main"
+                to={readChapterPath(info.id, chapter + 1)}
+              >
                 {readCopy.nextChapter}
               </Link>
             )}
           </div>
         )}
+
         {card != null && <ShareCardView card={card} />}
+
         <ol className={styles.verses} aria-label={readCopy.versesLabel}>
           {before.map(renderVerse)}
         </ol>
+
         {session != null && lines != null && (
           <section
             ref={activeRef}
-            className={styles.active}
+            className={clsx("gt-v gt-v--now", styles.activeSection)}
             aria-label={readCopy.verseNumber(session.ref.verse)}
             data-gt-active-verse={session.ref.verse}
           >
-            <div className={styles.activeLabel}>
-              <span>{session.ref.verse}</span>
-            </div>
-            <div className={styles.typing}>
-              <TypingScreen verse={true} miss={miss}>
-                <TextArea
-                  focusRef={focusRef}
-                  settings={textDisplay}
-                  lines={lines}
-                  wrap={true}
-                  onInput={handleInput}
-                  onFocus={handleFocus}
-                />
-              </TypingScreen>
-            </div>
+            <TypingScreen
+              verse={true}
+              miss={miss}
+              meta={[
+                <>
+                  Verse <span className="gt-vnum">{session.ref.verse}</span>
+                </>,
+                readCopy.versesTyped(progress.typed, progress.total),
+              ]}
+              foot={<TypingLegend />}
+            >
+              <TextArea
+                focusRef={focusRef}
+                settings={textDisplay}
+                lines={lines}
+                wrap={true}
+                onInput={handleInput}
+                onFocus={handleFocus}
+                onBlur={handleBlur}
+              />
+              {focused && (
+                <div className={styles.messageReserve} aria-hidden="true">
+                  <span>Click or press Enter to activate...</span>
+                </div>
+              )}
+            </TypingScreen>
           </section>
         )}
+
         <ol className={styles.verses}>{after.map(renderVerse)}</ol>
-        <nav className={styles.pager}>
+
+        <nav className={styles.pager} aria-label="Chapters">
           {chapter > 1 ? (
-            <Link to={readChapterPath(info.id, chapter - 1)}>
+            <Link className="gt-btn" to={readChapterPath(info.id, chapter - 1)}>
+              <Sym name="left" />
               {readCopy.previousChapter}
             </Link>
           ) : (
             <span />
           )}
           {chapter < info.chapters.length && (
-            <Link to={readChapterPath(info.id, chapter + 1)}>
+            <Link
+              className="gt-btn gt-btn--main"
+              to={readChapterPath(info.id, chapter + 1)}
+            >
               {readCopy.nextChapter}
+              <Sym name="right" />
             </Link>
           )}
         </nav>
@@ -347,47 +396,45 @@ function VerseItem({
   const state = verse.omitted ? "omitted" : row != null ? "typed" : "upcoming";
   return (
     <li
-      className={clsx(
-        styles.verse,
-        state === "omitted" && styles.omitted,
-        state === "upcoming" && styles.upcoming,
-      )}
+      className={clsx("gt-v", state === "typed" && "gt-v--done")}
       data-gt-verse={verse.verse}
       data-gt-state={state}
     >
-      {verse.omitted ? (
-        <span className={clsx(styles.number, styles.numberStatic)}>
-          {verse.verse}
-        </span>
-      ) : (
-        <button
-          type="button"
-          className={styles.number}
-          aria-label={readCopy.typeVerse(verse.verse)}
-          title={readCopy.typeVerse(verse.verse)}
-          onClick={() => onSelect(verse.verse)}
-        >
-          {verse.verse}
-        </button>
-      )}
-      <span className={styles.verseBody}>
+      <span className="gt-v__n">
         {verse.omitted ? (
-          <span className={styles.verseText}>
-            <span aria-hidden="true">— </span>
-            {readCopy.notInTranslation}
-          </span>
+          verse.verse
         ) : (
-          <span className={styles.verseText}>{verse.text}</span>
-        )}
-        {row != null && (
-          <span className={styles.verseStats}>
-            <Mark
-              state="done"
-              label={`${readCopy.typed}: ${readCopy.verseStats(row.speed, row.accuracy)}`}
-            />
-          </span>
+          <button
+            type="button"
+            className={styles.verseBtn}
+            aria-label={readCopy.typeVerse(verse.verse)}
+            title={readCopy.typeVerse(verse.verse)}
+            onClick={() => onSelect(verse.verse)}
+          >
+            {state === "typed" && (
+              <span data-gt-mark="done">
+                <Sym name="tick" />
+              </span>
+            )}
+            <span>{verse.verse}</span>
+          </button>
         )}
       </span>
+      {verse.omitted ? (
+        <p className={styles.omittedText}>
+          <span className="gt-tag gt-tag--none" aria-hidden="true">
+            —
+          </span>
+          <span>{readCopy.notInTranslation}</span>
+        </p>
+      ) : (
+        <p>{verse.text}</p>
+      )}
+      {row != null && (
+        <span className="gt-v__stat">
+          {readCopy.typed} · {readCopy.verseStats(row.speed, row.accuracy)}
+        </span>
+      )}
     </li>
   );
 }

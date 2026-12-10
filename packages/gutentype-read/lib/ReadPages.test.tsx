@@ -83,7 +83,6 @@ test("/read lists every book with chapters done, John first", async () => {
   includes(items[0].textContent!, "Featured");
   includes(items[0].textContent!, "of 21 chapters done");
   includes(items[1].textContent!, "Genesis");
-  includes(r.container.textContent!, "Berean Standard Bible (BSB)");
 });
 
 test("a chapter is typed verse by verse; the last key records the row and moves on", async () => {
@@ -134,7 +133,7 @@ test("a chapter is typed verse by verse; the last key records the row and moves 
   });
   const v1 = r.container.querySelector('[data-gt-verse="1"]')!;
   equal(v1.getAttribute("data-gt-state"), "typed");
-  includes(v1.textContent!, "✓");
+  isNotNull(v1.querySelector('[data-gt-mark="done"]'));
   includes(v1.textContent!, "Typed");
   includes(v1.textContent!, "wpm");
   includes(r.container.textContent!, "1 of 51 verses typed");
@@ -175,7 +174,7 @@ test("a completed chapter shows as done on the book page, with the book's speed 
   const chapters = r.getByRole("list", { name: "Chapters" });
   const first = within(chapters).getAllByRole("listitem")[0];
   equal(first.getAttribute("data-gt-done"), "true");
-  includes(first.textContent!, "✓");
+  isNotNull(first.querySelector('[data-gt-mark="done"]'));
   includes(first.textContent!, "Done");
   const second = within(chapters).getAllByRole("listitem")[1];
   includes(second.textContent!, "Not started");

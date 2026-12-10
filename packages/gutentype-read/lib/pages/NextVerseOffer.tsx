@@ -1,4 +1,6 @@
 import { readChapterPath } from "@gutentype/content";
+import { Sym } from "@gutentype/ink";
+import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link } from "react-router";
 import { readCopy } from "../copy.ts";
@@ -20,11 +22,12 @@ export function NextVerseOffer(): ReactNode {
   if (next == null) return null;
   return (
     <Link
-      className={styles.offer}
+      className={clsx("gt-btn", styles.offer)}
       to={readChapterPath(book.id, next.chapter)}
       data-gt="next-verse-offer"
     >
       {readCopy.nextVerse(book.name, next.chapter, next.verse)}
+      <Sym name="right" />
     </Link>
   );
 }

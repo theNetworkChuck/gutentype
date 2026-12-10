@@ -3,13 +3,12 @@ import {
   type BookText,
   loadBook,
   type Pack,
-  translationLabel,
 } from "@gutentype/content";
+import { type Frame, Sym, type SymName } from "@gutentype/ink";
 import { useSettings } from "@keybr/settings";
-import { Para } from "@keybr/widget";
+import { clsx } from "clsx";
 import { type ReactNode, useEffect, useState } from "react";
-import { readCopy, summaryText } from "../copy.ts";
-import { type Summary } from "../progress/rows.ts";
+import { type BookProgress } from "../progress/rows.ts";
 import * as styles from "../Read.module.less";
 
 /** The book featured first on /read and offered from Learn (ISC-13, ISC-38). */
@@ -20,69 +19,42 @@ export function usePack(): Pack {
   return activePack(settings);
 }
 
-/** The active translation, named on every Read page (ISC-66). */
-export function PackLabel({ pack }: { readonly pack: Pack }): ReactNode {
-  return <Para className={styles.label}>{translationLabel(pack)}</Para>;
-}
-
 export type MarkState = "done" | "partial" | "none";
-
-/** A status as a glyph plus a word, never color alone (ISC-5, ISC-17). */
-export function Mark({
-  state,
-  label,
-}: {
-  readonly state: MarkState;
-  /** The word beside the glyph; defaults to Done / Not started. */
-  readonly label?: string;
-}): ReactNode {
-  const glyph = state === "done" ? "✓" : state === "partial" ? "◐" : "○";
-  const word =
-    label ?? (state === "done" ? readCopy.done : readCopy.notStarted);
-  return (
-    <span className={styles.mark} data-gt-mark={state}>
-      <span className={styles.glyph} aria-hidden="true">
-        {glyph}
-      </span>
-      <span>{word}</span>
-    </span>
-  );
-}
 
 export function markState(typed: number, total: number): MarkState {
   return typed >= total && total > 0 ? "done" : typed > 0 ? "partial" : "none";
 }
 
-export function Stat({
-  name,
-  value,
-}: {
-  readonly name: string;
-  readonly value: ReactNode;
-}): ReactNode {
-  return (
-    <div className={styles.stat}>
-      <dt className={styles.statName}>{name}</dt>
-      <dd className={styles.statValue}>{value}</dd>
-    </div>
+export function kitState(state: MarkState): Frame {
+  return state === "done" ? "done" : state === "partial" ? "work" : "new";
+}
+
+export function stateSym(state: MarkState): SymName {
+  return state === "done" ? "tick" : state === "partial" ? "half" : "ring";
+}
+
+export function bookFrames(progress: BookProgress): Frame[] {
+  return progress.chapters.map((c) =>
+    c.done ? "done" : c.typed > 0 ? "work" : "new",
   );
 }
 
-/** Speed and accuracy rolled up over a set of verses, plus any extra counts (ISC-59). */
-export function Stats({
-  summary,
-  children,
-}: {
-  readonly summary: Summary | null;
-  readonly children?: ReactNode;
-}): ReactNode {
-  const { speed, accuracy } = summaryText(summary);
+export function StateLegend(): ReactNode {
   return (
-    <dl className={styles.stats}>
-      <Stat name={readCopy.speed} value={speed} />
-      <Stat name={readCopy.accuracy} value={accuracy} />
-      {children}
-    </dl>
+    <ul className="gt-legend">
+      <li>
+        <Sym name="tick" />
+        finished
+      </li>
+      <li>
+        <Sym name="half" />
+        in progress
+      </li>
+      <li>
+        <Sym name="ring" />
+        not started
+      </li>
+    </ul>
   );
 }
 
@@ -92,7 +64,10 @@ export function Page({
   readonly children: ReactNode;
 }): ReactNode {
   return (
-    <div className={styles.page} data-gt="read">
+    <div
+      className={clsx("gt-wrap gt-main gt-stack", styles.page)}
+      data-gt="read"
+    >
       {children}
     </div>
   );

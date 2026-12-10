@@ -198,11 +198,13 @@ test("the PNG is drawn in the browser with every card field and exported as imag
   };
   const { ctx, texts } = recordingContext();
   drawShareCard(ctx, card);
-  includes(texts.join("\n"), "John");
-  includes(texts.join("\n"), "King James Version (KJV)");
-  includes(texts.join("\n"), "48 wpm");
-  includes(texts.join("\n"), "99% accuracy");
-  includes(texts.join("\n"), "November 2, 2026");
+  const drawn = texts.join("\n");
+  includes(drawn, "John");
+  includes(drawn, "KING JAMES VERSION (KJV)");
+  includes(drawn, "48");
+  includes(drawn, "99%");
+  includes(drawn, "Nov 2");
+  includes(drawn, "2026");
 
   let askedType = "";
   const canvas = {

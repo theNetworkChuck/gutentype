@@ -204,7 +204,7 @@ async function renderPage(
                       </div>
                     </div>
                   </div>
-                  <div className="gt-wrap gt-main gt-firstpaint">
+                  <div className="gt-wrap gt-main gt-firstpaint gt-stack">
                     {rendered.body}
                   </div>
                 </main>
@@ -261,10 +261,14 @@ const home: Page = {
     body: (
       <>
         <h1>{siteName}</h1>
-        <p data-gt="intro">{homeLine(pack)}</p>
-        <p>
-          <a href="/read">Read</a>
+        <p className="gt-lead" data-gt="intro">
+          {homeLine(pack)}
         </p>
+        <div className="gt-row">
+          <a className="gt-btn gt-btn--main gt-btn--lg" href="/read">
+            Read
+          </a>
+        </div>
       </>
     ),
   }),
@@ -285,24 +289,44 @@ const readIndex: Page = {
       body: (
         <>
           <h1>Read</h1>
-          <ul data-gt="books">
+          <div className="gt-head">
+            <h2 className="gt-h2">Books</h2>
+            <span className="gt-label">
+              {books.length} books · the count is chapters done
+            </span>
+          </div>
+          <ul className="gt-books" data-gt="books">
             {books.map((book) => {
               const total = book.chapters.length;
               const done = book.chapters.filter((_, i) =>
                 isDone(book.id, i + 1),
               ).length;
+              const complete = done === total;
+              const state = complete ? "done" : done > 0 ? "work" : "new";
+              const sym = complete ? "tick" : done > 0 ? "half" : "ring";
               return (
                 <li
                   key={book.id}
                   data-gt="book"
                   data-book={book.id}
-                  data-done={String(done === total)}
+                  data-done={String(complete)}
                 >
-                  <a href={readBookPath(book.id)}>{book.name}</a>{" "}
-                  <span>
-                    {done} of {plural(total, "chapter", "chapters")}
-                  </span>
-                  <DoneMark done={done === total} />
+                  <a
+                    className="gt-book"
+                    data-state={state}
+                    href={readBookPath(book.id)}
+                  >
+                    <span
+                      className="gt-sym"
+                      data-sym={sym}
+                      aria-hidden="true"
+                    />
+                    <b>{book.name}</b>
+                    <small>
+                      {done} of {plural(total, "chapter", "chapters")}
+                      <DoneMark done={complete} />
+                    </small>
+                  </a>
                 </li>
               );
             })}
@@ -336,7 +360,19 @@ const readBook: Page = {
       body: (
         <>
           <h1>{book.name}</h1>
-          <ol data-gt="chapters">
+          <nav className="gt-crumbs" aria-label="Breadcrumb">
+            <a href="/read">
+              <span className="gt-sym" data-sym="left" aria-hidden="true" />
+              All books
+            </a>
+          </nav>
+          <div className="gt-head">
+            <h2 className="gt-h2">Chapters</h2>
+            <span className="gt-label">
+              {plural(book.chapters.length, "chapter", "chapters")}
+            </span>
+          </div>
+          <ol className="gt-chaps" data-gt="chapters">
             {book.chapters.map((verses, i) => {
               const done = isDone(book.id, i + 1);
               return (
@@ -346,9 +382,24 @@ const readBook: Page = {
                   data-chapter={i + 1}
                   data-done={String(done)}
                 >
-                  <a href={readChapterPath(book.id, i + 1)}>Chapter {i + 1}</a>{" "}
-                  <span>{plural(verses, "verse", "verses")}</span>
-                  <DoneMark done={done} />
+                  <a
+                    className="gt-chap"
+                    data-state={done ? "done" : "new"}
+                    href={readChapterPath(book.id, i + 1)}
+                  >
+                    <span className="gt-chap__top">
+                      <b>{i + 1}</b>
+                      <span
+                        className="gt-sym"
+                        data-sym={done ? "tick" : "ring"}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <small>
+                      {plural(verses, "verse", "verses")}
+                      <DoneMark done={done} />
+                    </small>
+                  </a>
                 </li>
               );
             })}
@@ -373,14 +424,33 @@ const readChapter: Page = {
           <h1>
             {info.name} {chapter}
           </h1>
-          <div data-gt="verses">
-            {verses.map((verse, i) =>
-              verse === "" || pack.isOmitted(info.id, chapter, i + 1) ? null : (
-                <p key={i} data-gt="verse" data-verse={i + 1}>
-                  <span data-gt="verse-number">{i + 1}</span> {verse}
-                </p>
-              ),
-            )}
+          <div className="gt-chapter gt-stack">
+            <nav className="gt-crumbs" aria-label="Breadcrumb">
+              <a href="/read">
+                <span className="gt-sym" data-sym="left" aria-hidden="true" />
+                All books
+              </a>
+              <span>/</span>
+              <a href={readBookPath(info.id)}>{info.name}</a>
+            </nav>
+            <div data-gt="verses">
+              {verses.map((verse, i) =>
+                verse === "" ||
+                pack.isOmitted(info.id, chapter, i + 1) ? null : (
+                  <div
+                    key={i}
+                    className="gt-v"
+                    data-gt="verse"
+                    data-verse={i + 1}
+                  >
+                    <span className="gt-v__n" data-gt="verse-number">
+                      {i + 1}
+                    </span>
+                    <p>{verse}</p>
+                  </div>
+                ),
+              )}
+            </div>
           </div>
         </>
       ),
@@ -421,21 +491,46 @@ const share: Page = {
         { name: "twitter:card", content: "summary_large_image" },
       ],
       body: (
-        <section data-gt="share">
+        <>
           <h1>{lines.book}</h1>
-          <p>Finished</p>
-          <p>{lines.translation}</p>
-          <p>
-            {lines.speed} · {lines.accuracy}
-          </p>
-          <p>{lines.date}</p>
-          <img
-            src={image}
-            alt={`${lines.book}, finished: ${lines.speed}, ${lines.accuracy}`}
-            width={600}
-            height={315}
-          />
-        </section>
+          <section className="gt-stack" data-gt="share">
+            <div className="gt-head">
+              <h2 className="gt-h2">You finished {lines.book}</h2>
+              <span className="gt-label">Book finished</span>
+            </div>
+            <div className="gt-share gt-screen gt-screen--box">
+              <div>
+                <div className="gt-share__top">
+                  <p className="gt-kicker">Finished · {lines.translation}</p>
+                  <span className="gt-share__site">gutentype.app</span>
+                </div>
+                <p className="gt-share__title">{lines.book}</p>
+              </div>
+              <div className="gt-share__foot">
+                <ul className="gt-readouts">
+                  <li className="gt-readout gt-readout--lg">
+                    <b>{lines.speed}</b>
+                    <small>Speed</small>
+                  </li>
+                  <li className="gt-readout gt-readout--lg">
+                    <b>{lines.accuracy}</b>
+                    <small>Accuracy</small>
+                  </li>
+                  <li className="gt-readout gt-readout--lg">
+                    <b>{lines.date}</b>
+                    <small>Date</small>
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <img
+              src={image}
+              alt={`${lines.book}, finished: ${lines.speed}, ${lines.accuracy}`}
+              width={600}
+              height={315}
+            />
+          </section>
+        </>
       ),
     };
   },
@@ -450,20 +545,25 @@ const translations: Page = {
       body: (
         <>
           <h1>{copy.title}</h1>
-          <p>{copy.intro}</p>
-          <ul data-gt="packs">
+          <p className="gt-lead">{copy.intro}</p>
+          <ul className="gt-stack" data-gt="packs">
             {copy.packs.map((p) => (
               <li
                 key={p.id}
+                className="gt-card gt-stack"
+                style={{ padding: "18px 20px" }}
                 data-gt="pack"
                 data-pack={p.id}
                 data-active={String(p.id === active.id)}
               >
-                <h2>
-                  {p.label} ({p.short})
-                </h2>
+                <div className="gt-head">
+                  <h2 className="gt-h2 gt-h2--sm">
+                    {p.label} ({p.short})
+                  </h2>
+                  {p.id === active.id && <span className="gt-tag">Active</span>}
+                </div>
                 <p>{p.license}</p>
-                <p>
+                <p className="gt-hint">
                   Source: <a href={p.sourceUrl}>{p.sourceUrl}</a>
                 </p>
               </li>
@@ -483,10 +583,14 @@ const privacy: Page = {
       <>
         <h1>{privacyCopy.title}</h1>
         {privacyCopy.sections.map((s) => (
-          <section key={s.heading}>
-            <h2>{s.heading}</h2>
+          <section key={s.heading} className="gt-stack">
+            <div className="gt-head">
+              <h2 className="gt-h2 gt-h2--sm">{s.heading}</h2>
+            </div>
             {s.paragraphs.map((p, i) => (
-              <p key={i}>{p}</p>
+              <p key={i} className="gt-lead">
+                {p}
+              </p>
             ))}
           </section>
         ))}
@@ -503,10 +607,14 @@ const help: Page = {
       <>
         <h1>{helpCopy.title}</h1>
         {helpCopy.sections.map((s) => (
-          <section key={s.heading}>
-            <h2>{s.heading}</h2>
+          <section key={s.heading} className="gt-stack">
+            <div className="gt-head">
+              <h2 className="gt-h2 gt-h2--sm">{s.heading}</h2>
+            </div>
             {s.paragraphs.map((p, i) => (
-              <p key={i}>{p}</p>
+              <p key={i} className="gt-lead">
+                {p}
+              </p>
             ))}
           </section>
         ))}
@@ -522,9 +630,13 @@ const donate: Page = {
     body: (
       <>
         <h1>{donateCopy.title}</h1>
-        {donateCopy.paragraphs.map((p, i) => (
-          <p key={i}>{p}</p>
-        ))}
+        <div className="gt-card gt-stack" style={{ padding: "20px 22px" }}>
+          {donateCopy.paragraphs.map((p, i) => (
+            <p key={i} className="gt-lead">
+              {p}
+            </p>
+          ))}
+        </div>
       </>
     ),
   }),

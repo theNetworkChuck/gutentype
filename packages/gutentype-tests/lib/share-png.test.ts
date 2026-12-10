@@ -7,7 +7,8 @@
 import { deepEqual, equal, match, notDeepEqual, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { Application } from "@fastr/core";
-import { renderShareImage } from "@gutentype/server";
+import { Pack } from "@gutentype/content";
+import { renderShareImage, renderShareSvg, shareSvg } from "@gutentype/server";
 import { load } from "cheerio";
 import { kMain, startApp, TestContext, viaProxy } from "./server-harness.ts";
 
@@ -63,21 +64,51 @@ test("/share.png returns a 1200 by 630 PNG that can be cached", async () => {
   deepEqual(pngSize(png), { width: 1200, height: 630 });
 });
 
-test("the card's text is drawn from the shipped font (system fonts off)", async () => {
-  const card = {
+test("the card's text is drawn from the shipped fonts (system fonts off)", async () => {
+  const input = {
     pack: "bsb",
     book: "john",
     wpm: 72,
     acc: 0.98,
     date: "2026-11-02",
   };
-  const john = await renderShareImage(card);
-  const mark = await renderShareImage({ ...card, book: "mark" });
-  const faster = await renderShareImage({ ...card, wpm: 99 });
+  const john = await renderShareImage(input);
+  const mark = await renderShareImage({ ...input, book: "mark" });
+  const faster = await renderShareImage({ ...input, wpm: 99 });
   equal(john.width, 1200);
-  ok(john.inkPixels > 5000, `only ${john.inkPixels} pixels of text`);
+  equal(john.height, 630);
   notDeepEqual(john.pixels, mark.pixels);
   notDeepEqual(john.pixels, faster.pixels);
+
+  // Proves each of the three shipped faces matched by family name and drew distinct glyphs.
+  const svg = shareSvg({
+    pack: Pack.BSB,
+    book: Pack.BSB.book("john")!,
+    wpm: 72,
+    acc: 0.98,
+    date: "2026-11-02",
+  });
+  const withoutHand = await renderShareSvg(
+    svg.replaceAll(
+      'font-family="Shantell Sans"',
+      'font-family="IBM Plex Mono"',
+    ),
+  );
+  const withoutSemiBold = await renderShareSvg(
+    svg.replaceAll(
+      'font-family="IBM Plex Mono" font-weight="600"',
+      'font-family="IBM Plex Mono" font-weight="500"',
+    ),
+  );
+  const withoutMedium = await renderShareSvg(
+    svg.replaceAll(
+      'font-family="IBM Plex Mono" font-weight="500"',
+      'font-family="Shantell Sans" font-weight="700"',
+    ),
+  );
+  notDeepEqual(john.pixels, withoutHand.pixels);
+  notDeepEqual(john.pixels, withoutSemiBold.pixels);
+  notDeepEqual(john.pixels, withoutMedium.pixels);
 });
 
 test("any other query field is dropped from the page and the image link", async () => {

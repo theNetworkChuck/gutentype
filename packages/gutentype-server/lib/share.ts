@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type BookInfo,
-  Pack,
-  siteName,
-  translationLabel,
-} from "@gutentype/content";
+import { type BookInfo, Pack, translationLabel } from "@gutentype/content";
 import { type Resvg } from "@resvg/resvg-js";
-import { boldTtf, fontFamily, regularTtf } from "./font-data.ts";
+import {
+  handBoldTtf,
+  handFontFamily,
+  monoFontFamily,
+  monoMediumTtf,
+  monoSemiBoldTtf,
+} from "./font-data.ts";
 
 /*
  * The finished-book card (ISC-18, ISC-55; CONTRACTS § 3). The share URL carries the card itself, so nothing is
@@ -83,6 +84,40 @@ export function shareLines(
 
 export const shareImageSize = { width: 1200, height: 630 } as const;
 
+const shortMonths = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+function shortDateParts(iso: string): {
+  readonly day: string;
+  readonly year: string;
+} {
+  const [y, m, d] = iso.split("-").map(Number);
+  return { day: `${shortMonths[m - 1] ?? ""} ${d}`, year: String(y) };
+}
+
+function bookVerseCount(pack: Pack, book: BookInfo): number {
+  let total = 0;
+  book.chapters.forEach((count, index) => {
+    const chapter = index + 1;
+    for (let verse = 1; verse <= count; verse++) {
+      if (!pack.isOmitted(book.id, chapter, verse)) total += 1;
+    }
+  });
+  return total;
+}
+
 const escapeXml = (s: string) =>
   s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -91,28 +126,66 @@ export function shareSvg(
 ): string {
   const { width, height } = shareImageSize;
   const lines = shareLines(card);
+  const chapters = card.book.chapters.length;
+  const verses = bookVerseCount(card.pack, card.book);
+  const dateParts = shortDateParts(card.date);
   const titleSize = Math.min(
-    112,
+    180,
     Math.floor(1060 / (lines.book.length * 0.62)),
   );
-  const text = (
-    y: number,
-    size: number,
-    weight: number,
-    value: string,
-    fill = "#1d2433",
-  ) =>
-    `<text x="72" y="${y}" font-family="${fontFamily}" font-size="${size}" font-weight="${weight}" fill="${fill}">${escapeXml(value)}</text>`;
+  const titleY = 205 + Math.round(titleSize * 0.78);
+  const readouts: readonly {
+    readonly value: string;
+    readonly label: string;
+  }[] = [
+    {
+      value: String(chapters),
+      label: chapters === 1 ? "CHAPTER" : "CHAPTERS",
+    },
+    { value: String(verses), label: "VERSES" },
+    { value: String(Math.round(card.wpm)), label: "WORDS A MINUTE" },
+    { value: `${Math.round(card.acc * 100)}%`, label: "ACCURACY" },
+    { value: dateParts.day, label: dateParts.year },
+  ];
+  const cardWidth = 203;
+  const cardGap = 14;
+  const cardY = 462;
+  const cardHeight = 108;
+  const readoutMarkup = readouts
+    .map((item, i) => {
+      const x = 64 + i * (cardWidth + cardGap);
+      return [
+        `<rect x="${x}" y="${cardY}" width="${cardWidth}" height="${cardHeight}" rx="6" fill="#0C0D0E" stroke="#BCB49E" stroke-width="2"/>`,
+        `<rect x="${x + 2}" y="${cardY + 2}" width="${cardWidth - 4}" height="${cardHeight - 4}" rx="4" fill="#F0A119" fill-opacity="0.07"/>`,
+        `<text x="${x + 18}" y="${cardY + 52}" font-family="${monoFontFamily}" font-weight="600" font-size="36" fill="#F0A119">${escapeXml(item.value)}</text>`,
+        `<text x="${x + 18}" y="${cardY + 84}" font-family="${monoFontFamily}" font-weight="500" font-size="13" letter-spacing="1.1" fill="#C2B08A">${escapeXml(item.label)}</text>`,
+      ].join("");
+    })
+    .join("");
+
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-    `<rect width="${width}" height="${height}" fill="#fbf8f1"/>`,
-    `<rect x="24" y="24" width="${width - 48}" height="${height - 48}" fill="none" stroke="#1d2433" stroke-width="4"/>`,
-    text(120, 44, 700, siteName),
-    text(214, 40, 400, "Finished"),
-    text(214 + titleSize, titleSize, 700, lines.book),
-    text(214 + titleSize + 62, 36, 400, lines.translation, "#3b4252"),
-    text(510, 52, 700, `${lines.speed} · ${lines.accuracy}`),
-    text(570, 34, 400, lines.date, "#3b4252"),
+    `<defs>`,
+    `<radialGradient id="gt-glow" cx="22%" cy="46%" r="68%">`,
+    `<stop offset="0%" stop-color="#F0A119" stop-opacity="0.20"/>`,
+    `<stop offset="64%" stop-color="#F0A119" stop-opacity="0"/>`,
+    `</radialGradient>`,
+    `<pattern id="gt-scan" width="4" height="3" patternUnits="userSpaceOnUse">`,
+    `<rect width="4" height="1" fill="#FFF8EC" fill-opacity="0.045"/>`,
+    `</pattern>`,
+    `<filter id="gt-title-glow" x="-10%" y="-20%" width="120%" height="140%">`,
+    `<feGaussianBlur stdDeviation="10" result="blur"/>`,
+    `<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>`,
+    `</filter>`,
+    `</defs>`,
+    `<rect width="${width}" height="${height}" fill="#0C0D0E"/>`,
+    `<rect width="${width}" height="${height}" fill="url(#gt-glow)"/>`,
+    `<rect width="${width}" height="${height}" fill="url(#gt-scan)"/>`,
+    `<rect x="1.5" y="1.5" width="${width - 3}" height="${height - 3}" rx="7" fill="none" stroke="#BCB49E" stroke-width="3"/>`,
+    `<text x="64" y="82" font-family="${monoFontFamily}" font-weight="500" font-size="19" letter-spacing="2.4" fill="#F3C77A">&gt; FINISHED · ${escapeXml(lines.translation.toUpperCase())}</text>`,
+    `<text x="1136" y="86" text-anchor="end" font-family="${handFontFamily}" font-size="35" font-weight="700" fill="#FFE2A8">gutentype.app</text>`,
+    `<text x="64" y="${titleY}" font-family="${handFontFamily}" font-size="${titleSize}" font-weight="700" letter-spacing="4" fill="#F0A119" filter="url(#gt-title-glow)">${escapeXml(lines.book)}</text>`,
+    readoutMarkup,
     `</svg>`,
   ].join("");
 }
@@ -124,18 +197,21 @@ function shippedFontFiles(): Promise<string[]> {
   if (fontFiles == null) {
     fontFiles = (async () => {
       const hash = createHash("sha256")
-        .update(regularTtf)
-        .update(boldTtf)
+        .update(handBoldTtf)
+        .update(monoMediumTtf)
+        .update(monoSemiBoldTtf)
         .digest("hex")
         .slice(0, 12);
       const dir = join(tmpdir(), `gutentype-fonts-${process.pid}-${hash}`);
       await mkdir(dir, { recursive: true, mode: 0o700 });
       const files = [
-        join(dir, "OpenSans-Regular.ttf"),
-        join(dir, "OpenSans-Bold.ttf"),
+        join(dir, "ShantellSans-Bold.ttf"),
+        join(dir, "IBMPlexMono-Medium.ttf"),
+        join(dir, "IBMPlexMono-SemiBold.ttf"),
       ];
-      await writeFile(files[0], Buffer.from(regularTtf, "base64"));
-      await writeFile(files[1], Buffer.from(boldTtf, "base64"));
+      await writeFile(files[0], Buffer.from(handBoldTtf, "base64"));
+      await writeFile(files[1], Buffer.from(monoMediumTtf, "base64"));
+      await writeFile(files[2], Buffer.from(monoSemiBoldTtf, "base64"));
       return files;
     })();
     fontFiles.catch(() => (fontFiles = null));
@@ -164,9 +240,34 @@ export type ShareImage = {
   readonly height: number;
   /** Raw RGBA pixels. */
   readonly pixels: Buffer;
-  /** Pixels dark enough to be text or the border. */
+  /** Lit pixels on the dark card (text, borders and accents). */
   readonly inkPixels: number;
 };
+
+/** Renders a share-card SVG with the shipped fonts only (system fonts off). */
+export async function renderShareSvg(svg: string): Promise<ShareImage> {
+  const { Resvg } = await loadResvg();
+  const rendered = new Resvg(svg, {
+    font: {
+      loadSystemFonts: false,
+      fontFiles: await shippedFontFiles(),
+      defaultFontFamily: monoFontFamily,
+    },
+  }).render();
+  const pixels = Buffer.from(rendered.pixels);
+  let inkPixels = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i] > 128 || pixels[i + 1] > 128 || pixels[i + 2] > 128)
+      inkPixels++;
+  }
+  return {
+    png: Buffer.from(rendered.asPng()),
+    width: rendered.width,
+    height: rendered.height,
+    pixels,
+    inkPixels,
+  };
+}
 
 /** Renders the card to a PNG with the shipped font only (system fonts off). */
 export async function renderShareImage(card: {
@@ -181,30 +282,9 @@ export async function renderShareImage(card: {
   if (book == null) {
     throw new TypeError(`Unknown book ${card.book}`);
   }
-  const { Resvg } = await loadResvg();
-  const rendered = new Resvg(
+  return await renderShareSvg(
     shareSvg({ pack, book, wpm: card.wpm, acc: card.acc, date: card.date }),
-    {
-      font: {
-        loadSystemFonts: false,
-        fontFiles: await shippedFontFiles(),
-        defaultFontFamily: fontFamily,
-      },
-    },
-  ).render();
-  const pixels = Buffer.from(rendered.pixels);
-  let inkPixels = 0;
-  for (let i = 0; i < pixels.length; i += 4) {
-    if (pixels[i] < 128 && pixels[i + 1] < 128 && pixels[i + 2] < 128)
-      inkPixels++;
-  }
-  return {
-    png: Buffer.from(rendered.asPng()),
-    width: rendered.width,
-    height: rendered.height,
-    pixels,
-    inkPixels,
-  };
+  );
 }
 
 const cache = new Map<string, Buffer>();
