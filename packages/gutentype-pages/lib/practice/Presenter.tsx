@@ -21,7 +21,7 @@ import { DeferredKeyboardPresenter } from "@gutentype/pages/lib/practice/Keyboar
 import * as styles from "@gutentype/pages/lib/practice/Practice.module.less";
 import { NextVerseOffer } from "@gutentype/read";
 import { type KeyId } from "@keybr/keyboard";
-import { LearningRate, Target } from "@keybr/lesson";
+import { LearningRate, lessonProps, LessonType, Target } from "@keybr/lesson";
 import { Screen } from "@keybr/pages-shared";
 import { enumProp, Preferences } from "@keybr/settings";
 import { type Focusable, useView, Zoomer } from "@keybr/widget";
@@ -50,6 +50,7 @@ type State = {
   readonly view: View;
   readonly tour: boolean;
   readonly focus: boolean;
+  readonly capsLock: boolean;
 };
 
 enum View {
@@ -81,6 +82,7 @@ const MemoTextArea = memo(function MemoTextArea({
   lines,
   size,
   demo,
+  capsLock,
   onFocus,
   onBlur,
   onKeyDown,
@@ -93,12 +95,15 @@ const MemoTextArea = memo(function MemoTextArea({
   readonly lines: LineList;
   readonly size: "X0" | "X1" | "X2" | "X3";
   readonly demo: boolean;
+  readonly capsLock: boolean;
   readonly onFocus: () => void;
   readonly onBlur: () => void;
   readonly onKeyDown: (ev: IKeyboardEvent) => void;
   readonly onKeyUp: (ev: IKeyboardEvent) => void;
   readonly onInput: (ev: IInputEvent) => void;
 }): ReactNode {
+  // Invalidates React.memo when Caps Lock toggles while focused so TextArea re-renders its banner immediately.
+  void capsLock;
   return (
     <Zoomer id={zoomerId}>
       <TextArea
@@ -133,9 +138,13 @@ export class Presenter extends PureComponent<Props, State> {
     view: Preferences.get(propView),
     tour: false,
     focus: false,
+    capsLock: ModifierState.capsLock,
   };
 
   override componentDidMount() {
+    ModifierState.initialize();
+    window.addEventListener("keydown", this.syncCapsLock);
+    window.addEventListener("keyup", this.syncCapsLock);
     if (this.props.state.settings.isNew) {
       this.setState({
         view: View.Normal,
@@ -143,6 +152,17 @@ export class Presenter extends PureComponent<Props, State> {
       });
     }
   }
+
+  override componentWillUnmount() {
+    window.removeEventListener("keydown", this.syncCapsLock);
+    window.removeEventListener("keyup", this.syncCapsLock);
+  }
+
+  syncCapsLock = () => {
+    if (this.state.capsLock !== ModifierState.capsLock) {
+      this.setState({ capsLock: ModifierState.capsLock });
+    }
+  };
 
   override render() {
     const {
@@ -160,6 +180,7 @@ export class Presenter extends PureComponent<Props, State> {
       handleTourClose,
     } = this;
     const isFocused = tour || focus;
+    const capsLock = ModifierState.capsLock;
     const toggledKeys =
       ModifierState.modifiers.length > 0 ? ModifierState.modifiers : EMPTY_KEYS;
     switch (view) {
@@ -170,6 +191,7 @@ export class Presenter extends PureComponent<Props, State> {
             lines={lines}
             focus={isFocused}
             tour={tour}
+            capsLock={capsLock}
             focusRef={this.focusRef}
             depressedKeys={depressedKeys}
             toggledKeys={toggledKeys}
@@ -192,6 +214,7 @@ export class Presenter extends PureComponent<Props, State> {
             lines={lines}
             focus={isFocused}
             tour={tour}
+            capsLock={capsLock}
             focusRef={this.focusRef}
             onChangeView={handleChangeView}
             onResetLesson={handleResetLesson}
@@ -211,6 +234,7 @@ export class Presenter extends PureComponent<Props, State> {
             lines={lines}
             focus={isFocused}
             tour={tour}
+            capsLock={capsLock}
             focusRef={this.focusRef}
             onChangeView={handleChangeView}
             onResetLesson={handleResetLesson}
@@ -237,12 +261,18 @@ export class Presenter extends PureComponent<Props, State> {
   };
 
   handleKeyDown = (ev: IKeyboardEvent) => {
+    if (this.state.capsLock !== ModifierState.capsLock) {
+      this.setState({ capsLock: ModifierState.capsLock });
+    }
     if (this.state.focus) {
       this.props.onKeyDown(ev);
     }
   };
 
   handleKeyUp = (ev: IKeyboardEvent) => {
+    if (this.state.capsLock !== ModifierState.capsLock) {
+      this.setState({ capsLock: ModifierState.capsLock });
+    }
     if (this.state.focus) {
       this.props.onKeyUp(ev);
     }
@@ -258,6 +288,7 @@ export class Presenter extends PureComponent<Props, State> {
     this.setState(
       {
         focus: true,
+        capsLock: ModifierState.capsLock,
       },
       () => {
         this.props.onResetLesson();
@@ -317,13 +348,33 @@ export class Presenter extends PureComponent<Props, State> {
   };
 }
 
+function lessonSourceLabel(state: LessonState): string {
+  const lessonType = state.settings.get(lessonProps.type);
+  switch (lessonType) {
+    case LessonType.GUIDED:
+      return `real words from the ${activePack(state.settings).info.short}`;
+    case LessonType.CUSTOM:
+      return "custom text";
+    case LessonType.WORDLIST:
+      return "word list";
+    case LessonType.BOOKS:
+      return "book text";
+    case LessonType.CODE:
+      return "code practice";
+    case LessonType.NUMBERS:
+      return "numbers practice";
+    default:
+      return `real words from the ${activePack(state.settings).info.short}`;
+  }
+}
+
 function useTypingMeta(
   state: LessonState,
   focus: boolean,
 ): readonly [ReactNode, ReactNode] {
   return useMemo(() => {
-    const pack = activePack(state.settings);
-    const focusedKey = state.lessonKeys.findFocusedKey();
+    const isGuided = state.settings.get(lessonProps.type) === LessonType.GUIDED;
+    const focusedKey = isGuided ? state.lessonKeys.findFocusedKey() : null;
     const rem =
       focusedKey != null
         ? LearningRate.from(focusedKey.samples, new Target(state.settings))
@@ -331,8 +382,8 @@ function useTypingMeta(
         : undefined;
     const left = (
       <>
-        Lesson <b>{state.summaryStats.count + 1}</b> · real words from the{" "}
-        {pack.info.short}
+        Lesson <b>{state.summaryStats.count + 1}</b> ·{" "}
+        {lessonSourceLabel(state)}
         {focusedKey != null && (
           <>
             {" "}
@@ -357,12 +408,14 @@ function handlePreventBlur(event: MouseEvent<HTMLDivElement>): void {
 
 const BottomRow = memo(function BottomRow({
   showOffer = true,
+  showSettings = true,
   onChangeView,
   onResetLesson,
   onSkipLesson,
   onHelp,
 }: {
   readonly showOffer?: boolean;
+  readonly showSettings?: boolean;
   readonly onChangeView: () => void;
   readonly onResetLesson: () => void;
   readonly onSkipLesson: () => void;
@@ -380,7 +433,7 @@ const BottomRow = memo(function BottomRow({
           onHelp={onHelp}
         />
       </div>
-      {showOffer && (
+      {showSettings && (
         <button
           type="button"
           className="gt-chipbtn gt-only-desk"
@@ -400,6 +453,7 @@ function NormalLayout({
   lines,
   focus,
   tour,
+  capsLock,
   focusRef,
   depressedKeys,
   toggledKeys,
@@ -418,6 +472,7 @@ function NormalLayout({
   readonly lines: LineList;
   readonly focus: boolean;
   readonly tour: boolean;
+  readonly capsLock: boolean;
   readonly focusRef: RefObject<Focusable | null>;
   readonly depressedKeys: readonly string[];
   readonly toggledKeys: readonly string[];
@@ -448,6 +503,7 @@ function NormalLayout({
             lines={lines}
             size="X0"
             demo={tour}
+            capsLock={capsLock}
             onFocus={onFocus}
             onBlur={onBlur}
             onKeyDown={onKeyDown}
@@ -490,6 +546,7 @@ function CompactLayout({
   lines,
   focus,
   tour,
+  capsLock,
   focusRef,
   onChangeView,
   onResetLesson,
@@ -505,6 +562,7 @@ function CompactLayout({
   readonly lines: LineList;
   readonly focus: boolean;
   readonly tour: boolean;
+  readonly capsLock: boolean;
   readonly focusRef: RefObject<Focusable | null>;
   readonly onChangeView: () => void;
   readonly onResetLesson: () => void;
@@ -532,6 +590,7 @@ function CompactLayout({
             lines={lines}
             size="X1"
             demo={tour}
+            capsLock={capsLock}
             onFocus={onFocus}
             onBlur={onBlur}
             onKeyDown={onKeyDown}
@@ -561,6 +620,7 @@ function BareLayout({
   lines,
   focus,
   tour,
+  capsLock,
   focusRef,
   onChangeView,
   onResetLesson,
@@ -576,6 +636,7 @@ function BareLayout({
   readonly lines: LineList;
   readonly focus: boolean;
   readonly tour: boolean;
+  readonly capsLock: boolean;
   readonly focusRef: RefObject<Focusable | null>;
   readonly onChangeView: () => void;
   readonly onResetLesson: () => void;
@@ -599,6 +660,7 @@ function BareLayout({
             lines={lines}
             size="X2"
             demo={tour}
+            capsLock={capsLock}
             onFocus={onFocus}
             onBlur={onBlur}
             onKeyDown={onKeyDown}
@@ -607,7 +669,8 @@ function BareLayout({
           />
         </TypingScreen>
         <BottomRow
-          showOffer={false}
+          showOffer={true}
+          showSettings={false}
           onChangeView={onChangeView}
           onResetLesson={onResetLesson}
           onSkipLesson={onSkipLesson}

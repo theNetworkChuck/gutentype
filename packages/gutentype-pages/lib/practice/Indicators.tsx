@@ -30,6 +30,15 @@ function signedDelta(formatted: string, delta: number): string {
   return delta > 0 ? `+${formatted}` : formatted;
 }
 
+function deltaText(formatted: string, delta: number): ReactNode {
+  return (
+    <span title="Change compared to previous average">
+      {signedDelta(formatted, delta)}
+      <span className={styles.srOnly}> compared to previous average</span>
+    </span>
+  );
+}
+
 /**
  * Top bar of the Learn screen: Speed, Accuracy, Score, Lesson readouts and
  * the daily goal bar. Memoized on `summaryStats` and `dailyGoal` (stable
@@ -53,7 +62,7 @@ export const TopIndicators = memo(function TopIndicators({
     hasHistory && summaryStats.speed.delta !== 0
       ? {
           up: summaryStats.speed.delta > 0,
-          text: signedDelta(
+          text: deltaText(
             formatSpeed(summaryStats.speed.delta, { unit: false }),
             summaryStats.speed.delta,
           ),
@@ -64,7 +73,7 @@ export const TopIndicators = memo(function TopIndicators({
     hasHistory && summaryStats.accuracy.delta !== 0
       ? {
           up: summaryStats.accuracy.delta > 0,
-          text: signedDelta(
+          text: deltaText(
             formatPercents(summaryStats.accuracy.delta),
             summaryStats.accuracy.delta,
           ),
@@ -75,14 +84,18 @@ export const TopIndicators = memo(function TopIndicators({
     hasHistory && summaryStats.score.delta !== 0
       ? {
           up: summaryStats.score.delta > 0,
-          text: signedDelta(
+          text: deltaText(
             formatNumber(summaryStats.score.delta, 0),
             summaryStats.score.delta,
           ),
         }
       : null;
 
-  const doneMinutes = Math.round(dailyGoal.value * dailyGoal.goal);
+  const rawMinutes = Math.floor(dailyGoal.value * dailyGoal.goal);
+  const doneMinutes =
+    dailyGoal.value < 1
+      ? Math.min(rawMinutes, Math.max(0, dailyGoal.goal - 1))
+      : rawMinutes;
   const goalLabel = `${doneMinutes} of ${dailyGoal.goal} ${dailyGoal.goal === 1 ? "minute" : "minutes"}`;
 
   return (
@@ -250,6 +263,12 @@ export const LettersIndicators = memo(function LettersIndicators({
     if (tile == null) {
       return;
     }
+    const related = (event.relatedTarget as Element | null)?.closest(
+      "[data-code-point]",
+    );
+    if (related === tile) {
+      return;
+    }
     const cp = Number(tile.getAttribute("data-code-point"));
     const key = lessonKeys.find(cp);
     if (key != null) {
@@ -260,6 +279,12 @@ export const LettersIndicators = memo(function LettersIndicators({
   const handleMouseOut = (event: React.MouseEvent<HTMLDivElement>) => {
     const tile = (event.target as Element | null)?.closest("[data-code-point]");
     if (tile == null) {
+      return;
+    }
+    const related = (event.relatedTarget as Element | null)?.closest(
+      "[data-code-point]",
+    );
+    if (related === tile) {
       return;
     }
     setPopup((prev) => {

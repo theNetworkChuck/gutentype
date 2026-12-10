@@ -4,12 +4,23 @@
  */
 import { afterEach, test } from "node:test";
 import { counterPath, homeLine, Pack } from "@gutentype/content";
-import { type Result, ResultContext } from "@keybr/result";
+import { LessonState, Progress } from "@gutentype/ink/lib/practice-kit.ts";
+import { KeyboardProvider, Layout, loadKeyboard } from "@keybr/keyboard";
+import { CustomTextLesson, lessonProps } from "@keybr/lesson";
+import { FakeResultContext, type Result, ResultContext } from "@keybr/result";
 import { Settings, useSettings } from "@keybr/settings";
 import { act, fireEvent, render } from "@testing-library/react";
 import { Route, Routes } from "react-router";
-import { deepEqual, equal, isNotNull, isNull } from "rich-assert";
+import {
+  deepEqual,
+  equal,
+  isFalse,
+  isNotNull,
+  isNull,
+  isTrue,
+} from "rich-assert";
 import { HomeView, LessonTenCounter } from "./index.ts";
+import { Presenter } from "./practice/Presenter.tsx";
 import { TestProviders } from "./providers.test-helper.tsx";
 
 const seen: boolean[] = [];
@@ -39,6 +50,7 @@ function setScreenWidth(width: number | undefined) {
 afterEach(() => {
   setWidth(1024);
   setScreenWidth(undefined);
+  document.getElementById("root")?.remove();
 });
 
 test("the homepage line names the Bible and the active translation, then one button to typing", async () => {
@@ -55,16 +67,67 @@ test("the homepage line names the Bible and the active translation, then one but
   r.unmount();
 });
 
-test("the practice tour can never open: a new profile is cleared before practice mounts", async () => {
+test("first visit clears isNew and does not auto-open PracticeTour, while manual tour trigger opens it", async () => {
+  if (document.getElementById("root") == null) {
+    const root = document.createElement("div");
+    root.id = "root";
+    document.body.appendChild(root);
+  }
   seen.length = 0;
+  function RealPresenterProbe() {
+    const { settings } = useSettings();
+    seen.push(settings.isNew);
+    const keyboard = loadKeyboard(Layout.EN_US);
+    const withText = settings.set(
+      lessonProps.customText.content,
+      "the light shines",
+    );
+    const letters = [..."etaoinshrdlcumwfgypbvkjxqz"].map((ch, i) => ({
+      codePoint: ch.codePointAt(0)!,
+      value: ch,
+      label: ch.toUpperCase(),
+      f: (26 - i) / 26,
+      toString: () => ch,
+    }));
+    const lesson = new CustomTextLesson(withText, keyboard, {
+      language: keyboard.layout.language,
+      letters,
+      nextWord: () => "the",
+    } as any);
+    const state = new LessonState(new Progress(withText, lesson), () => {});
+    return (
+      <FakeResultContext initialResults={[]}>
+        <KeyboardProvider>
+          <Presenter
+            state={state}
+            lines={state.lines}
+            depressedKeys={[]}
+            onResetLesson={() => {}}
+            onSkipLesson={() => {}}
+            onKeyDown={() => {}}
+            onKeyUp={() => {}}
+            onInput={() => {}}
+          />
+        </KeyboardProvider>
+      </FakeResultContext>
+    );
+  }
+
   const r = render(
     <TestProviders settings={new Settings(undefined, true)}>
-      <HomeView practice={<PracticeProbe />} />
+      <HomeView practice={<RealPresenterProbe />} />
     </TestProviders>,
   );
   await act(async () => {});
-  isNotNull(r.queryByLabelText("practice text"));
+  // First visit clears isNew before Presenter mounts and does NOT render PracticeTour.
   deepEqual([...new Set(seen)], [false]);
+  isFalse(document.body.textContent!.includes("Learn to Type Faster"));
+
+  // Clicking "Show a guided tour with help slides." manually renders PracticeTour.
+  await act(async () => {
+    fireEvent.click(r.getByTitle("Show a guided tour with help slides."));
+  });
+  isTrue(document.body.textContent!.includes("Learn to Type Faster"));
   r.unmount();
 });
 
