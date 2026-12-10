@@ -1,4 +1,5 @@
 import { GutentypePaths } from "@gutentype/content";
+import { PageName } from "@gutentype/ink";
 import { Link } from "react-router";
 import * as styles from "./pages.module.less";
 
@@ -6,7 +7,7 @@ import * as styles from "./pages.module.less";
 export function NotFoundPage() {
   return (
     <article className={styles.page} data-gt="page">
-      <h1 className={styles.title}>Page not found.</h1>
+      <PageName>Page not found.</PageName>
       <p>
         <Link to={GutentypePaths.home}>Go to typing practice</Link>
       </p>

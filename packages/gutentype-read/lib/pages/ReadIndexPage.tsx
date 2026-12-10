@@ -1,5 +1,5 @@
 import { type BookInfo, type Pack, readBookPath } from "@gutentype/content";
-import { Header, Para } from "@keybr/widget";
+import { BandAside, PageName } from "@gutentype/ink";
 import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link } from "react-router";
@@ -32,9 +32,11 @@ export function ReadIndexPage(): ReactNode {
   const { rows } = useReadProgress(pack);
   return (
     <Page>
-      <Header level={1}>{readCopy.indexTitle}</Header>
+      <PageName>{readCopy.indexTitle}</PageName>
       <PackLabel pack={pack} />
-      <Para className={styles.intro}>{readCopy.indexIntro}</Para>
+      <BandAside>
+        <p>{readCopy.indexIntro}</p>
+      </BandAside>
       <ul className={styles.list} aria-label={readCopy.booksLabel}>
         {readIndexBooks(pack).map((book) => (
           <BookItem

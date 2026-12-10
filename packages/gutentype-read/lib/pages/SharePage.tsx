@@ -1,5 +1,6 @@
 import { GutentypePaths } from "@gutentype/content";
-import { Header, Para } from "@keybr/widget";
+import { PageName } from "@gutentype/ink";
+import { Para } from "@keybr/widget";
 import { type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { readCopy } from "../copy.ts";
@@ -14,7 +15,7 @@ export function SharePage(): ReactNode {
   const card = parseShareCard(params);
   return (
     <Page>
-      <Header level={1}>{readCopy.shareTitle}</Header>
+      <PageName>{readCopy.shareTitle}</PageName>
       {card != null ? (
         <ShareCardView card={card} />
       ) : (

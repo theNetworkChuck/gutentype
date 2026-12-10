@@ -3,7 +3,8 @@ import {
   readChapterPath,
   translationLabel,
 } from "@gutentype/content";
-import { Header, Para } from "@keybr/widget";
+import { PageName } from "@gutentype/ink";
+import { Para } from "@keybr/widget";
 import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link, useParams } from "react-router";
@@ -51,7 +52,7 @@ export function ReadBookPage(): ReactNode {
       <nav className={styles.crumbs}>
         <Link to={GutentypePaths.read}>{readCopy.allBooks}</Link>
       </nav>
-      <Header level={1}>{info.name}</Header>
+      <PageName>{info.name}</PageName>
       <PackLabel pack={pack} />
       <Stats summary={summary}>
         <Stat

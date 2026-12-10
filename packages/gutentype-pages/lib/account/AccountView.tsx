@@ -1,3 +1,4 @@
+import { PageName } from "@gutentype/ink";
 import { syncReadProgress } from "@gutentype/read";
 import { usePageData } from "@keybr/pages-shared";
 import * as styles from "./account.module.less";
@@ -30,7 +31,7 @@ export function AccountView({
   const { user } = usePageData();
   return (
     <article className={styles.page} data-gt="page">
-      <h1 className={styles.title}>Account</h1>
+      <PageName>Account</PageName>
       {user != null ? (
         <SignedIn user={user} service={service} />
       ) : (

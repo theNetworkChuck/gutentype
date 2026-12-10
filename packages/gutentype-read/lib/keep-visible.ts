@@ -15,7 +15,13 @@ export function keepVisible(
 ): number {
   if (element == null || viewport == null) return 0;
   const rect = element.getBoundingClientRect();
-  const top = viewport.offsetTop + margin;
+  // The top bar stays put while the page scrolls, so what is under it counts as out of sight.
+  const bar = document.querySelector('[data-gt="nav"]');
+  const top =
+    Math.max(
+      viewport.offsetTop,
+      bar?.getBoundingClientRect().bottom ?? viewport.offsetTop,
+    ) + margin;
   const bottom = viewport.offsetTop + viewport.height - margin;
   if (rect.top >= top && rect.bottom <= bottom) return 0;
   // Short enough to fit: line its bottom up with the visible bottom (or its top with the visible top when it is

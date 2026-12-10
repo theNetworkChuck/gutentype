@@ -4,6 +4,7 @@ import {
   homeLine,
   siteName,
 } from "@gutentype/content";
+import { BandAside, PageName } from "@gutentype/ink";
 import { LoadingProgress } from "@keybr/pages-shared";
 import { useSettings } from "@keybr/settings";
 import {
@@ -56,18 +57,21 @@ export function HomeView({ practice }: { readonly practice: ReactNode }) {
 
   return (
     <div className={styles.home} data-gt="home">
-      <div className={styles.intro}>
-        <h1 className={styles.line}>{homeLine(activePack(settings))}</h1>
+      <PageName>Learn</PageName>
+      <BandAside>
+        <p>{homeLine(activePack(settings))}</p>
         <button
           type="button"
-          className={styles.start}
+          className="gt-btn gt-btn--main gt-btn--lg"
           onClick={() => {
             focusPracticeText(practiceRef.current);
           }}
         >
           Start typing
         </button>
-        <p className={styles.phoneNote} data-gt="phone-note">
+      </BandAside>
+      <div className={styles.phoneNote}>
+        <p className="gt-notice" data-gt="phone-note">
           Learn is made for a physical keyboard. On a phone,{" "}
           <Link to={GutentypePaths.read}>Read</Link> works best.
         </p>

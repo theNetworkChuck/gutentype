@@ -157,10 +157,6 @@ async function renderPage(
       { property: "og:site_name", content: siteName },
       { property: "og:title", content: title },
       { property: "og:description", content: tagline },
-      {
-        property: "og:image",
-        content: String(new URL("/cover.png", canonicalUrl)),
-      },
       { name: "twitter:card", content: "summary" },
       ...(rendered.meta ?? []),
     ].filter(
@@ -196,8 +192,21 @@ async function renderPage(
               headers={ctx.request.headers}
               body={
                 <main data-gt="page">
-                  <p data-gt="label">{translationLabel(pack)}</p>
-                  {rendered.body}
+                  <div className="gt-band gt-screen">
+                    <div className="gt-wrap">
+                      <div>
+                        <p className="gt-kicker" data-gt="label">
+                          {translationLabel(pack)}
+                        </p>
+                        <p className="gt-band__title">
+                          {page.path === "/" ? "Learn" : rendered.title}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="gt-wrap gt-main gt-firstpaint">
+                    {rendered.body}
+                  </div>
                 </main>
               }
             />

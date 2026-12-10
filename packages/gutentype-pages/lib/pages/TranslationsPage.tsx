@@ -5,6 +5,7 @@ import {
   translationLabel,
   translationsCopy,
 } from "@gutentype/content";
+import { PageName } from "@gutentype/ink";
 import { useSettings } from "@keybr/settings";
 import * as styles from "./pages.module.less";
 
@@ -15,7 +16,7 @@ export function TranslationsPage() {
   const copy = translationsCopy();
   return (
     <article className={styles.page} data-gt="page">
-      <h1 className={styles.title}>{copy.title}</h1>
+      <PageName>{copy.title}</PageName>
       <p>{copy.intro}</p>
       <ul className={styles.packs} aria-label="Packs">
         {copy.packs.map(({ id, license, sourceUrl }) => {

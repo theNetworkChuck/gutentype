@@ -1,0 +1,441 @@
+/* stylelint-disable no-descending-specificity -- each part keeps its own rules together. */
+
+/* The chrome every page wears: top bar, menu drawer, band, footer (ISC-83, ISC-87, ISC-94). */
+
+:root {
+  --mast-h: 64px;
+
+  scroll-padding-block-start: calc(var(--mast-h) + 12px);
+
+  @media (max-width: 760px) {
+    --mast-h: 56px;
+  }
+}
+
+.gt-layout {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-block-size: 100vb;
+}
+
+/* The server's first paint has no band row of its own, so rows are named. */
+.gt-layout > .gt-layout__main {
+  grid-row: 3;
+}
+
+.gt-layout > .gt-foot {
+  grid-row: 4;
+}
+
+/* The server's page says its name twice, in the band and in the heading crawlers read. Show it once. */
+.gt-firstpaint > h1 {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Its own stack, so nothing on a page is ever drawn over the top bar. */
+.gt-layout__main {
+  z-index: 0;
+  min-inline-size: 0;
+}
+
+/* Full screen shows the page alone: give it the ground the body has. */
+.gt-layout__main:fullscreen {
+  background-color: var(--paper);
+}
+
+/* Top bar */
+
+.gt-mast {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  block-size: var(--mast-h);
+  border-block-end: 2.5px solid var(--edge);
+  background: var(--paper);
+}
+
+.gt-mast__in {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  block-size: 100%;
+  padding-inline-end: 24px;
+
+  @media (max-width: 980px) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
+.gt-wordmark {
+  display: flex;
+  align-items: center;
+  block-size: 100%;
+  padding-inline: 24px 22px;
+  text-decoration: none;
+  white-space: nowrap;
+
+  @media (max-width: 980px) {
+    padding-inline: 12px;
+  }
+}
+
+.gt-wordmark:focus-visible,
+.gt-nav a:focus-visible {
+  outline-offset: -4px;
+}
+
+.gt-brand {
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+}
+
+.gt-brand__big {
+  color: var(--accent);
+  font: 700 27px / 1 var(--hand);
+  letter-spacing: 1.1px;
+
+  @media (max-width: 760px) {
+    font-size: 24px;
+  }
+}
+
+.gt-brand__small {
+  margin: 4px 0 0 2px;
+  color: var(--ink);
+  font: 700 14px / 1 var(--hand);
+
+  @media (max-width: 760px) {
+    font-size: 12px;
+  }
+}
+
+/* On kraft paper the orange carries an ink outline, or it would not read. */
+:root[data-color="kraft"] .gt-brand__big {
+  letter-spacing: 1.2px;
+  -webkit-text-stroke: 2.4px var(--ink);
+  paint-order: stroke fill;
+}
+
+.gt-nav {
+  display: flex;
+  gap: 2px;
+  align-items: stretch;
+  block-size: 100%;
+  padding-inline-start: 12px;
+  overflow: hidden;
+
+  @media (max-width: 980px) {
+    display: none;
+  }
+
+  a {
+    display: flex;
+    align-items: center;
+    block-size: 100%;
+    padding-inline: 10px;
+    color: var(--ink);
+    font: 500 13px / 1 var(--mono);
+    letter-spacing: 0.1em;
+    text-decoration: none;
+    text-transform: uppercase;
+    white-space: nowrap;
+
+    @media (max-width: 1100px) {
+      padding-inline: 7px;
+      font-size: 12px;
+    }
+  }
+
+  a:hover {
+    background: var(--well);
+  }
+
+  /* The page you are on is heavier and underlined thick (ISC-5). */
+  a[aria-current="page"] {
+    box-shadow: inset 0 -3px 0 var(--ink);
+    font-weight: 600;
+  }
+}
+
+.gt-mast__right {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+
+  @media (max-width: 980px) {
+    display: none;
+  }
+
+  .gt-btn {
+    display: inline-block;
+    max-inline-size: 16ch;
+    overflow: hidden;
+    line-height: 18px;
+    text-overflow: ellipsis;
+  }
+}
+
+.gt-menu-btn {
+  display: none;
+  gap: 9px;
+  align-items: center;
+  min-block-size: 40px;
+  margin-inline-start: 12px;
+  padding-inline: 12px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  background: transparent;
+  font: 600 12px / 1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+
+  @media (max-width: 980px) {
+    display: inline-flex;
+  }
+
+  i {
+    inline-size: 16px;
+    block-size: 12px;
+    background:
+      linear-gradient(currentColor 0 0) 0 0 / 100% 2px no-repeat,
+      linear-gradient(currentColor 0 0) 0 50% / 100% 2px no-repeat,
+      linear-gradient(currentColor 0 0) 0 100% / 100% 2px no-repeat;
+  }
+}
+
+.gt-menu-btn[aria-expanded="true"] {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.gt-drawer {
+  display: none;
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 100%;
+  gap: 14px;
+  max-block-size: calc(100vb - var(--mast-h));
+  padding: 14px 16px 18px;
+  border-block-end: 2.5px solid var(--edge);
+  overflow-block: auto;
+  background: var(--paper);
+
+  @media (max-width: 980px) {
+    display: grid;
+  }
+
+  nav a {
+    display: flex;
+    align-items: center;
+    min-block-size: 46px;
+    padding-inline: 10px;
+    border-block-start: 1.5px dashed var(--dash);
+    color: var(--ink);
+    font: 500 14px / 1 var(--mono);
+    letter-spacing: 0.1em;
+    text-decoration: none;
+    text-transform: uppercase;
+  }
+
+  nav a:focus-visible {
+    outline-offset: -4px;
+  }
+
+  nav a[aria-current="page"] {
+    background: var(--well);
+    box-shadow: inset 3px 0 0 var(--accent);
+    font-weight: 600;
+  }
+}
+
+/* Band */
+
+.gt-band {
+  position: relative;
+  border-block-end: 2px solid var(--neon);
+  overflow: hidden;
+  color: var(--screen-text);
+  background-color: var(--screen);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--on-dark) 4.5%, transparent) 0 1px,
+      transparent 1px 3px
+    ),
+    radial-gradient(
+      90% 150% at 14% 60%,
+      color-mix(in srgb, var(--accent) 17%, transparent),
+      transparent 62%
+    );
+  box-shadow:
+    inset 0 0 70px color-mix(in srgb, var(--scrim-ink) 65%, transparent),
+    0 2px 16px color-mix(in srgb, var(--neon) 28%, transparent);
+
+  .gt-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 36px;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 16px 18px;
+
+    @media (max-width: 760px) {
+      flex-direction: column;
+      align-items: flex-start;
+      padding-block: 12px 14px;
+    }
+  }
+}
+
+.gt-kicker {
+  color: var(--screen-text);
+  font: 500 14px / 1.2 var(--mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+
+  @media (max-width: 760px) {
+    font-size: 12px;
+  }
+
+  &::before {
+    content: "> ";
+  }
+
+  a {
+    color: inherit;
+
+    @media (max-width: 760px) {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 40px;
+    }
+  }
+}
+
+.gt-band__title {
+  color: var(--accent);
+  font: 700 54px / 0.92 var(--hand);
+  letter-spacing: 2px;
+  text-shadow:
+    0 0 24px var(--glow-accent),
+    0 0 2px color-mix(in srgb, var(--screen-hi) 90%, transparent);
+
+  @media (max-width: 760px) {
+    font-size: 42px;
+  }
+
+  &::after {
+    content: "";
+    display: inline-block;
+    inline-size: 0.5em;
+    block-size: 0.1em;
+    margin-inline-start: 0.14em;
+    background: var(--accent);
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: gt-blink 1.2s steps(1) 5;
+    }
+  }
+}
+
+:root .gt-band__title {
+  margin: 4px 0 0;
+}
+
+@keyframes gt-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.gt-band__aside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  align-items: center;
+  max-inline-size: 560px;
+
+  @media (max-width: 760px) {
+    max-inline-size: 100%;
+
+    p {
+      flex-basis: 100%;
+    }
+  }
+
+  &:empty {
+    display: none;
+  }
+
+  p {
+    flex: 1 1 260px;
+    margin: 0;
+    color: var(--screen-hi);
+    font: 400 16.5px / 1.45 var(--sans);
+  }
+
+  /* Counts: `<p class="gt-band__stats"><b>3</b> of 51 verses typed</p>`. */
+  .gt-band__stats {
+    color: var(--screen-text);
+    font: 500 13px / 1.7 var(--mono);
+    letter-spacing: 0.12em;
+    text-align: end;
+    text-transform: uppercase;
+
+    @media (max-width: 760px) {
+      text-align: start;
+    }
+  }
+
+  b {
+    color: var(--screen-hi);
+    font-weight: 600;
+  }
+}
+
+/* Footer */
+
+.gt-foot {
+  padding-block: 18px 26px;
+  border-block-start: 1.5px dashed var(--dash);
+
+  .gt-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 24px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 34px;
+    color: var(--ink);
+    font: 500 12px / 1 var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+
+    @media (max-width: 760px) {
+      min-block-size: 40px;
+    }
+  }
+}
