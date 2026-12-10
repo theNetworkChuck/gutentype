@@ -1,0 +1,115 @@
+import { test } from "node:test";
+import { deepEqual, equal, isFalse, isTrue, throws } from "rich-assert";
+import { usKey } from "./browser.ts";
+import {
+  compare,
+  keyCosts,
+  keysFor,
+  percentile,
+  type Report,
+  summarize,
+  type TraceEvent,
+} from "./typing-speed.ts";
+
+const event = (
+  name: string,
+  ts: number,
+  dur: number,
+  type?: string,
+): TraceEvent => ({
+  name,
+  ph: "X",
+  pid: 1,
+  tid: 1,
+  ts,
+  dur,
+  // This thread had the core half of the time.
+  tts: ts / 2,
+  tdur: dur / 2,
+  args: type != null ? { data: { type } } : {},
+});
+
+const key = (ts: number): TraceEvent[] => [
+  event("RunTask", ts - 100, 1100),
+  event("EventDispatch", ts, 300, "keydown"),
+  event("EventDispatch", ts + 400, 500, "input"),
+  event("RunTask", ts + 2000, 200),
+  event("RunTask", ts + 2050, 100), // Nested: counted once.
+  event("RunTask", ts + 9000, 600),
+  event("Commit", ts + 9400, 100),
+  event("RunTask", ts + 25_000, 600), // An animation frame after the commit: not counted.
+  event("Commit", ts + 25_400, 100),
+];
+
+test("a key costs the main thread's work up to its first commit", () => {
+  const costs = keyCosts([...key(10_000), ...key(200_000)]);
+  // 1.0 ms after the keydown, then 0.2 ms, then 0.5 ms up to the end of the commit.
+  deepEqual(costs, [
+    { cpu: 0.85, busy: 1.7 },
+    { cpu: 0.85, busy: 1.7 },
+  ]);
+});
+
+test("a commit before the key was typed does not count", () => {
+  const trace = key(10_000);
+  trace.push(event("Commit", 10_350, 10));
+  equal(keyCosts(trace)[0].busy, 1.7);
+});
+
+test("work on other threads does not count", () => {
+  const other = key(10_000).map((e) => ({ ...e, tid: 2 }));
+  const [first] = keyCosts([...key(9990), ...other]);
+  equal(first.busy, 1.7);
+});
+
+test("a trace that missed a key is refused", () => {
+  throws(() => keyCosts([]), /no keydown/);
+  throws(
+    () => keyCosts(key(10_000).filter(({ name }) => name !== "Commit")),
+    /Key 1 was never committed/,
+  );
+  throws(
+    () => keyCosts([event("EventDispatch", 1, 1, "keydown")]),
+    /Key 1 typed nothing/,
+  );
+});
+
+test("median and 95th percentile", () => {
+  const values = Array.from({ length: 200 }, (_, i) => 200 - i);
+  deepEqual(summarize(values), { keys: 200, median: 100, p95: 190 });
+  equal(percentile([7], 0.95), 7);
+  throws(() => percentile([], 0.5));
+});
+
+test("the keys for a line of text", () => {
+  deepEqual(keysFor("“I’ma—b”"), [...'"I\'m a-b"']);
+});
+
+test("the keys of a US keyboard", () => {
+  deepEqual(usKey("a"), { code: "KeyA", keyCode: 65, shift: false });
+  deepEqual(usKey("A"), { code: "KeyA", keyCode: 65, shift: true });
+  deepEqual(usKey("7"), { code: "Digit7", keyCode: 55, shift: false });
+  deepEqual(usKey("("), { code: "Digit9", keyCode: 57, shift: true });
+  deepEqual(usKey('"'), { code: "Quote", keyCode: 222, shift: true });
+  throws(() => usKey("é"));
+});
+
+test("ten percent slower than the slowest baseline run still passes", () => {
+  const report = (...medians: number[]): Report => ({
+    date: "",
+    browser: "",
+    machine: "",
+    runs: medians.flatMap((median) =>
+      ["/", "/read/john/1"].map((page) => {
+        const summary = { keys: 200, median, p95: median * 2 };
+        return { page, cpu: summary, busy: summary, load: [0, 0] };
+      }),
+    ),
+  });
+  const baseline = report(1, 2, 1.5);
+  const passes = (after: Report) =>
+    compare(baseline, after).map(({ pass }) => pass);
+  isTrue(passes(report(2.2, 1, 1)).every(Boolean));
+  isFalse(passes(report(2.21, 1, 1)).some(Boolean));
+  equal(passes(report(1)).length, 4);
+});

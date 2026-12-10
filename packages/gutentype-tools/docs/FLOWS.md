@@ -1,0 +1,502 @@
+# What a person can do on the site (ISC-93)
+
+The list of every page and state of the site before the ink look, taken on commit `d8bcb09a`. After the redesign each of
+them still works, apart from the ones marked as leaving on purpose. This page is written by
+`flows.ts --write-list` from `lib/flows.ts`; change that file, not this one.
+
+Each entry's capture is `<entry>-1440.png` and `<entry>-390.png` in the folder given to `--out`. Captures are not tracked.
+
+## Running it
+
+A production build and server, as in `TYPING-SPEED.md`, then, from the repo root with Node 26 first on `PATH`:
+
+```sh
+bun packages/gutentype-tools/flows.ts --chrome <binary> --out <a folder outside the repo>
+```
+
+It visits every entry at both widths, checks what the entry's "Proof" says, takes the picture, prints `PASS` or `FAIL`, and
+exits 1 when anything failed. A picture is taken even when the check failed. `--only <entry>` runs one entry.
+
+- After the redesign, add `--after`: it leaves out the entries that leave on purpose.
+- The signed-in entry needs `--sign-in`, with the server's `DATABASE_*` and `COOKIE_*` settings in the environment. It puts
+  a sign-in link for `someone@example.com` in that database; use a scratch one. No email is sent.
+- Where the redesign changes an element a step looks for, change the step in `lib/flows.ts` and say so; what the entry proves
+  stays. The steps lean on the `data-gt` hooks, on the words on the page, on button titles, and on Keybr's typing area
+  (a hidden `textarea` with a `div[dir]` of letters beside it).
+
+## The seeded browser
+
+Every entry that is not marked "new browser" starts with the same history, written into the page's own IndexedDB by
+`lib/seed.ts` before the app opens:
+
+- Read, in the BSB: the whole of John 1 (a finished chapter), John 5:1-2 (a chapter in progress, with the omitted 5:4 still
+  ahead), and the whole of 3 John (a finished book).
+- Learn: thirty lessons over ten days, getting faster. Six letters are learned, the seventh is being learned, the rest are locked.
+  Profile has something in every chart.
+
+To get the same state by hand, open the site, paste this function's result into the console, and reload:
+`seedExpression(makeSeed(Date.now()))`, which `bun -e` prints with:
+
+```sh
+bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib/seed.ts"; console.log(seedExpression(makeSeed(Date.now())))'
+```
+
+## The list
+
+### learn-first-frame (new browser)
+
+- **Address:** `/`
+- **Reached by:** Open the address with scripts off: what the server sends.
+- **A person can:** Read what the site is and follow the links in the page and the footer.
+- **Proof:** The server's own `main` is there with words in it, before any script runs.
+- **Capture:** `learn-first-frame-1440.png`, `learn-first-frame-390.png`
+
+### chapter-first-frame (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Open the address with scripts off.
+- **A person can:** Read the whole chapter without scripts.
+- **Proof:** The chapter's words are in the server's page.
+- **Capture:** `chapter-first-frame-1440.png`, `chapter-first-frame-390.png`
+
+### learn-new (new browser)
+
+- **Address:** `/`
+- **Reached by:** Open the address in a browser that has never been here. At 390 px, through the nav's Learn.
+- **A person can:** Read the one line about the site, press Start typing, see the six starting letters and the keyboard.
+- **Proof:** Start typing puts the keys into the lesson; no tour opens by itself; with no results yet the offer is John 1:1.
+- **Capture:** `learn-new-1440.png`, `learn-new-390.png`
+
+### learn-phone (new browser)
+
+- **Address:** `/`
+- **Reached by:** Open the address on a screen narrower than 640 px.
+- **A person can:** Land on Read instead: Learn needs a real keyboard.
+- **Proof:** At 390 px the address becomes `/read`; at 1440 px it stays `/`.
+- **Capture:** `learn-phone-1440.png`, `learn-phone-390.png`
+
+### learn-typed
+
+- **Address:** `/`
+- **Reached by:** With thirty lessons behind you, press Start typing and type: eight letters right, one wrong key, then the right one, then four more.
+- **A person can:** Type the lesson. Letters right and letters typed after a miss look different; the keyboard shows the next key. Ten seconds without a key, Escape, or leaving the window starts the lesson over.
+- **Proof:** Twelve letters are marked right and one as typed after a miss. A wrong key leaves the caret where it is.
+- **Capture:** `learn-typed-1440.png`, `learn-typed-390.png`
+
+### learn-readouts
+
+- **Address:** `/`
+- **Reached by:** With thirty lessons behind you, open Learn.
+- **A person can:** Read speed, accuracy and score with the change since the last lesson, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.
+- **Proof:** Every one of those rows has its numbers.
+- **Capture:** `learn-readouts-1440.png`, `learn-readouts-390.png`
+
+### learn-finished-lesson
+
+- **Address:** `/`
+- **Reached by:** Type a lesson to its end.
+- **A person can:** Go straight on: the next lesson appears and the numbers move. A top speed or a top score shows a trophy for a moment.
+- **Proof:** The text changes, the streak counts 31 lessons, and the Top speed trophy appears.
+- **Capture:** `learn-finished-lesson-1440.png`, `learn-finished-lesson-390.png`
+
+### learn-paused
+
+- **Address:** `/`
+- **Reached by:** Type three letters, then click beside the lesson.
+- **A person can:** Click the lesson or press Enter to take it up again from its start.
+- **Proof:** The text blurs, a message says how to go on and two hands show on the keyboard; a click on the text takes all that away and no letter is marked.
+- **Capture:** `learn-paused-1440.png`, `learn-paused-390.png`
+
+### learn-key-details
+
+- **Address:** `/`
+- **Reached by:** Point at a letter in the row of all letters and wait.
+- **A person can:** See that letter's speed, its history and how soon it will be learned.
+- **Proof:** A popup with the letter's last speed and a chart opens, and closes when the pointer leaves.
+- **Capture:** `learn-key-details-1440.png`, `learn-key-details-390.png`
+
+### learn-view-compact
+
+- **Address:** `/`
+- **Reached by:** Press the Switch layout button once.
+- **A person can:** Type on a bigger line with the numbers above it and no keyboard.
+- **Proof:** The practice text grows, and the choice survives a reload.
+- **Capture:** `learn-view-compact-1440.png`, `learn-view-compact-390.png`
+
+### learn-view-bare
+
+- **Address:** `/`
+- **Reached by:** Press the Switch layout button twice. A third press comes back to the first view.
+- **A person can:** Type on the biggest line with nothing else around it.
+- **Proof:** The practice text grows again; three presses come back round.
+- **Capture:** `learn-view-bare-1440.png`, `learn-view-bare-390.png`
+
+### learn-move-and-zoom
+
+- **Address:** `/`
+- **Reached by:** On a wide window, turn the mouse wheel over the keyboard, then drag it.
+- **A person can:** Make the keyboard, or the text, bigger or smaller and put it anywhere; it stays so until the page is loaded again. Alt + click puts it back.
+- **Proof:** The keyboard is scaled to 1.1 and moved by 60 pixels; Alt + click undoes both.
+- **Capture:** `learn-move-and-zoom-1440.png`, `learn-move-and-zoom-390.png`
+
+### learn-controls
+
+- **Address:** `/`
+- **Reached by:** Type a few letters, then press Reset lesson; press Skip lesson.
+- **A person can:** Start the lesson over (also Ctrl + Left Arrow) or take another one (also Ctrl + Right Arrow).
+- **Proof:** Reset clears the typed letters; skip changes the text.
+- **Capture:** `learn-controls-1440.png`, `learn-controls-390.png`
+
+### learn-tour
+
+- **Address:** `/`
+- **Reached by:** Press the guided tour button.
+- **A person can:** Read what each part of the practice screen is, slide by slide.
+- **Proof:** The first slide opens, and Next goes to another.
+- **Capture:** `learn-tour-1440.png`, `learn-tour-390.png`
+
+### practice-settings
+
+- **Address:** `/`
+- **Reached by:** Press the Settings button on Learn.
+- **A person can:** Pick guided lessons or your own text, the speed goal, the daily goal, typing help, the typing font, the space mark, the caret's shape and movement, sounds, the keyboard layout and its picture; Reset or Done.
+- **Proof:** The block caret and the bar space mark are kept: after Done and a reload the settings still have them chosen.
+- **Capture:** `practice-settings-1440.png`, `practice-settings-390.png`
+
+### practice-settings-custom-text
+
+- **Address:** `/`
+- **Reached by:** In the practice settings, press Custom text.
+- **A person can:** Paste your own text to type, or take one of the samples.
+- **Proof:** The sample sentence is the lesson after Done and after a reload.
+- **Capture:** `practice-settings-custom-text-1440.png`, `practice-settings-custom-text-390.png`
+
+### practice-settings-fonts
+
+- **Address:** `/`
+- **Reached by:** In the practice settings, open the Font menu.
+- **A person can:** Pick the font the lesson is typed in, each shown in itself.
+- **Proof:** The picked font (Roboto Mono) is the font of the lesson after Done and after a reload.
+- **Capture:** `practice-settings-fonts-1440.png`, `practice-settings-fonts-390.png`
+
+### fullscreen
+
+- **Address:** `/`
+- **Reached by:** Press the full-screen button in the nav. It is on every page.
+- **A person can:** Fill the screen with the page's main part; press again to come back.
+- **Proof:** The browser reports a full-screen element, and the button now offers to leave.
+- **Capture:** `fullscreen-1440.png`, `fullscreen-390.png`
+
+### theme-menu (leaves on purpose)
+
+- **Address:** `/`
+- **Reached by:** Press the light and dark button in the nav.
+- **A person can:** Pick one of Keybr's colour themes, or design one.
+- **Proof:** The menu lists the themes.
+- **Capture:** `theme-menu-1440.png`, `theme-menu-390.png`
+
+### site-font-menu (leaves on purpose)
+
+- **Address:** `/`
+- **Reached by:** Press the font button in the nav.
+- **A person can:** Pick the font of the whole site.
+- **Proof:** The menu lists the fonts.
+- **Capture:** `site-font-menu-1440.png`, `site-font-menu-390.png`
+
+### read-index
+
+- **Address:** `/read`
+- **Reached by:** Press Read in the nav.
+- **A person can:** See all 66 books, John first, each with its chapters done, and open one.
+- **Proof:** 66 books; John says 1 of 21 chapters done, 3 John is done, and the translation is named.
+- **Capture:** `read-index-1440.png`, `read-index-390.png`
+
+### book
+
+- **Address:** `/read/john`
+- **Reached by:** Press John on the Read page.
+- **A person can:** See the book's speed, accuracy, chapters and verses done; continue; open any chapter.
+- **Proof:** Chapter 1 is done, chapter 5 is 2 of 46 verses, the rest are not started, and the offer is John 2:1.
+- **Capture:** `book-1440.png`, `book-390.png`
+
+### book-not-started
+
+- **Address:** `/read/ruth`
+- **Reached by:** Press a book not typed yet.
+- **A person can:** Start the book.
+- **Proof:** It offers Start Ruth and shows no speed yet.
+- **Capture:** `book-not-started-1440.png`, `book-not-started-390.png`
+
+### chapter
+
+- **Address:** `/read/john/5`
+- **Reached by:** Open a chapter part-way through, and type the start of its next verse with one wrong key.
+- **A person can:** Read the chapter, type the current verse, press any verse's number to type that one, see each finished verse's speed and accuracy.
+- **Proof:** Verses 1 and 2 are typed, 3 is current, 4 is omitted, 5 and on are upcoming; twelve letters of verse 3 are right and one came after a miss.
+- **Capture:** `chapter-1440.png`, `chapter-390.png`
+
+### chapter-wrong-key
+
+- **Address:** `/read/john/5`
+- **Reached by:** Type six letters of the current verse, then press a wrong key and stop.
+- **A person can:** Press the right key and go on.
+- **Proof:** The caret stays on the seventh letter. Before the redesign nothing else on the screen says the key was wrong.
+- **Capture:** `chapter-wrong-key-1440.png`, `chapter-wrong-key-390.png`
+
+### chapter-resume
+
+- **Address:** `/read/john/5`
+- **Reached by:** Type verse 3 to its end, then reload the page.
+- **A person can:** Pick up at the next verse: the omitted verse 4 is stepped over.
+- **Proof:** Verse 3 is typed with its speed, and verse 5 is current, before and after the reload.
+- **Capture:** `chapter-resume-1440.png`, `chapter-resume-390.png`
+
+### chapter-paused
+
+- **Address:** `/read/john/5`
+- **Reached by:** Type three letters of the current verse, then click beside it.
+- **A person can:** Click the verse or press Enter to go on.
+- **Proof:** The verse says how to go on; a click on it puts the keys back into the verse.
+- **Capture:** `chapter-paused-1440.png`, `chapter-paused-390.png`
+
+### chapter-pick-verse
+
+- **Address:** `/read/john/5`
+- **Reached by:** Press the number of another verse.
+- **A person can:** Type that verse instead.
+- **Proof:** Verse 10 becomes the current one. Before the redesign the first press often misses: it takes the caret out of the current verse, which grows by a line and moves the page under the pointer.
+- **Capture:** `chapter-pick-verse-1440.png`, `chapter-pick-verse-390.png`
+
+### chapter-done
+
+- **Address:** `/read/john/1`
+- **Reached by:** Open a chapter typed to its end.
+- **A person can:** Read it, go to the next chapter, or press a number to type a verse again.
+- **Proof:** It says John 1 is done, every verse carries its numbers, and Next chapter opens John 2.
+- **Capture:** `chapter-done-1440.png`, `chapter-done-390.png`
+
+### book-finished
+
+- **Address:** `/read/3-john`
+- **Reached by:** Open a finished book.
+- **A person can:** See its card, download the card as a picture, copy or read its link.
+- **Proof:** Download image saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's five fields.
+- **Capture:** `book-finished-1440.png`, `book-finished-390.png`
+
+### book-finished-chapter
+
+- **Address:** `/read/3-john/1`
+- **Reached by:** Open the last chapter of a finished book.
+- **A person can:** See the same card above the verses.
+- **Proof:** The card is on the page.
+- **Capture:** `book-finished-chapter-1440.png`, `book-finished-chapter-390.png`
+
+### share (new browser)
+
+- **Address:** `/share?pack=bsb&book=john&wpm=52&acc=97&date=2026-12-10`
+- **Reached by:** Open the link someone copied from their card.
+- **A person can:** See their card, download it, and start a book.
+- **Proof:** The card shows John, 52 wpm, 97% and the date; `/share.png` with the same fields answers a PNG.
+- **Capture:** `share-1440.png`, `share-390.png`
+
+### share-picture (new browser)
+
+- **Address:** `/share.png?pack=bsb&book=john&wpm=52&acc=97&date=2026-12-10`
+- **Reached by:** What a chat app shows when the link is pasted.
+- **A person can:** Nothing: it is a picture.
+- **Proof:** A 1200 by 630 PNG.
+- **Capture:** `share-picture-1440.png`, `share-picture-390.png`
+
+### typing-test
+
+- **Address:** `/typing-test`
+- **Reached by:** Press Typing Test in the nav and start typing.
+- **A person can:** Type a passage from the chosen translation for a time or a length picked at the top; see time, letters, accuracy and speed as you go; open the settings.
+- **Proof:** Ten letters are marked right and the counter runs.
+- **Capture:** `typing-test-1440.png`, `typing-test-390.png`
+
+### typing-test-report
+
+- **Address:** `/typing-test`
+- **Reached by:** Pick 15 seconds, type until the time is up.
+- **A person can:** Read the speed and accuracy and how they compare with others, watch the replay, see the keys and the chart, take the next test.
+- **Proof:** The report shows a speed, and Next test goes back to a passage.
+- **Capture:** `typing-test-report-1440.png`, `typing-test-report-390.png`
+
+### typing-test-settings
+
+- **Address:** `/typing-test`
+- **Reached by:** Press the settings button on the Typing Test.
+- **A person can:** Pick the text and the typing settings.
+- **Proof:** The settings have a Text tab and a Typing tab.
+- **Capture:** `typing-test-settings-1440.png`, `typing-test-settings-390.png`
+
+### layouts
+
+- **Address:** `/layouts`
+- **Reached by:** Press Layouts in the nav.
+- **A person can:** Compare keyboard layouts by picture and numbers; design one.
+- **Proof:** The layouts are drawn, and Design a custom layout opens the designer.
+- **Capture:** `layouts-1440.png`, `layouts-390.png`
+
+### layouts-designer
+
+- **Address:** `/layouts`
+- **Reached by:** Press Design a custom layout.
+- **A person can:** Move letters around a keyboard and keep the result.
+- **Proof:** The designer opens.
+- **Capture:** `layouts-designer-1440.png`, `layouts-designer-390.png`
+
+### profile
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in the nav, with thirty lessons behind you.
+- **A person can:** Read all-time and today's numbers, streaks, speed, per-letter charts, histograms beside other people's, the calendar; pick letters and smoothing; hide the explanations; download or delete the data.
+- **Proof:** 30 lessons, 46.0wpm top speed, and at least five charts drawn.
+- **Capture:** `profile-1440.png`, `profile-390.png`
+
+### profile-empty (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in a browser that has never typed.
+- **A person can:** Learn that there is nothing to show yet.
+- **Proof:** The page opens without an error.
+- **Capture:** `profile-empty-1440.png`, `profile-empty-390.png`
+
+### help (new browser)
+
+- **Address:** `/help`
+- **Reached by:** Press Help in the nav.
+- **A person can:** Read how Learn, Read and the Typing Test work.
+- **Proof:** The page says so.
+- **Capture:** `help-1440.png`, `help-390.png`
+
+### translations (new browser)
+
+- **Address:** `/translations`
+- **Reached by:** Press Translations in the footer.
+- **A person can:** Read each translation's licence and source, and switch.
+- **Proof:** The BSB is in use and the KJV can be picked.
+- **Capture:** `translations-1440.png`, `translations-390.png`
+
+### translations-kjv
+
+- **Address:** `/translations`
+- **Reached by:** Press Use the King James Version.
+- **A person can:** Type the KJV in Learn, Read and the Typing Test.
+- **Proof:** The KJV is in use, the footer names it, and after a reload John 5:4 is a verse to type. The reader's BSB progress is not shown as KJV progress.
+- **Capture:** `translations-kjv-1440.png`, `translations-kjv-390.png`
+
+### chapter-kjv
+
+- **Address:** `/read/john/5`
+- **Reached by:** Switch to the KJV, then open John 5.
+- **A person can:** Type verse 4, which the BSB leaves out.
+- **Proof:** Verse 1 is current and no verse is omitted.
+- **Capture:** `chapter-kjv-1440.png`, `chapter-kjv-390.png`
+
+### privacy (new browser)
+
+- **Address:** `/privacy`
+- **Reached by:** Press Privacy in the footer.
+- **A person can:** Read what is kept.
+- **Proof:** The page says so.
+- **Capture:** `privacy-1440.png`, `privacy-390.png`
+
+### donate (new browser)
+
+- **Address:** `/donate`
+- **Reached by:** Press Donate in the footer.
+- **A person can:** Read that donations are not open yet.
+- **Proof:** The page says so.
+- **Capture:** `donate-1440.png`, `donate-390.png`
+
+### account (new browser)
+
+- **Address:** `/account`
+- **Reached by:** Press Sign in in the nav.
+- **A person can:** Give a birth year to go on to signing in.
+- **Proof:** It asks for a birth year, and says so when it is not one.
+- **Capture:** `account-1440.png`, `account-390.png`
+
+### account-doors (new browser)
+
+- **Address:** `/account`
+- **Reached by:** Give the birth year 1990 and tick I agree.
+- **A person can:** Sign in with Google or with a link by email.
+- **Proof:** Both doors are shut until the consent sentence is ticked, and open after it.
+- **Capture:** `account-doors-1440.png`, `account-doors-390.png`
+
+### account-under-13 (new browser)
+
+- **Address:** `/account`
+- **Reached by:** Give a birth year less than 13 years ago.
+- **A person can:** Keep typing without an account.
+- **Proof:** It says accounts are for 13 and older and links back to typing.
+- **Capture:** `account-under-13-1440.png`, `account-under-13-390.png`
+
+### sign-in-confirm (new browser)
+
+- **Address:** `/login/{token}`
+- **Reached by:** Open the link in the sign-in email.
+- **A person can:** Press Sign in. Opening the link alone signs nobody in.
+- **Proof:** The page has one button that posts the token back.
+- **Capture:** `sign-in-confirm-1440.png`, `sign-in-confirm-390.png`
+
+### sign-in-used-link (new browser)
+
+- **Address:** `/login/{token}`
+- **Reached by:** Press Sign in on a link that was already used or is too old.
+- **A person can:** Read why, and start over.
+- **Proof:** The server's error page says the link was used or is more than 15 minutes old.
+- **Broken before the redesign:** Every sign-in link, good or used, is refused with a 403 in a real browser: the confirm page's no-referrer policy makes the browser send `Origin: null`, which the server takes for another site.
+- **Capture:** `sign-in-used-link-1440.png`, `sign-in-used-link-390.png`
+
+### account-signed-in (signed in)
+
+- **Address:** `/account`
+- **Reached by:** Press Sign in on a good link.
+- **A person can:** See the address signed in with, sign out, delete the account.
+- **Proof:** It says who is signed in, the nav shows the account's name in place of Sign in, and the seeded reading progress reached the account.
+- **Broken before the redesign:** Every sign-in link, good or used, is refused with a 403 in a real browser: the confirm page's no-referrer policy makes the browser send `Origin: null`, which the server takes for another site.
+- **Capture:** `account-signed-in-1440.png`, `account-signed-in-390.png`
+
+### switched-off (new browser)
+
+- **Address:** `/multiplayer`
+- **Reached by:** Type an address Gutentype switched off: also `/high-scores`, `/privacy-policy`, `/terms-of-service`.
+- **A person can:** Start over from the home page.
+- **Proof:** All four answer 404 with the server's error page.
+- **Capture:** `switched-off-1440.png`, `switched-off-390.png`
+
+### server-error-page (new browser)
+
+- **Address:** `/read/nope`
+- **Reached by:** Type the address of a book that does not exist. `/read/john/99` is the same.
+- **A person can:** Start over from the home page.
+- **Proof:** 404 with the server's own error page.
+- **Capture:** `server-error-page-1440.png`, `server-error-page-390.png`
+
+### unknown-address (new browser)
+
+- **Address:** `/nope`
+- **Reached by:** Type an address no page has.
+- **A person can:** Nothing: it is two words of plain text.
+- **Proof:** 404 and the words Not found, with no page around them.
+- **Capture:** `unknown-address-1440.png`, `unknown-address-390.png`
+
+### not-found-in-app (new browser)
+
+- **Address:** `/multiplayer`
+- **Reached by:** Come to a switched-off address inside the running app (the Back button can do it); the server is not asked.
+- **A person can:** Go to typing practice.
+- **Proof:** It says Page not found.
+- **Capture:** `not-found-in-app-1440.png`, `not-found-in-app-390.png`
+
+### locale (new browser)
+
+- **Address:** `/de/read`
+- **Reached by:** Put a language in front of an address.
+- **A person can:** Use Keybr's pages in that language; Gutentype's own words stay English.
+- **Proof:** The page opens, the nav's Keybr pages are in German, and its links stay under `/de`.
+- **Capture:** `locale-1440.png`, `locale-390.png`

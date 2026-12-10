@@ -1,0 +1,321 @@
+import { cpus, loadavg } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
+import { Browser, type Page } from "./browser.ts";
+
+/*
+ * ISC-89: what one keystroke costs the page's main thread, from keydown to the commit that shows it.
+ * The method, and what "commit" means here, is in `docs/TYPING-SPEED.md`.
+ */
+
+export type TraceEvent = {
+  readonly name: string;
+  readonly ph: string;
+  readonly pid: number;
+  readonly tid: number;
+  /** Wall clock, in microseconds. */
+  readonly ts: number;
+  readonly dur?: number;
+  /** The thread's own CPU clock, in microseconds: it stands still while another process has the core. */
+  readonly tts?: number;
+  readonly tdur?: number;
+  readonly args?: { readonly data?: { readonly type?: string } };
+};
+
+export type KeyCost = {
+  /** Main-thread CPU time from keydown to the end of the commit, in milliseconds. This is the number compared. */
+  readonly cpu: number;
+  /** The same work on the wall clock, in milliseconds: the main thread's busy time, the wait for a frame left out. */
+  readonly busy: number;
+};
+
+export type Summary = {
+  readonly keys: number;
+  readonly median: number;
+  readonly p95: number;
+};
+
+export type Run = {
+  readonly page: string;
+  readonly cpu: Summary;
+  readonly busy: Summary;
+  /** The machine's one-minute load average before and after the run. */
+  readonly load: readonly [before: number, after: number];
+};
+
+export type Report = {
+  readonly date: string;
+  readonly browser: string;
+  readonly machine: string;
+  readonly runs: readonly Run[];
+};
+
+/** The pages measured, and the keys typed on each: the first ones warm the page up and are not counted. */
+export const pages = ["/", "/read/john/1"] as const;
+export const warmUpKeys = 20;
+export const countedKeys = 200;
+export const runsPerPage = 3;
+/** How much slower than the slowest baseline run is still a pass. */
+export const allowance = 1.1;
+
+const keyEveryMs = 160;
+const keyHeldMs = 60;
+
+/** The value below which a share of the values falls (nearest rank). */
+export function percentile(values: readonly number[], share: number): number {
+  if (values.length === 0) {
+    throw new Error("No values");
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil(share * sorted.length) - 1)];
+}
+
+export function summarize(values: readonly number[]): Summary {
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  return {
+    keys: values.length,
+    median: round(percentile(values, 0.5)),
+    p95: round(percentile(values, 0.95)),
+  };
+}
+
+/** The keys that type the text on the screen: Keybr draws a space as a mark, and plain quotes type curly ones. */
+export function keysFor(text: string): string[] {
+  return [...text]
+    .map((char) => {
+      switch (char) {
+        case "":
+        case "":
+        case " ":
+          return " ";
+        case "‘":
+        case "’":
+          return "'";
+        case "“":
+        case "”":
+          return '"';
+        case "–":
+        case "—":
+          return "-";
+        default:
+          return char;
+      }
+    })
+    .filter((char) => char !== "\n");
+}
+
+const end = ({ ts, dur = 0 }: TraceEvent) => ts + dur;
+const cpuEnd = ({ tts = 0, tdur = 0 }: TraceEvent) => tts + tdur;
+const isDispatch = ({ name, args }: TraceEvent, type: string) =>
+  name === "EventDispatch" && args?.data?.type === type;
+
+/** What each keystroke in a trace cost, in the order they were typed. Throws when a key has no input or commit. */
+export function keyCosts(trace: readonly TraceEvent[]): KeyCost[] {
+  const first = trace.find((event) => isDispatch(event, "keydown"));
+  if (first == null) {
+    throw new Error("The trace has no keydown");
+  }
+  const main = trace
+    .filter(({ pid, tid }) => pid === first.pid && tid === first.tid)
+    .sort((a, b) => a.ts - b.ts);
+  const tasks = main.filter(({ name }) => name === "RunTask");
+  const inputs = main.filter((event) => isDispatch(event, "input"));
+  const commits = main.filter(
+    ({ name, ph }) => name === "Commit" && ph === "X",
+  );
+  const keys = main.filter((event) => isDispatch(event, "keydown"));
+  return keys.map((key, index) => {
+    const limit = keys[index + 1]?.ts ?? Infinity;
+    const input = inputs.find(({ ts }) => ts >= key.ts && ts < limit);
+    if (input == null) {
+      throw new Error(`Key ${index + 1} typed nothing`);
+    }
+    const commit = commits.find(({ ts }) => ts >= end(input) && ts < limit);
+    if (commit == null) {
+      throw new Error(`Key ${index + 1} was never committed`);
+    }
+    let cpu = 0;
+    let busy = 0;
+    let last = -Infinity;
+    for (const task of tasks) {
+      if (end(task) <= key.ts || end(task) <= last) {
+        continue; // Before the key, or inside a task already counted.
+      }
+      if (task.ts >= end(commit)) {
+        break;
+      }
+      const holdsKey = task.ts <= key.ts;
+      const holdsCommit = end(task) >= end(commit);
+      cpu +=
+        (holdsCommit ? cpuEnd(commit) : cpuEnd(task)) -
+        (holdsKey ? (key.tts ?? 0) : (task.tts ?? 0));
+      busy +=
+        (holdsCommit ? end(commit) : end(task)) - (holdsKey ? key.ts : task.ts);
+      last = end(task);
+    }
+    return { cpu: cpu / 1000, busy: busy / 1000 };
+  });
+}
+
+/** The text being typed now: the one line of text beside the hidden input that takes the keys. */
+export const currentText = `(() => {
+  for (let e = document.querySelector("textarea"); e != null; e = e.parentElement) {
+    const line = e.querySelector('div[dir]');
+    if (line != null) return line.textContent;
+  }
+  return null;
+})()`;
+
+const isFocused = `document.activeElement?.tagName === "TEXTAREA"`;
+
+async function startTyping(page: Page, url: string): Promise<void> {
+  await page.goTo(url);
+  await page.until(currentText);
+  await page.evaluate(`document.querySelector("textarea").focus()`);
+  await page.until(isFocused);
+  await delay(1000); // Let the page settle: charts, fonts and the first saved settings.
+}
+
+/** Types the given number of keys, a lesson or a verse after another, and returns what each one cost. */
+async function typeAndTrace(
+  browser: Browser,
+  page: Page,
+  count: number,
+): Promise<KeyCost[]> {
+  const { connection } = browser;
+  const trace: TraceEvent[] = [];
+  let finish = () => {};
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const stop = connection.listen(({ method, params }) => {
+    if (method === "Tracing.dataCollected") {
+      trace.push(...(params.value as TraceEvent[]));
+    } else if (method === "Tracing.tracingComplete") {
+      finish();
+    }
+  });
+  await connection.call("Tracing.start", {
+    transferMode: "ReportEvents",
+    traceConfig: {
+      includedCategories: [
+        "devtools.timeline",
+        "disabled-by-default-devtools.timeline",
+      ],
+    },
+  });
+  try {
+    let typed = 0;
+    let text = "";
+    while (typed < count) {
+      text = await page.until<string>(
+        `(${currentText}) !== ${JSON.stringify(text)} && ${currentText}`,
+      );
+      for (const key of keysFor(text)) {
+        if (typed === count) {
+          break;
+        }
+        const started = Date.now();
+        await page.press(key, keyHeldMs);
+        typed += 1;
+        await delay(Math.max(0, keyEveryMs - (Date.now() - started)));
+      }
+    }
+  } finally {
+    await connection.call("Tracing.end");
+    await Promise.race([
+      finished,
+      delay(30_000, null, { ref: false }).then(() => {
+        throw new Error("The trace did not finish in 30 seconds");
+      }),
+    ]);
+    stop();
+  }
+  return keyCosts(trace);
+}
+
+async function measure(
+  browser: Browser,
+  origin: string,
+  path: string,
+): Promise<Run> {
+  const before = loadavg()[0];
+  const page = await browser.newPage({ width: 1440, height: 900 });
+  try {
+    await startTyping(page, new URL(path, origin).href);
+    const costs = await typeAndTrace(browser, page, warmUpKeys + countedKeys);
+    if (costs.length !== warmUpKeys + countedKeys) {
+      throw new Error(`${path}: ${costs.length} keys in the trace`);
+    }
+    const misses = await page.evaluate<number>(
+      `document.querySelectorAll('span[style*="--textinput--miss__color"]').length`,
+    );
+    if (misses > 0) {
+      throw new Error(`${path}: the script typed a wrong key`);
+    }
+    const counted = costs.slice(warmUpKeys);
+    return {
+      page: path,
+      cpu: summarize(counted.map(({ cpu }) => cpu)),
+      busy: summarize(counted.map(({ busy }) => busy)),
+      load: [before, loadavg()[0]],
+    };
+  } finally {
+    await page.close();
+  }
+}
+
+export async function measureAll(
+  chrome: string,
+  origin: string,
+  onRun: (run: Run) => void = () => {},
+): Promise<Report> {
+  const runs: Run[] = [];
+  let version = "";
+  for (let i = 0; i < runsPerPage; i++) {
+    for (const path of pages) {
+      const browser = await Browser.launch(chrome); // A cold browser for every run.
+      try {
+        version = browser.version;
+        const run = await measure(browser, origin, path);
+        runs.push(run);
+        onRun(run);
+      } finally {
+        await browser.close();
+      }
+    }
+  }
+  return {
+    date: new Date().toISOString(),
+    browser: version,
+    machine: `${cpus()[0].model}, ${cpus().length} cores`,
+    runs,
+  };
+}
+
+export type Verdict = {
+  readonly page: string;
+  readonly number: "median" | "p95";
+  readonly limit: number;
+  readonly slowest: number;
+  readonly pass: boolean;
+};
+
+/** Every run of every page must stay within the slowest baseline run plus ten percent, median and 95th percentile. */
+export function compare(baseline: Report, report: Report): Verdict[] {
+  const slowest = ({ runs }: Report, page: string, key: "median" | "p95") => {
+    const values = runs
+      .filter((run) => run.page === page)
+      .map(({ cpu }) => cpu[key]);
+    if (values.length === 0) {
+      throw new Error(`No run of ${page}`);
+    }
+    return Math.max(...values);
+  };
+  return pages.flatMap((page) =>
+    (["median", "p95"] as const).map((number): Verdict => {
+      const limit = slowest(baseline, page, number) * allowance;
+      const now = slowest(report, page, number);
+      return { page, number, limit, slowest: now, pass: now <= limit };
+    }),
+  );
+}
