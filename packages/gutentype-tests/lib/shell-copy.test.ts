@@ -108,13 +108,19 @@ test("ISC-51: no password field in the Shell lane's source or its Keybr edits", 
   }
 });
 
-test("ISC-69: no Gutentype source references Keybr's practice tour", () => {
+test("ISC-69: no Gutentype source auto-starts Keybr's practice tour", () => {
   for (const url of sources) {
-    equal(
-      /m_tour|PracticeTour|practice\/lib\/practice/i.test(code(url)),
-      false,
-      url.pathname,
-    );
+    const text = code(url);
+    equal(/m_tour/i.test(text), false, url.pathname);
+    // Stage 2's lib/practice/ swaps page-practice's Presenter.tsx while keeping the manual `?` help tour working
+    // (`withoutTour` in lib/home/ still keeps fresh profiles from seeing it automatically).
+    if (!url.pathname.includes("/lib/practice/")) {
+      equal(
+        /PracticeTour|practice\/lib\/practice/i.test(text),
+        false,
+        url.pathname,
+      );
+    }
   }
 });
 

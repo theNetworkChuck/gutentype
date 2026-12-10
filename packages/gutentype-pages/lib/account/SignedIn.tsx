@@ -1,4 +1,6 @@
+import { Heading } from "@gutentype/ink";
 import { type UserDetails } from "@keybr/pages-shared";
+import { clsx } from "clsx";
 import { useEffect, useRef } from "react";
 import * as styles from "./account.module.less";
 import { type AccountService, syncMarkKey } from "./signin.ts";
@@ -13,58 +15,64 @@ export function SignedIn({
 }) {
   useFirstSync(user.id, service);
   return (
-    <>
-      <p>
-        Signed in as <strong>{user.email}</strong>.
-      </p>
-      <p>
-        Your settings, lesson statistics and reading progress are kept with your
-        account, so they follow you to your other devices.
-      </p>
-      <p>
-        <button
-          className={styles.action}
-          type="button"
-          onClick={() => {
-            forget(syncMarkKey(user.id));
-            service.goTo("/auth/logout");
-          }}
-        >
-          Sign out
-        </button>
-      </p>
-
-      <h2 className={styles.heading}>Delete account</h2>
-      <p>
-        Deleting your account removes it and everything kept with it from our
-        server.
-      </p>
-      <p>
-        <button
-          className={styles.danger}
-          type="button"
-          onClick={() => {
-            if (
-              service.confirm(
-                "Delete your account and everything kept with it? This cannot be undone.",
-              )
-            ) {
+    <div className="gt-stack">
+      <section className={clsx("gt-card", styles.card)}>
+        <p className="gt-lead">
+          Signed in as <strong>{user.email}</strong>.
+        </p>
+        <p className={styles.copy}>
+          Your settings, lesson statistics and reading progress are kept with
+          your account, so they follow you to your other devices.
+        </p>
+        <div className={styles.actions}>
+          <button
+            className="gt-btn"
+            type="button"
+            onClick={() => {
               forget(syncMarkKey(user.id));
-              service
-                .deleteAccount()
-                .then(() => {
-                  service.goTo("/");
-                })
-                .catch(() => {
-                  window.alert("The account could not be deleted. Try again.");
-                });
-            }
-          }}
-        >
-          Delete account
-        </button>
-      </p>
-    </>
+              service.goTo("/auth/logout");
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      </section>
+
+      <section className={clsx("gt-card gt-card--plain", styles.card)}>
+        <Heading small={true}>Delete account</Heading>
+        <p className={styles.copy}>
+          Deleting your account removes it and everything kept with it from our
+          server.
+        </p>
+        <div className={styles.actions}>
+          <button
+            className={clsx("gt-btn", styles.danger)}
+            type="button"
+            onClick={() => {
+              if (
+                service.confirm(
+                  "Delete your account and everything kept with it? This cannot be undone.",
+                )
+              ) {
+                forget(syncMarkKey(user.id));
+                service
+                  .deleteAccount()
+                  .then(() => {
+                    service.goTo("/");
+                  })
+                  .catch(() => {
+                    window.alert(
+                      "The account could not be deleted. Try again.",
+                    );
+                  });
+              }
+            }}
+          >
+            Delete account
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 

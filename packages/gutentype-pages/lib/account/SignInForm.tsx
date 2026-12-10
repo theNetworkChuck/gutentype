@@ -1,4 +1,6 @@
 import { GutentypePaths } from "@gutentype/content";
+import { Heading } from "@gutentype/ink";
+import { clsx } from "clsx";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import * as styles from "./account.module.less";
@@ -47,17 +49,17 @@ export function SignInForm({
       );
     case "under13":
       return (
-        <>
-          <p>
+        <section className={clsx("gt-card", styles.card)}>
+          <p className="gt-lead">
             Accounts are for people 13 and older. You can keep typing without
             one: your progress stays in this browser.
           </p>
-          <p>
-            <Link className={styles.action} to={GutentypePaths.home}>
+          <div className={styles.actions}>
+            <Link className="gt-btn gt-btn--main" to={GutentypePaths.home}>
               Keep typing
             </Link>
-          </p>
-        </>
+          </div>
+        </section>
       );
     case "doors":
       return (
@@ -80,39 +82,42 @@ function BirthYearStep({
   const id = useId();
   const [value, setValue] = useState("");
   return (
-    <form
-      className={styles.form}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit(value);
-      }}
-    >
-      <label className={styles.label} htmlFor={id}>
-        Birth year
-      </label>
-      <input
-        id={id}
-        className={styles.input}
-        type="text"
-        inputMode="numeric"
-        autoComplete="bday-year"
-        maxLength={4}
-        placeholder="YYYY"
-        value={value}
-        aria-invalid={error}
-        onChange={(event) => {
-          setValue(event.target.value);
+    <section className={clsx("gt-card", styles.card)}>
+      <Heading small={true}>Sign in</Heading>
+      <form
+        className={styles.form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit(value);
         }}
-      />
-      {error && (
-        <p className={styles.error} role="alert">
-          Enter the four-digit year you were born.
-        </p>
-      )}
-      <button className={styles.action} type="submit">
-        Continue
-      </button>
-    </form>
+      >
+        <label className={clsx("gt-label", styles.label)} htmlFor={id}>
+          Birth year
+        </label>
+        <input
+          id={id}
+          className={styles.input}
+          type="text"
+          inputMode="numeric"
+          autoComplete="bday-year"
+          maxLength={4}
+          placeholder="YYYY"
+          value={value}
+          aria-invalid={error}
+          onChange={(event) => {
+            setValue(event.target.value);
+          }}
+        />
+        <button className="gt-btn gt-btn--main" type="submit">
+          Continue
+        </button>
+        {error && (
+          <p className={clsx("gt-notice", styles.error)} role="alert">
+            Enter the four-digit year you were born.
+          </p>
+        )}
+      </form>
+    </section>
   );
 }
 
@@ -138,51 +143,58 @@ function Doors({
   const [send, setSend] = useState<Send>({ type: "normal" });
   const canSend = consent && email.trim() !== "";
   return (
-    <>
-      <p className={styles.consent}>{consentSentence}</p>
-      <p className={styles.check}>
-        <input
-          id={consentId}
-          type="checkbox"
-          checked={consent}
-          onChange={(event) => {
-            setConsent(event.target.checked);
-          }}
-        />{" "}
-        <label htmlFor={consentId}>I agree</label>
-      </p>
+    <div className="gt-stack">
+      <section className={clsx("gt-card gt-card--plain", styles.card)}>
+        <p className="gt-notice">{consentSentence}</p>
+        <label className={styles.check} htmlFor={consentId}>
+          <input
+            id={consentId}
+            className={styles.checkbox}
+            type="checkbox"
+            checked={consent}
+            onChange={(event) => {
+              setConsent(event.target.checked);
+            }}
+          />
+          <span>I agree</span>
+        </label>
+      </section>
 
-      <div className={styles.door}>
-        <button
-          className={styles.action}
-          type="button"
-          disabled={!consent}
-          onClick={() => {
-            if (consent) {
-              service.goTo(googleSignInUrl(birthYear, thisYear));
-            }
-          }}
-        >
-          Continue with Google
-        </button>
-      </div>
+      <section className={clsx("gt-card gt-card--plain", styles.card)}>
+        <div className={styles.actions}>
+          <button
+            className="gt-btn gt-btn--main"
+            type="button"
+            disabled={!consent}
+            onClick={() => {
+              if (consent) {
+                service.goTo(googleSignInUrl(birthYear, thisYear));
+              }
+            }}
+          >
+            Continue with Google
+          </button>
+        </div>
+      </section>
 
-      <div className={styles.door}>
+      <section className={clsx("gt-card gt-card--plain", styles.card)}>
         {send.type === "sent" ? (
           <>
-            <p>
+            <p className={styles.copy}>
               We sent a sign-in link to <strong>{email.trim()}</strong>. It
               works once and expires in 15 minutes.
             </p>
-            <button
-              className={styles.action}
-              type="button"
-              onClick={() => {
-                setSend({ type: "normal" });
-              }}
-            >
-              Send another link
-            </button>
+            <div className={styles.actions}>
+              <button
+                className="gt-btn"
+                type="button"
+                onClick={() => {
+                  setSend({ type: "normal" });
+                }}
+              >
+                Send another link
+              </button>
+            </div>
           </>
         ) : (
           <form
@@ -201,7 +213,7 @@ function Doors({
                 });
             }}
           >
-            <label className={styles.label} htmlFor={emailId}>
+            <label className={clsx("gt-label", styles.label)} htmlFor={emailId}>
               Email
             </label>
             <input
@@ -215,7 +227,7 @@ function Doors({
               }}
             />
             <button
-              className={styles.action}
+              className="gt-btn gt-btn--main"
               type="submit"
               disabled={!canSend || send.type === "sending"}
             >
@@ -224,16 +236,16 @@ function Doors({
                 : "Email me a sign-in link"}
             </button>
             {send.type === "error" && (
-              <p className={styles.error} role="alert">
+              <p className={clsx("gt-notice", styles.error)} role="alert">
                 {send.message}
               </p>
             )}
-            <p className={styles.note}>
+            <p className={clsx("gt-hint", styles.note)}>
               The link works once and expires in 15 minutes.
             </p>
           </form>
         )}
-      </div>
-    </>
+      </section>
+    </div>
   );
 }

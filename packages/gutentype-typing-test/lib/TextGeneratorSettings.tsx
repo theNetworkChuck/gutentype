@@ -1,10 +1,11 @@
 import { activePack, translationLabel } from "@gutentype/content";
+import { Heading } from "@gutentype/ink";
 import {
   typingTestBook,
   typingTestBookProp,
 } from "@gutentype/typing-test/lib/settings.ts";
 import { useSettings } from "@keybr/settings";
-import { Field, FieldList, FieldSet, OptionList, Para } from "@keybr/widget";
+import { Field, FieldList, OptionList } from "@keybr/widget";
 import { type ReactNode, useMemo } from "react";
 
 /** The option value for "any book"; book ids are lowercase letters, digits and dashes, so none is "*". */
@@ -29,14 +30,20 @@ export function TextGeneratorSettings(): ReactNode {
     [pack],
   );
   return (
-    <FieldSet legend="Text Settings">
-      <Para>
+    <section
+      className="gt-card gt-card--plain gt-stack"
+      style={{ padding: "20px 22px" }}
+    >
+      <Heading small={true}>Text settings</Heading>
+      <p className="gt-lead">
         Each test is a passage from the {translationLabel(pack)}, verse after
         verse, starting at a random verse.
-      </Para>
+      </p>
 
       <FieldList>
-        <Field>Book:</Field>
+        <Field>
+          <span className="gt-label">Book</span>
+        </Field>
         <Field>
           <OptionList
             options={options}
@@ -52,7 +59,7 @@ export function TextGeneratorSettings(): ReactNode {
           />
         </Field>
       </FieldList>
-    </FieldSet>
+    </section>
   );
 }
 

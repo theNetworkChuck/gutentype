@@ -2,6 +2,7 @@ import { type Context, type Middleware, type Next } from "@fastr/core";
 import { NotFoundError } from "@fastr/errors";
 import { flaggedRoutes } from "@gutentype/content";
 import { Logger } from "@keybr/logger";
+import { ThemePrefs } from "@keybr/themes";
 import { ensureDatabase } from "./schema.ts";
 
 /** Keybr's keybr.com privacy policy and terms of service: Gutentype's `/privacy` replaces them, always. */
@@ -35,23 +36,49 @@ export function isSwitchedOff(
   return false;
 }
 
+function readThemePrefs(ctx: Context): ThemePrefs {
+  let cookie = ctx.cookies.get(ThemePrefs.cookieKey) || null;
+  if (cookie) {
+    try {
+      cookie = decodeURIComponent(cookie);
+    } catch {
+      cookie = null;
+    }
+  }
+  return ThemePrefs.deserialize(cookie);
+}
+
 /**
  * Runs before Keybr's routes: switched-off routes answer 404 (multiplayer and highscores by env flag, default off;
  * Keybr's legal pages always), and the Gutentype tables and sqlite pragmas are in place before the first request.
  */
 export function gutentypeGate(): Middleware<any> {
   return async (ctx: Context, next: Next): Promise<void> => {
-    if (isSwitchedOff(ctx.request.path)) {
-      throw new NotFoundError();
-    }
     try {
-      await ensureDatabase();
+      if (isSwitchedOff(ctx.request.path)) {
+        throw new NotFoundError();
+      }
+      try {
+        await ensureDatabase();
+      } catch (err: any) {
+        Logger.warn(
+          "Gutentype tables not ready: %s",
+          String(err?.message ?? err),
+        );
+      }
+      await next();
+      if (
+        ctx.state.router == null &&
+        ctx.response.body == null &&
+        !ctx.response.res.headersSent
+      ) {
+        throw new NotFoundError();
+      }
     } catch (err: any) {
-      Logger.warn(
-        "Gutentype tables not ready: %s",
-        String(err?.message ?? err),
-      );
+      if (err != null && typeof err === "object" && !("theme" in err)) {
+        err.theme = readThemePrefs(ctx);
+      }
+      throw err;
     }
-    await next();
   };
 }
