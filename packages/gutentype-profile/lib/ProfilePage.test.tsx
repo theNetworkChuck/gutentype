@@ -174,3 +174,25 @@ test("top and average speed say the unit the person picked", () => {
     }
   }
 });
+
+test("the chart's axis names each end's lesson, and one lesson once", () => {
+  for (const [count, names, label] of [
+    [1, ["Lesson 1"], /^Speed is \d+ words a minute in lesson 1; /],
+    [2, ["Lesson 1", "Lesson 2"], /over the last 2 lessons; /],
+    [40, ["Lesson 11", "Lesson 40"], /over the last 30 lessons; /],
+  ] as const) {
+    const r = renderProfile(count);
+    try {
+      deepEqual(
+        [...r.container.querySelectorAll(".gt-chart__x span")].map(
+          (name) => name.textContent,
+        ),
+        names,
+      );
+      const plot = r.container.querySelector(".gt-chart__plot svg");
+      isTrue(label.test(plot!.getAttribute("aria-label")!));
+    } finally {
+      r.unmount();
+    }
+  }
+});

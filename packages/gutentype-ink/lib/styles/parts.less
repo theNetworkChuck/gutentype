@@ -658,6 +658,11 @@
   color: var(--ink-2);
   font: 500 11px / 1 var(--mono);
   direction: ltr;
+
+  // One lesson has its mark in the middle.
+  > :only-child {
+    margin-inline: auto;
+  }
 }
 
 .gt-chart__key {
