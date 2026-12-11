@@ -87,28 +87,6 @@
 
 .activeSection {
   scroll-margin-block: 16px;
-
-  /*
-   * Overlay Keybr's pause / Caps Lock banner inside the typing screen so toggling focus or Caps Lock
-   * never changes the screen's height or shifts the verses below (in any locale), and leaves no blank
-   * band while typing.
-   */
-  :global(.gt-type--verse)
-    > div
-    > div:not([dir]):not(:has(textarea)):not(:has([dir])) {
-    position: absolute;
-    inset-inline: 0;
-    inset-block-end: 0;
-    z-index: 2;
-    pointer-events: none;
-
-    > div {
-      margin-block-start: 0;
-      padding-inline: 12px;
-      padding-block: 4px;
-      font-size: 12px;
-    }
-  }
 }
 
 .keepSide {

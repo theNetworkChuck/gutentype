@@ -81,7 +81,7 @@ test("a tall verse keeps the caret's line visible, not its top", () => {
     keyboardOpen,
     (d) => scrolled.push(d),
     12,
-    box(600, 30),
+    () => box(600, 30),
   );
   equal(dy, 630 - 378);
   equal(scrolled.length, 1);
@@ -95,10 +95,27 @@ test("a tall verse whose caret is already visible does not move", () => {
     keyboardOpen,
     (d) => scrolled.push(d),
     12,
-    box(200, 30),
+    () => box(200, 30),
   );
   equal(dy, 0);
   equal(scrolled.length, 0);
+});
+
+test("a verse that fits the screen never looks for the caret", () => {
+  let looked = 0;
+  for (const top of [100, 500, -200]) {
+    keepVisible(
+      box(top, 120),
+      keyboardOpen,
+      () => {},
+      12,
+      () => {
+        looked += 1;
+        return null;
+      },
+    );
+  }
+  equal(looked, 0);
 });
 
 test("lastTypedChar finds the last character carrying Keybr's hit or miss color", () => {

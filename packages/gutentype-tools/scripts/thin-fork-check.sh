@@ -4,7 +4,7 @@
 #   - every modified package.json is declared as a manifest, package-lock.json is untouched,
 #   - every deleted upstream path is declared, and every new file lives under packages/gutentype-* (or bun.lock),
 #   - the README names every declared modified file and deleted path.
-# Usage: thin-fork-check.sh [--rebase]   (--rebase also runs rebase-upstream.sh in a throwaway clone)
+# Usage: thin-fork-check.sh [--rebase]   (--rebase also brings upstream in with rebase-upstream.sh, in a throwaway clone)
 set -euo pipefail
 repo="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 cd "$repo"
@@ -46,5 +46,5 @@ if [[ "${1:-}" == "--rebase" ]]; then
   git clone -q "$repo" "$tmp/clone"
   git -C "$tmp/clone" remote add upstream https://github.com/aradzie/keybr.com.git
   bash "$tmp/clone/packages/gutentype-tools/scripts/rebase-upstream.sh" --no-install
-  echo "rebase: ok"
+  echo "upstream comes in: ok"
 fi

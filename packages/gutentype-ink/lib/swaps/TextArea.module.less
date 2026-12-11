@@ -48,3 +48,25 @@
   background-color: var(--screen-2);
   font: 500 13px / 1.4 var(--mono);
 }
+
+/*
+ * On a verse the pause and Caps Lock banners lie over the foot of the screen, so showing one never changes the screen's
+ * height or moves the verses under it, and leaves no blank band while typing. They are named by Keybr's own classes: a
+ * `:has()` that looked for the text instead was matched again on every key.
+ */
+:global(.gt-type--verse) {
+  .messageArea {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .messageText {
+    margin-block-start: 0;
+    padding-inline: 12px;
+    padding-block: 4px;
+    font-size: 12px;
+  }
+}

@@ -159,7 +159,7 @@
   --Value--less__color: #f4a08a;
   --slow-key-color: #23221f;
   --fast-key-color: #6b5420;
-  --effort-color: #8f6a1c;
+  --effort-color: #7c5c18;
   --syntax-keyword: #f0a119;
   --syntax-string: #9fd394;
   --syntax-number: #4fe3ea;
@@ -172,7 +172,7 @@
   --Value--less__color: #7d1f04;
   --slow-key-color: #d3c8b2;
   --fast-key-color: #b08d45;
-  --effort-color: #9c762c;
+  --effort-color: #b08a3e;
   --syntax-keyword: #6b3a00;
   --syntax-string: #17441a;
   --syntax-number: #07474d;
@@ -182,4 +182,9 @@
 ::selection {
   color: var(--on-accent);
   background-color: var(--accent);
+}
+
+/* A letter out of play keeps quiet ink, but on the ground its speed gives it only full ink reads. */
+[data-code-point][style*="background-color"] {
+  --LessonKey--excluded__color: var(--ink);
 }

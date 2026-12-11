@@ -5,7 +5,7 @@ import { type SummaryStats } from "@keybr/result";
 import { FakeSettingsContext } from "@keybr/settings";
 import { fireEvent, render } from "@testing-library/react";
 import { type ReactNode } from "react";
-import { isNotNull, isNull } from "rich-assert";
+import { equal, isNotNull, isNull } from "rich-assert";
 import { AccuracyComparison, SpeedComparison } from "./Comparison.tsx";
 import { type Comparison, comparisonOf } from "./population.ts";
 
@@ -101,5 +101,9 @@ test("under 100 lessons: no chart, no percentage", () => {
     />,
   );
   isNotNull(r.queryByText(/Not enough data yet/));
+  equal(
+    r.container.querySelector(".unbroken")?.textContent,
+    "so far it has counted 12.",
+  );
   r.unmount();
 });
