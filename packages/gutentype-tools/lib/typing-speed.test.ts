@@ -22,6 +22,7 @@ import {
   saveAndCompare,
   summarize,
   type TraceEvent,
+  typeTexts,
 } from "./typing-speed.ts";
 
 const event = (
@@ -229,5 +230,92 @@ test("numbers from another Chrome or another machine are not compared", async ()
     }
   } finally {
     await rm(folder, { recursive: true });
+  }
+});
+
+test("what is not a report is nothing to compare with", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "typing-speed-"));
+  try {
+    const file = join(folder, "report.json");
+    const run = (page: string, cpu: unknown) => ({ page, cpu });
+    const good = { median: 1, p95: 2 };
+    const bench = { browser: "", machine: "" };
+    for (const value of [
+      null,
+      0,
+      "report",
+      [],
+      {},
+      bench,
+      { ...bench, runs: null },
+      { ...bench, runs: [] },
+      { ...bench, runs: [null] },
+      { ...bench, runs: [run("/", good)] },
+      { ...bench, runs: pages.map((page) => run(page, null)) },
+      { ...bench, runs: pages.map((page) => run(page, { median: 1 })) },
+      {
+        ...bench,
+        runs: pages.map((page) => run(page, { median: 1, p95: "2" })),
+      },
+      { ...bench, runs: pages.map((page) => run(page, { median: 0, p95: 0 })) },
+    ]) {
+      const text = JSON.stringify(value);
+      await writeFile(file, text);
+      let measured = false;
+      await rejects(
+        () =>
+          saveAndCompare(
+            { save: file, compare: file },
+            async () => bench,
+            async () => {
+              measured = true;
+              return { ...bench, date: "", runs: [] };
+            },
+          ),
+        /The baseline is not a report/,
+        text,
+      );
+      isFalse(measured);
+      equal(await readFile(file, "utf8"), text);
+    }
+  } finally {
+    await rm(folder, { recursive: true });
+  }
+});
+
+test("a key taken for a wrong one is seen, whenever it was", async () => {
+  const texts = ["abc", "def", "ghij"];
+  /** A page that takes the n-th key for a wrong one, and shows that for as long as it shows the text. */
+  const typing = async (wrong: number, count: number) => {
+    let text = 0;
+    let keys = 0;
+    let misses = 0;
+    let typed = "";
+    await typeTexts(
+      {
+        until: async <T>() => texts[text] as T,
+        evaluate: async <T>() => misses as T,
+        press: async (key) => {
+          typed += key;
+          keys += 1;
+          if (typed.length === wrong) {
+            misses += 1;
+          }
+          if (keys === texts[text].length) {
+            text += 1;
+            keys = 0;
+            misses = 0;
+          }
+        },
+      },
+      count,
+      0,
+    );
+    return typed;
+  };
+  equal(await typing(0, 8), "abcdefgh");
+  equal(await typing(0, 6), "abcdef");
+  for (const wrong of [1, 2, 4, 5, 7, 8]) {
+    await rejects(() => typing(wrong, 8), /typed a wrong key/, String(wrong));
   }
 });

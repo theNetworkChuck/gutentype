@@ -180,7 +180,44 @@ async function startTyping(page: Page, url: string): Promise<void> {
   await delay(1000); // Let the page settle: charts, fonts and the first saved settings.
 }
 
-/** Types the given number of keys, a lesson or a verse after another, and returns what each one cost. */
+/**
+ * Types the given number of keys, a lesson or a verse after another. Throws when the page took one of them for a wrong
+ * one: it is asked before the last key of each text, which leaves the screen with that key.
+ */
+export async function typeTexts(
+  page: Pick<Page, "until" | "evaluate" | "press">,
+  count: number,
+  everyMs = keyEveryMs,
+): Promise<void> {
+  const checkMisses = async () => {
+    const misses = await page.evaluate<number>(
+      `document.querySelectorAll('span[style*="--textinput--miss__color"]').length`,
+    );
+    if (misses > 0) {
+      throw new Error("The script typed a wrong key");
+    }
+  };
+  let typed = 0;
+  let text = "";
+  while (typed < count) {
+    text = await page.until<string>(
+      `(${currentText}) !== ${JSON.stringify(text)} && ${currentText}`,
+    );
+    const keys = keysFor(text).slice(0, count - typed);
+    for (const [index, key] of keys.entries()) {
+      if (index === keys.length - 1) {
+        await checkMisses();
+      }
+      const started = Date.now();
+      await page.press(key, keyHeldMs);
+      typed += 1;
+      await delay(Math.max(0, everyMs - (Date.now() - started)));
+    }
+  }
+  await checkMisses();
+}
+
+/** Types the given number of keys and returns what each one cost. */
 async function typeAndTrace(
   browser: Browser,
   page: Page,
@@ -209,22 +246,7 @@ async function typeAndTrace(
     },
   });
   try {
-    let typed = 0;
-    let text = "";
-    while (typed < count) {
-      text = await page.until<string>(
-        `(${currentText}) !== ${JSON.stringify(text)} && ${currentText}`,
-      );
-      for (const key of keysFor(text)) {
-        if (typed === count) {
-          break;
-        }
-        const started = Date.now();
-        await page.press(key, keyHeldMs);
-        typed += 1;
-        await delay(Math.max(0, keyEveryMs - (Date.now() - started)));
-      }
-    }
+    await typeTexts(page, count);
   } finally {
     await connection.call("Tracing.end");
     await Promise.race([
@@ -250,12 +272,6 @@ async function measure(
     const costs = await typeAndTrace(browser, page, warmUpKeys + countedKeys);
     if (costs.length !== warmUpKeys + countedKeys) {
       throw new Error(`${path}: ${costs.length} keys in the trace`);
-    }
-    const misses = await page.evaluate<number>(
-      `document.querySelectorAll('span[style*="--textinput--miss__color"]').length`,
-    );
-    if (misses > 0) {
-      throw new Error(`${path}: the script typed a wrong key`);
     }
     const counted = costs.slice(warmUpKeys);
     return {
@@ -317,18 +333,16 @@ export type Verdict = {
 /**
  * Measures, saves the numbers when there is a file to save them in, and compares them with earlier ones when there is a
  * file that holds some. The earlier ones are read first: both may be the same file. They are refused, and nothing is
- * measured or saved, when they were taken on another bench.
+ * measured or saved, when they are no report at all or were taken on another bench.
  */
 export async function saveAndCompare(
   files: { readonly save?: string; readonly compare?: string },
   bench: () => Promise<Bench>,
   measure: () => Promise<Report>,
 ): Promise<Verdict[]> {
-  const baseline: Report | null =
-    files.compare != null
-      ? JSON.parse(await readFile(files.compare, "utf8"))
-      : null;
-  if (baseline != null) {
+  let baseline: Report | null = null;
+  if (files.compare != null) {
+    baseline = asReport(JSON.parse(await readFile(files.compare, "utf8")));
     sameBench(baseline, await bench());
   }
   const report = await measure();
@@ -337,6 +351,24 @@ export async function saveAndCompare(
     await writeFile(files.save, JSON.stringify(report, null, 2) + "\n");
   }
   return verdicts;
+}
+
+/** The value, if it has every number a comparison needs. */
+function asReport(value: any): Report {
+  const isTime = (ms: unknown) => Number.isFinite(ms) && (ms as number) > 0;
+  const isGood = pages.every((page) => {
+    const runs: any[] = Array.isArray(value?.runs)
+      ? value.runs.filter((run: any) => run?.page === page)
+      : [];
+    return (
+      runs.length > 0 &&
+      runs.every(({ cpu }) => isTime(cpu?.median) && isTime(cpu?.p95))
+    );
+  });
+  if (!isGood) {
+    throw new Error("The baseline is not a report of this script");
+  }
+  return value;
 }
 
 function sameBench(baseline: Bench, now: Bench): void {
