@@ -51,32 +51,19 @@ function readThemePrefs(ctx: Context): ThemePrefs {
   return ThemePrefs.deserialize(cookie);
 }
 
-/*
- * Each piece of a header's value between commas or between semicolons; a quoted string may hold either. One that is never
- * closed goes on to the end, so that nothing is ever read twice: the caller writes this text.
- */
-const listItems = /(?:[^,"]|"(?:[^"\\]|\\.?)*(?:"|$))+/g;
-const parameters = /(?:[^;"]|"(?:[^"\\]|\\.?)*(?:"|$))+/g;
+/** A string in quotes, which may hold commas; one that is never closed goes on to the end. */
+const quoted = /"(?:\\.?|[^"\\])*(?:"|$)/g;
+/** Plain `text/html`, with no weight or with one above 0. */
+const plainHtml =
+  /^\s*text\/html\s*(;\s*q\s*=\s*(?!0*(\.0*)?\s*$)\d[\d.]*\s*)?$/i;
 
-/** Whether the caller names `text/html` as something it takes: `text/html;q=0` says that it does not. */
+/** Whether the caller names the page we have as something it takes. */
 function acceptsHtml(ctx: Context): boolean {
   const accept = ctx.request.headers.get("accept") ?? "";
-  const html = (accept.match(listItems) ?? [])
-    .map((range) => {
-      const [type = "", ...params] = (range.match(parameters) ?? []).map(
-        (piece) => piece.trim().toLowerCase(),
-      );
-      const isWeight = (param: string) => /^q\s*=/.test(param);
-      return {
-        type,
-        // A kind of HTML of its own, such as `text/html;level=1`: what it says is not said of ours.
-        special: params.some((param) => !isWeight(param)),
-        refused: params.some((param) => /^q\s*=\s*0(\.0*)?$/.test(param)),
-      };
-    })
-    .filter(({ type }) => type === "text/html");
-  const plain = html.filter(({ special }) => !special);
-  return (plain.length > 0 ? plain : html).some(({ refused }) => !refused);
+  return accept
+    .replace(quoted, '""')
+    .split(",")
+    .some((range) => plainHtml.test(range));
 }
 
 /**
