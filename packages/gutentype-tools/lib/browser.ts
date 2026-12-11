@@ -270,20 +270,22 @@ export class Page {
   }
 
   async goTo(url: string): Promise<void> {
-    const loaded = this.#next("Page.loadEventFired");
-    const { errorText } = await this.call("Page.navigate", { url });
-    if (errorText) {
-      loaded.catch(() => {}); // Already failing for a better reason.
-      throw new Error(`${url}: ${errorText}`);
-    }
-    await loaded;
-    await this.evaluate("document.fonts.ready.then(() => true)");
+    await this.#load("Page.navigate", { url });
   }
 
   async reload(): Promise<void> {
+    await this.#load("Page.reload");
+  }
+
+  /** Waits for the answer and for the load event at once: whichever fails first, both are waited for. */
+  async #load(method: string, params: Json = {}): Promise<void> {
     const loaded = this.#next("Page.loadEventFired");
-    await this.call("Page.reload");
-    await loaded;
+    const asked = this.call(method, params).then(({ errorText }) => {
+      if (errorText) {
+        throw new Error(`${params.url}: ${errorText}`);
+      }
+    });
+    await Promise.all([loaded, asked]);
     await this.evaluate("document.fonts.ready.then(() => true)");
   }
 
