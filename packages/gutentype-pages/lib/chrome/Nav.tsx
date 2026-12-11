@@ -49,9 +49,15 @@ export function GutentypeNav({
         buttonRef.current?.focus();
       }
     };
+    // Back on this site from another, the browser may show the page as it was left, with the menu open.
+    const onPageShow = () => {
+      setOpen(false);
+    };
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, [open]);
   return (

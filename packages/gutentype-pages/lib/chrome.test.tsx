@@ -135,6 +135,12 @@ test("going back and forward never opens the Menu", () => {
   go(1);
   isOpen(false);
 
+  // Leave the site with it open, and come back to the page as the browser kept it.
+  fireEvent.click(button);
+  isOpen(true);
+  fireEvent(window, new window.Event("pageshow"));
+  isOpen(false);
+
   // The button still opens it and closes it, and so do Escape and a link in it.
   fireEvent.click(button);
   isOpen(true);
