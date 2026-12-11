@@ -258,22 +258,28 @@
 
 /*
  * Film strip: a frame per chapter. A done frame has a tick, the one in progress a half and a word. The frames share one
- * row while each has room for its number, and take another row when they do not.
+ * row while each has room for what it holds, and take another row when they do not; a phone has seven to a row at most.
+ * The least a frame may be is said in digits, so it grows with them: two, and the box round the number in progress.
  */
 
 :root .gt-strip {
+  --fr-least: calc(2ch + 12px);
   display: grid;
   position: relative;
-  grid-template-columns: repeat(auto-fit, minmax(25px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--fr-least), 1fr));
   gap: 4px;
   margin-block-start: 14px;
   padding: 9px 7px;
   border-radius: 7px;
   background: var(--strip);
   box-shadow: 0 0 0 1.5px var(--strip-edge);
+  font: 600 10.5px / 1 var(--mono);
 
   @media (max-width: 760px) {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(~"max(var(--fr-least), (100% - 24px) / 7 - 1px)", 1fr)
+    );
   }
 
   &::before,
@@ -307,7 +313,6 @@
   border-radius: 3px;
   color: var(--ink-2);
   background: var(--frame);
-  font: 600 10.5px / 1 var(--mono);
 }
 
 .gt-fr--done {
