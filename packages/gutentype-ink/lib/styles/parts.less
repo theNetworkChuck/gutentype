@@ -223,11 +223,11 @@
     0 0 0 4.5px var(--hud);
 }
 
-/* Keep going: the one big next step. */
+/* Keep going: the one big next step. The book's name never breaks inside a word; the button beside it takes two lines. */
 
 .gt-keep {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(min-content, 1fr) auto;
   gap: 18px 28px;
   align-items: center;
   padding: 20px 22px 22px;
@@ -349,15 +349,25 @@
   }
 }
 
-/* Books */
+/*
+ * Books: four to a row at most, three on a smaller screen, and fewer when a book's longest word and its count would not
+ * have room on one line. A name never breaks inside a word.
+ */
 
 .gt-books {
+  --book-least: 240px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(~"max(var(--book-least), (100% - 30px) / 4 - 1px)", 1fr)
+  );
   gap: 10px;
 
   @media (max-width: 1100px) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(~"max(var(--book-least), (100% - 20px) / 3 - 1px)", 1fr)
+    );
   }
 
   @media (max-width: 760px) {
@@ -367,7 +377,7 @@
 
 .gt-book {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
+  grid-template-columns: 18px minmax(min-content, 1fr) auto;
   gap: 8px;
   align-items: center;
   box-sizing: border-box;
