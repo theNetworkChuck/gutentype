@@ -175,7 +175,7 @@ function SummaryBlock({
 }): ReactNode {
   const { formatMessage } = useIntl();
   const { formatNumber, formatPercents } = useIntlNumbers();
-  const { formatSpeed } = useFormatter();
+  const { formatSpeed, speedUnit } = useFormatter();
 
   return (
     <section className={styles.section}>
@@ -198,20 +198,20 @@ function SummaryBlock({
         />
         <Readout
           large={large}
-          name={formatMessage({
+          name={`${formatMessage({
             id: "t_Top_speed",
             defaultMessage: "Top speed",
-          })}
+          })}, ${speedUnit.id}`}
           value={
             speed.max > 0 ? formatSpeed(speed.max, { unit: false }) : "N/A"
           }
         />
         <Readout
           large={large}
-          name={formatMessage({
+          name={`${formatMessage({
             id: "t_Average_speed",
             defaultMessage: "Average speed",
-          })}
+          })}, ${speedUnit.id}`}
           value={
             speed.avg > 0 ? formatSpeed(speed.avg, { unit: false }) : "N/A"
           }

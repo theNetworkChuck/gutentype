@@ -7,11 +7,13 @@ import {
   type KeyStats,
   type KeyStatsMap,
   ResultFaker,
+  SpeedUnit,
+  uiProps,
 } from "@keybr/result";
-import { FakeSettingsContext } from "@keybr/settings";
+import { FakeSettingsContext, Settings } from "@keybr/settings";
 import { ExplainerBoundary } from "@keybr/widget";
 import { render } from "@testing-library/react";
-import { equal, isNotNull, isTrue } from "rich-assert";
+import { deepEqual, equal, isNotNull, isTrue } from "rich-assert";
 import { ProfileContent } from "./ProfilePage.tsx";
 
 function fakeKeyStatsMap(
@@ -52,12 +54,16 @@ function fakeKeyStatsMap(
   };
 }
 
-function renderProfile(resultCount: number, labels?: readonly string[]) {
+function renderProfile(
+  resultCount: number,
+  labels?: readonly string[],
+  settings = new Settings(),
+) {
   const keyStatsMap = fakeKeyStatsMap(resultCount, labels);
   return render(
     <FakeIntlProvider>
       <PageDataContext.Provider value={{ publicUser: {} } as PageData}>
-        <FakeSettingsContext>
+        <FakeSettingsContext initialSettings={settings}>
           <KeyboardProvider>
             <FakeResultContext initialResults={keyStatsMap.results}>
               <ExplainerBoundary>
@@ -141,5 +147,30 @@ test("ProfileContent keeps real letters unlocked count when key group switches t
     isTrue(/6\s+of\s+26\s+letters unlocked/.test(bandStats!.textContent ?? ""));
   } finally {
     r.unmount();
+  }
+});
+
+test("top and average speed say the unit the person picked", () => {
+  for (const unit of SpeedUnit.ALL) {
+    for (const resultCount of [10, 0]) {
+      const r = renderProfile(
+        resultCount,
+        undefined,
+        new Settings().set(uiProps.speedUnit, unit),
+      );
+      try {
+        const names = [...r.container.querySelectorAll(".gt-readout small")]
+          .map((name) => name.textContent)
+          .filter((name) => /speed/i.test(name!));
+        deepEqual(names, [
+          `Top speed, ${unit.id}`,
+          `Average speed, ${unit.id}`,
+          `Top speed, ${unit.id}`, // Today.
+          `Average speed, ${unit.id}`,
+        ]);
+      } finally {
+        r.unmount();
+      }
+    }
   }
 });
