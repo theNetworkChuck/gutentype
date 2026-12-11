@@ -45,6 +45,7 @@ export class Cursor extends Component<{
         const size = entries.at(-1)?.borderBoxSize[0];
         if (size != null) {
           this.#hold(size.blockSize);
+          this.#position(); // Its letters may be elsewhere now.
         }
       });
       this.#resize.observe(text);

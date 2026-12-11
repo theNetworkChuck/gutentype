@@ -1,5 +1,15 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { deepEqual, equal, isFalse, isTrue, throws } from "rich-assert";
+import {
+  deepEqual,
+  equal,
+  isFalse,
+  isTrue,
+  rejects,
+  throws,
+} from "rich-assert";
 import { usKey } from "./browser.ts";
 import {
   compare,
@@ -7,6 +17,7 @@ import {
   keysFor,
   percentile,
   type Report,
+  saveAndCompare,
   summarize,
   type TraceEvent,
 } from "./typing-speed.ts";
@@ -112,4 +123,54 @@ test("ten percent slower than the slowest baseline run still passes", () => {
   isTrue(passes(report(2.2, 1, 1)).every(Boolean));
   isFalse(passes(report(2.21, 1, 1)).some(Boolean));
   equal(passes(report(1)).length, 4);
+});
+
+test("a run is compared with what the file held before it, not with itself", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "typing-speed-"));
+  try {
+    const file = join(folder, "report.json");
+    const report = (median: number): Report => {
+      const summary = { keys: 200, median, p95: median };
+      return {
+        date: "",
+        browser: "",
+        machine: "",
+        runs: ["/", "/read/john/1"].map((page) => ({
+          page,
+          cpu: summary,
+          busy: summary,
+          load: [0, 0],
+        })),
+      };
+    };
+    await writeFile(file, JSON.stringify(report(1)));
+    const verdicts = await saveAndCompare(
+      { save: file, compare: join(folder, ".", "report.json") },
+      async () => report(2),
+    );
+    isFalse(verdicts.some(({ pass }) => pass));
+    deepEqual(JSON.parse(await readFile(file, "utf8")), report(2));
+  } finally {
+    await rm(folder, { recursive: true });
+  }
+});
+
+test("nothing is measured or saved when there is nothing to compare with", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "typing-speed-"));
+  try {
+    const file = join(folder, "report.json");
+    let measured = false;
+    await rejects(
+      () =>
+        saveAndCompare({ save: file, compare: file }, async () => {
+          measured = true;
+          return { date: "", browser: "", machine: "", runs: [] };
+        }),
+      /ENOENT/,
+    );
+    isFalse(measured);
+    deepEqual(await readdir(folder), []);
+  } finally {
+    await rm(folder, { recursive: true });
+  }
 });

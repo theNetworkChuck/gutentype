@@ -176,6 +176,14 @@ test("a chapter is typed verse by verse; the last key records the row and moves 
   isNotNull(
     johnTile.querySelector('[data-gt-mark="partial"] [data-sym="half"]'),
   );
+  // And says so in words: the symbol is not read out.
+  includes(johnTile.textContent!, "0 of 21 chapters done, in progress");
+  equal(
+    idx.container
+      .querySelector('[data-gt-book="genesis"]')!
+      .textContent!.includes("in progress"),
+    false,
+  );
 });
 
 test("returning to a chapter puts the cursor on the next untyped verse", async () => {

@@ -410,18 +410,8 @@ function addModifierKeys(
     }
   }
   if (combo.modifier.alt) {
-    switch (shape.hand) {
-      case "left":
-        pushMod("AltRight");
-        break;
-      case "right":
-        pushMod("AltLeft");
-        break;
-      default:
-        pushMod("AltLeft");
-        pushMod("AltRight");
-        break;
-    }
+    // A layout's third and fourth letters are on AltGr, which is the right Alt whichever hand types the key.
+    pushMod(keyboard.getShape("AltRight") != null ? "AltRight" : "AltLeft");
   }
 }
 

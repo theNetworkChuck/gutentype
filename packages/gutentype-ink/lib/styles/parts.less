@@ -256,13 +256,15 @@
   }
 }
 
-/* Film strip: a frame per chapter. A done frame has a tick, the one in progress a half and a word. */
+/*
+ * Film strip: a frame per chapter. A done frame has a tick, the one in progress a half and a word. The frames share one
+ * row while each has room for its number, and take another row when they do not.
+ */
 
 :root .gt-strip {
   display: grid;
   position: relative;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  grid-template-columns: repeat(auto-fit, minmax(25px, 1fr));
   gap: 4px;
   margin-block-start: 14px;
   padding: 9px 7px;
@@ -272,8 +274,6 @@
 
   @media (max-width: 760px) {
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    grid-auto-columns: auto;
-    grid-auto-flow: row;
   }
 
   &::before,

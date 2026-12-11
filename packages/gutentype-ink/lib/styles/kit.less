@@ -47,6 +47,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Words for a screen reader only: what a symbol already shows everybody else. */
+.gt-sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
 :root .gt-lead,
 :root .gt-hint,
 :root .gt-crumbs,

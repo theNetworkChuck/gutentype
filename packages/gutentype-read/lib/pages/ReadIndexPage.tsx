@@ -239,6 +239,7 @@ function BookItem({
           <span className={styles.srOnly}>
             {" "}
             {total === 1 ? "chapter done" : "chapters done"}
+            {state === "partial" && ", in progress"}
           </span>
         </small>
       </Link>

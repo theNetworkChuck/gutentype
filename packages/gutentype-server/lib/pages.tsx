@@ -411,6 +411,9 @@ const readIndex: Page = {
             <small>
               {bp.chaptersDone} of {total}
               <DoneMark done={bp.done} />
+              {state === "partial" && (
+                <span className="gt-sr">, in progress</span>
+              )}
             </small>
           </a>
         </li>

@@ -51,9 +51,16 @@ function readThemePrefs(ctx: Context): ThemePrefs {
   return ThemePrefs.deserialize(cookie);
 }
 
+/** Whether the caller names `text/html` as something it takes: `text/html;q=0` says that it does not. */
 function acceptsHtml(ctx: Context): boolean {
-  const accept = ctx.request.headers.get("accept");
-  return accept != null && /\btext\/html\b/i.test(accept);
+  const accept = ctx.request.headers.get("accept") ?? "";
+  return accept
+    .split(",")
+    .some(
+      (range) =>
+        /\btext\/html\b/i.test(range) &&
+        !/;\s*q\s*=\s*0(\.0*)?\s*(;|$)/i.test(range),
+    );
 }
 
 /**

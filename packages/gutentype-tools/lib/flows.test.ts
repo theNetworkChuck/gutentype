@@ -1,6 +1,6 @@
 import { test } from "node:test";
-import { deepEqual, equal, isTrue } from "rich-assert";
-import { flows } from "./flows.ts";
+import { deepEqual, equal, isTrue, rejects, throws } from "rich-assert";
+import { flows, wantedFlows } from "./flows.ts";
 import { flowsPage } from "./flows-page.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 
@@ -48,4 +48,115 @@ test("the seed is an expression a page can run", () => {
   isTrue(
     new Function(`return ${seedExpression(makeSeed(0))}`) instanceof Function,
   );
+});
+
+test("the flows asked for", () => {
+  const ids = (options: Parameters<typeof wantedFlows>[0]) =>
+    wantedFlows(options).map(({ id }) => id);
+  deepEqual(
+    ids({ only: [], after: false }),
+    flows.map(({ id }) => id),
+  );
+  deepEqual(
+    ids({ only: [], after: true }),
+    flows.filter(({ leaves }) => !leaves).map(({ id }) => id),
+  );
+  deepEqual(ids({ only: ["locale"], after: true }), ["locale"]);
+  deepEqual(ids({ only: ["theme-menu"], after: false }), ["theme-menu"]);
+});
+
+test("a flow the redesign removed is refused, not run", () => {
+  throws(
+    () => wantedFlows({ only: ["theme-menu"], after: true }),
+    /The redesign removed theme-menu/,
+  );
+  throws(
+    () => wantedFlows({ only: ["locale", "site-font-menu"], after: true }),
+    /The redesign removed site-font-menu/,
+  );
+});
+
+test("a flow nobody knows is refused", () => {
+  throws(
+    () => wantedFlows({ only: ["nope"], after: false }),
+    /No such flow: nope/,
+  );
+});
+
+/** As much of a browser's IndexedDB as the seed asks for. */
+function fakeIndexedDb(stored: Record<string, unknown[]>) {
+  const ask = (done: (request: any) => void) => {
+    const request: any = {};
+    queueMicrotask(() => done(request));
+    return request;
+  };
+  return {
+    stored,
+    open: (name: string) =>
+      ask((request) => {
+        request.result = {
+          close: () => {},
+          objectStoreNames: { contains: () => name in stored },
+          createObjectStore: () => {
+            stored[name] = [];
+          },
+          transaction: () => {
+            const tx: any = {
+              objectStore: () => ({
+                put: (row: unknown) => stored[name].push(row),
+                count: () =>
+                  ask((count) => {
+                    count.result = stored[name].length;
+                    count.onsuccess?.();
+                  }),
+              }),
+            };
+            setImmediate(() => tx.oncomplete?.());
+            return tx;
+          },
+        };
+        if (!(name in stored)) {
+          request.onupgradeneeded?.();
+        }
+        request.onsuccess?.();
+      }),
+  };
+}
+
+const seedInto = (
+  db: ReturnType<typeof fakeIndexedDb>,
+  ...args: Parameters<typeof seedExpression>
+): Promise<boolean> =>
+  new Function("indexedDB", `return ${seedExpression(...args)}`)(db);
+
+test("the seed goes into an empty browser", async () => {
+  const seed = makeSeed(0);
+  const db = fakeIndexedDb({});
+  equal(await seedInto(db, seed), true);
+  equal(db.stored["gutentype-read"].length, seed.read.length);
+  equal(db.stored["history"].length, seed.lessons.length);
+});
+
+test("the seed leaves a browser that has a history alone", async () => {
+  for (const stored of [
+    { "gutentype-read": [{}, {}] },
+    { history: [{}] },
+    { "gutentype-read": [{}], "history": [{}, {}, {}] },
+  ] as Record<string, unknown[]>[]) {
+    const db = fakeIndexedDb(structuredClone(stored));
+    await rejects(() => seedInto(db, makeSeed(0)), /already has/);
+    deepEqual(
+      Object.fromEntries(
+        Object.entries(db.stored).filter(([, rows]) => rows.length > 0),
+      ),
+      stored,
+    );
+  }
+});
+
+test("the seed goes over a history when told to", async () => {
+  const seed = makeSeed(0);
+  const db = fakeIndexedDb({ history: [{}] });
+  equal(await seedInto(db, seed, { overHistory: true }), true);
+  equal(db.stored["history"].length, seed.lessons.length + 1);
 });
