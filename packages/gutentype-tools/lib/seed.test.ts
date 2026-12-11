@@ -161,3 +161,21 @@ test("a database that cannot be written to leaves the other one empty", async ()
   await rejects(() => seedInto(factory, seed));
   deepEqual(await rows(factory, "read"), []);
 });
+
+test("a row that cannot be written leaves both databases empty", async () => {
+  const bad = { ...seed.read[0], chapter: NaN }; // It has no key.
+  for (const read of [[bad], [...seed.read, bad], [bad, ...seed.read]]) {
+    const factory = new IDBFactory();
+    await rejects(() => seedInto(factory, { ...seed, read }));
+    deepEqual(await rows(factory, "read"), []);
+    deepEqual(await rows(factory, "lessons"), []);
+    equal(await seedInto(factory, seed), true);
+  }
+});
+
+test("a seed with nothing for one of the two databases", async () => {
+  const factory = new IDBFactory();
+  equal(await seedInto(factory, { ...seed, lessons: [] }), true);
+  equal((await rows(factory, "read")).length, seed.read.length);
+  deepEqual(await rows(factory, "lessons"), []);
+});

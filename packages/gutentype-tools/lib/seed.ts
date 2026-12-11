@@ -101,8 +101,9 @@ export function makeSeed(now: number): Seed {
  * that already has verses or lessons of somebody's it writes nothing and throws, unless told to go over them.
  *
  * Nobody else, another tab of the site included, can write between the look and the seed: a database is looked into and
- * written to in one transaction. A transaction cannot span the two databases, so the one that has been looked into is
- * kept open, by looking again, until the other one has been looked into too.
+ * written to in one transaction. A transaction cannot span the two databases, so there is one in each, and they go step
+ * by step: both look, both write, both end. The one that is ahead stays open by looking again. Whatever goes wrong in
+ * either undoes both.
  */
 export function seedExpression(
   seed: Seed,
@@ -125,25 +126,34 @@ export function seedExpression(
     verses.rows = seed.read;
     lessons.rows = seed.lessons;
     const both = [verses, lessons];
+    for (const one of both) one.step = 0;
     const taken = () => !${overHistory} && both.some(({ found }) => found > 0);
     let failed = false;
     const fill = (one) => new Promise((resolve, reject) => {
       const tx = one.db.transaction(one.store, "readwrite");
       const store = tx.objectStore(one.store);
-      const look = () => {
+      const next = (done) => {
         const count = store.count();
         count.onsuccess = () => {
-          one.found = count.result;
+          // Answered, so everything asked for before it is done.
+          if (one.step < done) one.step = done;
+          if (done === 1) one.found = count.result;
           if (failed || taken()) {
             tx.abort();
-          } else if (both.some(({ found }) => found == null)) {
-            look();
-          } else {
-            for (const row of one.rows) store.put(row);
+          } else if (both.some(({ step }) => step < done)) {
+            next(done);
+          } else if (done === 1) {
+            try {
+              for (const row of one.rows) store.put(row);
+              next(2);
+            } catch (err) {
+              reject(err);
+              tx.abort();
+            }
           }
         };
       };
-      look();
+      next(1);
       tx.oncomplete = resolve;
       tx.onabort = () => reject(tx.error ?? new Error("Nothing was written"));
     }).catch((err) => {
