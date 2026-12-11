@@ -43,10 +43,14 @@ export type Run = {
   readonly load: readonly [before: number, after: number];
 };
 
-export type Report = {
-  readonly date: string;
+/** What the numbers depend on besides the site: they are compared only with numbers taken with the same ones. */
+export type Bench = {
   readonly browser: string;
   readonly machine: string;
+};
+
+export type Report = Bench & {
+  readonly date: string;
   readonly runs: readonly Run[];
 };
 
@@ -265,6 +269,15 @@ async function measure(
   }
 }
 
+const machine = `${cpus()[0].model}, ${cpus().length} cores`;
+
+/** What this run's numbers will depend on. */
+export async function benchOf(chrome: string): Promise<Bench> {
+  const browser = await Browser.launch(chrome);
+  await browser.close();
+  return { browser: browser.version, machine };
+}
+
 export async function measureAll(
   chrome: string,
   origin: string,
@@ -288,7 +301,7 @@ export async function measureAll(
   return {
     date: new Date().toISOString(),
     browser: version,
-    machine: `${cpus()[0].model}, ${cpus().length} cores`,
+    machine,
     runs,
   };
 }
@@ -303,25 +316,42 @@ export type Verdict = {
 
 /**
  * Measures, saves the numbers when there is a file to save them in, and compares them with earlier ones when there is a
- * file that holds some. The earlier ones are read first: both may be the same file.
+ * file that holds some. The earlier ones are read first: both may be the same file. They are refused, and nothing is
+ * measured or saved, when they were taken on another bench.
  */
 export async function saveAndCompare(
   files: { readonly save?: string; readonly compare?: string },
+  bench: () => Promise<Bench>,
   measure: () => Promise<Report>,
 ): Promise<Verdict[]> {
   const baseline: Report | null =
     files.compare != null
       ? JSON.parse(await readFile(files.compare, "utf8"))
       : null;
+  if (baseline != null) {
+    sameBench(baseline, await bench());
+  }
   const report = await measure();
+  const verdicts = baseline != null ? compare(baseline, report) : [];
   if (files.save != null) {
     await writeFile(files.save, JSON.stringify(report, null, 2) + "\n");
   }
-  return baseline != null ? compare(baseline, report) : [];
+  return verdicts;
+}
+
+function sameBench(baseline: Bench, now: Bench): void {
+  for (const what of ["browser", "machine"] as const) {
+    if (baseline[what] !== now[what]) {
+      throw new Error(
+        `These numbers cannot be compared: the baseline's ${what} is ${baseline[what]}, this one is ${now[what]}`,
+      );
+    }
+  }
 }
 
 /** Every run of every page must stay within the slowest baseline run plus ten percent, median and 95th percentile. */
 export function compare(baseline: Report, report: Report): Verdict[] {
+  sameBench(baseline, report);
   const slowest = ({ runs }: Report, page: string, key: "median" | "p95") => {
     const values = runs
       .filter((run) => run.page === page)
