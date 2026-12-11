@@ -8,12 +8,14 @@
  *   bun packages/gutentype-tools/flows.ts --write-list
  *
  * `--sign-in` adds the signed-in flows: it needs the server's own DATABASE_* settings in the environment, because it
- * puts a sign-in link in that (scratch) database. `--after` leaves out what the redesign removes on purpose.
+ * puts a sign-in link in that (scratch) database. `--after` leaves out what the redesign removes on purpose. A flow
+ * asked for by name that cannot run is an error.
  * `--write-list` writes docs/FLOWS.md from the list. The setup is in that file.
  */
 import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs, promisify } from "node:util";
+import { Browser } from "./lib/browser.ts";
 import { flows, runFlows, wantedFlows } from "./lib/flows.ts";
 import { flowsPage } from "./lib/flows-page.ts";
 
@@ -48,18 +50,19 @@ async function newToken(): Promise<string> {
 if (values["write-list"]) {
   await writeFile(`${import.meta.dirname}/docs/FLOWS.md`, flowsPage(flows));
 } else {
-  if (values.chrome == null || values.out == null) {
+  const { chrome, out, only, after, "sign-in": signIn } = values;
+  if (chrome == null || out == null) {
     throw new Error("Pass --chrome <binary> and --out <folder>");
   }
-  const wanted = wantedFlows(values);
-  await mkdir(values.out, { recursive: true });
+  const wanted = wantedFlows({ only, after, signIn });
+  await mkdir(out, { recursive: true });
   const outcomes = await runFlows(
     {
-      chrome: values.chrome,
       origin: values.origin,
-      out: values.out,
+      out,
       wanted,
-      token: values["sign-in"] ? newToken : null,
+      token: signIn ? newToken : null,
+      launch: () => Browser.launch(chrome),
     },
     ({ flow, width, error, overflow }) => {
       const wide = overflow > 0 ? ` (${overflow} px too wide)` : "";
@@ -74,6 +77,10 @@ if (values["write-list"]) {
   console.log(
     `${outcomes.length - failed.length} passed, ${failed.length} failed`,
   );
+  const leftOut = flows.filter((flow) => !wanted.includes(flow));
+  if (only.length === 0 && leftOut.length > 0) {
+    console.log(`Left out: ${leftOut.map(({ id }) => id).join(", ")}`);
+  }
   if (failed.length > 0 || outcomes.length === 0) {
     process.exitCode = 1;
   }

@@ -12,9 +12,11 @@ import {
 } from "rich-assert";
 import { usKey } from "./browser.ts";
 import {
+  type Bench,
   compare,
   keyCosts,
   keysFor,
+  pages,
   percentile,
   type Report,
   saveAndCompare,
@@ -146,6 +148,7 @@ test("a run is compared with what the file held before it, not with itself", asy
     await writeFile(file, JSON.stringify(report(1)));
     const verdicts = await saveAndCompare(
       { save: file, compare: join(folder, ".", "report.json") },
+      async () => ({ browser: "", machine: "" }),
       async () => report(2),
     );
     isFalse(verdicts.some(({ pass }) => pass));
@@ -162,14 +165,68 @@ test("nothing is measured or saved when there is nothing to compare with", async
     let measured = false;
     await rejects(
       () =>
-        saveAndCompare({ save: file, compare: file }, async () => {
-          measured = true;
-          return { date: "", browser: "", machine: "", runs: [] };
-        }),
+        saveAndCompare(
+          { save: file, compare: file },
+          async () => ({ browser: "", machine: "" }),
+          async () => {
+            measured = true;
+            return { date: "", browser: "", machine: "", runs: [] };
+          },
+        ),
       /ENOENT/,
     );
     isFalse(measured);
     deepEqual(await readdir(folder), []);
+  } finally {
+    await rm(folder, { recursive: true });
+  }
+});
+
+test("numbers from another Chrome or another machine are not compared", async () => {
+  const summary = { keys: 200, median: 1, p95: 1 };
+  const here = { browser: "Chrome/159.0.8154.59", machine: "a, 8 cores" };
+  const report = (bench: Bench): Report => ({
+    ...bench,
+    date: "",
+    runs: pages.map((page) => ({
+      page,
+      cpu: summary,
+      busy: summary,
+      load: [0, 0],
+    })),
+  });
+  equal(compare(report(here), report(here)).length, 4);
+
+  const folder = await mkdtemp(join(tmpdir(), "typing-speed-"));
+  try {
+    const file = join(folder, "report.json");
+    for (const other of [
+      { ...here, browser: "Chrome/159.0.8154.60" },
+      { ...here, machine: "a, 10 cores" },
+    ]) {
+      const refused = /These numbers cannot be compared: the baseline's/;
+      throws(() => compare(report(other), report(here)), refused);
+
+      // Found out before the minutes of measuring, or after them: the file is left as it was.
+      await writeFile(file, JSON.stringify(report(other)));
+      const files = { save: file, compare: file };
+      let measured = false;
+      const measure = async () => {
+        measured = true;
+        return report(here);
+      };
+      await rejects(
+        () => saveAndCompare(files, async () => here, measure),
+        refused,
+      );
+      isFalse(measured);
+      await rejects(
+        () => saveAndCompare(files, async () => other, measure),
+        refused,
+      );
+      isTrue(measured);
+      deepEqual(JSON.parse(await readFile(file, "utf8")), report(other));
+    }
   } finally {
     await rm(folder, { recursive: true });
   }

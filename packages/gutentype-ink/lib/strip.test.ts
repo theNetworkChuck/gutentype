@@ -1,16 +1,18 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { isNotNull, isTrue } from "rich-assert";
+import { deepEqual, isNotNull, isTrue } from "rich-assert";
 
 /*
  * Every chapter's number sits inside its own frame on the film strip. Read from the stylesheet, for the test environment
- * has no layout: a frame may not be made narrower than the widest thing drawn in one.
+ * has no layout: no window may make a frame narrower than the widest thing drawn in one.
  */
 
 const less = readFileSync(
   new URL("./styles/parts.less", import.meta.url),
   "utf-8",
-).replace(/\s+/g, " ");
+)
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .replace(/\s+/g, " ");
 
 function px(pattern: RegExp): number {
   const found = pattern.exec(less);
@@ -18,21 +20,33 @@ function px(pattern: RegExp): number {
   return Number(found[1]);
 }
 
-// The Read index draws a strip for a book of up to 36 chapters.
-const digits = 2;
-// A digit of IBM Plex Mono is this much of the font size wide.
-const digitWidth = 0.6;
+/** The strip's own rule, and what it says for a phone. */
+const strip = less.slice(
+  less.indexOf(":root .gt-strip {"),
+  less.indexOf(".gt-fr {"),
+);
 
-test("a film strip's frame is never narrower than a chapter's number", () => {
-  const frame = px(
-    /\.gt-strip \{[^@]*grid-template-columns: repeat\(auto-fit, minmax\((\d+)px, 1fr\)\);/,
+test("every window leaves a frame at least what it must hold", () => {
+  const columns = [...strip.matchAll(/grid-template-columns: ([^;]+);/g)].map(
+    ([, value]) => value.replace(/\( /g, "(").replace(/ \)/g, ")"),
   );
-  const size = px(/\.gt-fr \{[^}]*font: 600 ([\d.]+)px/);
-  // The chapter in progress has its number in a box of its own, after a gap.
+  deepEqual(columns, [
+    "repeat(auto-fit, minmax(var(--fr-least), 1fr))",
+    'repeat(auto-fill, minmax(~"max(var(--fr-least), (100% - 24px) / 7 - 1px)", 1fr))',
+  ]);
+  // Frames that do not fit go to the next row, and are not squeezed into one.
+  isTrue(!/grid-auto-(flow|columns)/.test(strip), strip);
+});
+
+test("a frame holds a chapter's number and the box round the one in progress", () => {
+  // The Read index draws a strip for a book of up to 36 chapters.
+  const digits = px(/--fr-least: calc\((\d+)ch \+ \d+px\);/);
+  isTrue(digits >= String(36).length);
+  const besides = px(/--fr-least: calc\(\d+ch \+ (\d+)px\);/);
   const gap = px(/\.gt-fr--work \{[^}]*padding-inline-start: (\d+)px/);
   const box = px(/\.gt-fr--work \{[^}]*> span \{ padding: \d+px (\d+)px;/);
-  const widest = gap + box + digits * digitWidth * size + box;
-  isTrue(frame >= widest, `a frame of ${frame}px holds ${widest}px`);
-  // Frames that do not fit go to the next row, and are not squeezed into one.
-  isTrue(!/\.gt-strip \{[^@]*grid-auto-flow: column;/.test(less));
+  isTrue(besides >= gap + 2 * box, `${besides}px for ${gap} + 2 * ${box}px`);
+  // A digit is measured in the strip's font: the frames draw theirs in the same one.
+  isTrue(/font: 600 [\d.]+px \/ 1 var\(--mono\);/.test(strip), strip);
+  isTrue(!/\.gt-fr \{[^}]*font/.test(less));
 });

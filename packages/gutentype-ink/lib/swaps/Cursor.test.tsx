@@ -16,14 +16,14 @@ const settings = {
 };
 
 /** The word "ab" with the caret on one of its letters. */
-function word(here: number) {
+function word(here: number, look = settings) {
   const chars = [0x61, 0x62].map((codePoint, i): Char => ({
     codePoint,
     attrs: i < here ? Attr.Hit : i === here ? Attr.Cursor : Attr.Normal,
   }));
   return (
-    <Cursor settings={settings}>
-      <span>{renderChars(settings, chars)}</span>
+    <Cursor settings={look}>
+      <span>{renderChars(look, chars)}</span>
     </Cursor>
   );
 }
@@ -192,6 +192,34 @@ test("the caret goes with its letter when the window changes the text", ({
   resized([{ borderBoxSize } as any], {} as any);
 
   equal(caret.style.top, "46px");
+
+  r.unmount();
+});
+
+test("the caret finds its letter in a word of several rows", ({ mock }) => {
+  // Two rows of 46 pixels, "a" in the first and "b" in the second; a letter's own box is 5 pixels down in its row.
+  mock.getter(HTMLElement.prototype, "offsetTop", function (this: HTMLElement) {
+    return this.textContent === "ab"
+      ? 100
+      : this.textContent === "a"
+        ? 105
+        : 151;
+  });
+  mock.getter(HTMLElement.prototype, "offsetHeight", () => 92);
+  mock.method(window, "getComputedStyle", () => ({ lineHeight: "46.44px" }));
+
+  const line = { ...settings, caretShapeStyle: CaretShapeStyle.Line };
+  const r = render(word(0, line));
+  const caret = r.container.querySelector<HTMLElement>(
+    'span[style*="position: absolute"]',
+  );
+  isNotNull(caret);
+  equal(caret.style.top, "100px");
+  equal(caret.style.height, "46px");
+
+  r.rerender(word(1, line));
+  equal(caret.style.top, "146px");
+  equal(caret.style.height, "46px");
 
   r.unmount();
 });

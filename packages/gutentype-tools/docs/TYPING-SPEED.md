@@ -42,7 +42,8 @@ bun packages/gutentype-tools/typing-speed.ts --chrome <the binary it printed> \
 ```
 
 It takes about four minutes, prints each run, then `PASS` or `FAIL` for each number, and exits 1 on a failure.
-Use the same Chrome: another version is another baseline. If a number fails, build `d8bcb09a` in a second checkout and
+Use the same Chrome on the same machine: another version is another baseline, and the script refuses to compare with it.
+If a number fails, build `d8bcb09a` in a second checkout and
 run the script on both builds within the same quarter hour before calling it a regression.
 
 ## What is measured

@@ -121,6 +121,15 @@ test("GET /nope from a caller that refuses text/html falls through to plain-text
     "text/html;q=0",
     "text/html; q=0.000, */*",
     "application/json, TEXT/HTML ; Q=0",
+    // Another type that has the same letters in it.
+    "text/html;q=0, text/html+foo",
+    "text/html;q=0, x-text/html",
+    "text/html+foo",
+    "application/xhtml+xml, text/html-sandboxed",
+    'text/plain;of="text/html"',
+    'text/plain;of="a, text/html"',
+    // Another kind of HTML than the one there is.
+    "text/html;q=0, text/html;level=1",
   ]) {
     const res = await request.GET("/nope").header("Accept", accept).send();
     equal(res.status, 404);
@@ -136,6 +145,11 @@ test("GET /nope from a caller that would rather not have text/html still gets th
     "text/html;q=0.1",
     "text/html;q=0.001, text/plain",
     "text/plain;q=0, text/html",
+    "text/html;charset=utf-8",
+    "text/plain ,Text/Html",
+    'text/plain;of="a, b", text/html',
+    'text/html;of=";q=0"',
+    "text/html;level=1;q=0, text/html",
   ]) {
     const res = await request.GET("/nope").header("Accept", accept).send();
     equal(res.status, 404);

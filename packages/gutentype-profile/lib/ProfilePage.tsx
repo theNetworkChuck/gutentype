@@ -373,7 +373,11 @@ function ChartCard({
           className={styles.chartSvg}
           viewBox="0 0 520 170"
           role="img"
-          aria-label={`Speed moves from ${firstSpeed} to ${lastSpeed} ${unitName} over the last ${recent.length} lessons; latest accuracy is ${lastAcc} percent`}
+          aria-label={
+            recent.length > 1
+              ? `Speed moves from ${firstSpeed} to ${lastSpeed} ${unitName} over the last ${recent.length} lessons; latest accuracy is ${lastAcc} percent`
+              : `Speed is ${lastSpeed} ${unitName} in lesson ${endIndex}; accuracy is ${lastAcc} percent`
+          }
         >
           <path d="M0 10H520M0 60H520M0 110H520" className="gt-line--grid" />
           <path d="M0 160H520" className="gt-line--axis" />
@@ -409,7 +413,7 @@ function ChartCard({
       </div>
 
       <div className="gt-chart__x" dir="ltr">
-        <span>Lesson {startIndex}</span>
+        {startIndex < endIndex && <span>Lesson {startIndex}</span>}
         <span>Lesson {endIndex}</span>
       </div>
     </div>
