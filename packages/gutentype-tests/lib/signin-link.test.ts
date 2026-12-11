@@ -90,6 +90,26 @@ test("the page's button signs in, and its address is never a referrer", async ()
   equal(policy, "strict-origin");
 });
 
+// The address of these pages is the sign-in token, and Cloudflare adds a script to pages that reports their address.
+test("the sign-in link pages run no script", async () => {
+  const token = await requestLink("reader@example.com");
+  const request = startApp(context.get(Application, kMain));
+
+  for (const response of [
+    await request.GET(`/login/${token}`).send(),
+    await request.POST("/login/xyz").send(),
+    await request
+      .POST("/login/xyz")
+      .header("Sec-Fetch-Site", "same-origin")
+      .send(),
+  ]) {
+    equal(response.headers.get("Content-Security-Policy"), "script-src 'none'");
+    match(response.headers.get("Cache-Control") ?? "", /no-transform/);
+  }
+  const account = await request.GET("/account").send();
+  equal(account.headers.get("Content-Security-Policy"), null);
+});
+
 test("the POST signs in once; the same link then returns an error", async () => {
   const token = await requestLink("reader@example.com");
   const request = startApp(context.get(Application, kMain));

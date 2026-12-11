@@ -67,6 +67,18 @@ function acceptsHtml(ctx: Context): boolean {
 }
 
 /**
+ * The page an emailed sign-in link opens, and its error page, hold the sign-in token in their address. Cloudflare adds
+ * its analytics script to the pages it serves, and that script reports the address of the page it is on. So these pages
+ * run no script at all, and ask to be passed on unchanged.
+ */
+function keepSignInLinkPrivate(ctx: Context): void {
+  if (ctx.request.path.startsWith("/login/")) {
+    ctx.response.headers.set("Cache-Control", "no-store, no-transform");
+    ctx.response.headers.set("Content-Security-Policy", "script-src 'none'");
+  }
+}
+
+/**
  * Runs before Keybr's routes: switched-off routes answer 404 (multiplayer and highscores by env flag, default off;
  * Keybr's legal pages always), and the Gutentype tables and sqlite pragmas are in place before the first request.
  */
@@ -85,6 +97,7 @@ export function gutentypeGate(): Middleware<any> {
         );
       }
       await next();
+      keepSignInLinkPrivate(ctx);
       if (
         ctx.state.router == null &&
         ctx.response.body == null &&
@@ -120,6 +133,7 @@ export function gutentypeGate(): Middleware<any> {
         err.theme = readThemePrefs(ctx);
       }
       ctx.response.headers.set("Cache-Control", "private, no-store");
+      keepSignInLinkPrivate(ctx);
       throw err;
     }
   };
