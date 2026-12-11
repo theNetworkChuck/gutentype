@@ -706,3 +706,96 @@ test("the hint names the Alt that types the letter: the right one, whichever han
   deepEqual(resolveNextKeys(us, 0x5b).modifiers, []);
   deepEqual(resolveNextKeys(us, 0x7b).modifiers, ["ShiftLeft"]);
 });
+
+test("a letter's details open from the keyboard, and the typing keeps its focus and its keys", async () => {
+  const state = makeLessonState(new Settings(), 5);
+  const keys: string[] = [];
+  const onKey = ({ key }: KeyboardEvent) => {
+    keys.push(key);
+  };
+  window.addEventListener("keydown", onKey);
+  const r = render(
+    <TestProviders settings={state.settings}>
+      <textarea />
+      <LettersIndicators
+        lessonKeys={state.lessonKeys}
+        streakList={state.streakList}
+        keyStatsMap={state.keyStatsMap}
+        settings={state.settings}
+      />
+    </TestProviders>,
+  );
+  const popups = document.getElementById("root")!;
+  const tiles = [...r.container.querySelectorAll<HTMLElement>(".gt-lk")];
+  const press = (key: string) =>
+    fireEvent.keyDown(document.activeElement!, { key });
+  // By number: an assertion that fails on an element prints the whole document.
+  const focused = () => tiles.findIndex((e) => e === document.activeElement);
+  const tabStops = () => tiles.flatMap((e, i) => (e.tabIndex === 0 ? [i] : []));
+
+  // One stop on the way through the page, not one for every letter.
+  deepEqual(tabStops(), [0]);
+  equal(popups.children.length, 0);
+
+  act(() => {
+    tiles[0].focus();
+  });
+  press("Enter"); // Keybr's own Enter, on the window, would go back to the typing.
+  equal(popups.children.length, 1);
+  equal(tiles[0].getAttribute("aria-expanded"), "true");
+  isTrue(
+    document.getElementById(tiles[0].getAttribute("aria-describedby")!) != null,
+  );
+
+  act(() => {
+    press("ArrowRight");
+  });
+  equal(focused(), 1);
+  deepEqual(tabStops(), [1]);
+  equal(tiles[0].getAttribute("aria-expanded"), "false");
+  // Coming to a letter is enough, as pointing at it is.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  });
+  equal(popups.children.length, 1);
+  equal(tiles[1].getAttribute("aria-expanded"), "true");
+
+  press("Escape"); // Keybr's own Escape starts the lesson over.
+  equal(popups.children.length, 0);
+  equal(focused(), 1);
+  deepEqual(keys, []);
+  press("Escape"); // Nothing to close: it is Keybr's again.
+  deepEqual(keys, ["Escape"]);
+
+  act(() => {
+    press("End");
+  });
+  equal(focused(), tiles.length - 1);
+  act(() => {
+    press("ArrowRight"); // The last one.
+  });
+  equal(focused(), tiles.length - 1);
+  act(() => {
+    press("Home");
+  });
+  equal(focused(), 0);
+  keys.length = 0;
+  fireEvent.keyDown(tiles[0], { key: "ArrowRight", ctrlKey: true }); // Keybr's.
+  fireEvent.keyDown(tiles[0], { key: "x" });
+  deepEqual(keys, ["ArrowRight", "x"]);
+  equal(focused(), 0);
+
+  // Leaving closes it.
+  press("Enter");
+  equal(popups.children.length, 1);
+  act(() => {
+    r.container.querySelector("textarea")!.focus();
+  });
+  equal(popups.children.length, 0);
+
+  // A mouse on a letter leaves the caret where it is.
+  isFalse(fireEvent.mouseDown(tiles[3]));
+
+  r.unmount();
+  window.removeEventListener("keydown", onKey);
+});

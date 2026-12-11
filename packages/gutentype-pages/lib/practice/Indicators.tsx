@@ -24,7 +24,14 @@ import {
 import { type Settings } from "@keybr/settings";
 import { Popup, Portal } from "@keybr/widget";
 import { clsx } from "clsx";
-import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 
 function signedDelta(formatted: string, delta: number): string {
   return delta > 0 ? `+${formatted}` : formatted;
@@ -185,6 +192,8 @@ export const LettersIndicators = memo(function LettersIndicators({
   const { formatPercents } = useIntlNumbers();
   const { formatSpeed, formatConfidence, formatLearningRate } = useFormatter();
   const [popup, setPopup] = useState<PopupState>({ type: "hidden" });
+  const [lastLetter, setLastLetter] = useState<number | null>(null); // The last one the keyboard was on.
+  const detailsId = useId();
 
   useEffect(() => {
     if (popup.type === "visible-in") {
@@ -298,6 +307,59 @@ export const LettersIndicators = memo(function LettersIndicators({
     });
   };
 
+  // The same from the keyboard: the row is one stop on the way through the page, and the arrows go from letter to letter.
+
+  const show = (elem: Element, type: "visible-in" | "visible") => {
+    const key = lessonKeys.find(Number(elem.getAttribute("data-code-point")));
+    if (key != null) {
+      setPopup({ type, key, elem });
+    }
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const { key, ctrlKey, altKey, metaKey, shiftKey, currentTarget } = event;
+    if (ctrlKey || altKey || metaKey || shiftKey) {
+      return; // Keybr's, or the browser's.
+    }
+    const tiles = [...currentTarget.parentElement!.children] as HTMLElement[];
+    const at = tiles.indexOf(currentTarget);
+    const ahead = getComputedStyle(currentTarget).direction === "rtl" ? -1 : 1;
+    switch (key) {
+      case "ArrowRight":
+        tiles[at + ahead]?.focus();
+        break;
+      case "ArrowLeft":
+        tiles[at - ahead]?.focus();
+        break;
+      case "Home":
+        tiles.at(0)?.focus();
+        break;
+      case "End":
+        tiles.at(-1)?.focus();
+        break;
+      case "Enter":
+      case " ":
+        show(currentTarget, "visible");
+        break;
+      case "Escape":
+        if (popup.type === "hidden") {
+          return;
+        }
+        setPopup({ type: "hidden" });
+        break;
+      default:
+        return;
+    }
+    // Or the window hears it, where Enter goes back to the typing and Escape starts the lesson over.
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const isOpen = popup.type === "visible" || popup.type === "visible-out";
+  const tabStop = keys.some(({ letter }) => letter.codePoint === lastLetter)
+    ? lastLetter
+    : keys[0]?.letter.codePoint;
+
   return (
     <div className={styles.lettersSection}>
       <div className={styles.lettersHead}>
@@ -308,9 +370,13 @@ export const LettersIndicators = memo(function LettersIndicators({
       <div
         id={names.keySet}
         className="gt-letters"
+        role="group"
         aria-label="Letters in the order they unlock"
         onMouseOver={handleMouseOver}
         onMouseOut={handleMouseOut}
+        onMouseDown={(event) => {
+          event.preventDefault(); // A click on a letter leaves the typing its focus.
+        }}
       >
         {keys.map((lessonKey) => {
           const {
@@ -319,6 +385,7 @@ export const LettersIndicators = memo(function LettersIndicators({
             isIncluded,
             isFocused,
           } = lessonKey;
+          const isShown = isOpen && popup.key.letter.codePoint === codePoint;
           return (
             <span
               key={codePoint}
@@ -328,6 +395,22 @@ export const LettersIndicators = memo(function LettersIndicators({
                 isIncluded && isFocused && "gt-lk--focus",
               )}
               data-code-point={codePoint}
+              role="button"
+              tabIndex={codePoint === tabStop ? 0 : -1}
+              aria-label={isIncluded ? label : `${label}, not unlocked`}
+              aria-expanded={isShown}
+              aria-describedby={isShown ? detailsId : undefined}
+              onFocus={(event) => {
+                setLastLetter(codePoint);
+                show(event.currentTarget, "visible-in");
+              }}
+              onBlur={() => {
+                setPopup({ type: "hidden" });
+              }}
+              onClick={(event) => {
+                show(event.currentTarget, "visible");
+              }}
+              onKeyDown={handleKeyDown}
             >
               {label}
               {isIncluded && <i style={fraction(confidence ?? 0)} />}
@@ -366,7 +449,7 @@ export const LettersIndicators = memo(function LettersIndicators({
         </span>
         <span id={names.streakList}>{streakText}</span>
       </p>
-      {(popup.type === "visible" || popup.type === "visible-out") && (
+      {isOpen && (
         <Portal>
           <Popup
             anchor={popup.elem}
@@ -383,10 +466,12 @@ export const LettersIndicators = memo(function LettersIndicators({
               );
             }}
           >
-            <KeyExtendedDetails
-              lessonKey={popup.key}
-              keyStats={keyStatsMap.get(popup.key.letter)}
-            />
+            <div id={detailsId}>
+              <KeyExtendedDetails
+                lessonKey={popup.key}
+                keyStats={keyStatsMap.get(popup.key.letter)}
+              />
+            </div>
           </Popup>
         </Portal>
       )}
