@@ -1,3 +1,4 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { cpus, loadavg } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { Browser, type Page } from "./browser.ts";
@@ -299,6 +300,25 @@ export type Verdict = {
   readonly slowest: number;
   readonly pass: boolean;
 };
+
+/**
+ * Measures, saves the numbers when there is a file to save them in, and compares them with earlier ones when there is a
+ * file that holds some. The earlier ones are read first: both may be the same file.
+ */
+export async function saveAndCompare(
+  files: { readonly save?: string; readonly compare?: string },
+  measure: () => Promise<Report>,
+): Promise<Verdict[]> {
+  const baseline: Report | null =
+    files.compare != null
+      ? JSON.parse(await readFile(files.compare, "utf8"))
+      : null;
+  const report = await measure();
+  if (files.save != null) {
+    await writeFile(files.save, JSON.stringify(report, null, 2) + "\n");
+  }
+  return baseline != null ? compare(baseline, report) : [];
+}
 
 /** Every run of every page must stay within the slowest baseline run plus ten percent, median and 95th percentile. */
 export function compare(baseline: Report, report: Report): Verdict[] {
