@@ -34,8 +34,11 @@ export type Flow = {
   readonly fresh?: true;
   /** Needs a sign-in token. */
   readonly signsIn?: true;
-  readonly run: (visit: Visit) => Promise<void>;
+  /** Gives what is left to check once the picture is taken, for a check that leaves what the picture shows. */
+  readonly run: (visit: Visit) => Promise<Check | void>;
 };
+
+type Check = () => Promise<void>;
 
 const byText = (tag: string, text: string) =>
   `[...document.querySelectorAll(${JSON.stringify(tag)})].find((e) => e.textContent.trim() === ${JSON.stringify(text)})`;
@@ -943,13 +946,14 @@ export const flows: readonly Flow[] = [
     address: "/typing-test",
     reach: "Pick 15 seconds, type until the time is up.",
     can: "Read the speed and accuracy and how they compare with others, watch the replay, see the keys and the chart, take the next test.",
-    proof: "The report shows a speed, and Next test goes back to a passage.",
+    proof: "The report shows a speed, and Next test opens another passage.",
     run: async (visit) => {
       await visit.goTo("/typing-test");
       await visit.page.click(
         `[...document.querySelectorAll("a, button, span")].find((e) => e.textContent.trim() === "15 seconds")`,
       );
       await visit.startTyping();
+      const passage = await visit.page.until<string>(currentText);
       const until = Date.now() + 40_000;
       const typing = `${one("textarea")} != null`;
       while (Date.now() < until && (await visit.page.evaluate(typing))) {
@@ -965,6 +969,17 @@ export const flows: readonly Flow[] = [
         `[...document.querySelectorAll("button")].some((e) => /next test/i.test(e.textContent + e.title))`,
       );
       await delay(1000);
+      await visit.check(
+        "the report shows a speed",
+        `[...document.querySelectorAll("li")].some((e) => /^[\\d.,]*[1-9][\\d.,]* wpmSpeed$/.test(e.textContent))`,
+      );
+      return async () => {
+        await visit.pressButton("Next test");
+        await visit.check(
+          "Next test opens another passage",
+          `(${currentText} ?? "") !== "" && ${currentText} !== ${JSON.stringify(passage)}`,
+        );
+      };
     },
   },
   {
@@ -1375,13 +1390,21 @@ export function wantedFlows({
   return asked.filter((flow) => !gone.includes(flow) && !closed.includes(flow));
 }
 
-/** Runs every flow at every width. Whatever goes wrong in one, its setting up included, is that one's own failure. */
+/**
+ * Runs every flow at every width. Whatever goes wrong in one, its setting up included, is that one's own failure; a
+ * browser that cannot be started fails all that are left. It gives the outcomes whatever happens.
+ */
 export async function runFlows(
   { origin, out, wanted, token, launch }: FlowOptions,
   onOutcome: (outcome: Outcome) => void,
 ): Promise<Outcome[]> {
   const outcomes: Outcome[] = [];
-  let browser = await launch();
+  let browser: Pick<Browser, "newPage" | "close"> | null = null;
+  let noBrowser: string | null = null;
+  const closeBrowser = async () => {
+    await browser?.close().catch(() => {});
+    browser = null;
+  };
   try {
     for (const flow of wanted) {
       for (const width of widths) {
@@ -1389,10 +1412,21 @@ export async function runFlows(
         const faults: string[] = [];
         let overflow = 0;
         let page: Page | null = null;
-        try {
-          page = await browser.newPage({ width, height });
-        } catch (err) {
-          faults.push(message(err));
+        if (noBrowser == null) {
+          try {
+            browser ??= await launch();
+          } catch (err) {
+            noBrowser = `The browser did not start: ${message(err)}`;
+          }
+        }
+        if (noBrowser != null) {
+          faults.push(noBrowser);
+        } else {
+          try {
+            page = await browser!.newPage({ width, height });
+          } catch (err) {
+            faults.push(message(err));
+          }
         }
         if (page != null) {
           overflow = await runFlow(
@@ -1419,14 +1453,13 @@ export async function runFlows(
         outcomes.push(outcome);
         onOutcome(outcome);
         if (page == null) {
-          // It cannot open a page, or close one: it is of no use to the next flow.
-          await browser.close().catch(() => {});
-          browser = await launch();
+          // It cannot open a page, or close one: the next flow gets another.
+          await closeBrowser();
         }
       }
     }
   } finally {
-    await browser.close();
+    await closeBrowser();
   }
   return outcomes;
 }
@@ -1444,6 +1477,8 @@ async function runFlow(
   token: (() => Promise<string>) | null,
   faults: string[],
 ): Promise<number> {
+  let more: Check | void = undefined;
+  let overflow = 0;
   try {
     if (!flow.fresh) {
       await page.goTo(new URL("/robots.txt", origin).href); // The app's own origin, and nothing running.
@@ -1458,7 +1493,7 @@ async function runFlow(
       width,
       flow.signsIn && token != null ? await token() : null,
     );
-    await flow.run(visit);
+    more = await flow.run(visit);
     if (flow.id === "book-finished") {
       await download(page, join(out, `${flow.id}-${width}-download.png`));
     }
@@ -1471,13 +1506,18 @@ async function runFlow(
       join(out, `${flow.id}-${width}.png`),
       await page.screenshot({ full: !flow.windowOnly }),
     );
-    return await page.evaluate<number>(
+    overflow = await page.evaluate<number>(
       `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
     );
   } catch (err) {
     faults.push(message(err));
-    return 0;
   }
+  try {
+    await more?.();
+  } catch (err) {
+    faults.push(message(err));
+  }
+  return overflow;
 }
 
 /** Presses Download the card on the finished-book card and keeps the file it saves. */

@@ -332,7 +332,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/typing-test`
 - **Reached by:** Pick 15 seconds, type until the time is up.
 - **A person can:** Read the speed and accuracy and how they compare with others, watch the replay, see the keys and the chart, take the next test.
-- **Proof:** The report shows a speed, and Next test goes back to a passage.
+- **Proof:** The report shows a speed, and Next test opens another passage.
 - **Capture:** `typing-test-report-1440.png`, `typing-test-report-390.png`
 
 ### typing-test-settings

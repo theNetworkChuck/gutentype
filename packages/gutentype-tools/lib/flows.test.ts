@@ -101,10 +101,13 @@ async function run(
   {
     token = null,
     faults = {},
+    launches = Infinity,
   }: {
     readonly token?: (() => Promise<string>) | null;
     /** How many times each of a browser's doings goes wrong before it goes right. */
     readonly faults?: Record<string, number>;
+    /** How many browsers start before no other one does. */
+    readonly launches?: number;
   } = {},
 ) {
   const left = { ...faults };
@@ -124,11 +127,15 @@ async function run(
     close: () => act("closePage", undefined),
   } as unknown as Page;
   const launch = async (): Promise<Pick<Browser, "newPage" | "close">> => {
+    if (launched === launches) {
+      throw new Error("launch failed");
+    }
     launched += 1;
     return {
       newPage: () => act("newPage", page),
       close: async () => {
         closed += 1;
+        await act("close", undefined);
       },
     };
   };
@@ -202,4 +209,61 @@ test("a browser that opens or closes no page is replaced", async () => {
   });
   deepEqual(closes.outcomes, ["a 1440: fine", "a 390: fine", ...fine]);
   equal(closes.launched, 2);
+});
+
+test("a browser that cannot be started fails all that are left, and says so", async () => {
+  const gone = "The browser did not start: launch failed";
+  let browsers = 0;
+  const started = await run(
+    [
+      // The browser goes while the first flow runs, and no other one starts.
+      flow("a", {
+        run: async () => {
+          browsers += 1;
+        },
+      }),
+      flow("b"),
+    ],
+    { faults: { closePage: 1, close: 1 }, launches: 1 },
+  );
+  equal(browsers, 1);
+  deepEqual(started.outcomes, [
+    "a 1440: fine",
+    `a 390: ${gone}`,
+    `b 1440: ${gone}`,
+    `b 390: ${gone}`,
+  ]);
+  const never = await run([flow("a")], { launches: 0 });
+  deepEqual(never.outcomes, [`a 1440: ${gone}`, `a 390: ${gone}`]);
+});
+
+test("a browser that does not close leaves the results alone", async () => {
+  const { outcomes } = await run([flow("b")], { faults: { close: 1 } });
+  deepEqual(outcomes, fine);
+});
+
+test("what a flow checks after its picture counts too", async () => {
+  const done: string[] = [];
+  const { outcomes, pictures } = await run([
+    flow("a", {
+      run: async ({ page }) => {
+        page.screenshot = async () => {
+          done.push("picture");
+          return Buffer.from("png");
+        };
+        return async () => {
+          done.push("check");
+          throw new Error("no other passage");
+        };
+      },
+    }),
+    flow("b"),
+  ]);
+  deepEqual(outcomes, [
+    "a 1440: no other passage",
+    "a 390: no other passage",
+    ...fine,
+  ]);
+  deepEqual(done.slice(0, 4), ["picture", "check", "picture", "check"]);
+  equal(pictures.length, 4);
 });
