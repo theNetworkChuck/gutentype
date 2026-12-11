@@ -30,7 +30,14 @@ import {
 import { FakeResultContext, ResultFaker } from "@keybr/result";
 import { Settings } from "@keybr/settings";
 import { act, fireEvent, render } from "@testing-library/react";
-import { equal, isFalse, isNotNull, isNull, isTrue } from "rich-assert";
+import {
+  deepEqual,
+  equal,
+  isFalse,
+  isNotNull,
+  isNull,
+  isTrue,
+} from "rich-assert";
 import { TestProviders } from "../providers.test-helper.tsx";
 import { Indicators, LettersIndicators, TopIndicators } from "./Indicators.tsx";
 import {
@@ -680,4 +687,22 @@ test("KeyElementCache reuses the exact same ReactElement reference for unchanged
   // Only KeyT (old next -> depressed) and KeyE (idle -> new next) changed; every other key reused its exact element!
   equal(changed, 2);
   equal(reused, layout.keys.length - 2);
+});
+
+test("the hint names the Alt that types the letter: the right one, whichever hand types the key", () => {
+  const german = loadKeyboard(Layout.DE_DE, Geometry.ISO_102);
+  for (const [char, key] of [
+    ["[", "Digit8"],
+    ["]", "Digit9"],
+    ["@", "KeyQ"],
+    ["{", "Digit7"],
+  ]) {
+    const plan = resolveNextKeys(german, char.codePointAt(0)!);
+    deepEqual(plan.primary, [key], char);
+    deepEqual(plan.modifiers, ["AltRight"], char);
+  }
+  // No level of its own on the right Alt: nothing to hold but Shift.
+  const us = loadKeyboard(Layout.EN_US);
+  deepEqual(resolveNextKeys(us, 0x5b).modifiers, []);
+  deepEqual(resolveNextKeys(us, 0x7b).modifiers, ["ShiftLeft"]);
 });
