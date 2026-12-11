@@ -165,7 +165,7 @@ test("a chapter is typed verse by verse; the last key records the row and moves 
   const v1 = r.container.querySelector('[data-gt-verse="1"]')!;
   equal(v1.getAttribute("data-gt-state"), "typed");
   isNotNull(v1.querySelector('[data-gt-mark="done"] [data-sym="tick"]'));
-  includes(v1.textContent!, " words a minute · 100%");
+  includes(v1.textContent!, "a minute · 100%");
   includes(r.container.textContent!, "1 of 51 verses typed");
 
   // On /read, John now shows partial progress with the half symbol.

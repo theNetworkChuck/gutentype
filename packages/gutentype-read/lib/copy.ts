@@ -46,7 +46,7 @@ export const readCopy = {
   wpm: (cpm: number) => `${Math.round(cpm / 5)} wpm`,
   percent: (accuracy: number) => `${(accuracy * 100).toFixed(1)}%`,
   verseStats: (cpm: number, accuracy: number) =>
-    `${(cpm / 5).toFixed(1)} words a minute · ${Math.round(accuracy * 100)}%`,
+    `${(cpm / 5).toFixed(1)} a minute · ${Math.round(accuracy * 100)}%`,
   loading: "Loading…",
   loadFailed: "This book could not be loaded. Reload the page to try again.",
   noSuchBook: (book: string, translation: string) =>
