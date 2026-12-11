@@ -187,6 +187,27 @@ export class KeyElementCache {
   }
 }
 
+const KEYS_IN_A_GROUP = 13;
+
+type KeyGroupProps = {
+  readonly keys: readonly ReactElement<KeyCapProps>[];
+};
+
+/**
+ * A run of keys React can pass over in one step while none of them changes. A key typed changes two or three keys out
+ * of sixty, and from each of the rest React otherwise climbs the whole page to learn that nothing above it changed.
+ */
+const KeyGroup = memo(function KeyGroup({ keys }: KeyGroupProps): ReactNode {
+  return <>{keys}</>;
+}, sameKeys);
+
+function sameKeys(prev: KeyGroupProps, next: KeyGroupProps): boolean {
+  return (
+    prev.keys.length === next.keys.length &&
+    prev.keys.every((key, index) => key === next.keys[index])
+  );
+}
+
 function transitionArcPath(t: LastLessonTransition): string {
   const dx = t.x1 - t.x0;
   const dy = t.y1 - t.y0;
@@ -369,10 +390,14 @@ export const KeyboardPresenter = memo(function KeyboardPresenter({
     [keyboard, lessonKeys],
   );
 
-  const keyCaches = useMemo(
-    () => layout.keys.map((model) => new KeyElementCache(model)),
-    [layout],
-  );
+  const keyGroups = useMemo(() => {
+    const caches = layout.keys.map((model) => new KeyElementCache(model));
+    const groups: KeyElementCache[][] = [];
+    for (let i = 0; i < caches.length; i += KEYS_IN_A_GROUP) {
+      groups.push(caches.slice(i, i + KEYS_IN_A_GROUP));
+    }
+    return groups;
+  }, [layout]);
 
   const nextCodePoint =
     focus && showPointers && suffix.length > 0 ? suffix[0] : null;
@@ -398,14 +423,19 @@ export const KeyboardPresenter = memo(function KeyboardPresenter({
   return (
     <div className={clsx("gt-kb", styles.kbWrap)} dir="ltr" aria-hidden="true">
       <div className={styles.kbStage} style={stageStyle}>
-        {keyCaches.map((cache) =>
-          cache.select(
-            nextPlan.roles.get(cache.model.id) ?? null,
-            depressedKeys.includes(cache.model.id),
-            toggledKeys.includes(cache.model.id),
-            showColors,
-          ),
-        )}
+        {keyGroups.map((group, index) => (
+          <KeyGroup
+            key={index}
+            keys={group.map((cache) =>
+              cache.select(
+                nextPlan.roles.get(cache.model.id) ?? null,
+                depressedKeys.includes(cache.model.id),
+                toggledKeys.includes(cache.model.id),
+                showColors,
+              ),
+            )}
+          />
+        ))}
         {overlay != null && (
           <LastLessonOverlay layout={layout} data={overlay} />
         )}

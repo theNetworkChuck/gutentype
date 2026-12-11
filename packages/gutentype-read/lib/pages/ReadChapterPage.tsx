@@ -403,7 +403,9 @@ const ActiveVerse = memo(function ActiveVerse({
         onFinish(row);
       } else {
         const box = activeRef.current;
-        keepVisible(box, undefined, undefined, undefined, lastTypedChar(box));
+        keepVisible(box, undefined, undefined, undefined, () =>
+          lastTypedChar(box),
+        );
       }
     },
     [session, onFinish],

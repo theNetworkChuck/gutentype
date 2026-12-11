@@ -41,6 +41,7 @@
   display: grid;
   grid-template-columns: repeat(26, minmax(0, 1fr));
   gap: 6px;
+  isolation: isolate; /* Painted once and kept, or the browser walks every letter again on each key. */
 
   @media (max-width: 760px) {
     grid-template-columns: repeat(9, minmax(0, 1fr));

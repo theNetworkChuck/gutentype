@@ -5,13 +5,16 @@ type ViewportLike = Pick<VisualViewport, "offsetTop" | "height">;
 /**
  * Scrolls the page so `element` sits inside the visual viewport, which on a phone is the part of the screen above
  * the on-screen keyboard (ISC-61). Returns the distance scrolled (0 when it already fits).
+ *
+ * This runs on every key, and on nearly every key there is nothing to scroll, so `findCaret` is asked only when the
+ * answer matters.
  */
 export function keepVisible(
   element: Element | null,
   viewport: ViewportLike | null = globalThis.visualViewport ?? null,
   scrollBy: (dy: number) => void = (dy) => window.scrollBy(0, dy),
   margin = 12,
-  caret: Element | null = null,
+  findCaret: () => Element | null = () => null,
 ): number {
   if (element == null || viewport == null) return 0;
   const rect = element.getBoundingClientRect();
@@ -28,6 +31,7 @@ export function keepVisible(
   // above). Taller than the visible area: keep the caret's line visible (a long verse on a phone), or show the
   // top, where typing starts, when no character is typed yet.
   const fits = rect.height <= bottom - top;
+  const caret = fits ? null : findCaret();
   let dy: number;
   if (fits) {
     dy = rect.bottom > bottom ? rect.bottom - bottom : rect.top - top;
@@ -68,11 +72,7 @@ export function useKeepVisible(
     const viewport = globalThis.visualViewport;
     if (!enabled || viewport == null) return;
     const handleResize = () => {
-      keepVisible(
-        ref.current,
-        viewport,
-        undefined,
-        undefined,
+      keepVisible(ref.current, viewport, undefined, undefined, () =>
         lastTypedChar(ref.current),
       );
     };

@@ -2,6 +2,7 @@
   "packages/keybr-themes/lib/themes/themes.ts": "packages/gutentype-ink/lib/swaps/themes.ts",
   "packages/keybr-themes/lib/index.ts": "packages/gutentype-ink/lib/swaps/themes-index.ts",
   "packages/keybr-textinput/lib/font.ts": "packages/gutentype-ink/lib/swaps/font.ts",
+  "packages/keybr-textinput-ui/lib/Cursor.tsx": "packages/gutentype-ink/lib/swaps/Cursor.tsx",
   "packages/keybr-textinput-ui/lib/TextArea.module.less": "packages/gutentype-ink/lib/swaps/TextArea.module.less",
   "packages/keybr-textinput-ui/lib/TextLines.module.less": "packages/gutentype-ink/lib/swaps/TextLines.module.less",
   "packages/keybr-pages-shared/lib/Screen.module.less": "packages/gutentype-ink/lib/swaps/Screen.module.less",

@@ -128,15 +128,18 @@
   position: absolute;
 }
 
-.keyLabel {
-  position: relative;
-  z-index: 1;
+/*
+ * A key's label and its finger stripe share the key's one grid cell. Neither is positioned: sixty keys with two
+ * positioned parts each is what the browser then sorts and paints again on every key typed (ISC-89).
+ */
+.keyLabel,
+.keyLegends,
+.fingerStripe {
+  grid-area: 1 / 1;
 }
 
 /* Multi-layer / dead-key legends (non-US layouts and keys with AltGr / Shift+AltGr / dead keys). */
 .keyLegends {
-  position: relative;
-  z-index: 1;
   inline-size: 100%;
   block-size: 100%;
   text-transform: none;
@@ -242,13 +245,20 @@
  * outer key border, so locked `.gt-key--off` keys stay unambiguous).
  */
 .fingerStripe {
-  position: absolute;
-  inset-inline: 3px;
-  inset-block-start: 2px;
-  z-index: 1;
+  align-self: start;
+  justify-self: stretch;
   block-size: 4px;
+  margin: 2px 3px 0;
   border-radius: 1px;
   pointer-events: none;
+}
+
+/* Over the drawn shape. */
+.keyShaped .keyLabel,
+.keyShaped .keyLegends,
+.keyShaped .fingerStripe {
+  position: relative;
+  z-index: 1;
 }
 
 /* Pinky: solid thick bar */
