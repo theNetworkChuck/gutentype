@@ -99,6 +99,10 @@ export function makeSeed(now: number): Seed {
 /**
  * The expression that writes a seed into the databases of the page it runs in, before the app opens them. In a browser
  * that already has verses or lessons of somebody's it writes nothing and throws, unless told to go over them.
+ *
+ * Nobody else, another tab of the site included, can write between the look and the seed: a database is looked into and
+ * written to in one transaction. A transaction cannot span the two databases, so the one that has been looked into is
+ * kept open, by looking again, until the other one has been looked into too.
  */
 export function seedExpression(
   seed: Seed,
@@ -106,9 +110,7 @@ export function seedExpression(
 ): string {
   return `(async () => {
     const seed = ${JSON.stringify(seed)};
-    const read = ["gutentype-read", "rows", { keyPath: ["pack", "book", "chapter", "verse"] }];
-    const lessons = ["history", "history", { autoIncrement: true }];
-    const open = (mode, [name, store, options], work) => new Promise((resolve, reject) => {
+    const open = (name, store, options) => new Promise((resolve, reject) => {
       const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains(store)) {
@@ -116,30 +118,49 @@ export function seedExpression(
         }
       };
       request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        const db = request.result;
-        const tx = db.transaction(store, mode);
-        const asked = work(tx.objectStore(store));
-        tx.oncomplete = () => { db.close(); resolve(asked?.result); };
-        tx.onerror = () => { db.close(); reject(tx.error); };
+      request.onsuccess = () => resolve({ db: request.result, store });
+    });
+    const verses = await open("gutentype-read", "rows", { keyPath: ["pack", "book", "chapter", "verse"] });
+    const lessons = await open("history", "history", { autoIncrement: true });
+    verses.rows = seed.read;
+    lessons.rows = seed.lessons;
+    const both = [verses, lessons];
+    const taken = () => !${overHistory} && both.some(({ found }) => found > 0);
+    let failed = false;
+    const fill = (one) => new Promise((resolve, reject) => {
+      const tx = one.db.transaction(one.store, "readwrite");
+      const store = tx.objectStore(one.store);
+      const look = () => {
+        const count = store.count();
+        count.onsuccess = () => {
+          one.found = count.result;
+          if (failed || taken()) {
+            tx.abort();
+          } else if (both.some(({ found }) => found == null)) {
+            look();
+          } else {
+            for (const row of one.rows) store.put(row);
+          }
+        };
       };
+      look();
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error ?? new Error("Nothing was written"));
+    }).catch((err) => {
+      failed = true;
+      throw err;
     });
-    const count = (where) => open("readonly", where, (store) => store.count());
-    const fill = (where, rows) => open("readwrite", where, (store) => {
-      for (const row of rows) store.put(row);
-    });
-    if (!${overHistory}) {
-      const verses = await count(read);
-      const typed = await count(lessons);
-      if (verses > 0 || typed > 0) {
-        throw new Error(
-          "Nothing was written: this browser already has " + verses + " typed verses and " + typed + " lessons. " +
-          "Use a browser profile of its own."
-        );
-      }
+    const ends = await Promise.allSettled(both.map(fill));
+    for (const { db } of both) db.close();
+    if (taken()) {
+      throw new Error(
+        "Nothing was written: this browser already has " + verses.found + " typed verses and " + lessons.found + " lessons. " +
+        "Use a browser profile of its own."
+      );
     }
-    await fill(read, seed.read);
-    await fill(lessons, seed.lessons);
+    for (const { status, reason } of ends) {
+      if (status === "rejected") throw reason;
+    }
     return true;
   })()`;
 }
