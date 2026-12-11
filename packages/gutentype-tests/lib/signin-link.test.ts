@@ -67,6 +67,29 @@ test("opening the link shows a sign-in button and signs nobody in", async () => 
   notEqual(await UserLoginRequest.query().findOne({}), undefined);
 });
 
+// ISC-96: a page's referrer policy also decides the `Origin` a browser names when the page posts its form. Under
+// `no-referrer` it is `null`, which the server refuses; under `strict-origin` it is the site's own, and no request the
+// page starts, to this site or any other, carries the page's address and the token in it.
+test("the page's button signs in, and its address is never a referrer", async () => {
+  const token = await requestLink("reader@example.com");
+  const request = startApp(context.get(Application, kMain));
+  const html = await (await request.GET(`/login/${token}`).send()).body.text();
+  const policy = /<meta name="referrer" content="([^"]+)"/.exec(html)?.[1];
+
+  const response = await request
+    .POST(`/login/${token}`)
+    .header("Sec-Fetch-Site", "same-origin")
+    .header(
+      "Origin",
+      policy === "no-referrer" ? "null" : "https://gutentype.app",
+    )
+    .send();
+
+  equal(response.status, 303);
+  equal(await request.who(), "reader@example.com");
+  equal(policy, "strict-origin");
+});
+
 test("the POST signs in once; the same link then returns an error", async () => {
   const token = await requestLink("reader@example.com");
   const request = startApp(context.get(Application, kMain));
@@ -139,6 +162,11 @@ for (const [name, headers] of [
     { "Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example" },
   ],
   ["a POST whose Origin is another site", { Origin: "https://evil.example" }],
+  ["a POST whose Origin is null", { Origin: "null" }],
+  [
+    "a same-origin POST whose Origin is null",
+    { "Sec-Fetch-Site": "same-origin", "Origin": "null" },
+  ],
   ["a POST with neither Origin nor Sec-Fetch-Site", {}],
 ] as const) {
   test(`${name} is refused and the link still works`, async () => {

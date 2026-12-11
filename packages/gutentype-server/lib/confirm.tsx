@@ -5,6 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
  * `GET /login/{token}`: one button that POSTs the token back (CONTRACTS § 5). Opening the link signs nobody in, so a
  * mail scanner that prefetches it cannot use it up. A standalone page with no scripts: the browser app does not
  * mount here, and nothing on the page loads from anywhere.
+ *
+ * Its referrer policy names the site and never this address, so the token is in no referrer (ISC-96). `no-referrer`
+ * would hide it too, but then the browser posts the form with `Origin: null`, and `assertSameOrigin` refuses it.
  */
 export function renderSignInConfirm(token: string): string {
   const action = `/login/${encodeURIComponent(token)}`;
@@ -16,7 +19,7 @@ export function renderSignInConfirm(token: string): string {
           <meta charSet="UTF-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <meta name="robots" content="noindex" />
-          <meta name="referrer" content="no-referrer" />
+          <meta name="referrer" content="strict-origin" />
           <title>{`Sign in · ${siteName}`}</title>
           <style>
             {"*{box-sizing:border-box}" +
