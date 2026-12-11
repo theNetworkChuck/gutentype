@@ -31,6 +31,10 @@ html :is(h1, h2, h3) {
 
 html input[type="range"] {
   max-inline-size: 100%;
+
+  @media (max-width: 760px) {
+    block-size: 40px; /* Room for a finger. */
+  }
 }
 
 html p {

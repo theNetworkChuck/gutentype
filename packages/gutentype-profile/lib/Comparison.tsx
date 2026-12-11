@@ -14,6 +14,7 @@ import {
 } from "@keybr/widget";
 import { type ReactNode, useState } from "react";
 import { type Comparison } from "./population.ts";
+import * as styles from "./profile.module.less";
 
 /*
  * Keybr's two Profile histograms (`SpeedHistogramSection`, `AccuracyHistogramSection` in `@keybr/page-profile`),
@@ -172,8 +173,10 @@ function ComparisonStatus({
       return (
         <>
           Not enough data yet. The comparison appears once Gutentype has counted{" "}
-          {minComparisonLessons} Learn lessons in the last 90 days; so far it
-          has counted <Value value={comparison.lessons} />.
+          {minComparisonLessons} Learn lessons in the last 90 days;{" "}
+          <span className={styles.unbroken}>
+            so far it has counted <Value value={comparison.lessons} />.
+          </span>
         </>
       );
   }
