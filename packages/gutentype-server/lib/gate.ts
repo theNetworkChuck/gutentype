@@ -69,12 +69,14 @@ function acceptsHtml(ctx: Context): boolean {
 /**
  * The page an emailed sign-in link opens, and its error page, hold the sign-in token in their address. Cloudflare adds
  * its analytics script to the pages it serves, and that script reports the address of the page it is on. So these pages
- * run no script at all, and ask to be passed on unchanged.
+ * run no script at all, ask to be passed on unchanged, and never name their address to the next page, whose script would
+ * report it. `no-referrer` would break the sign-in button (confirm.tsx).
  */
 function keepSignInLinkPrivate(ctx: Context): void {
   if (ctx.request.path.startsWith("/login/")) {
     ctx.response.headers.set("Cache-Control", "no-store, no-transform");
     ctx.response.headers.set("Content-Security-Policy", "script-src 'none'");
+    ctx.response.headers.set("Referrer-Policy", "strict-origin");
   }
 }
 
@@ -97,7 +99,6 @@ export function gutentypeGate(): Middleware<any> {
         );
       }
       await next();
-      keepSignInLinkPrivate(ctx);
       if (
         ctx.state.router == null &&
         ctx.response.body == null &&
@@ -128,6 +129,7 @@ export function gutentypeGate(): Middleware<any> {
                 ),
               );
       }
+      keepSignInLinkPrivate(ctx);
     } catch (err: any) {
       if (err != null && typeof err === "object" && !("theme" in err)) {
         err.theme = readThemePrefs(ctx);
