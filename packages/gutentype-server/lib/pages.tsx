@@ -13,6 +13,7 @@ import {
   privacyCopy,
   readBookPath,
   readChapterPath,
+  sharePictureVersion,
   siteName,
   tagline,
   translationLabel,
@@ -644,7 +645,7 @@ const share: Page = {
     const card = shareCard(ctx);
     const lines = shareLines(card);
     const canonicalUrl = ctx.container.get<string>("canonicalUrl");
-    const image = `${String(new URL("/share.png", canonicalUrl))}?${card.query}`;
+    const image = `${String(new URL("/share.png", canonicalUrl))}?${card.query}&v=${sharePictureVersion}`;
     return {
       title: `${lines.book} finished`,
       noindex: true,

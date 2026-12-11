@@ -7,7 +7,7 @@
 import { deepEqual, equal, match, notDeepEqual, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { Application } from "@fastr/core";
-import { Pack } from "@gutentype/content";
+import { Pack, sharePictureVersion } from "@gutentype/content";
 import {
   renderShareImage,
   renderShareSvg,
@@ -47,8 +47,9 @@ test("/share names the card and points og:image at /share.png with the same fiel
   equal(url.origin + url.pathname, "https://gutentype.app/share.png");
   deepEqual(
     Object.fromEntries(url.searchParams),
-    Object.fromEntries(new URLSearchParams(card)),
+    Object.fromEntries(new URLSearchParams(`${card}&v=${sharePictureVersion}`)),
   );
+  equal($("[data-gt=share] img").attr("src"), image);
   match($('meta[property="og:title"]').attr("content")!, /John/);
   equal($('meta[name="twitter:card"]').attr("content"), "summary_large_image");
 
@@ -77,6 +78,18 @@ test("/share.png returns a 1200 by 630 PNG that can be cached", async () => {
   match(response.headers.get("Cache-Control")!, /public/);
   const png = await response.body.buffer();
   deepEqual(pngSize(png), { width: 1200, height: 630 });
+});
+
+// The picture is kept for a year wherever it was seen, so a new drawing needs a new address.
+test("/share.png draws the same picture whatever version its address names", async () => {
+  const picture = async (query: string) => {
+    const response = await get(`/share.png?${query}`);
+    equal(response.status, 200);
+    return await response.body.buffer();
+  };
+  const old = await picture(card);
+  deepEqual(await picture(`${card}&v=${sharePictureVersion}`), old);
+  deepEqual(await picture(`${card}&v=anything`), old);
 });
 
 test("the card's text is drawn from the shipped fonts (system fonts off)", async () => {
@@ -134,7 +147,7 @@ test("any other query field is dropped from the page and the image link", async 
   const image = load(html)('meta[property="og:image"]').attr("content")!;
   deepEqual(
     [...new URL(image).searchParams.keys()],
-    ["pack", "book", "wpm", "acc", "date"],
+    ["pack", "book", "wpm", "acc", "date", "v"],
   );
 
   const plain = await (await get(`/share.png?${card}`)).body.buffer();
