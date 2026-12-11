@@ -24,8 +24,6 @@ export type Flow = {
   readonly can: string;
   /** What shows that it works. */
   readonly proof: string;
-  /** What did not work before the redesign: the entry fails until it is repaired. */
-  readonly broken?: string;
   /** Captured as the window shows it, not the whole page: the state does not survive a full-page picture. */
   readonly windowOnly?: true;
   /** Leaves the site on purpose with the redesign, so it is not replayed afterwards. */
@@ -1210,8 +1208,6 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "sign-in-used-link",
-    broken:
-      "Every sign-in link, good or used, is refused with a 403 in a real browser: the confirm page's no-referrer policy makes the browser send `Origin: null`, which the server takes for another site.",
     address: "/login/{token}",
     reach: "Press Sign in on a link that was already used or is too old.",
     can: "Read why, and start over.",
@@ -1226,8 +1222,6 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "account-signed-in",
-    broken:
-      "Every sign-in link, good or used, is refused with a 403 in a real browser: the confirm page's no-referrer policy makes the browser send `Origin: null`, which the server takes for another site.",
     address: "/account",
     reach: "Press Sign in on a good link.",
     can: "See the address signed in with, sign out, delete the account.",

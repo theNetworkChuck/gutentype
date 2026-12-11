@@ -461,7 +461,6 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Reached by:** Press Sign in on a link that was already used or is too old.
 - **A person can:** Read why, and start over.
 - **Proof:** The server's error page says the link was used or is more than 15 minutes old.
-- **Broken before the redesign:** Every sign-in link, good or used, is refused with a 403 in a real browser: the confirm page's no-referrer policy makes the browser send `Origin: null`, which the server takes for another site.
 - **Capture:** `sign-in-used-link-1440.png`, `sign-in-used-link-390.png`
 
 ### account-signed-in (signed in)
@@ -470,7 +469,6 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Reached by:** Press Sign in on a good link.
 - **A person can:** See the address signed in with, sign out, delete the account.
 - **Proof:** It says who is signed in, the nav shows the account's name in place of Sign in, and the seeded reading progress reached the account.
-- **Broken before the redesign:** Every sign-in link, good or used, is refused with a 403 in a real browser: the confirm page's no-referrer policy makes the browser send `Origin: null`, which the server takes for another site.
 - **Capture:** `account-signed-in-1440.png`, `account-signed-in-390.png`
 
 ### switched-off (new browser)

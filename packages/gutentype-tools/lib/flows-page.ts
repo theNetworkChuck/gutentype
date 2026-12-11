@@ -55,7 +55,7 @@ export function flowsPage(flows: readonly Flow[]): string {
   return [
     intro,
     ...flows.map(
-      ({ id, address, reach, can, proof, broken, leaves, fresh, signsIn }) => {
+      ({ id, address, reach, can, proof, leaves, fresh, signsIn }) => {
         const marks = [
           fresh && "new browser",
           signsIn && "signed in",
@@ -68,9 +68,6 @@ export function flowsPage(flows: readonly Flow[]): string {
           `- **Reached by:** ${reach}`,
           `- **A person can:** ${can}`,
           `- **Proof:** ${proof}`,
-          ...(broken == null
-            ? []
-            : [`- **Broken before the redesign:** ${broken}`]),
           `- **Capture:** \`${id}-1440.png\`, \`${id}-390.png\``,
           "",
         ].join("\n");
