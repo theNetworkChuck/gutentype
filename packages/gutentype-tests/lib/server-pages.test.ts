@@ -141,6 +141,12 @@ test("signed in, /read and /read/:book reflect done and partial progress in the 
   const john = $("[data-gt=books] [data-gt=book][data-book=john]");
   equal(john.find("a").attr("data-state"), "work");
   equal(john.find('[data-gt-mark="partial"] [data-sym="half"]').length, 1);
+  equal(john.find("small").text(), "0 of 21, in progress");
+  equal(jude.find("small").text(), "1 of 1 · done");
+  equal(
+    $("[data-gt=books] [data-gt=book][data-book=genesis] small").text(),
+    "0 of 50",
+  );
 
   const johnPage = await page("/read/john", "user1@keybr.com");
   const ch1 = johnPage.$('[data-gt=chapter][data-chapter="1"]');
