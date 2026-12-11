@@ -15,10 +15,12 @@ bun packages/gutentype-tools/flows.ts --chrome <binary> --out <a folder outside 
 ```
 
 It visits every entry at both widths, checks what the entry's "Proof" says, takes the picture, prints `PASS` or `FAIL`, and
-exits 1 when anything failed. A picture is taken even when the check failed. `--only <entry>` runs one entry.
+exits 1 when anything failed. A picture is taken even when the check failed. `--only <entry>` runs one entry. An entry
+that cannot be set up fails by itself, and the rest still run; one asked for by name that cannot run at all stops the run
+before it starts.
 
 - After the redesign, add `--after`: it leaves out the entries that leave on purpose.
-- The signed-in entry needs `--sign-in`, with the server's `DATABASE_*` and `COOKIE_*` settings in the environment. It puts
+- The signed-in entry is left out unless you add `--sign-in`, with the server's `DATABASE_*` and `COOKIE_*` settings in the environment. It puts
   a sign-in link for `someone@example.com` in that database; use a scratch one. No email is sent.
 - Where the redesign changes an element a step looks for, change the step in `lib/flows.ts` and say so; what the entry proves
   stays. The steps lean on the `data-gt` hooks, on the words on the page, on button titles, and on Keybr's typing area

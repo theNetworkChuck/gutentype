@@ -67,6 +67,9 @@ class Connection {
 
   call(method: string, params: Json = {}, sessionId?: string): Promise<Json> {
     return new Promise((resolve, reject) => {
+      if (this.#socket.readyState !== WebSocket.OPEN) {
+        throw new Error(`${method}: the browser closed the connection`);
+      }
       const id = ++this.#lastId;
       const timer = setTimeout(() => {
         this.#pending.delete(id);

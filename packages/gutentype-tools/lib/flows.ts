@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { Browser, type Page } from "./browser.ts";
+import { type Browser, type Page } from "./browser.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { currentText, keysFor } from "./typing-speed.ts";
 
@@ -1330,22 +1330,28 @@ export type Outcome = {
 };
 
 export type FlowOptions = {
-  readonly chrome: string;
   readonly origin: string;
   readonly out: string;
   /** The flows to run. */
   readonly wanted: readonly Flow[];
-  /** Gives a fresh sign-in token; without it the signed-in flows are skipped. */
+  /** Gives a fresh sign-in token. */
   readonly token: (() => Promise<string>) | null;
+  /** Starts a browser. */
+  readonly launch: () => Promise<Pick<Browser, "newPage" | "close">>;
 };
 
-/** The flows with these ids, or all of them when there are none. After the redesign, only those it kept. */
+/**
+ * The flows with these ids, or all of them when there are none. Left out are those the redesign removed, after it, and
+ * those that need a sign-in, without one; asked for by name they cannot be left out, so that is an error.
+ */
 export function wantedFlows({
   only,
   after,
+  signIn,
 }: {
   readonly only: readonly string[];
   readonly after: boolean;
+  readonly signIn: boolean;
 }): readonly Flow[] {
   const unknown = only.filter((id) => !flows.some((flow) => flow.id === id));
   if (unknown.length > 0) {
@@ -1354,33 +1360,69 @@ export function wantedFlows({
   const asked = flows.filter(
     ({ id }) => only.length === 0 || only.includes(id),
   );
-  const gone = after ? asked.filter(({ leaves }) => leaves) : [];
-  if (only.length > 0 && gone.length > 0) {
-    const ids = gone.map(({ id }) => id);
-    throw new Error(`The redesign removed ${ids.join(", ")}: nothing to run`);
+  const gone = asked.filter(({ leaves }) => after && leaves);
+  const closed = asked.filter(({ signsIn }) => !signIn && signsIn);
+  if (only.length > 0) {
+    const names = (list: readonly Flow[]) =>
+      list.map(({ id }) => id).join(", ");
+    if (gone.length > 0) {
+      throw new Error(`The redesign removed ${names(gone)}: nothing to run`);
+    }
+    if (closed.length > 0) {
+      throw new Error(`Pass --sign-in to run ${names(closed)}`);
+    }
   }
-  return asked.filter((flow) => !gone.includes(flow));
+  return asked.filter((flow) => !gone.includes(flow) && !closed.includes(flow));
 }
 
+/** Runs every flow at every width. Whatever goes wrong in one, its setting up included, is that one's own failure. */
 export async function runFlows(
-  { chrome, origin, out, wanted, token }: FlowOptions,
+  { origin, out, wanted, token, launch }: FlowOptions,
   onOutcome: (outcome: Outcome) => void,
 ): Promise<Outcome[]> {
   const outcomes: Outcome[] = [];
-  const browser = await Browser.launch(chrome);
+  let browser = await launch();
   try {
     for (const flow of wanted) {
-      if (flow.signsIn && token == null) {
-        continue;
-      }
       for (const width of widths) {
+        const height = width < 640 ? 844 : 900;
+        const faults: string[] = [];
+        let overflow = 0;
+        let page: Page | null = null;
+        try {
+          page = await browser.newPage({ width, height });
+        } catch (err) {
+          faults.push(message(err));
+        }
+        if (page != null) {
+          overflow = await runFlow(
+            page,
+            flow,
+            width,
+            origin,
+            out,
+            token,
+            faults,
+          );
+          try {
+            await page.close();
+          } catch {
+            page = null;
+          }
+        }
         const outcome = {
           flow,
           width,
-          ...(await runFlow(browser, flow, width, origin, out, token)),
+          error: faults.join("; ") || null,
+          overflow,
         };
         outcomes.push(outcome);
         onOutcome(outcome);
+        if (page == null) {
+          // It cannot open a page, or close one: it is of no use to the next flow.
+          await browser.close().catch(() => {});
+          browser = await launch();
+        }
       }
     }
   } finally {
@@ -1389,20 +1431,26 @@ export async function runFlows(
   return outcomes;
 }
 
+const message = (err: unknown) =>
+  String((err as Error | undefined)?.message ?? err);
+
+/** Runs one flow in a new page, adds what goes wrong to the faults, and gives the page's overflow. */
 async function runFlow(
-  browser: Browser,
+  page: Page,
   flow: Flow,
   width: number,
   origin: string,
   out: string,
   token: (() => Promise<string>) | null,
-): Promise<Pick<Outcome, "error" | "overflow">> {
-  const height = width < 640 ? 844 : 900;
-  const page = await browser.newPage({ width, height });
+  faults: string[],
+): Promise<number> {
   try {
     if (!flow.fresh) {
       await page.goTo(new URL("/robots.txt", origin).href); // The app's own origin, and nothing running.
       await page.evaluate(seedExpression(makeSeed(Date.now())));
+    }
+    if (flow.signsIn && token == null) {
+      throw new Error("This flow needs a sign-in token");
     }
     const visit = new Visit(
       page,
@@ -1410,25 +1458,25 @@ async function runFlow(
       width,
       flow.signsIn && token != null ? await token() : null,
     );
-    let error: string | null = null;
-    try {
-      await flow.run(visit);
-      if (flow.id === "book-finished") {
-        await download(page, join(out, `${flow.id}-${width}-download.png`));
-      }
-    } catch (err: any) {
-      error = String(err.message);
+    await flow.run(visit);
+    if (flow.id === "book-finished") {
+      await download(page, join(out, `${flow.id}-${width}-download.png`));
     }
+  } catch (err) {
+    faults.push(message(err));
+  }
+  // However that went, the picture shows where it got to.
+  try {
     await writeFile(
       join(out, `${flow.id}-${width}.png`),
       await page.screenshot({ full: !flow.windowOnly }),
     );
-    const overflow = await page.evaluate<number>(
+    return await page.evaluate<number>(
       `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
     );
-    return { error, overflow };
-  } finally {
-    await page.close();
+  } catch (err) {
+    faults.push(message(err));
+    return 0;
   }
 }
 
