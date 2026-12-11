@@ -3,8 +3,8 @@ import { gutentypeProps, Pack } from "@gutentype/content";
 import { FakeIntlProvider } from "@keybr/intl";
 import { PageDataContext } from "@keybr/pages-shared";
 import { Settings } from "@keybr/settings";
-import { fireEvent, render, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { act, fireEvent, render, within } from "@testing-library/react";
+import { MemoryRouter, type NavigateFunction, useNavigate } from "react-router";
 import { equal, isFalse, isNotNull, isNull, isTrue } from "rich-assert";
 import { GutentypeFooter, GutentypeNav } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
@@ -97,6 +97,59 @@ test("the bar folds into the Menu wherever its links do not fit", ({
   links = 500;
   resized();
   isFalse(bar().hasAttribute("data-fold"));
+  r.unmount();
+});
+
+test("going back and forward never opens the Menu", () => {
+  let navigate: NavigateFunction = () => {};
+  const Browser = () => {
+    navigate = useNavigate();
+    return null;
+  };
+  const r = render(
+    <TestProviders>
+      <GutentypeNav currentPath="/" />
+      <Browser />
+    </TestProviders>,
+  );
+  const go = (delta: number) => {
+    act(() => {
+      void navigate(delta);
+    });
+  };
+  const button = r.getByRole("button", { name: "Menu" });
+  const drawer = () => document.getElementById("gt-drawer");
+  const isOpen = (value: boolean) => {
+    equal(drawer() != null, value);
+    equal(button.getAttribute("aria-expanded"), String(value));
+  };
+
+  // Open it on one page, leave that page, and come back to it.
+  act(() => {
+    void navigate("/read");
+  });
+  fireEvent.click(button);
+  isOpen(true);
+  go(-1);
+  isOpen(false);
+  go(1);
+  isOpen(false);
+
+  // The button still opens it and closes it, and so do Escape and a link in it.
+  fireEvent.click(button);
+  isOpen(true);
+  fireEvent.click(button);
+  isOpen(false);
+  fireEvent.click(button);
+  isOpen(true);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  isOpen(false);
+  equal(document.activeElement, button);
+  fireEvent.click(button);
+  fireEvent.click(within(drawer()!).getByRole("link", { name: "Help" }));
+  isOpen(false);
+  go(-1);
+  isOpen(false);
   r.unmount();
 });
 

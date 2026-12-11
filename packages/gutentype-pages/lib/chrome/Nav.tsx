@@ -25,14 +25,19 @@ export function GutentypeNav({
   readonly currentPath: string;
 }) {
   const { key } = useLocation();
-  const [openAt, setOpenAt] = useState<string | null>(null);
-  const open = openAt === key; // Going anywhere closes the menu.
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(key);
+  if (at !== key) {
+    // Going anywhere closes the menu, and coming back does not open it again.
+    setAt(key);
+    setOpen(false);
+  }
   const mastRef = useRef<HTMLElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const pack = useActivePack();
   useFold(mastRef);
   const close = () => {
-    setOpenAt(null);
+    setOpen(false);
   };
   useEffect(() => {
     if (!open) {
@@ -40,7 +45,7 @@ export function GutentypeNav({
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setOpenAt(null);
+        setOpen(false);
         buttonRef.current?.focus();
       }
     };
@@ -59,7 +64,7 @@ export function GutentypeNav({
           aria-expanded={open}
           aria-controls="gt-drawer"
           onClick={() => {
-            setOpenAt(open ? null : key);
+            setOpen(!open);
           }}
         >
           <i aria-hidden="true" />
