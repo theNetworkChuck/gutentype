@@ -5,7 +5,6 @@
 export { readCopy } from "./copy.ts";
 export { keepVisible, lastTypedChar, useKeepVisible } from "./keep-visible.ts";
 export { NextVerseOffer } from "./pages/NextVerseOffer.tsx";
-export { featuredBookId } from "./pages/parts.tsx";
 export { ReadBookPage } from "./pages/ReadBookPage.tsx";
 export { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
 export { readIndexBooks, ReadIndexPage } from "./pages/ReadIndexPage.tsx";

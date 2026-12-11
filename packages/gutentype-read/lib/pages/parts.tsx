@@ -11,9 +11,6 @@ import { type ReactNode, useEffect, useState } from "react";
 import { type BookProgress } from "../progress/rows.ts";
 import * as styles from "../Read.module.less";
 
-/** The book featured first on /read and offered from Learn (ISC-13, ISC-38). */
-export const featuredBookId = "john";
-
 export function usePack(): Pack {
   const { settings } = useSettings();
   return activePack(settings);

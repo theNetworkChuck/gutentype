@@ -155,6 +155,45 @@ test("signed in, /read and /read/:book reflect done and partial progress in the 
   match(ch1.text(), /1 of 51 verses/);
 });
 
+test("signed in, the top card of /read offers a book with verses left, and says when there is none", async () => {
+  const request = startApp(context.get(Application, kMain));
+  const user = await findUser("user2@keybr.com");
+  await request.become(user.id!);
+  const finish = async (ids: readonly string[], ts: number) => {
+    const rows = ids.flatMap((id) =>
+      Pack.BSB.book(id)!.chapters.flatMap((count, c) =>
+        Array.from({ length: count }, (_, v) => ({
+          pack: "bsb",
+          book: id,
+          chapter: c + 1,
+          verse: v + 1,
+          speed: 200,
+          accuracy: 1,
+          ts,
+        })),
+      ),
+    );
+    equal((await request.PUT("/_/gutentype/read").send({ rows })).status, 204);
+    return (await page("/read", "user2@keybr.com")).$("[data-gt=keep]");
+  };
+
+  const next = await finish(["john"], 1);
+  equal(next.find(".gt-label").text(), "Next book");
+  equal(next.find("h2").text(), "Acts");
+  match(next.text(), /0 of 28 chapters done/);
+  equal(next.find("a").text(), "Start Acts");
+  equal(next.find("a").attr("href"), "/read/acts/1");
+
+  const done = await finish(
+    Pack.BSB.info.books.map(({ id }) => id),
+    2,
+  );
+  equal(done.find(".gt-label").text(), "Finished");
+  equal(done.find("h2").text(), "Every book");
+  match(done.text(), /66 of 66 books done/);
+  equal(done.find("a").length, 0);
+});
+
 test("a book page lists its chapters; a chapter page shows numbered verses", async () => {
   const book = await page("/read/john");
   equal(book.$("[data-gt=chapter]").length, 21);

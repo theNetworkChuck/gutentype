@@ -9,6 +9,8 @@ import {
   helpCopy,
   homeLine,
   loadBook,
+  offerCopy,
+  offeredBook,
   type Pack,
   privacyCopy,
   readBookPath,
@@ -350,24 +352,56 @@ const home: Page = {
   }),
 };
 
-const featured = "john";
 const oldTestamentCount = 39;
 
-function keepGoingBook(rows: readonly VerseRow[], pack: Pack): BookInfo {
-  let best: BookInfo | null = null;
-  let bestTs = -1;
-  for (const book of pack.info.books) {
-    const bookRows = rows.filter((r) => r.book === book.id);
-    if (bookRows.length === 0) continue;
-    const bp = bookProgress(rows, pack, book);
-    if (bp.done) continue;
-    const lastTs = Math.max(...bookRows.map((r) => r.ts));
-    if (lastTs > bestTs) {
-      bestTs = lastTs;
-      best = book;
-    }
+/** The book to type next, at the top of `/read`. */
+function offerCard(rows: readonly VerseRow[], pack: Pack): ReactNode {
+  const book = offeredBook(
+    pack,
+    rows,
+    (book) => nextUntypedVerse(rows, pack, book) == null,
+  );
+  if (book == null) {
+    return (
+      <article className="gt-card gt-keep" data-gt="keep">
+        <div>
+          <span className="gt-label">{offerCopy.finished}</span>
+          <h2 className="gt-keep__name">{offerCopy.everyBook}</h2>
+          <p className="gt-hint">
+            {offerCopy.everyBookDone(pack.info.books.length)}
+          </p>
+        </div>
+      </article>
+    );
   }
-  return best ?? pack.book(featured) ?? pack.info.books[0];
+  const progress = bookProgress(rows, pack, book);
+  const next = nextUntypedVerse(rows, pack, book)!;
+  const chapter = progress.chapters[next.chapter - 1];
+  return (
+    <article className="gt-card gt-keep" data-gt="keep">
+      <div>
+        <span className="gt-label">
+          {offerCopy.label(book, progress.typed)}
+        </span>
+        <h2 className="gt-keep__name">{book.name}</h2>
+        <p className="gt-hint">
+          {chapter.typed} of {chapter.total} verses typed in chapter{" "}
+          {next.chapter} · {progress.chaptersDone} of {book.chapters.length}{" "}
+          chapters done
+        </p>
+      </div>
+      <div className="gt-keep__side">
+        <a
+          className="gt-btn gt-btn--main gt-btn--lg"
+          href={readChapterPath(book.id, next.chapter)}
+        >
+          {progress.typed > 0
+            ? `Continue at ${book.name} ${next.chapter}:${next.verse}`
+            : `Start ${book.name}`}
+        </a>
+      </div>
+    </article>
+  );
 }
 
 const readIndex: Page = {
@@ -377,12 +411,6 @@ const readIndex: Page = {
     const books = pack.info.books;
     const oldTestament = books.slice(0, oldTestamentCount);
     const newTestament = books.slice(oldTestamentCount);
-    const keepBook = keepGoingBook(rows, pack);
-    const keepProgress = bookProgress(rows, pack, keepBook);
-    const keepNext = nextUntypedVerse(rows, pack, keepBook);
-    const keepChap =
-      keepNext != null ? keepProgress.chapters[keepNext.chapter - 1] : null;
-
     const renderBook = (book: BookInfo) => {
       const bp = bookProgress(rows, pack, book);
       const total = book.chapters.length;
@@ -425,40 +453,7 @@ const readIndex: Page = {
       body: (
         <>
           <h1>Read</h1>
-          <article className="gt-card gt-keep" data-gt="keep">
-            <div>
-              <span className="gt-label">
-                {keepProgress.typed > 0 ? "Keep going" : "Featured"}
-              </span>
-              <h2 className="gt-keep__name">{keepBook.name}</h2>
-              <p className="gt-hint">
-                {keepNext != null && keepChap != null
-                  ? `${keepChap.typed} of ${keepChap.total} verses typed in chapter ${keepNext.chapter} · `
-                  : ""}
-                {keepProgress.chaptersDone} of {keepBook.chapters.length}{" "}
-                chapters done
-              </p>
-            </div>
-            <div className="gt-keep__side">
-              {keepNext != null ? (
-                <a
-                  className="gt-btn gt-btn--main gt-btn--lg"
-                  href={readChapterPath(keepBook.id, keepNext.chapter)}
-                >
-                  {keepProgress.typed > 0
-                    ? `Continue at ${keepBook.name} ${keepNext.chapter}:${keepNext.verse}`
-                    : `Start ${keepBook.name}`}
-                </a>
-              ) : (
-                <a
-                  className="gt-btn gt-btn--main gt-btn--lg"
-                  href={readBookPath(keepBook.id)}
-                >
-                  {keepBook.name}
-                </a>
-              )}
-            </div>
-          </article>
+          {offerCard(rows, pack)}
           <div className="gt-stack">
             <div className="gt-row">
               <div className="gt-head">

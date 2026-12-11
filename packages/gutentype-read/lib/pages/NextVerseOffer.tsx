@@ -1,4 +1,4 @@
-import { readChapterPath } from "@gutentype/content";
+import { featuredBookId, readChapterPath } from "@gutentype/content";
 import { Sym } from "@gutentype/ink";
 import { clsx } from "clsx";
 import { type ReactNode } from "react";
@@ -7,7 +7,7 @@ import { readCopy } from "../copy.ts";
 import { nextUntypedVerse } from "../progress/rows.ts";
 import { useReadProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
-import { featuredBookId, usePack } from "./parts.tsx";
+import { usePack } from "./parts.tsx";
 
 /**
  * One click from Learn to the next untyped verse of John in the active pack (ISC-38); nothing while progress loads

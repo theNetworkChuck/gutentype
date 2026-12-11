@@ -421,6 +421,63 @@ test("the last verse takes the box away, and picking a verse brings one back", a
   isNotNull(r.getByRole("textbox", { name: "Verse" }));
 });
 
+test("the top card offers a book with verses left to type", ({ mock }) => {
+  const { books } = Pack.BSB.info;
+  /** Every verse of a book, or all but the last few, typed at a time of its own. */
+  const typed = (id: string, ts: number, left = 0): VerseRow[] => {
+    const verses = Pack.BSB.book(id)!.chapters.flatMap((count, c) =>
+      Array.from({ length: count }, (_, v) => row(c + 1, v + 1)),
+    );
+    return verses
+      .slice(0, verses.length - left)
+      .map((verse) => ({ ...verse, book: id, ts }));
+  };
+  const card = (...rows: readonly VerseRow[][]) => {
+    cleanup();
+    mock.restoreAll();
+    const view = { rows: rows.flat(), loading: false };
+    mock.method(readProgress, "view", () => view);
+    const keep = app("/read").container.querySelector(".gt-keep")!;
+    return {
+      label: keep.querySelector(".gt-label")!.textContent,
+      name: keep.querySelector("h2")!.textContent,
+      text: keep.textContent!,
+      link: keep.querySelector("a")?.textContent,
+      href: keep.querySelector("a")?.getAttribute("href"),
+    };
+  };
+
+  // Nobody has typed a thing, or only finished another book: John.
+  for (const rows of [[], typed("ruth", 1)]) {
+    const first = card(rows);
+    equal(first.label, "Featured");
+    equal(first.link, "Start John");
+  }
+
+  // Finished John, and nothing is under way: on to the book after the one finished last.
+  const next = card(typed("2-john", 1), typed("john", 2));
+  equal(next.label, "Next book");
+  equal(next.name, "Acts");
+  includes(next.text, "0 of 28 chapters done");
+  equal(next.link, "Start Acts");
+  equal(next.href, "/read/acts/1");
+  equal(card(typed("john", 1), typed("2-john", 2)).name, "3 John");
+  equal(card(typed("john", 1), typed("revelation", 2)).name, "Genesis");
+
+  // A book under way comes first, whatever was finished since.
+  const going = card(typed("john", 1), typed("ruth", 2, 1), typed("jude", 3));
+  equal(going.label, "Keep going");
+  equal(going.name, "Ruth");
+  equal(going.link, "Continue at Ruth 4:22");
+
+  // With every book finished there is nothing to go on with.
+  const done = card(...books.map(({ id }, i) => typed(id, i + 1)));
+  equal(done.label, "Finished");
+  equal(done.name, "Every book");
+  includes(done.text, "66 of 66 books done");
+  equal(done.link, undefined);
+});
+
 test.after(async () => {
   await readProgress.settled();
   await new IdbReadRows().clear();
