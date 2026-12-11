@@ -14,7 +14,7 @@
 import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs, promisify } from "node:util";
-import { flows, runFlows } from "./lib/flows.ts";
+import { flows, runFlows, wantedFlows } from "./lib/flows.ts";
 import { flowsPage } from "./lib/flows-page.ts";
 
 const { values } = parseArgs({
@@ -51,18 +51,14 @@ if (values["write-list"]) {
   if (values.chrome == null || values.out == null) {
     throw new Error("Pass --chrome <binary> and --out <folder>");
   }
+  const wanted = wantedFlows(values);
   await mkdir(values.out, { recursive: true });
-  const wanted = flows.filter(
-    ({ id, leaves }) =>
-      !(values.after && leaves) &&
-      (values.only.length === 0 || values.only.includes(id)),
-  );
   const outcomes = await runFlows(
     {
       chrome: values.chrome,
       origin: values.origin,
       out: values.out,
-      only: [...values.only, ...wanted.map(({ id }) => id)],
+      wanted,
       token: values["sign-in"] ? newToken : null,
     },
     ({ flow, width, error, overflow }) => {

@@ -1333,28 +1333,44 @@ export type FlowOptions = {
   readonly chrome: string;
   readonly origin: string;
   readonly out: string;
-  /** Only these flows; all of them when empty. */
-  readonly only: readonly string[];
+  /** The flows to run. */
+  readonly wanted: readonly Flow[];
   /** Gives a fresh sign-in token; without it the signed-in flows are skipped. */
   readonly token: (() => Promise<string>) | null;
 };
 
-export async function runFlows(
-  { chrome, origin, out, only, token }: FlowOptions,
-  onOutcome: (outcome: Outcome) => void,
-): Promise<Outcome[]> {
+/** The flows with these ids, or all of them when there are none. After the redesign, only those it kept. */
+export function wantedFlows({
+  only,
+  after,
+}: {
+  readonly only: readonly string[];
+  readonly after: boolean;
+}): readonly Flow[] {
   const unknown = only.filter((id) => !flows.some((flow) => flow.id === id));
   if (unknown.length > 0) {
     throw new Error(`No such flow: ${unknown.join(", ")}`);
   }
+  const asked = flows.filter(
+    ({ id }) => only.length === 0 || only.includes(id),
+  );
+  const gone = after ? asked.filter(({ leaves }) => leaves) : [];
+  if (only.length > 0 && gone.length > 0) {
+    const ids = gone.map(({ id }) => id);
+    throw new Error(`The redesign removed ${ids.join(", ")}: nothing to run`);
+  }
+  return asked.filter((flow) => !gone.includes(flow));
+}
+
+export async function runFlows(
+  { chrome, origin, out, wanted, token }: FlowOptions,
+  onOutcome: (outcome: Outcome) => void,
+): Promise<Outcome[]> {
   const outcomes: Outcome[] = [];
   const browser = await Browser.launch(chrome);
   try {
-    for (const flow of flows) {
-      if (
-        (only.length > 0 && !only.includes(flow.id)) ||
-        (flow.signsIn && token == null)
-      ) {
+    for (const flow of wanted) {
+      if (flow.signsIn && token == null) {
         continue;
       }
       for (const width of widths) {

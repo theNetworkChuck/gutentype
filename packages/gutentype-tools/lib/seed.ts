@@ -96,11 +96,19 @@ export function makeSeed(now: number): Seed {
   return { read, lessons };
 }
 
-/** The expression that writes a seed into the databases of the page it runs in, before the app opens them. */
-export function seedExpression(seed: Seed): string {
+/**
+ * The expression that writes a seed into the databases of the page it runs in, before the app opens them. In a browser
+ * that already has verses or lessons of somebody's it writes nothing and throws, unless told to go over them.
+ */
+export function seedExpression(
+  seed: Seed,
+  { overHistory = false }: { readonly overHistory?: boolean } = {},
+): string {
   return `(async () => {
     const seed = ${JSON.stringify(seed)};
-    const fill = (name, store, options, rows) => new Promise((resolve, reject) => {
+    const read = ["gutentype-read", "rows", { keyPath: ["pack", "book", "chapter", "verse"] }];
+    const lessons = ["history", "history", { autoIncrement: true }];
+    const open = (mode, [name, store, options], work) => new Promise((resolve, reject) => {
       const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains(store)) {
@@ -110,14 +118,28 @@ export function seedExpression(seed: Seed): string {
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result;
-        const tx = db.transaction(store, "readwrite");
-        for (const row of rows) tx.objectStore(store).put(row);
-        tx.oncomplete = () => { db.close(); resolve(); };
-        tx.onerror = () => reject(tx.error);
+        const tx = db.transaction(store, mode);
+        const asked = work(tx.objectStore(store));
+        tx.oncomplete = () => { db.close(); resolve(asked?.result); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
       };
     });
-    await fill("gutentype-read", "rows", { keyPath: ["pack", "book", "chapter", "verse"] }, seed.read);
-    await fill("history", "history", { autoIncrement: true }, seed.lessons);
+    const count = (where) => open("readonly", where, (store) => store.count());
+    const fill = (where, rows) => open("readwrite", where, (store) => {
+      for (const row of rows) store.put(row);
+    });
+    if (!${overHistory}) {
+      const verses = await count(read);
+      const typed = await count(lessons);
+      if (verses > 0 || typed > 0) {
+        throw new Error(
+          "Nothing was written: this browser already has " + verses + " typed verses and " + typed + " lessons. " +
+          "Use a browser profile of its own."
+        );
+      }
+    }
+    await fill(read, seed.read);
+    await fill(lessons, seed.lessons);
     return true;
   })()`;
 }

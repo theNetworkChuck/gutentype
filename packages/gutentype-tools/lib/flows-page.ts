@@ -36,8 +36,10 @@ Every entry that is not marked "new browser" starts with the same history, writt
 - Learn: thirty lessons over ten days, getting faster. Six letters are learned, the seventh is being learned, the rest are locked.
   Profile has something in every chart.
 
-To get the same state by hand, open the site, paste this function's result into the console, and reload:
-\`seedExpression(makeSeed(Date.now()))\`, which \`bun -e\` prints with:
+To get the same state by hand, open the site **in a new browser profile, signed out**, paste this function's result into the
+console, and reload. In a browser that already has typed verses or lessons it writes nothing and says so, because the seed
+would replace some of the verses and mix its lessons into the person's own; \`seedExpression(seed, { overHistory: true })\` is
+for a browser whose history may go. \`bun -e\` prints it with:
 
 \`\`\`sh
 bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib/seed.ts"; console.log(seedExpression(makeSeed(Date.now())))'
