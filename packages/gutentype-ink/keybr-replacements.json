@@ -19,6 +19,7 @@
   "packages/keybr-widget/lib/components/zoomer/Zoomer.module.less": "packages/gutentype-ink/lib/swaps/Zoomer.module.less",
   "packages/keybr-keyboard-ui/lib/Key.module.less": "packages/gutentype-ink/lib/swaps/Key.module.less",
   "packages/keybr-keyboard-ui/lib/HeatmapLayer.tsx": "packages/gutentype-ink/lib/swaps/HeatmapLayer.tsx",
+  "packages/keybr-lesson-ui/lib/Key.tsx": "packages/gutentype-ink/lib/swaps/LessonKey.tsx",
   "packages/keybr-chart/lib/Marker.module.less": "packages/gutentype-ink/lib/swaps/Marker.module.less",
   "packages/keybr-chart/lib/graph.ts": "packages/gutentype-ink/lib/swaps/graph.ts",
   "packages/keybr-chart/lib/use-chart-styles.ts": "packages/gutentype-ink/lib/swaps/use-chart-styles.ts",
