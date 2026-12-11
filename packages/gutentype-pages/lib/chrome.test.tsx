@@ -3,9 +3,9 @@ import { gutentypeProps, Pack } from "@gutentype/content";
 import { FakeIntlProvider } from "@keybr/intl";
 import { PageDataContext } from "@keybr/pages-shared";
 import { Settings } from "@keybr/settings";
-import { render } from "@testing-library/react";
+import { fireEvent, render, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { equal, isNotNull, isNull } from "rich-assert";
+import { equal, isFalse, isNotNull, isNull, isTrue } from "rich-assert";
 import { GutentypeFooter, GutentypeNav } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
 
@@ -30,6 +30,73 @@ test("the nav has Learn, Read and the Keybr pages that stay; never multiplayer o
   equal(r.getByRole("link", { name: "Read" }).getAttribute("href"), "/read");
   isNull(r.queryByText(/multiplayer/i));
   isNull(r.queryByText(/high scores/i));
+  r.unmount();
+});
+
+test("the bar folds into the Menu wherever its links do not fit", ({
+  mock,
+}) => {
+  let resize: ResizeObserverCallback = () => {};
+  const resized = () => {
+    resize([], {} as any);
+  };
+  mock.property(
+    globalThis,
+    "ResizeObserver",
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        resize = callback;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  let room = 700;
+  let links = 750;
+  const bar = () => document.querySelector(".gt-mast")!;
+  // A folded bar shows no links: it has to be opened to be measured.
+  const unlessFolded = (value: number) =>
+    bar().hasAttribute("data-fold") ? 0 : value;
+  mock.getter(Element.prototype, "clientWidth", () => unlessFolded(room));
+  mock.getter(Element.prototype, "scrollWidth", () =>
+    unlessFolded(Math.max(links, room)),
+  );
+
+  const r = render(
+    <TestProviders>
+      <GutentypeNav currentPath="/" />
+    </TestProviders>,
+  );
+  isTrue(bar().hasAttribute("data-fold"));
+
+  room = 750;
+  resized();
+  isFalse(bar().hasAttribute("data-fold"));
+
+  room = 749;
+  resized();
+  isTrue(bar().hasAttribute("data-fold"));
+
+  // The menu has everything the bar had.
+  fireEvent.click(r.getByRole("button", { name: "Menu" }));
+  isTrue(bar().hasAttribute("data-fold"));
+  const menu = within(document.getElementById("gt-drawer")!);
+  for (const name of [
+    "Learn",
+    "Read",
+    "Typing Test",
+    "Layouts",
+    "Profile",
+    "Help",
+    "Sign in",
+  ]) {
+    isNotNull(menu.queryByRole("link", { name }), name);
+  }
+
+  links = 500;
+  resized();
+  isFalse(bar().hasAttribute("data-fold"));
   r.unmount();
 });
 

@@ -1,7 +1,14 @@
 import { GutentypePaths } from "@gutentype/content";
 import { SkinSwitch } from "@gutentype/ink";
 import { type PageInfo, Pages, usePageData } from "@keybr/pages-shared";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useIntl } from "react-intl";
 import { Link, NavLink, useLocation } from "react-router";
 import { useActivePack } from "../pack.ts";
@@ -9,7 +16,8 @@ import { useActivePack } from "../pack.ts";
 /**
  * The top bar on every page, in place of Keybr's NavMenu: the wordmark, the pages that stay, the translation being
  * typed, the Night and Kraft switch, and the account link. Multiplayer and high scores are switched off and never
- * linked (ISC-50). Under 980 pixels the links, the switch and the account fold into one Menu (ISC-88).
+ * linked (ISC-50). Under 980 pixels, and wherever else they do not fit, the links, the switch and the account fold into
+ * one Menu (ISC-88).
  */
 export function GutentypeNav({
   currentPath: _currentPath,
@@ -19,8 +27,10 @@ export function GutentypeNav({
   const { key } = useLocation();
   const [openAt, setOpenAt] = useState<string | null>(null);
   const open = openAt === key; // Going anywhere closes the menu.
+  const mastRef = useRef<HTMLElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const pack = useActivePack();
+  useFold(mastRef);
   const close = () => {
     setOpenAt(null);
   };
@@ -40,7 +50,7 @@ export function GutentypeNav({
     };
   }, [open]);
   return (
-    <header className="gt-mast" data-gt="nav">
+    <header ref={mastRef} className="gt-mast" data-gt="nav">
       <div className="gt-mast__in">
         <button
           ref={buttonRef}
@@ -106,6 +116,32 @@ export function GutentypeNav({
       )}
     </header>
   );
+}
+
+/**
+ * Folds the bar into the Menu wherever its links do not fit. How long they are depends on the language, on the fonts and
+ * on the account's name, so no window's width says it for all.
+ */
+function useFold(mastRef: RefObject<HTMLElement | null>): void {
+  const { locale } = useIntl();
+  const { publicUser } = usePageData();
+  const pack = useActivePack();
+  useLayoutEffect(() => {
+    const mast = mastRef.current!;
+    const nav = mast.querySelector(".gt-nav")!;
+    const fold = () => {
+      mast.removeAttribute("data-fold"); // Only an open bar can be measured.
+      mast.toggleAttribute("data-fold", nav.scrollWidth > nav.clientWidth);
+    };
+    fold();
+    const observer = new ResizeObserver(fold);
+    observer.observe(mast);
+    document.fonts?.addEventListener("loadingdone", fold);
+    return () => {
+      observer.disconnect();
+      document.fonts?.removeEventListener("loadingdone", fold);
+    };
+  }, [mastRef, locale, publicUser.name, pack]);
 }
 
 function PageLinks({ onClick }: { readonly onClick?: () => void }): ReactNode {
