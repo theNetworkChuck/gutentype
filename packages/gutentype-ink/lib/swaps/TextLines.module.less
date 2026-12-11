@@ -16,6 +16,16 @@
   white-space: break-spaces;
 }
 
+/*
+ * A word is kept in one piece until it is longer than a whole line: then it goes on in the next one, for what runs out
+ * of the screen is not seen. Keybr says `nowrap` on the word itself.
+ */
+.wrap > span {
+  max-inline-size: 100%;
+  white-space: break-spaces !important;
+  overflow-wrap: break-word;
+}
+
 .nowrap {
   overflow: visible;
   white-space: nowrap;

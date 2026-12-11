@@ -20,6 +20,8 @@ import {
  *   under it, and writing that between two measurements made the browser lay the page out one more time.
  * - The text is held in a box of a known height, so a typed letter is laid out inside that box and the rest of the
  *   page is left alone.
+ *
+ * It also finds its letter in a word that goes over several rows (TextLines.module.less).
  */
 export class Cursor extends Component<{
   readonly settings: TextDisplaySettings;
@@ -124,10 +126,16 @@ export class Cursor extends Component<{
     const fromLeft = cursor.offsetLeft;
     const fromTop = cursor.offsetTop;
 
+    // A word too long for a line is in several rows, as high as each other.
+    const word = char.parentElement!;
+    const { offsetTop: wordTop, offsetHeight: wordHeight } = word;
+    const rows = Math.round(wordHeight / parseFloat(from.lineHeight)) || 1;
+    const start = word.firstElementChild as HTMLElement;
+
     const x = char.offsetLeft;
-    const y = char.parentElement!.offsetTop;
+    const y = wordTop + (char.offsetTop - start.offsetTop);
     const w = char.offsetWidth;
-    const h = char.parentElement!.offsetHeight;
+    const h = wordHeight / rows;
 
     // A text that has just got another height leaves its box at once, so that nobody measures a page with the old one.
     if (
