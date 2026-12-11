@@ -235,8 +235,14 @@
   transform: translateY(1px);
 }
 
+/* Held on, as Caps Lock can be: a ring inside its frame, and a line under its name. */
 .keyToggled {
   box-shadow: inset 0 0 0 2px var(--hud);
+}
+
+.keyToggled .keyLabel {
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
 }
 
 /*

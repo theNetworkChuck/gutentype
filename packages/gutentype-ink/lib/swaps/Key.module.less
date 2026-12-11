@@ -118,12 +118,16 @@
   }
 }
 
+/* Held on, as Caps Lock can be: a heavy unbroken frame, half of it inside the key, and a line under the name. */
 .toggledKey {
   .button {
-    /* Empty. */
+    stroke: var(--KeyboardKey-symbol__color);
+    stroke-width: 6;
+    stroke-dasharray: none;
   }
 
   .symbol {
-    /* Empty. */
+    font-weight: 700;
+    text-decoration: underline;
   }
 }
