@@ -36,6 +36,7 @@ export const readCopy = {
   chapterDone: (book: string, chapter: number) => `${book} ${chapter} is done.`,
   verseLabel: "Verse",
   verseNumber: (verse: number) => `Verse ${verse}`,
+  tapToType: "Tap here to type",
   typeVerse: (verse: number) => `Type verse ${verse}`,
   typed: "Typed",
   notInTranslation: "Not in this translation",

@@ -735,6 +735,71 @@ export const flows: readonly Flow[] = [
     },
   },
   {
+    id: "chapter-touch",
+    address: "/read/john/5",
+    reach:
+      "On a phone or a tablet, tap the current verse and type it to its end, then tap another verse's number.",
+    can: "Type verse after verse with the on-screen keyboard up: one tap is enough for the chapter.",
+    proof:
+      "The box that takes the keys is the same one all along and never loses them, for a phone closes its keyboard when that box goes away. Each next verse starts with no letter marked.",
+    run: async (visit) => {
+      const { page } = visit;
+      await page.touchScreen({
+        width: visit.width,
+        height: visit.width < 640 ? 844 : 900,
+      });
+      await visit.goTo("/read/john/5");
+      await visit.check(
+        "a finger is the pointer",
+        `matchMedia("(pointer: coarse)").matches`,
+      );
+      await visit.check("verse 3 is current", verseThree);
+      const keys = await visit.keys();
+      await page.evaluate(`(() => {
+        window.gtBox = ${one("[data-gt-active-verse] textarea")};
+        window.gtBlurs = 0;
+      })()`);
+      const invited = says("Tap here to type");
+      await visit.check(
+        "a narrow screen says where to tap",
+        visit.width < 640 ? invited : `!${invited}`,
+      );
+      // Nothing here focuses the box for the person: the tap has to.
+      await page.tap(one("[data-gt-active-verse] div[dir]"));
+      await visit.check("a tapped verse stops asking", `!${invited}`);
+      const kept = `document.activeElement === window.gtBox && window.gtBox.closest("[data-gt-active-verse]") != null`;
+      await visit.check("the tap puts the keys into the verse", kept);
+      await page.evaluate(
+        `window.gtBox.addEventListener("blur", () => { window.gtBlurs += 1; })`,
+      );
+
+      const clean = async (verse: number) => {
+        await visit.check(
+          `verse ${verse} is current`,
+          `${one("[data-gt-active-verse]")}?.dataset.gtActiveVerse === "${verse}"`,
+        );
+        await visit.check("the box is the same one, with the keys", kept);
+        await visit.check("it never lost them", `window.gtBlurs === 0`);
+        await visit.check(
+          "no wrong key is marked",
+          `${one("[data-gt-miss]")} == null`,
+        );
+        await visit.checkLetters(0, 0);
+      };
+      // The last letter is missed once, so a mark that stayed behind would show.
+      await visit.typeKeys([...keys.slice(0, -1), "#", ...keys.slice(-1)]);
+      await clean(5);
+      await visit.check("verse 3 is kept", verseState(3, "typed"));
+      await visit.typeKeys((await visit.keys()).slice(0, 6));
+      await visit.checkLetters(6, 0);
+      await page.tap(one('[data-gt-verse="7"] button'));
+      await clean(7);
+      await visit.typeKeys((await visit.keys()).slice(0, 6));
+      await visit.checkLetters(6, 0);
+      await delay(500);
+    },
+  },
+  {
     id: "chapter-paused",
     address: "/read/john/5",
     reach: "Type three letters of the current verse, then click beside it.",

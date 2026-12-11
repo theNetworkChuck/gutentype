@@ -250,6 +250,22 @@ export class Page {
     });
   }
 
+  /** The same window on a phone or a tablet: fingers, no mouse. */
+  async touchScreen({ width, height }: Viewport): Promise<void> {
+    await this.call("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      screenWidth: width,
+      screenHeight: height,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+    await this.call("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 5,
+    });
+  }
+
   async goTo(url: string): Promise<void> {
     const loaded = this.#next("Page.loadEventFired");
     const { errorText } = await this.call("Page.navigate", { url });
@@ -325,6 +341,19 @@ export class Page {
         clickCount: type === "mouseMoved" ? 0 : 1,
       });
     }
+  }
+
+  /** A finger put down and lifted in the middle of the element, as `click` is for a mouse. */
+  async tap(elementExpression: string): Promise<void> {
+    const { x, y } = await this.#point(elementExpression);
+    await this.call("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    await this.call("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
   }
 
   async hover(elementExpression: string): Promise<void> {

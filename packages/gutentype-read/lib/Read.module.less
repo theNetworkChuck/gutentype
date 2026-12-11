@@ -87,6 +87,13 @@
 
 .activeSection {
   scroll-margin-block: 16px;
+
+  /* The verse's number at the head of its text. */
+  [dir]::before {
+    content: var(--gt-verse) " ";
+    color: var(--neon);
+    font-weight: 600;
+  }
 }
 
 .keepSide {

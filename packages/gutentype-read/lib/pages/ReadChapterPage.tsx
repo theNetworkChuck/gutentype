@@ -19,6 +19,7 @@ import { LoadingProgress } from "@keybr/pages-shared";
 import { useSettings } from "@keybr/settings";
 import {
   Feedback,
+  type LineList,
   type TextDisplaySettings,
   type TextInputSettings,
   toTextDisplaySettings,
@@ -29,6 +30,7 @@ import { TextArea } from "@keybr/textinput-ui";
 import { type Focusable } from "@keybr/widget";
 import { clsx } from "clsx";
 import {
+  type CSSProperties,
   memo,
   type MouseEvent,
   type ReactNode,
@@ -286,7 +288,6 @@ export function Chapter({
 
           {activeVerse != null && !activeVerse.omitted && (
             <ActiveVerse
-              key={activeVerse.verse}
               pack={pack}
               info={info}
               chapter={chapter}
@@ -341,9 +342,19 @@ export function Chapter({
   );
 }
 
+/** One verse on the screen: its keys so far, and whether the last one was wrong. */
+type Typing = {
+  readonly session: VerseSession;
+  readonly lines: LineList;
+  readonly miss: boolean;
+};
+
 /**
- * Isolated active-verse typing state so every keystroke re-renders only this section and never
- * the chapter's verse list, readouts or band.
+ * The verse being typed. Its typing state lives here, so a keystroke re-renders this section and never the chapter's
+ * verse list, readouts or band.
+ *
+ * It has no key on purpose: the same section, with the same box inside, goes from verse to verse. A phone closes its
+ * keyboard the moment the box that is being typed in goes away.
  */
 const ActiveVerse = memo(function ActiveVerse({
   pack,
@@ -364,16 +375,23 @@ const ActiveVerse = memo(function ActiveVerse({
   readonly versesTypedText: string;
   readonly onFinish: (row: VerseRow) => void;
 }): ReactNode {
-  const [session] = useState(
-    () =>
-      new VerseSession(
-        { pack: pack.id, book: info.id, chapter, verse: verse.verse },
-        verse.text,
-        textInput,
-      ),
-  );
-  const [lines, setLines] = useState(() => session.lines);
-  const [miss, setMiss] = useState(false);
+  const begin = (): Typing => {
+    const session = new VerseSession(
+      { pack: pack.id, book: info.id, chapter, verse: verse.verse },
+      verse.text,
+      textInput,
+    );
+    return { session, lines: session.lines, miss: false };
+  };
+  const [typing, setTyping] = useState(begin);
+  let { session, lines, miss } = typing;
+  if (session.ref.verse !== verse.verse) {
+    // Another verse: nothing of the last one is ever drawn.
+    const next = begin();
+    ({ session, lines, miss } = next);
+    setTyping(next);
+  }
+  const [tapped, setTapped] = useState(false);
   const [, setCapsLock] = useState(false);
 
   const activeRef = useRef<HTMLElement>(null);
@@ -387,18 +405,20 @@ const ActiveVerse = memo(function ActiveVerse({
       ?.setAttribute("aria-label", readCopy.verseLabel);
   }, []);
 
+  // A verse picked by its number takes the keys; one that follows the last has them already.
   useEffect(() => {
-    if (finePointer()) {
-      focusRef.current?.focus();
-    }
+    focusRef.current?.focus();
     keepVisible(activeRef.current);
-  }, []);
+  }, [verse.verse]);
 
   const handleInput = useCallback(
     (event: IInputEvent) => {
       const { feedback, row } = session.onInput(event);
-      setLines(session.lines);
-      setMiss(feedback === Feedback.Failed);
+      setTyping({
+        session,
+        lines: session.lines,
+        miss: feedback === Feedback.Failed,
+      });
       if (row != null) {
         onFinish(row);
       } else {
@@ -411,13 +431,25 @@ const ActiveVerse = memo(function ActiveVerse({
     [session, onFinish],
   );
 
+  /*
+   * Keybr gives its box the focus when the page opens, which on a phone brings no keyboard up, and a box that has the
+   * focus does not ask for the keyboard again. So a finger takes the focus away and gives it back.
+   */
+  const handleClick = useCallback(() => {
+    if (!finePointer()) {
+      focusRef.current?.blur();
+    }
+    focusRef.current?.focus();
+    setTapped(true);
+  }, []);
+
   const handleFocus = useCallback(() => {
     setCapsLock(ModifierState.capsLock);
     requestAnimationFrame(() => keepVisible(activeRef.current));
   }, []);
 
   const handleBlur = useCallback(() => {
-    setMiss(false);
+    setTyping((prev) => (prev.miss ? { ...prev, miss: false } : prev));
   }, []);
 
   const syncCapsLock = useCallback(() => {
@@ -430,18 +462,29 @@ const ActiveVerse = memo(function ActiveVerse({
       className={clsx("gt-v gt-v--now", styles.activeSection)}
       aria-label={readCopy.verseNumber(verse.verse)}
       data-gt-active-verse={verse.verse}
+      style={{ "--gt-verse": `"${verse.verse}"` } as CSSProperties}
+      // A press on the screen must not take the focus out of it: Keybr then draws the text anew and the click is lost.
+      onMouseDown={preventBlur}
+      onClick={handleClick}
     >
       <TypingScreen
         verse={true}
         miss={miss}
         meta={[
           <>
-            <span className="gt-vnum">
+            <b>
               {info.name} {chapter}:{verse.verse}
-            </span>{" "}
+            </b>{" "}
             · You are here
           </>,
-          versesTypedText,
+          <>
+            <span className={clsx(!tapped && "gt-only-desk")}>
+              {versesTypedText}
+            </span>
+            {!tapped && (
+              <span className="gt-only-phone">{readCopy.tapToType}</span>
+            )}
+          </>,
         ]}
       >
         <TextArea
@@ -460,7 +503,7 @@ const ActiveVerse = memo(function ActiveVerse({
   );
 });
 
-const preventBlur = (event: MouseEvent<HTMLButtonElement>) => {
+const preventBlur = (event: MouseEvent) => {
   event.preventDefault();
 };
 

@@ -263,6 +263,156 @@ test("Learn's offer links to the next untyped verse of John", async () => {
   equal(link.getAttribute("href"), "/read/john/2");
 });
 
+/*
+ * One box for a whole chapter: when it goes away, a phone closes its keyboard. 2 John is nobody else's book here.
+ */
+
+type Screen = ReturnType<typeof app>;
+
+const activeVerse = (r: Screen): string | null =>
+  r.container
+    .querySelector("[data-gt-active-verse]")
+    ?.getAttribute("data-gt-active-verse") ?? null;
+
+/** Keystrokes 90 ms apart, each later than any before it. */
+let clock = 1_000_000;
+function type(box: Element, text: string): void {
+  for (const char of text) {
+    clock += 90;
+    const event = new InputEvent("input", {
+      inputType: "insertText",
+      data: char,
+    });
+    Object.defineProperty(event, "timeStamp", { value: clock });
+    act(() => {
+      fireEvent(box, event);
+    });
+  }
+}
+
+/** The letters of the verse on the screen that carry any mark, right or wrong. */
+const marked = (r: Screen): string =>
+  [...r.container.querySelectorAll("[data-gt-active-verse] [dir] span")]
+    .filter((e) =>
+      /--textinput--(hit|miss)/.test(e.getAttribute("style") ?? ""),
+    )
+    .map((e) => e.textContent)
+    .join("");
+
+const verseLength = (r: Screen): number =>
+  r.container.querySelector("[data-gt-active-verse] [dir]")!.textContent!
+    .length;
+
+const missed = (r: Screen): boolean =>
+  r.container.querySelector("[data-gt-miss]") != null;
+
+const rowsOf2John = (): VerseRow[] =>
+  readProgress.rows("bsb").filter((x) => x.book === "2-john");
+
+test("the box stays from one verse to the next, and the next verse starts clean", async () => {
+  const [[one, two]] = (await loadBook(Pack.BSB, "2-john")).chapters;
+  const r = app("/read/2-john/1");
+  const box = await r.findByRole("textbox", { name: "Verse" });
+  act(() => {
+    box.focus();
+  });
+  let blurs = 0;
+  box.addEventListener("blur", () => {
+    blurs += 1;
+  });
+
+  type(box, one.slice(0, -1));
+  type(box, "#"); // The wrong key, on the very last letter.
+  isTrue(missed(r));
+  isTrue(marked(r).length > 0);
+  type(box, one.slice(-1));
+
+  equal(activeVerse(r), "2");
+  isTrue(r.getByRole("textbox", { name: "Verse" }) === box);
+  isTrue(document.activeElement === box);
+  equal(blurs, 0);
+  equal(verseLength(r), two.length);
+  equal(marked(r), "");
+  equal(missed(r), false);
+
+  equal(rowsOf2John().length, 1);
+  equal(rowsOf2John()[0].verse, 1);
+  isTrue(rowsOf2John()[0].accuracy < 1);
+
+  // The second verse goes into the same box, and its numbers are its own.
+  type(box, two);
+  equal(activeVerse(r), "3");
+  isTrue(document.activeElement === box);
+  const second = rowsOf2John().find(({ verse }) => verse === 2)!;
+  equal(second.accuracy, 1);
+  isTrue(Math.abs(second.speed - 60_000 / 90) < 20);
+});
+
+test("a verse picked by its number starts clean in the same box", async () => {
+  const [verses] = (await loadBook(Pack.BSB, "2-john")).chapters;
+  const r = app("/read/2-john/1");
+  const box = await r.findByRole("textbox", { name: "Verse" });
+  equal(activeVerse(r), "3");
+  type(box, verses[2].slice(0, 5));
+  type(box, "#");
+  equal(marked(r).length, 5);
+  isTrue(missed(r));
+
+  act(() => {
+    fireEvent.click(r.getByRole("button", { name: "Type verse 7" }));
+  });
+  equal(activeVerse(r), "7");
+  isTrue(r.getByRole("textbox", { name: "Verse" }) === box);
+  isTrue(document.activeElement === box);
+  equal(marked(r), "");
+  equal(missed(r), false);
+  equal(verseLength(r), verses[6].length);
+
+  // What was typed of verse 3 is gone, and was not saved.
+  act(() => {
+    fireEvent.click(r.getByRole("button", { name: "Type verse 3" }));
+  });
+  equal(activeVerse(r), "3");
+  equal(marked(r), "");
+  equal(rowsOf2John().length, 2);
+});
+
+test("the box steps over a verse the translation leaves out", async () => {
+  const john = await loadBook(Pack.BSB, "john");
+  const r = app("/read/john/5");
+  await r.findByRole("textbox", { name: "Verse" });
+  act(() => {
+    fireEvent.click(r.getByRole("button", { name: "Type verse 3" }));
+  });
+  equal(activeVerse(r), "3");
+  const box = r.getByRole("textbox", { name: "Verse" });
+  type(box, john.chapters[4][2]);
+  equal(activeVerse(r), "5");
+  isTrue(r.getByRole("textbox", { name: "Verse" }) === box);
+  isTrue(document.activeElement === box);
+});
+
+test("the last verse takes the box away, and picking a verse brings one back", async () => {
+  const [verses] = (await loadBook(Pack.BSB, "2-john")).chapters;
+  for (let v = 3; v < verses.length; v++) {
+    readProgress.record({ ...row(1, v), book: "2-john" });
+  }
+  const r = app("/read/2-john/1");
+  const box = await r.findByRole("textbox", { name: "Verse" });
+  equal(activeVerse(r), String(verses.length));
+  type(box, verses.at(-1)!);
+  includes(r.getByRole("status").textContent!, "2 John 1 is done.");
+  isNull(r.queryByRole("textbox", { name: "Verse" }));
+  equal(rowsOf2John().length, verses.length);
+
+  act(() => {
+    fireEvent.click(r.getByRole("button", { name: "Type verse 1" }));
+  });
+  equal(activeVerse(r), "1");
+  equal(marked(r), "");
+  isNotNull(r.getByRole("textbox", { name: "Verse" }));
+});
+
 test.after(async () => {
   await readProgress.settled();
   await new IdbReadRows().clear();
