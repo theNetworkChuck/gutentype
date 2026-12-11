@@ -114,3 +114,32 @@ test("GET /read/nope and GET /multiplayer return 404 with Cache-Control: private
   equal(multiplayer.headers.get("Cache-Control"), "private, no-store");
   await multiplayer.body.text();
 });
+
+test("GET /nope from a caller that refuses text/html falls through to plain-text 404", async () => {
+  const request = startApp(context.get(Application, kMain));
+  for (const accept of [
+    "text/html;q=0",
+    "text/html; q=0.000, */*",
+    "application/json, TEXT/HTML ; Q=0",
+  ]) {
+    const res = await request.GET("/nope").header("Accept", accept).send();
+    equal(res.status, 404);
+    match(res.headers.get("Content-Type") ?? "", /text\/plain/i, accept);
+    const body = await res.body.text();
+    ok(!body.includes("<!DOCTYPE html>"), body);
+  }
+});
+
+test("GET /nope from a caller that would rather not have text/html still gets the page", async () => {
+  const request = startApp(context.get(Application, kMain));
+  for (const accept of [
+    "text/html;q=0.1",
+    "text/html;q=0.001, text/plain",
+    "text/plain;q=0, text/html",
+  ]) {
+    const res = await request.GET("/nope").header("Accept", accept).send();
+    equal(res.status, 404);
+    match(res.headers.get("Content-Type") ?? "", /text\/html/i, accept);
+    await res.body.text();
+  }
+});
