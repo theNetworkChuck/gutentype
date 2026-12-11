@@ -25,7 +25,7 @@ import { useEffect, useRef, useState } from "react";
 
 /*
  * Swapped in for Keybr's page-typing-test/lib/components/TestScreen.tsx: the same test, with the wrong-key mark and, on a
- * narrow window, shorter lines (Keybr's 55 letters need 900 pixels).
+ * narrow window, shorter lines (Keybr's 55 letters need 900 pixels), which break if the window gets narrower still.
  */
 export function TestScreen() {
   return (
@@ -77,7 +77,7 @@ function Controller({
             focusRef={focusRef}
             settings={settings.textDisplay}
             lines={lines}
-            wrap={false}
+            wrap={true}
             onFocus={() => {
               generator.reset(mark);
               const session = nextTest(settings, generator);

@@ -159,3 +159,39 @@ test("a text the page takes its width from is not held", ({ mock }) => {
 
   r.unmount();
 });
+
+test("the caret goes with its letter when the window changes the text", ({
+  mock,
+}) => {
+  let resized: ResizeObserverCallback = () => {};
+  mock.property(
+    globalThis,
+    "ResizeObserver",
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        resized = callback;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  let top = 0;
+  mock.getter(HTMLElement.prototype, "offsetTop", () => top);
+
+  const r = render(word(0));
+  const caret = r.container.querySelector<HTMLElement>(
+    'span[style*="position: absolute"]',
+  );
+  isNotNull(caret);
+  equal(caret.style.top, "0px");
+
+  // A narrower window breaks the line, and the letter is in its second row.
+  top = 46;
+  const borderBoxSize = [{ blockSize: 92, inlineSize: 500 }];
+  resized([{ borderBoxSize } as any], {} as any);
+
+  equal(caret.style.top, "46px");
+
+  r.unmount();
+});
