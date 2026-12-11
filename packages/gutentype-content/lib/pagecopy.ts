@@ -23,7 +23,7 @@ export const privacyCopy: {
         "A cookie named prefs remembers your color theme. It holds no identifier.",
         "When you finish a book, and when you pass your tenth Learn lesson, the browser sends one anonymous count to our server.",
         "After each Learn lesson, signed in or not, the browser also sends one anonymous count of that lesson's speed and accuracy, rounded down to the nearest 5 words per minute and the nearest whole percent (for example, 40 wpm and 96%). The Profile page compares your speed and accuracy with these counts from the last 90 days.",
-        "Each of these requests carries only the counter's name: no cookie, no id, not the text you typed, nothing else. We keep a daily total per counter and do not record the address it came from. The daily totals are kept with no end date; with no id and no address in them, they cannot be traced back to you. These counts are the only thing that leaves a signed-out browser.",
+        "Each of these requests carries only the counter's name: no cookie, no id, not the text you typed, nothing else. We keep a daily total per counter and do not record the address it came from. The daily totals are kept with no end date; with no id and no address in them, they cannot be traced back to you. These counts and Cloudflare's page counts, described below, are the only things that leave a signed-out browser.",
       ],
     },
     {
@@ -54,9 +54,10 @@ export const privacyCopy: {
       ],
     },
     {
-      heading: "No trackers",
+      heading: "Ads and analytics",
       paragraphs: [
-        "There are no ads, no analytics and no third-party scripts on this site. Pages load only from this site and Cloudflare, which serves it.",
+        "There are no ads on this site. Cloudflare, which serves it, counts visits for us with a small script called Cloudflare Web Analytics. It tells us which pages are opened and how fast they load, what site you came from, your country, and your kind of browser, device and operating system. Cloudflare says it uses no cookies and does not identify you.",
+        "That script does not run on the page a sign-in link opens. Everything else on a page loads only from this site.",
       ],
     },
   ],
