@@ -15,6 +15,12 @@ export const GutentypePaths = {
   learn: "/learn",
 } as const;
 
+/**
+ * Which drawing of the share picture an address means: the picture is served as unchanging for a year, so the address
+ * changes when the drawing does. The server draws the same picture whatever it says.
+ */
+export const sharePictureVersion = "ink";
+
 export const readBookPath = (book: string) => `/read/${book}`;
 export const readChapterPath = (book: string, chapter: number) =>
   `/read/${book}/${chapter}`;

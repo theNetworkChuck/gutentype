@@ -1,5 +1,5 @@
 import { donateCopy } from "@gutentype/content";
-import { BandAside, PageName } from "@gutentype/ink";
+import { PageName } from "@gutentype/ink";
 import { clsx } from "clsx";
 import * as styles from "./pages.module.less";
 
@@ -14,9 +14,6 @@ export function DonatePage() {
     <div className="gt-wrap gt-main">
       <article className={clsx("gt-stack", styles.page)} data-gt="page">
         <PageName>{donateCopy.title}</PageName>
-        <BandAside>
-          <p>{lead}</p>
-        </BandAside>
         <section className={clsx("gt-card", styles.section)}>
           <p className="gt-lead">{lead}</p>
           {rest.map((text) => (

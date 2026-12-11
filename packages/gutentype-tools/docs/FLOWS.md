@@ -208,7 +208,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read`
 - **Reached by:** Press Read in the nav.
 - **A person can:** See all 66 books, John first, each with its chapters done, and open one.
-- **Proof:** 66 books; John says 1 of 21 chapters done, 3 John is done, and the translation is named.
+- **Proof:** 66 books across Old and New Testament shelves; John leads in the top card with 1 of 21 chapters done, 3 John is done, and the translation is named.
 - **Capture:** `read-index-1440.png`, `read-index-390.png`
 
 ### book
@@ -251,6 +251,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Verse 3 is typed with its speed, and verse 5 is current, before and after the reload.
 - **Capture:** `chapter-resume-1440.png`, `chapter-resume-390.png`
 
+### chapter-touch
+
+- **Address:** `/read/john/5`
+- **Reached by:** On a phone or a tablet, tap the current verse and type it to its end, then tap another verse's number.
+- **A person can:** Type verse after verse with the on-screen keyboard up: one tap is enough for the chapter.
+- **Proof:** The box that takes the keys is the same one all along and never loses them, for a phone closes its keyboard when that box goes away. Each next verse starts with no letter marked.
+- **Capture:** `chapter-touch-1440.png`, `chapter-touch-390.png`
+
 ### chapter-paused
 
 - **Address:** `/read/john/5`
@@ -280,7 +288,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/3-john`
 - **Reached by:** Open a finished book.
 - **A person can:** See its card, download the card as a picture, copy or read its link.
-- **Proof:** Download image saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's five fields.
+- **Proof:** Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's five fields.
 - **Capture:** `book-finished-1440.png`, `book-finished-390.png`
 
 ### book-finished-chapter
@@ -352,7 +360,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/profile`
 - **Reached by:** Press Profile in the nav, with thirty lessons behind you.
 - **A person can:** Read all-time and today's numbers, streaks, speed, per-letter charts, histograms beside other people's, the calendar; pick letters and smoothing; hide the explanations; download or delete the data.
-- **Proof:** 30 lessons, 46.0wpm top speed, and at least five charts drawn.
+- **Proof:** 30 lessons, 46.0 top speed, and at least five charts drawn.
 - **Capture:** `profile-1440.png`, `profile-390.png`
 
 ### profile-empty (new browser)
@@ -481,8 +489,8 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 - **Address:** `/nope`
 - **Reached by:** Type an address no page has.
-- **A person can:** Nothing: it is two words of plain text.
-- **Proof:** 404 and the words Not found, with no page around them.
+- **A person can:** Start over from the home page.
+- **Proof:** 404 with the server's error page in HTML for a browser, and 404 plain text for bare fetch.
 - **Capture:** `unknown-address-1440.png`, `unknown-address-390.png`
 
 ### not-found-in-app (new browser)

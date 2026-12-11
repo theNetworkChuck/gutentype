@@ -13,6 +13,7 @@ import {
   privacyCopy,
   readBookPath,
   readChapterPath,
+  sharePictureVersion,
   siteName,
   tagline,
   translationLabel,
@@ -644,7 +645,7 @@ const share: Page = {
     const card = shareCard(ctx);
     const lines = shareLines(card);
     const canonicalUrl = ctx.container.get<string>("canonicalUrl");
-    const image = `${String(new URL("/share.png", canonicalUrl))}?${card.query}`;
+    const image = `${String(new URL("/share.png", canonicalUrl))}?${card.query}&v=${sharePictureVersion}`;
     return {
       title: `${lines.book} finished`,
       noindex: true,
@@ -670,7 +671,7 @@ const share: Page = {
           <section className="gt-stack" data-gt="share">
             <div className="gt-head">
               <h2 className="gt-h2">You finished {lines.book}</h2>
-              <span className="gt-label">Book finished</span>
+              <span className="gt-label">The card you can share</span>
             </div>
             <div className="gt-share gt-screen gt-screen--box">
               <div>

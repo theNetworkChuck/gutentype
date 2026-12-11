@@ -61,22 +61,30 @@
   color: var(--ink);
   background: var(--card);
   font: 600 15px / 1 var(--mono);
+}
 
-  i {
-    position: absolute;
-    inset-inline: 4px;
-    inset-block-end: 4px;
-    block-size: 4px;
-    background: var(--dash);
+/* How sure you are of a letter, as a length: on Learn's tiles, and smaller on the tiles everywhere else. */
+.gt-lk i,
+.gt-tile-bar {
+  position: absolute;
+  inset-inline: 4px;
+  inset-block-end: 4px;
+  block-size: 4px;
+  background: var(--dash);
 
-    &::after {
-      content: "";
-      display: block;
-      inline-size: calc(var(--c, 0) * 100%);
-      block-size: 100%;
-      background: var(--accent-ink);
-    }
+  &::after {
+    content: "";
+    display: block;
+    inline-size: calc(var(--c, 0) * 100%);
+    block-size: 100%;
+    background: var(--accent-ink);
   }
+}
+
+.gt-tile-bar {
+  inset-inline: 0.15em;
+  inset-block-end: 0.15em;
+  block-size: 0.18em;
 }
 
 .gt-lk--locked {
@@ -520,11 +528,6 @@
   border: 0;
 }
 
-.gt-vnum {
-  color: var(--neon);
-  font-weight: 600;
-}
-
 /* Share card, 900 by 472 as drawn; the image route draws the same card twice the size. */
 
 .gt-share {
@@ -563,7 +566,21 @@
   text-transform: uppercase;
 }
 
+.gt-share__top {
+  align-items: flex-start;
+
+  /* The card is one drawing at every size, so its top line shrinks with it. */
+  .gt-kicker {
+    font-size: 1.56cqi;
+
+    @media (max-width: 760px) {
+      font-size: 1.75cqi;
+    }
+  }
+}
+
 .gt-share__title {
+  padding-block-start: 0.06em;
   color: var(--accent);
   font: 700 15.5cqi / 0.9 var(--hand);
   letter-spacing: 3px;
@@ -589,6 +606,7 @@
   gap: 0.55cqi;
   min-inline-size: 0;
   padding: 1.2cqi 1.5cqi 1.1cqi;
+  border-color: var(--edge);
 
   b {
     font-size: 3cqi;

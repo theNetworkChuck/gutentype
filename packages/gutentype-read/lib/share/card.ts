@@ -2,6 +2,7 @@ import {
   countOnce,
   GutentypePaths,
   Pack,
+  sharePictureVersion,
   siteName,
   translationLabel,
 } from "@gutentype/content";
@@ -78,7 +79,7 @@ export function sharePath(card: ShareCard): string {
 
 /** `/share.png?…`, the same card as an image (rendered by the server for Open Graph). */
 export function sharePngPath(card: ShareCard): string {
-  return `${GutentypePaths.sharePng}?${shareQuery(card)}`;
+  return `${GutentypePaths.sharePng}?${shareQuery(card)}&v=${sharePictureVersion}`;
 }
 
 export function shareUrl(

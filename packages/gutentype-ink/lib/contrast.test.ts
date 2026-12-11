@@ -39,6 +39,8 @@ const page: readonly Pair[] = [
   ["--ink", "--slow-key-color", 4.5],
   ["--ink", "--fast-key-color", 4.5],
   ["--ink", "--effort-color", 4.5],
+  ["--accent-ink", "--slow-key-color", 3],
+  ["--accent-ink", "--fast-key-color", 3],
   // Keybr's own names.
   ["--textinput__color", "--paper", 4.5],
   ["--textinput--special__color", "--paper", 4.5],
