@@ -670,7 +670,7 @@ const share: Page = {
           <section className="gt-stack" data-gt="share">
             <div className="gt-head">
               <h2 className="gt-h2">You finished {lines.book}</h2>
-              <span className="gt-label">Book finished</span>
+              <span className="gt-label">The card you can share</span>
             </div>
             <div className="gt-share gt-screen gt-screen--box">
               <div>

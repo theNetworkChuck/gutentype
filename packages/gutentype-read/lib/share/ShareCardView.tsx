@@ -84,7 +84,7 @@ export function ShareCardView({
       aria-label={readCopy.shareTitle}
       data-gt="share-card"
     >
-      <Heading label={readCopy.shareTitle}>You finished {text.book}</Heading>
+      <Heading label={readCopy.shareLabel}>You finished {text.book}</Heading>
       <div className={styles.shareWrap}>
         <div className="gt-share gt-screen gt-screen--box">
           <div>

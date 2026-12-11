@@ -56,6 +56,7 @@ export const readCopy = {
   nextVerse: (book: string, chapter: number, verse: number) =>
     `Next verse to type: ${book} ${chapter}:${verse}`,
   shareTitle: "Book finished",
+  shareLabel: "The card you can share",
   downloadPng: "Download the card",
   downloading: "Drawing…",
   downloadFailed: "The image could not be made in this browser.",

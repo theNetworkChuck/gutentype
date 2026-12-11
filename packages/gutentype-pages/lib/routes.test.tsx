@@ -3,7 +3,12 @@
  * Keybr's switched-off pages answered by a not-found page in the browser (ISC-50, browser side).
  */
 import { test } from "node:test";
-import { activePack, Pack, translationLabel } from "@gutentype/content";
+import {
+  activePack,
+  donateCopy,
+  Pack,
+  translationLabel,
+} from "@gutentype/content";
 import { type PageInfo } from "@keybr/pages-shared";
 import { useSettings } from "@keybr/settings";
 import { fireEvent, render } from "@testing-library/react";
@@ -87,6 +92,7 @@ test("/donate says what is true now and never mentions a surplus", () => {
   const r = renderAt("/donate");
   isNotNull(r.queryByRole("heading", { name: "Donate" }));
   isNotNull(r.queryByText("Donations are not open yet."));
+  equal(r.queryAllByText(donateCopy.paragraphs[0]).length, 1);
   isTrue(!/surplus|ministr/i.test(r.container.textContent ?? ""));
   r.unmount();
 });

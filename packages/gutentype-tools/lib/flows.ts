@@ -868,7 +868,7 @@ export const flows: readonly Flow[] = [
     run: async (visit) => {
       await visit.goTo("/read/3-john");
       await visit.sees(
-        "Book finished",
+        "The card you can share",
         "3 John",
         "97% accuracy",
         "Download the card",
@@ -889,7 +889,7 @@ export const flows: readonly Flow[] = [
     proof: "The card is on the page.",
     run: async (visit) => {
       await visit.goTo("/read/3-john/1");
-      await visit.sees("3 John 1 is done.", "Book finished");
+      await visit.sees("3 John 1 is done.", "The card you can share");
     },
   },
   {
