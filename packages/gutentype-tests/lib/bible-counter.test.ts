@@ -9,7 +9,12 @@ import { Pack } from "@gutentype/content";
 import { deepEqual, equal, isNull, isTrue } from "rich-assert";
 import { read, type VerseRow } from "./read-lane.ts";
 
-const { countBible, findNextVerse } = await import("@gutentype/challenge");
+const { BibleCounter, countBible, findNextVerse, useBibleView } =
+  await import("@gutentype/challenge");
+const { leadCounters } = await import("@gutentype/tools/lib/lead-counter.ts");
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { act, renderHook } = await import("@testing-library/react");
 const { fortyDaysRows, newPersonRows } =
   await import("@gutentype/challenge/lib/fixtures.ts");
 
@@ -88,6 +93,27 @@ test("ISC-99: a new verse adds exactly 1 and a retyped verse adds 0, through Rea
   store.record(row("john", 1, 2, KJV, 4));
   equal(typed(now(), BSB), 2);
   equal(typed(now(), KJV), 2);
+});
+
+test("ISC-99: the pages' hook reads Read's own store, every pack of it, and follows it", async () => {
+  const kept = [row("john", 1, 1, BSB), row("ruth", 1, 1, KJV)];
+  const store = new read.ReadProgressStore({
+    local: {
+      read: async (pack) => kept.filter((r) => r.pack === pack),
+      put: async () => {},
+    },
+    signedIn: () => false,
+  });
+  const { result, unmount } = renderHook(() => useBibleView(store, BSB));
+  equal(result.current.pending, true);
+  await act(() => store.settled());
+  equal(result.current.pending, false);
+  equal(result.current.count.typed, 2);
+  act(() => store.record(row("john", 1, 2, KJV, 2)));
+  equal(result.current.count.typed, 3);
+  act(() => store.record(row("john", 1, 2, BSB, 3)));
+  equal(result.current.count.typed, 3);
+  unmount();
 });
 
 test("ISC-100: the same reference in two packs is one verse; two references are two", () => {
@@ -178,6 +204,50 @@ test("the by-book numbers agree with Read's own for rows of one pack", () => {
   }
 });
 
+test("the chapters of a book sum to the book, whatever translation they were typed in", () => {
+  for (const [pack] of totals) {
+    for (const count of countBible(fortyDaysRows(), pack).books) {
+      const { book, chapters } = count;
+      deepEqual(
+        chapters.map(({ chapter }) => chapter),
+        book.chapters.map((_, c) => c + 1),
+      );
+      for (const key of ["typed", "total"] as const) {
+        equal(
+          chapters.reduce((n, chapter) => n + chapter[key], 0),
+          count[key],
+          book.id,
+        );
+      }
+      equal(
+        chapters.filter(({ mark }) => mark === "done").length,
+        count.chaptersDone,
+        book.id,
+      );
+    }
+  }
+  const chapter = (pack: Pack, book: string, n: number) =>
+    countBible(fortyDaysRows(), pack).books.find((b) => b.book.id === book)!
+      .chapters[n - 1];
+  // Ruth was typed in KJV only.
+  deepEqual(chapter(BSB, "ruth", 1), {
+    chapter: 1,
+    typed: 22,
+    total: 22,
+    mark: "done",
+  });
+  deepEqual(chapter(BSB, "genesis", 13), {
+    chapter: 13,
+    typed: 10,
+    total: 18,
+    mark: "work",
+  });
+  equal(chapter(BSB, "genesis", 14).mark, "new");
+  // BSB leaves John 5:4 out.
+  equal(chapter(BSB, "john", 5).mark, "done");
+  equal(chapter(KJV, "john", 5).mark, "work");
+});
+
 test("the person 40 days in has the numbers the fixture promises", () => {
   const marks = (pack: Pack, mark: string) =>
     countBible(fortyDaysRows(), pack)
@@ -236,4 +306,21 @@ test("ISC-102: a finished chapter goes on to the book's next open chapter, then 
     ]),
     "continue john 1:1",
   );
+});
+
+test("the counter that lead-counter-fits measures in Chrome is the one the pages draw", () => {
+  const lead = (rows: readonly VerseRow[], pack: Pack) => {
+    const view = {
+      count: countBible(rows, pack),
+      next: findNextVerse(rows, pack),
+      pending: false,
+    };
+    return renderToStaticMarkup(createElement(BibleCounter, { view })).replace(
+      / data-[a-z]+="[^"]*"/g,
+      "",
+    );
+  };
+  equal(lead(newPersonRows(), BSB), leadCounters["a new person"]);
+  equal(lead(fortyDaysRows(), BSB), leadCounters["40 days in"]);
+  equal(lead(everyVerse(KJV), KJV), leadCounters["all of KJV"]);
 });

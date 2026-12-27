@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Browser, type Page } from "./browser.ts";
 import { frontFlows } from "./front-flows.ts";
+import { leadCounterFlows } from "./lead-counter.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
 import { typingFlows } from "./typing-line.ts";
@@ -1337,6 +1338,7 @@ export const flows: readonly Flow[] = [
     },
   },
   ...typingFlows,
+  ...leadCounterFlows,
 ];
 
 export type Outcome = {
