@@ -9,6 +9,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { Application } from "@fastr/core";
+import { purgeUser, takeMail } from "@gutentype/server";
 import { DataDir } from "@keybr/config";
 import { User } from "@keybr/database";
 import { Model } from "objection";
@@ -184,4 +185,24 @@ test("a signed-out request cannot delete an account", async () => {
   const request = startApp(context.get(Application, kMain));
   equal((await request.DELETE("/_/account").send()).status, 403);
   ok(await User.findByEmail("user1@keybr.com"));
+});
+
+test("the counts of a person's sign-in emails go with the account, whatever their day; another person's stay", async () => {
+  const dataDir = context.get(DataDir);
+  const now = Date.UTC(2026, 0, 1, 12);
+  const user = await User.login("leaving@example.com");
+  await User.login("staying@example.com");
+  for (const day of [0, 1]) {
+    for (const email of ["leaving@example.com", "staying@example.com"]) {
+      await takeMail(dataDir, email, "192.0.2.1", {
+        now: now + day * 86_400_000,
+      });
+    }
+  }
+  const counts = async () =>
+    (await Model.knex()("gutentype_counter").where("name", "like", "hash:%"))
+      .length;
+  equal(await counts(), 4);
+  await purgeUser(dataDir, user);
+  equal(await counts(), 2);
 });
