@@ -85,9 +85,11 @@ export class DaysStore {
   #bound: { readonly id: string | null; readonly done: Promise<void> } | null =
     null;
   #left = false;
+  #unsubscribe: (() => void) | null = null;
   #loaded: Promise<void> | null = null;
   #syncing: Promise<void> | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
+  #refresh: ReturnType<typeof setTimeout> | null = null;
 
   constructor({
     local = new IdbDays(),
@@ -116,10 +118,17 @@ export class DaysStore {
   load(): Promise<void> {
     return (this.#loaded ??= (async () => {
       // Another tab, local midnight, and both days of a lesson typed across it.
-      this.#local.subscribe(() => {
-        void this.#read().then(() => {
-          this.#sendSoon();
-        });
+      this.#unsubscribe = this.#local.subscribe(() => {
+        // Every keystroke of Read says so, and `add` has shown its own day already: read them all now and then.
+        this.#refresh ??= setTimeout(
+          () => {
+            this.#refresh = null;
+            void this.#read().then(() => {
+              this.#sendSoon();
+            });
+          },
+          Math.min(250, this.#sendEveryMs),
+        );
       });
       await this.#bind();
       await this.sync();
@@ -187,6 +196,15 @@ export class DaysStore {
     this.#left = true;
     this.#theirs = new Map();
     await this.#bind();
+  }
+
+  /** Stops listening and waiting. The page's own store lives as long as the page; a test closes the ones it makes. */
+  close(): void {
+    this.#unsubscribe?.();
+    this.#unsubscribe = null;
+    this.#stopTimer();
+    if (this.#refresh != null) clearTimeout(this.#refresh);
+    this.#refresh = null;
   }
 
   #who(): DaysAccount | null {

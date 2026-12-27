@@ -2,7 +2,7 @@
  * ISC-112, browser side: the goal, the day records and the streak read the same in a second browser, by way of a
  * stand-in for the account that merges as the server does. ISC-131: nothing is sent before the sentence is agreed to.
  */
-import { mock, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import { deepEqual, equal, isFalse, isTrue } from "rich-assert";
 import { type DayRecord } from "../daily/contract.ts";
 import { localDate } from "../daily/dates.ts";
@@ -52,6 +52,11 @@ function fakeStorage(): Storage {
   } as Storage;
 }
 
+const open: DaysStore[] = [];
+afterEach(() => {
+  for (const store of open.splice(0)) store.close();
+});
+
 async function browser(
   remote: Account,
   {
@@ -59,7 +64,9 @@ async function browser(
     agreement = agreed(),
     account = { id: "u1", goal: 30 },
     storage = new IDBFactory(),
+    sendEveryMs = 5,
   }: {
+    sendEveryMs?: number;
     days?: DayRecord[];
     storage?: IDBFactory;
     agreement?: Agreement;
@@ -67,13 +74,15 @@ async function browser(
   } = {},
 ) {
   if (days.length > 0) await new IdbDays(storage).put(days); // Typed signed out.
-  return new DaysStore({
+  const store = new DaysStore({
     local: new IdbDays(storage),
     remote,
     agreement,
     account: () => account,
-    sendEveryMs: 5,
+    sendEveryMs,
   });
+  open.push(store);
+  return store;
 }
 
 function agreed(): Agreement {
@@ -133,10 +142,10 @@ test("a second browser shows the same days, goal and streak; overlapping days ke
 
 test("minutes typed while signed in reach the account together, not one by one", async () => {
   const remote = new Account();
-  const store = await browser(remote);
+  const store = await browser(remote, { sendEveryMs: 200 });
   await store.load();
   for (let i = 0; i < 20; i++) await store.add(6000);
-  await settle();
+  await new Promise((resolve) => setTimeout(resolve, 600));
   equal(remote.days[0].minutes, 2);
   isTrue(remote.puts.length < 20);
 });
@@ -259,6 +268,26 @@ test("the days of one account never reach another that signs in without a sign-o
   await settle();
   equal(first.puts.length, 1);
   deepEqual(second.puts, []);
+});
+
+test("a lesson typed across midnight shows and sends both days, and another view of this browser hears of it", async () => {
+  const storage = new IDBFactory();
+  const remote = new Account();
+  const store = await browser(remote, { storage });
+  const other = await browser(new Account(), { storage });
+  await store.load();
+  await other.load();
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  await store.add(5 * 60_000, midnight.getTime() + 2 * 60_000);
+  await settle();
+  const both = [
+    { date: ago(1), minutes: 3, goal: 30, met: false },
+    { date: ago(0), minutes: 2, goal: 30, met: false },
+  ];
+  deepEqual(mergeDayRecords(store.view().days, []), both);
+  deepEqual(mergeDayRecords(other.view().days, []), both);
+  deepEqual(remote.days, both);
 });
 
 test("after the account is deleted its last minutes are not sent", async () => {

@@ -3,7 +3,7 @@
  * year first, under 13 continues without an account), ISC-63 (nothing is sent before consent), ISC-24 (the delete
  * control exists), the one first-sign-in Read sync, and ISC-131 (no day is sent before the sentence is agreed to).
  */
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import { fakeAdapter } from "@fastr/fetch";
 import {
   type Agreement,
@@ -36,10 +36,15 @@ import {
 } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
 
+const open: DaysStore[] = [];
+afterEach(() => {
+  for (const store of open.splice(0)) store.close();
+});
+
 /** The days of a signed-in person, with a stand-in for the account. */
 function fakeDays(agreement: Agreement, calls: string[]) {
   const kept: DayRecord[] = [];
-  return new DaysStore({
+  const store = new DaysStore({
     local: new IdbDays(new IDBFactory()),
     remote: {
       get: async () => [...kept],
@@ -53,6 +58,8 @@ function fakeDays(agreement: Agreement, calls: string[]) {
     account: () => ({ id: "u1", goal: 30 }),
     sendEveryMs: 1,
   });
+  open.push(store);
+  return store;
 }
 
 function fakeService({ agreed = true }: { agreed?: boolean } = {}) {

@@ -3,7 +3,7 @@
  * older one sends no day record until it agrees to this one, and then two browsers read the same days.
  */
 import { deepEqual, equal, match } from "node:assert/strict";
-import { mock, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import { Application } from "@fastr/core";
 import {
   browserAgreement,
@@ -32,6 +32,11 @@ const day = (daysAgo: number, minutes: number): DayRecord => ({
   minutes,
   goal: 30,
   met: minutes >= 30,
+});
+
+const open: DaysStore[] = [];
+afterEach(() => {
+  for (const store of open.splice(0)) store.close();
 });
 
 /** A browser signed in to the account, which has agreed only if it says so. Counts what it sends. */
@@ -63,6 +68,7 @@ async function browser(days: readonly DayRecord[]) {
     account: () => account,
     sendEveryMs: 1,
   });
+  open.push(store);
   await store.load();
   return { store, sent };
 }
