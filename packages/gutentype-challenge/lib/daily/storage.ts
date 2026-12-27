@@ -178,7 +178,8 @@ function transaction(
 }
 
 /** A quota failure can prevent writes while still allowing deletion. Check
- * ownership again inside the transaction in case another tab has signed in. */
+ * ownership again inside the transaction in case another tab has signed in.
+ * Null when storage does not answer, otherwise whether there were rows to erase. */
 async function clearDurableCopy(factory: IDBFactory, owner: string | null) {
   let db: IDBDatabase | undefined;
   try {
@@ -191,7 +192,7 @@ async function clearDurableCopy(factory: IDBFactory, owner: string | null) {
     return stored.cleared;
   } catch {
     // Storage is still unavailable. Keep the page in temporary mode.
-    return false;
+    return null;
   } finally {
     db?.close();
   }
@@ -212,6 +213,12 @@ class DayStorage {
 
   constructor(private readonly factory: IDBFactory | null) {
     this.temporary = !factory;
+  }
+
+  /** Whether no row of the account is on disk any more. */
+  async erase(owner: string): Promise<boolean> {
+    if (!this.factory) return true;
+    return (await clearDurableCopy(this.factory, owner)) != null;
   }
 
   // Retry outside the page queue. Typing keeps updating the page copy even

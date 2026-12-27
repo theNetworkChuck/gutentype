@@ -44,6 +44,19 @@ function snapshot(data: DayData, owner: string | null, today: string) {
   };
 }
 
+/** Two stretches of typing in one browser, never at the same time: the minutes add up. */
+function sum(a: DayRecord, b: DayRecord): DayRecord {
+  const { date, met, ...merged } = mergeDayRecords([a], [b])[0];
+  const goal = merged.goal || Math.max(a.goal, b.goal);
+  const minutes = Math.min(maxMinutes, a.minutes + b.minutes);
+  return { date, minutes, goal, met: met || (goal > 0 && minutes >= goal) };
+}
+
+function eraseRows(data: DayData, owner: string) {
+  if (data.owner === owner) data.clear();
+  if (data.saved?.owner === owner) data.saved = undefined;
+}
+
 /** Keep one hidden account while guests use the regular, separate day rows. */
 function bind(
   data: DayData,
@@ -67,14 +80,14 @@ function bind(
   const saved = data.saved;
   data.saved = undefined;
   if (saved?.owner === owner) {
-    // Guest and account totals may overlap. Use the usual first-login merge.
+    // Guest rows began empty when this account was hidden, so nothing in them
+    // is in its own rows too. Both copies become one here, so no minute counts twice.
     for (const off of [false, true]) {
       const records = off ? data.offDays : data.days;
       for (const day of off ? saved.offDays : saved.days) {
         if (!isStoredDay(day)) continue;
         const guest = records.get(day.date);
-        const merged = guest ? mergeDayRecords([day], [guest])[0] : day;
-        data.set({ ...day, ...merged }, off);
+        data.set(guest ? { ...day, ...sum(day, guest) } : day, off);
       }
     }
     data.goal = saved.goal ?? data.goal;
@@ -99,6 +112,7 @@ export class IdbDays implements LocalDays {
   async setOwner(
     owner: string | null,
     accountGoal?: number | null,
+    unerased: readonly string[] = [],
   ): Promise<DailyState> {
     if (owner != null && (typeof owner !== "string" || !owner.trim()))
       throw new RangeError();
@@ -106,23 +120,48 @@ export class IdbDays implements LocalDays {
     const date = this.today();
     this.#owner = owner;
     const state = await this.#store.run("readwrite", null, (data) => {
+      for (const gone of unerased) eraseRows(data, gone);
       bind(data, owner, date, accountGoal);
+      this.#owner = owner; // A `follow` queued before this one may have changed it.
       return snapshot(data, owner, date);
     });
     return { ...state, temporary: this.#store.temporary };
   }
 
-  async signOut(): Promise<DailyState> {
-    const owner = this.#owner;
-    if (owner == null) return this.read();
-    this.#owner = null;
-    const state = await this.#store.run("readwrite", null, (data) => {
-      // Another tab may have changed sessions since the button was pressed.
-      if (data.owner === owner) data.clear();
-      if (data.saved?.owner === owner) data.saved = undefined;
-      return snapshot(data, null, this.today());
+  async follow(refused?: string): Promise<DailyState> {
+    const before = this.#owner;
+    const date = this.today();
+    const mode = refused == null ? "readonly" : "readwrite";
+    const state = await this.#store.run(mode, null, (data) => {
+      if (refused != null && data.owner === refused) {
+        const { goal } = data;
+        bind(data, null, date);
+        data.goal = goal;
+      }
+      // Unless `setOwner` or `signOut` was called meanwhile: that one is newer.
+      if (this.#owner === before) this.#owner = data.owner;
+      return snapshot(data, this.#owner, date);
     });
     return { ...state, temporary: this.#store.temporary };
+  }
+
+  async signOut(): Promise<DailyState> {
+    if (this.#owner != null) await this.erase(this.#owner);
+    return this.read();
+  }
+
+  async erase(
+    owner: string,
+    wanted: () => boolean = () => true,
+  ): Promise<boolean> {
+    if (this.#owner === owner) this.#owner = null;
+    let again = false;
+    await this.#store.run("readwrite", null, (data) => {
+      // Another tab may have changed sessions since the button was pressed.
+      if (!again || wanted()) eraseRows(data, owner);
+      again = true;
+    });
+    return !this.#store.temporary || this.#store.erase(owner);
   }
 
   subscribe(listener: (dates: readonly string[]) => void): () => void {
@@ -203,12 +242,11 @@ export class IdbDays implements LocalDays {
         for (const row of incoming) {
           const off = row.goal === 0;
           const have = (off ? data.offDays : data.days).get(row.date);
-          const merged = have ? mergeDayRecords([have], [row])[0] : row;
-          const checked =
-            !off && row.date === date && data.goal
-              ? updateDay(merged, date, data.goal, 0)
-              : null;
-          data.set(checked ?? merged, off);
+          const judged =
+            (!off && row.date === date && data.goal
+              ? updateDay(row, date, data.goal, 0)
+              : null) ?? row;
+          data.set(have ? mergeDayRecords([have], [judged])[0] : judged, off);
         }
       },
     );

@@ -46,14 +46,33 @@ export type LocalDays = {
    * use guest progress and keep any saved account hidden for its return.
    * A login claims guest days once, discarding a different account's days.
    * The account's known goal wins, otherwise keep the guest's choice.
+   * An account that returns after its session ran out gets the guest minutes
+   * typed since added to its own: in one browser they are never the same typing.
+   * Rows of the accounts in `erase`, left by an erase that did not succeed, go
+   * first, in the same transaction, so no page ever reads them.
    * Await before reading, typing or syncing.
    */
   setOwner(
     owner: string | null,
     accountGoal?: number | null,
+    erase?: readonly string[],
   ): Promise<DailyState>;
+  /**
+   * Bind to whoever these records belong to now, after another tab has signed
+   * in or out. `refused` is an account the server says is not the one signed in:
+   * when the records are still its own they are hidden first, as setOwner(null)
+   * does, and the page goes on as a guest with the same goal.
+   */
+  follow(refused?: string): Promise<DailyState>;
   /** Explicit Sign out only. Erase the bound account and enter guest mode. */
   signOut(): Promise<DailyState>;
+  /**
+   * As signOut, for the account named, bound, hidden or neither. False when its
+   * rows on disk could not be removed. The page then keeps trying while it is
+   * open, each time only if `wanted` still says so: the same person may have
+   * signed in again in another tab.
+   */
+  erase(owner: string, wanted?: () => boolean): Promise<boolean>;
   read(): Promise<DailyState>;
   /**
    * Learn: add(result.time, result.timeStamp). Read: add(gapMs).
@@ -63,7 +82,11 @@ export type LocalDays = {
   add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null>;
   /** Resolved setting 0..120. Recheck today only, without inventing a day. */
   setGoal(goal: number): Promise<DayRecord | null>;
-  /** Pass the account id captured before the GET. Stale responses are ignored. */
+  /**
+   * Pass the account id captured before the request. Stale responses are ignored.
+   * Today's incoming row is judged by the known goal before it is merged, as the
+   * row here has been, so the result does not depend on which side held which.
+   */
   put(days: readonly DayRecord[], owner?: string | null): Promise<void>;
   /** Local writes, other tabs and midnight. Empty dates mean refresh the view. */
   subscribe(listener: (dates: readonly LocalDate[]) => void): () => void;
