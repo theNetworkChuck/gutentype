@@ -54,7 +54,7 @@ export class IdbDays implements LocalDays {
   }
 
   subscribe(listener: (dates: readonly string[]) => void): () => void {
-    return () => {};
+    return this.#store.changes.subscribe(listener);
   }
 
   async read(): Promise<DailyState> {

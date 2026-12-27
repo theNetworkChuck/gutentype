@@ -10,10 +10,10 @@ export const maxDayRecords = 3700;
 export function isStoredDay(value: unknown): value is DayRecord {
   if (value == null || typeof value !== "object" || Array.isArray(value))
     return false;
-  const keys = Object.keys(value);
   if (
-    keys.length !== 4 ||
-    !["date", "minutes", "goal", "met"].every((key) => keys.includes(key))
+    !["date", "minutes", "goal", "met"].every((key) =>
+      Object.hasOwn(value, key),
+    )
   ) {
     return false;
   }
@@ -37,6 +37,7 @@ export const isDayRecord: DailyFunctions["isDayRecord"] = (
   isLocalDate(today) &&
   isLocalDate(firstDay) &&
   isStoredDay(value) &&
+  Object.keys(value).length === 4 &&
   value.goal > 0 &&
   value.date >= firstDay &&
   value.date <= today;
