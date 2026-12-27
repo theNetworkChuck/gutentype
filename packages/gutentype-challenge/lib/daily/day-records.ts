@@ -2,6 +2,10 @@ import { type DailyFunctions, type DayRecord } from "./contract.ts";
 import { isGoal, maxMinutes } from "./daily-goal.ts";
 import { isLocalDate } from "./dates.ts";
 
+// No historical backfill. A deployment may supply a later launch date.
+export const firstDailyDate = "2026-12-27";
+export const maxDayRecords = 3700;
+
 /** A date can be ahead of the local clock after travelling west. Keep it on disk. */
 export function isStoredDay(value: unknown): value is DayRecord {
   if (value == null || typeof value !== "object" || Array.isArray(value))
@@ -28,20 +32,30 @@ export function isStoredDay(value: unknown): value is DayRecord {
 export const isDayRecord: DailyFunctions["isDayRecord"] = (
   value,
   today,
+  firstDay = firstDailyDate,
 ): value is DayRecord =>
   isLocalDate(today) &&
+  isLocalDate(firstDay) &&
   isStoredDay(value) &&
   value.goal > 0 &&
+  value.date >= firstDay &&
   value.date <= today;
 
 export const isDayRecordBatch: DailyFunctions["isDayRecordBatch"] = (
   value,
   today,
+  firstDay = firstDailyDate,
 ): value is DayRecord[] => {
-  if (!Array.isArray(value) || !isLocalDate(today)) return false;
+  if (
+    !Array.isArray(value) ||
+    value.length > maxDayRecords ||
+    !isLocalDate(today) ||
+    !isLocalDate(firstDay)
+  )
+    return false;
   const dates = new Set<string>();
   for (const day of value) {
-    if (!isDayRecord(day, today) || dates.has(day.date)) return false;
+    if (!isDayRecord(day, today, firstDay) || dates.has(day.date)) return false;
     dates.add(day.date);
   }
   return true;

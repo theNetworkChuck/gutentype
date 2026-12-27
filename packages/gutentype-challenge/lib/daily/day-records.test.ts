@@ -12,15 +12,15 @@ import {
 } from "./index.ts";
 
 const empty = { goal: null, days: [], owner: null, temporary: false };
-const today = "2024-03-01";
+const today = "2028-03-01";
 const earlier = Object.freeze({
-  date: "2024-02-28",
+  date: "2028-02-28",
   goal: 30,
   minutes: 10,
   met: false,
 });
 const earned = Object.freeze({
-  date: "2024-02-29",
+  date: "2028-02-29",
   goal: 5,
   minutes: 5,
   met: true,
@@ -65,14 +65,14 @@ test("the server accepts both limits, fractional minutes, and a previously met d
 
 test("reject malformed, impossible and future dates and fail closed on a bad cutoff", () => {
   for (const date of [
-    "2023-02-29",
-    "2024-02-30",
-    "2024-13-01",
-    "2024-02-00",
-    "2024-3-1",
+    "2027-02-29",
+    "2028-02-30",
+    "2028-13-01",
+    "2028-02-00",
+    "2028-3-1",
     "0000-01-01",
-    "2024-03-02",
-    "2024-02-29T00:00:00Z",
+    "2028-03-02",
+    "2028-02-29T00:00:00Z",
     "",
     null,
     0,
@@ -113,7 +113,7 @@ test("a duplicate date or one invalid row rejects the entire submission", () => 
     [earlier, null],
     [earlier, { ...earned, goal: 0 }],
     [earlier, { ...later, minutes: 1441 }],
-    [earlier, { ...later, date: "2024-03-02" }],
+    [earlier, { ...later, date: "2028-03-02" }],
     Array(1),
   ]) {
     equal(isDayRecordBatch(invalid, today), false);
@@ -244,7 +244,7 @@ for (const storage of ["IndexedDB", "memory"]) {
     await store.put([earlier, { ...earlier, date: today }]);
     const active = await store.read();
     equal(dailyGoal(active.days, active.goal, date).met, true);
-    date = "2024-03-02";
+    date = "2028-03-02";
     const { days, goal } = await store.read();
     deepStrictEqual(streak(days, goal, date), {
       current: 1,
@@ -315,14 +315,14 @@ test("never chosen differs from an explicit 30 even after reopening", async () =
 test("a lesson straddling local midnight earns yesterday and starts today", async () => {
   const store = new IdbDays(new IDBFactory(), () => today);
   await store.setGoal(30);
-  const end = new Date(2024, 2, 1, 0, 0, 5).getTime();
+  const end = new Date(2028, 2, 1, 0, 0, 5).getTime();
   await store.add(29.5 * 60_000, end - 50_000);
   const last = await store.add(50_000, end);
   const after = { date: today, minutes: 5 / 60, goal: 30, met: false };
   deepStrictEqual(last, after);
   const { days, goal } = await store.read();
   deepStrictEqual(days, [
-    { date: "2024-02-29", minutes: 30.25, goal: 30, met: true },
+    { date: "2028-02-29", minutes: 30.25, goal: 30, met: true },
     after,
   ]);
   equal(streak(days, goal, today).current, 1);
@@ -331,8 +331,8 @@ test("a lesson straddling local midnight earns yesterday and starts today", asyn
 test("an exact midnight end credits only the previous local date", async () => {
   const store = new IdbDays(new IDBFactory(), () => today);
   await store.setGoal(10);
-  const midnight = new Date(2024, 2, 1).getTime();
-  equal((await store.add(600_000, midnight))!.date, "2024-02-29");
+  const midnight = new Date(2028, 2, 1).getTime();
+  equal((await store.add(600_000, midnight))!.date, "2028-02-29");
   equal((await store.read()).days.length, 1);
   await rejects(store.add(1, NaN), RangeError);
 });
@@ -347,4 +347,35 @@ test("raising the goal after a win saves tomorrow's target separately", async ()
   equal(goal, 60);
   equal(dailyGoal(days, goal, today).goal, 7);
   equal(streak(days, goal, today).total, 1);
+});
+
+test("server dates begin on the configurable ship day, never in year one", () => {
+  const floor = "2026-12-27";
+  const first = { ...earlier, date: floor };
+  const prior = { ...earlier, date: "2026-12-26" };
+  equal(isDayRecord({ ...earlier, date: "0001-01-01" }, today), false);
+  equal(isDayRecord(prior, today), false);
+  equal(isDayRecord(first, today), true);
+  equal(isDayRecordBatch([prior, first], today), false);
+  equal(isDayRecordBatch([first], today, "2026-12-28"), false);
+  equal(isDayRecordBatch([prior, first], today, prior.date), true);
+  equal(isDayRecord(first, today, "2026-02-30"), false);
+  equal(isDayRecordBatch([], today, ""), false);
+});
+
+test("an oversized batch is refused before inspecting even its first row", () => {
+  const rows = Array.from({ length: 3700 }, (_, i) => ({
+    ...earlier,
+    date: new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10),
+  }));
+  equal(isDayRecordBatch(rows, "2038-01-01"), true);
+  for (const size of [3701, 739978]) {
+    const tooMany = new Array(size);
+    Object.defineProperty(tooMany, 0, {
+      get() {
+        throw new Error("walked an oversized batch");
+      },
+    });
+    equal(isDayRecordBatch(tooMany, "2038-01-01"), false);
+  }
 });
