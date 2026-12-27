@@ -105,37 +105,21 @@
   outline-offset: 1px;
 }
 
-/* Static text and replays use the fallback single and double underlines. */
-
 span[style*="--textinput--hit__color"] {
-  text-decoration: var(--gt-hit-decoration, underline 2px);
-  text-decoration-skip-ink: none;
-  text-underline-offset: 0.24em;
+  text-decoration: none;
 }
 
 span[style*="--textinput--miss__color"]:not([style*="background"]) {
-  text-decoration: var(--gt-miss-decoration, underline double 2px);
+  text-decoration: underline solid 2px;
   text-decoration-color: var(--textinput--miss__line, currentColor);
   text-decoration-skip-ink: none;
-  text-underline-offset: var(--gt-miss-offset, 0.2em);
+  text-underline-offset: 0.24em;
 }
 
 span[style*="--textinput--miss__color"][style*="background"] {
   color: var(--on-dark) !important;
   background-color: var(--hot) !important;
   text-decoration: line-through 2px;
-}
-
-/* TextEvents stays in place when a pause removes the cursor wrapper.
- * Inherit these values. Matching descendant spans here made Chrome
- * recalculate styles for the whole on-screen keyboard on every key. */
-div:has(> textarea) ~ div {
-  --textinput--hit__color: var(--syntax-comment);
-  --textinput--miss__color: var(--syntax-comment);
-  --textinput-cursor__background-color: var(--screen-hi);
-  --gt-hit-decoration: none;
-  --gt-miss-decoration: underline solid 2px;
-  --gt-miss-offset: 0.24em;
 }
 
 /*

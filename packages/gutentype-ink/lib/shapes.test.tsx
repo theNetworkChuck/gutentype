@@ -86,12 +86,16 @@ test("the stylesheet gives each selector a shape", () => {
     "utf-8",
   ).replace(/\s+/g, " ");
   for (const [selector, shape] of [
-    [errorMarkSelectors.miss, "underline double"],
-    [errorMarkSelectors.garbage, "line-through"],
+    ['span[style*="--textinput--hit__color"]', "none"],
+    [errorMarkSelectors.miss, "underline solid 2px"],
+    [errorMarkSelectors.garbage, "line-through 2px"],
   ] as const) {
     const at = less.indexOf(`${selector} {`);
     isTrue(at >= 0, selector);
     const block = less.slice(at, less.indexOf("}", at));
-    isTrue(block.includes(shape), `${selector} -> ${shape}`);
+    equal(block.match(/text-decoration: ([^;]+);/)?.[1], shape, selector);
+    if (selector === errorMarkSelectors.miss) {
+      isTrue(block.includes("text-underline-offset: 0.24em;"));
+    }
   }
 });
