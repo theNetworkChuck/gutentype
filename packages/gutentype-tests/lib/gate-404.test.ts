@@ -139,6 +139,16 @@ test("GET /nope from a caller that refuses text/html falls through to plain-text
     "text/html;q=",
     "text/html;q=.",
     "text/html;q=high",
+    // A weight is 0 to 1, with three decimals at most.
+    "text/html;q=0.0.0, application/json",
+    "text/html;q=0.5.1",
+    "text/html;q=1.0.0",
+    "text/html;q=1.001",
+    "text/html;q=2",
+    "text/html;q=10",
+    "text/html;q=00.5",
+    "text/html;q=0.0001",
+    "text/html;q=0.",
   ]) {
     const res = await request.GET("/nope").header("Accept", accept).send();
     equal(res.status, 404);
@@ -155,6 +165,9 @@ test("GET /nope from a caller that would rather not have text/html still gets th
     "text/html;q=0.001, text/plain",
     "text/plain;q=0, text/html",
     "text/html ; Q = 1.000",
+    "text/html;q=1",
+    "text/html;q=1.",
+    "text/html;q=0.999",
     "text/plain ,Text/Html",
     'text/plain;of="a, b", text/html',
     "text/html;level=1;q=0, text/html",
