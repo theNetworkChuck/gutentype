@@ -118,8 +118,9 @@ export function ShareCardView({
           </div>
         </div>
       </div>
-      <p className={clsx("gt-hint", styles.shareSummary)}>
+      <p className={clsx("gt-hint", styles.shareSummary)} data-gt="share-words">
         {text.book} · {text.speed} · {text.accuracy} · {text.date}
+        {text.standing != null && ` · ${text.standing}`}
       </p>
       <div className={styles.actions}>
         <button

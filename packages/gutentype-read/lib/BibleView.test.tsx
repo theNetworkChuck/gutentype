@@ -233,8 +233,17 @@ test("the share page shows the standing, and an older link's card without it", (
     find(now, '[data-gt="share-standing"]').textContent,
     "1,872 of 31,086 verses of the Bible typed",
   );
+  // The card shrinks with a phone's screen; the words under it stay the page's own size.
+  equal(
+    find(now, '[data-gt="share-words"]').textContent,
+    "John · 61 wpm · 97% accuracy · November 2, 2026 · 1,872 of 31,086 verses of the Bible typed",
+  );
   cleanup();
   const before = app(old);
+  equal(
+    find(before, '[data-gt="share-words"]').textContent,
+    "John · 61 wpm · 97% accuracy · November 2, 2026",
+  );
   includes(find(before, '[data-gt="share-card"]').textContent!, "61 wpm");
   isNull(find(before, '[data-gt="share-standing"]'));
 });
