@@ -55,3 +55,43 @@ test("goTo says at once why a page could not be opened", async ({ mock }) => {
   mock.timers.tick(30_000); // Nobody waits for the load event any more.
   await new Promise((resolve) => setImmediate(resolve));
 });
+
+test("goTo another place in the same page waits for no load", async ({
+  mock,
+}) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const { page, calls } = makePage();
+  const going = page.goTo("http://localhost/#there");
+  calls[0].answer({ frameId: "f" }); // No `loaderId`: the browser loads nothing.
+  await new Promise((resolve) => setImmediate(resolve));
+  deepEqual(
+    calls.map(({ method }) => method),
+    ["Page.navigate", "Runtime.evaluate"],
+  );
+  calls[1].answer({ result: { value: true } });
+  await going;
+  mock.timers.tick(30_000);
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+for (const [name, open, answer] of [
+  [
+    "goTo",
+    (page: Page) => page.goTo("http://localhost/"),
+    { frameId: "f", loaderId: "l" },
+  ],
+  ["reload", (page: Page) => page.reload(), {}],
+] as const) {
+  test(`${name} that was answered still waits for the load`, async ({
+    mock,
+  }) => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const { page, calls } = makePage();
+    const failed = rejects(() => open(page), /did not happen in 30 seconds/);
+    calls[0].answer(answer);
+    await new Promise((resolve) => setImmediate(resolve));
+    deepEqual(calls.length, 1);
+    mock.timers.tick(30_000);
+    await failed;
+  });
+}

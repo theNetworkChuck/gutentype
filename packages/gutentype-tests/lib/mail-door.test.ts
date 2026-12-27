@@ -18,7 +18,7 @@ import {
   mailPerDay,
   takeDailyMail,
 } from "@gutentype/server";
-import { UserLoginRequest } from "@keybr/database";
+import { User, UserLoginRequest } from "@keybr/database";
 import {
   act,
   cleanup,
@@ -176,7 +176,7 @@ test("a failed send says so in plain words, offers Google and shows nothing of t
   ok(!/401|Unauthorized/.test(await response.body.text()));
 });
 
-test("the send after the daily cap is refused in the same plain words", async () => {
+test("the send after the daily cap says why, and when it opens again", async () => {
   await Model.knex()("gutentype_counter").insert({
     name: mailCounter,
     day: dayOf(Date.now()),
@@ -190,7 +190,7 @@ test("the send after the daily cap is refused in the same plain words", async ()
   await askOnPage(r);
   match(
     r.getByRole("alert").textContent!,
-    /The email could not be sent.*Google/,
+    /^Too many sign-in emails were asked for on this site today\. You can ask for one again after midnight UTC, which is \d+:\d\d.* for you\./,
   );
   equal(context.mailer.dump().length, 0);
   deepEqual(await sentToday(), [mailPerDay]);
@@ -231,10 +231,62 @@ test("a link that is no good points to the door that is there: the email form, o
   };
   const withMail = await press();
   match(withMail, /already used or is more than 15 minutes old/);
-  match(withMail, /Enter your email again to get a new link/);
+  match(withMail, /enter your email again to get a new link/i);
   process.env.MAIL_KEY = "";
   const without = await press();
   match(without, /already used or is more than 15 minutes old/);
   match(without, /Continue with Google/);
-  ok(!/Enter your email/.test(without));
+  ok(!/enter your email/i.test(without));
 });
+
+const google = {
+  AUTH_GOOGLE_CLIENT_ID: "id",
+  AUTH_GOOGLE_CLIENT_SECRET: "secret",
+};
+
+for (const on of [true, false]) {
+  test(`past a limit the page says whose, when it opens again, and Google ${on ? "when it is on" : "not when it is off"}`, async () => {
+    const before = { ...process.env };
+    for (const [name, value] of Object.entries(google)) {
+      process.env[name] = on ? value : "";
+    }
+    try {
+      const today = dayOf(Date.now());
+      // The network's share: what the tenth new address used up.
+      for (let i = 0; i < 10; i++) {
+        equal((await ask(`new${i}@example.com`)).status, 200);
+      }
+      const r = await openDoors();
+      await askOnPage(r);
+      const network = r.getByRole("alert").textContent!;
+      match(
+        network,
+        /^Too many sign-in emails were asked for from this network today\./,
+      );
+      match(network, /after midnight UTC/);
+      equal(/Continue with Google works now/.test(network), on);
+      cleanup();
+
+      // The address's own: its hourly 3 are cleared, as an hour would.
+      await User.login("reader@example.com");
+      for (let i = 0; i < 5; i++) {
+        await Model.knex()("gutentype_sign_in_attempt").delete();
+        equal((await ask()).status, 200);
+      }
+      await Model.knex()("gutentype_sign_in_attempt").delete();
+      const r2 = await openDoors();
+      await askOnPage(r2);
+      match(
+        r2.getByRole("alert").textContent!,
+        /^Too many sign-in emails were asked for to this address today\./,
+      );
+      deepEqual(await sentToday(), [15]);
+      equal(today, dayOf(Date.now()));
+    } finally {
+      for (const name of Object.keys(google)) {
+        if (before[name] == null) delete process.env[name];
+        else process.env[name] = before[name];
+      }
+    }
+  });
+}
