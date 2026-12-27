@@ -185,10 +185,12 @@ function BookItem({
           {book.id === featuredBookId && (
             <span className={styles.srOnly}>{readCopy.featured} </span>
           )}
-          {challengeCopy.chaptersDone(chaptersDone, chaptersTotal)}
-          {state === "partial" && (
-            <span className={styles.srOnly}>, {challengeCopy.mark.work}</span>
-          )}
+          {readCopy.chapters(chaptersDone, chaptersTotal)}
+          <span className={styles.srOnly}>
+            {" "}
+            done
+            {state === "partial" && ", in progress"}
+          </span>
           <br />
           <span data-gt="book-verses">
             {challengeCopy.verses(typed, total)}
