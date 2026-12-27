@@ -7,7 +7,13 @@ import {
   type SessionState,
 } from "@fastr/middleware-session";
 import { DataDir } from "@keybr/config";
-import { consumeLoginToken, hashSalt, isLiveLoginToken } from "./signin.ts";
+import { dayOf, hashedCountName, takeOne } from "./counter.ts";
+import {
+  consumeLoginToken,
+  hashSalt,
+  liveLinkMadeAt,
+  saltedHash,
+} from "./signin.ts";
 
 /*
  * A double press on the sign-in link's button (ISC-126). The page runs no script (gate.ts), so both presses reach the
@@ -35,18 +41,35 @@ async function pageProof(
     .digest("hex");
 }
 
-/** Gives the browser that opens the link a session id of its own; answers the proof for the page's button. */
+/**
+ * How many sessions one link may start: a mail scanner, a previewer and the person's own two browsers fit. Each leaves
+ * a session file for 14 days, and nothing else would stop someone opening their own link a million times.
+ */
+export const sessionsPerLink = 5;
+
+/**
+ * Gives the browser that opens the link a session id of its own; answers the proof for the page's button. Without one
+ * (a link that is no good, or one past its sessions) the browser's session is not touched, and a press on a good link
+ * still signs in, under a new id; only a double press is not covered then.
+ */
 export async function openSignInPage(
   ctx: Context<SessionState>,
   token: string,
 ): Promise<string | null> {
-  if (!(await isLiveLoginToken(token))) {
+  const madeAt = await liveLinkMadeAt(token);
+  if (madeAt == null) {
     return null; // Nothing to sign in to. Otherwise any made-up address would leave a session file on the server.
+  }
+  const dataDir = ctx.container.get(DataDir);
+  const link = saltedHash(await hashSalt(dataDir), `link:${token}`);
+  // Under the day the link was made, so that midnight does not start a new count.
+  if (!(await takeOne(hashedCountName(link), dayOf(madeAt), sessionsPerLink))) {
+    return null;
   }
   const { session } = ctx.state;
   session.start();
   session.regenerate(); // Someone already signed in stays so, under a new id.
-  return await pageProof(ctx.container.get(DataDir), session.id!, token);
+  return await pageProof(dataDir, session.id!, token);
 }
 
 /** The press: signs the browser in and answers true, or answers false when the link is no good. */

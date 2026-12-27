@@ -212,3 +212,53 @@ test("a link that is made up, used or expired leaves no session file", async () 
   }
   deepEqual((await sessionFiles()).sort(), before);
 });
+
+test("one link starts at most 5 sessions; after that its page still opens, and a press still signs in", async () => {
+  const token = await createLoginToken("reader@example.com");
+  const page = await open(token);
+  const rest = await Promise.all(Array.from({ length: 8 }, () => open(token)));
+  equal([page, ...rest].filter(({ session }) => session != null).length, 5);
+  const before = (await sessionFiles()).sort();
+  const later = await open(token);
+  equal(later.session, null);
+  equal(later.action, `/login/${token}`);
+  deepEqual((await sessionFiles()).sort(), before);
+  // The browser that opened it first, pressing twice.
+  for (const answer of await Promise.all([press(page), press(page)])) {
+    signedIn(answer);
+  }
+  equal(await who(page.session), "reader@example.com");
+
+  // A browser that never got a session: its press starts one.
+  const other = await createLoginToken("other@example.com");
+  for (let i = 0; i < 5; i++) await open(other);
+  const answer = await app()
+    .POST((await open(other)).action)
+    .header("Sec-Fetch-Site", "same-origin")
+    .send();
+  signedIn(answer);
+  equal(await who(sessionOf(answer)), "other@example.com");
+});
+
+test("past the 5, a planted session is still never the signed-in one", async () => {
+  const token = await createLoginToken("reader@example.com");
+  const planted = (await open(await createLoginToken("evil@example.com")))
+    .session;
+  for (let i = 0; i < 5; i++) await open(token);
+  const { action } = await open(token, planted);
+  const answer = await press({ session: planted, action });
+  signedIn(answer);
+  notEqual(sessionOf(answer), planted);
+  equal(await who(planted), null);
+});
+
+test("a made-up link of the right shape sets no cookie and writes no session file", async () => {
+  await open(await createLoginToken("reader@example.com")); // So the directory is there.
+  const before = (await sessionFiles()).sort();
+  for (const token of ["a".repeat(32), "Zz9_-".repeat(9), "b".repeat(64)]) {
+    const response = await app().GET(`/login/${token}`).send();
+    equal(response.status, 200);
+    equal(response.headers.get("Set-Cookie"), null);
+  }
+  deepEqual((await sessionFiles()).sort(), before);
+});

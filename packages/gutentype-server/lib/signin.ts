@@ -279,18 +279,19 @@ export async function createLoginToken(
 export const isLoginToken = (token: string): boolean =>
   /^[A-Za-z0-9_-]{32,64}$/.test(token);
 
-/** Whether a press would sign someone in right now. Reads only: the link stays as it was. */
-export async function isLiveLoginToken(
+/** When the link was made, if a press would sign someone in right now; else null. Reads only: the link stays. */
+export async function liveLinkMadeAt(
   token: string,
   now = Date.now(),
-): Promise<boolean> {
+): Promise<number | null> {
   const request = isLoginToken(token)
     ? await UserLoginRequest.findByAccessToken(token)
     : null;
-  return (
-    request != null &&
-    now - new Date(request.createdAt!).getTime() < linkLifetimeMs
-  );
+  if (request == null) {
+    return null;
+  }
+  const madeAt = new Date(request.createdAt!).getTime();
+  return now - madeAt < linkLifetimeMs ? madeAt : null;
 }
 
 /** Signs in with a token once: the row is deleted whatever happens next, and a link older than 15 minutes fails. */
