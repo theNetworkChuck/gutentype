@@ -230,6 +230,10 @@ test("signed in, /read counts a verse typed in both translations once", async ()
   const { $ } = await page("/read", "user3@keybr.com");
   match($(".gt-bible").text(), /^2 of 31,086 verses typed/);
   equal($("[data-gt=keep] a").text(), "Continue at John 5:3");
+
+  // Its book page too: the chapter has both verses, whichever translation they were typed in.
+  const book = await page("/read/john", "user3@keybr.com");
+  match(book.$('[data-gt=chapter][data-chapter="5"]').text(), /2 of 46 verses/);
 });
 
 test("a book page lists its chapters; a chapter page shows numbered verses", async () => {

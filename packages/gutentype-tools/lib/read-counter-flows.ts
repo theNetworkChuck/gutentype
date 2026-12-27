@@ -171,7 +171,7 @@ export const readCounterFlows: readonly Flow[] = [
       "Type in the Berean Standard Bible, switch to the King James Version, and press Continue on Read.",
     can: "Go on where the other translation left off.",
     proof:
-      "The counter keeps its 67 verses, now of 31,102, and Continue opens John 5:3, though John 5:1 is not typed in the King James Version.",
+      "The counter keeps its 67 verses, now of 31,102, and Continue opens John 5:3, though John 5:1 is not typed in the King James Version. John's own page goes on at John 5:3 too, with chapter 1 finished and chapter 5 in progress.",
     run: async (visit, out) => {
       await visit.goTo("/translations");
       await visit.pressButton("Use the King James Version");
@@ -185,6 +185,11 @@ export const readCounterFlows: readonly Flow[] = [
       await visit.sees(
         "53 of 879 verses typed",
         "0 of 879 verses typed in the KJV",
+      );
+      await goesTo(visit, "Continue at John 5:3");
+      await visit.check(
+        "the chapters are marked as Read counts them",
+        `[1, 5, 2].map((n) => document.querySelector('[data-gt-chapter="' + n + '"] a').dataset.state).join() === "done,work,new"`,
       );
       await capture(visit, out, "read-kjv", "/read");
       await capture(visit, out, "read-kjv-book", "/read/john");

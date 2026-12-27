@@ -24,13 +24,13 @@ import { type CSSProperties, type ReactNode } from "react";
  * `@gutentype/challenge`, as on the app's page (ISC-99).
  */
 
-const symOf = {
+export const symOf = {
   done: "tick",
   work: "half",
   new: "ring",
 } satisfies Record<BookMark, string>;
 
-const markOf = {
+export const markOf = {
   done: "done",
   work: "partial",
   new: "none",

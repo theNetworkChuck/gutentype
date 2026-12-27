@@ -220,7 +220,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/john`
 - **Reached by:** Press John on the Read page.
 - **A person can:** See the book's speed, accuracy, chapters and verses done; continue; open any chapter.
-- **Proof:** Chapter 1 is done, chapter 5 is 2 of 46 verses, the rest are not started, and the offer is John 2:1.
+- **Proof:** Chapter 1 is done, chapter 5 is 2 of 46 verses, the rest are not started, and the offer is John 5:3, as on Read.
 - **Capture:** `book-1440.png`, `book-390.png`
 
 ### book-not-started
@@ -588,7 +588,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read`
 - **Reached by:** Type in the Berean Standard Bible, switch to the King James Version, and press Continue on Read.
 - **A person can:** Go on where the other translation left off.
-- **Proof:** The counter keeps its 67 verses, now of 31,102, and Continue opens John 5:3, though John 5:1 is not typed in the King James Version.
+- **Proof:** The counter keeps its 67 verses, now of 31,102, and Continue opens John 5:3, though John 5:1 is not typed in the King James Version. John's own page goes on at John 5:3 too, with chapter 1 finished and chapter 5 in progress.
 - **Capture:** `read-continue-other-translation-1440.png`, `read-continue-other-translation-390.png`
 
 ### read-all-typed (new browser)

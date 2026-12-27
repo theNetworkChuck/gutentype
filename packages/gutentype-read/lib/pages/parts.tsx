@@ -1,19 +1,23 @@
 import { type BibleView, challengeCopy } from "@gutentype/challenge";
-import {
-  activePack,
-  type BookText,
-  loadBook,
-  type Pack,
-} from "@gutentype/content";
+import { activePack, type BookText, loadBook, Pack } from "@gutentype/content";
 import { type Frame, Sym, type SymName } from "@gutentype/ink";
 import { useSettings } from "@keybr/settings";
 import { clsx } from "clsx";
 import { type ReactNode, useEffect, useState } from "react";
+import { rowsOf, type VerseRow } from "../progress/rows.ts";
+import { readProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
 
 export function usePack(): Pack {
   const { settings } = useSettings();
   return activePack(settings);
+}
+
+/** A book's rows from every translation; a page that shows them follows them with `useBibleView`. */
+export function bookRows(bookId: string): VerseRow[] {
+  return [...Pack.ALL].flatMap((pack) =>
+    rowsOf(readProgress.view(pack.id).rows, pack, bookId),
+  );
 }
 
 export type MarkState = "done" | "partial" | "none";

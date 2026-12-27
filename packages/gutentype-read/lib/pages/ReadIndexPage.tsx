@@ -13,7 +13,7 @@ import {
   type BookInfo,
   featuredBookId,
   offerCopy,
-  Pack,
+  type Pack,
   readBookPath,
 } from "@gutentype/content";
 import {
@@ -29,10 +29,10 @@ import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link } from "react-router";
 import { readCopy } from "../copy.ts";
-import { rowsOf, summarize } from "../progress/rows.ts";
+import { summarize } from "../progress/rows.ts";
 import { readProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
-import { markState, Page, stateSym, usePack } from "./parts.tsx";
+import { bookRows, markState, Page, stateSym, usePack } from "./parts.tsx";
 
 /** Every book of the pack in canonical Bible order. */
 export function readIndexBooks(pack: Pack): BookInfo[] {
@@ -125,11 +125,7 @@ function NextBook({
   readonly next: NextVerse;
 }): ReactNode {
   const count = view.count.books.find((count) => count.book.id === book.id)!;
-  const summary = summarize(
-    [...Pack.ALL].flatMap((pack) =>
-      rowsOf(readProgress.view(pack.id).rows, pack, book.id),
-    ),
-  );
+  const summary = summarize(bookRows(book.id));
   const { typed, total } = count.chapters[chapter - 1];
   const frames = count.chapters.map(({ mark }) => mark);
   const chaptersDone = challengeCopy.chaptersDone(

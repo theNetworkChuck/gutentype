@@ -226,6 +226,48 @@ test("every book shows its verses in Bible order, and the parts sum to the whole
   );
 });
 
+test("a book typed in the other translation goes on where Read does, and its chapters say so", ({
+  mock,
+}) => {
+  const viewsOf = (rows: readonly VerseRow[]) =>
+    new Map(
+      [...Pack.ALL].map(({ id }) => [
+        id,
+        { rows: rows.filter(({ pack }) => pack === id), loading: false },
+      ]),
+    );
+  let views = viewsOf(
+    [1, 2, 3].map((v) => ({ ...row("kjv", v, v), chapter: 5 })),
+  );
+  mock.method(readProgress, "view", (id: string) => views.get(id)!);
+  const go = "Continue at John 5:5"; // The BSB leaves out John 5:4.
+  equal(find(app("/read"), '[data-gt="continue"]').textContent, go);
+  cleanup();
+
+  const r = app("/read/john");
+  includes(r.container.textContent!, "3 of 878 verses typed");
+  equal(find(r, '[data-gt-chapter="5"] a').dataset.state, "work");
+  includes(find(r, '[data-gt-chapter="5"]').textContent!, "3 of 46 verses");
+  includes(find(r, ".gt-row").textContent!, "50.0");
+  equal(r.getByRole("link", { name: go }).getAttribute("href"), "/read/john/5");
+  cleanup();
+
+  // Finished in the other translation: every chapter done, and nothing to start.
+  views = viewsOf(fortyDaysRows());
+  const ruth = app("/read/ruth");
+  equal(ruth.container.querySelectorAll('[data-gt-done="true"]').length, 4);
+  isNull(ruth.queryByRole("link", { name: "Start Ruth" }));
+  cleanup();
+
+  // A book not typed at all.
+  equal(
+    app("/read/luke")
+      .getByRole("link", { name: "Start Luke" })
+      .getAttribute("href"),
+    "/read/luke/1",
+  );
+});
+
 test("the share page shows the standing, and an older link's card without it", () => {
   const old = "/share?pack=bsb&book=john&wpm=61&acc=97&date=2026-11-02";
   const now = app(`${old}&typed=1872&total=31086`);

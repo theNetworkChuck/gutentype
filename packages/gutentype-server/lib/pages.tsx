@@ -2,9 +2,9 @@ import { readFile } from "node:fs/promises";
 import { type Context, type Middleware } from "@fastr/core";
 import { NotFoundError } from "@fastr/errors";
 import { type RouteOptions, type RouterState } from "@fastr/middleware-router";
+import { countBible } from "@gutentype/challenge/lib/bible-count.ts";
 import {
   activePackFromJson,
-  type BookInfo,
   donateCopy,
   helpCopy,
   homeLine,
@@ -46,7 +46,7 @@ import {
   RawIntlProvider,
 } from "react-intl";
 import { loadReadProgress, type VerseRow } from "./read.ts";
-import { ReadIndexBody } from "./read-index.tsx";
+import { markOf, ReadIndexBody, symOf } from "./read-index.tsx";
 import {
   parseShareCard,
   type ShareCard,
@@ -223,24 +223,6 @@ async function renderPage(
 
 // Progress, for the signed-in person's own counts on `/read` and the book page.
 
-type MarkState = "done" | "partial" | "none";
-
-const markState = (done: boolean, typed: number): MarkState =>
-  done ? "done" : typed > 0 ? "partial" : "none";
-
-const kitState = (state: MarkState) =>
-  state === "done" ? "done" : state === "partial" ? "work" : "new";
-
-const stateSym = (state: MarkState) =>
-  state === "done" ? "tick" : state === "partial" ? "half" : "ring";
-
-type ChapterProgress = {
-  readonly chapter: number;
-  readonly typed: number;
-  readonly total: number;
-  readonly done: boolean;
-};
-
 async function loadProgressRows(
   ctx: Ctx,
   pack: Pack,
@@ -248,31 +230,6 @@ async function loadProgressRows(
   const { user } = ctx.state;
   if (user == null) return [];
   return await loadReadProgress(user.id!, pack);
-}
-
-function chapterProgress(
-  rows: readonly VerseRow[],
-  pack: Pack,
-  book: BookInfo,
-): readonly ChapterProgress[] {
-  const typed = new Set<string>();
-  for (const r of rows) {
-    if (r.book === book.id) {
-      typed.add(`${r.chapter}:${r.verse}`);
-    }
-  }
-  return book.chapters.map((count, index) => {
-    const chapter = index + 1;
-    let n = 0;
-    let total = 0;
-    for (let v = 1; v <= count; v++) {
-      if (pack.isOmitted(book.id, chapter, v)) continue;
-      total += 1;
-      if (typed.has(`${chapter}:${v}`)) n += 1;
-    }
-    const done = n === total && total > 0;
-    return { chapter, typed: n, total, done };
-  });
 }
 
 const plural = (n: number, one: string, many: string) =>
@@ -332,8 +289,8 @@ const readBook: Page = {
   path: "/read/{book}",
   render: async (ctx, pack) => {
     const book = bookParam(ctx, pack);
-    const rows = await loadProgressRows(ctx, pack);
-    const chapters = chapterProgress(rows, pack, book);
+    const count = countBible((await loadAllRows(ctx)) ?? [], pack);
+    const { chapters } = count.books.find((b) => b.book.id === book.id)!;
     return {
       title: book.name,
       body: (
@@ -352,8 +309,8 @@ const readBook: Page = {
             </span>
           </div>
           <ol className="gt-chaps" data-gt="chapters">
-            {chapters.map(({ chapter, typed, total, done }) => {
-              const state = markState(done, typed);
+            {chapters.map(({ chapter, typed, total, mark }) => {
+              const done = mark === "done";
               return (
                 <li
                   key={chapter}
@@ -365,15 +322,15 @@ const readBook: Page = {
                 >
                   <a
                     className="gt-chap"
-                    data-state={kitState(state)}
+                    data-state={mark}
                     href={readChapterPath(book.id, chapter)}
                   >
                     <span className="gt-chap__top">
                       <b>{chapter}</b>
-                      <span data-gt-mark={state}>
+                      <span data-gt-mark={markOf[mark]}>
                         <span
                           className="gt-sym"
-                          data-sym={stateSym(state)}
+                          data-sym={symOf[mark]}
                           aria-hidden="true"
                         />
                       </span>

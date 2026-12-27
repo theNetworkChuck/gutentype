@@ -17,8 +17,6 @@ export const readCopy = {
   allBooks: "All books",
   punctuationHint:
     "Type a plain ' or \" for curly quotes and a plain - for any dash.",
-  continueAt: (book: string, chapter: number, verse: number) =>
-    `Continue at ${book} ${chapter}:${verse}`,
   startAt: (book: string) => `Start ${book}`,
   /** On a book's tile, where there is no room for "done": a screen reader is told it. */
   chapters: (done: number, total: number) =>
