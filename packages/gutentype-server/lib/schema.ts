@@ -3,11 +3,12 @@ import { type Knex } from "knex";
 import { Model } from "objection";
 
 /*
- * Gutentype's own tables. None carries an IP address, and only the read progress carries a user id (CONTRACTS § 2,
- * § 4, § 5). Timestamps Gutentype writes are epoch milliseconds, so sqlite and MySQL store them the same way.
+ * Gutentype's own tables. None carries an IP address, and only the read progress and the day records carry a user id
+ * (CONTRACTS § 2, § 4, § 5, § 8). Timestamps Gutentype writes are epoch milliseconds, so sqlite and MySQL store them the same way.
  */
 
 export const readProgressTable = "gutentype_read_progress";
+export const dayTable = "gutentype_day";
 export const counterTable = "gutentype_counter";
 export const signInAttemptTable = "gutentype_sign_in_attempt";
 
@@ -27,6 +28,17 @@ const tables: readonly {
       table.float("accuracy").notNullable();
       table.bigInteger("ts").notNullable();
       table.primary(["user_id", "pack", "book", "chapter", "verse"]);
+    },
+  },
+  {
+    name: dayTable,
+    create: (table) => {
+      table.integer("user_id").unsigned().notNullable();
+      table.string("date", 10).notNullable();
+      table.double("minutes").notNullable();
+      table.integer("goal").unsigned().notNullable();
+      table.boolean("met").notNullable();
+      table.primary(["user_id", "date"]);
     },
   },
   {

@@ -2,7 +2,7 @@ import { request } from "@keybr/request";
 
 /** CONTRACTS § 5: shown before anything is sent (ISC-56); the doors stay shut until it is accepted (ISC-63). */
 export const consentSentence =
-  "Signing in stores your email and your reading progress (which books and chapters you typed) so they follow you to other devices.";
+  "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices.";
 
 export type AgeGate = "invalid" | "under13" | "ok";
 

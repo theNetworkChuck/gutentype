@@ -64,13 +64,22 @@ Lesson buckets (ISC-75, ISC-76; Chuck, 2026-11-02: compare against Gutentype's o
 - `POST /auth/login/register-email` body `{email, birthYear, consent: true}`: 400 with no row written when `birthYear` says under 13 or `consent` is not `true`; 429 past 3 links per address per hour or 20 per IP per hour (`gutentype_sign_in_attempt(email_hash, ip_hash, created_at)`, salted SHA-256, pruned after an hour).
 - `GET /auth/oauth-init/google?birthYear=&consent=true` stores both in the session beside Keybr's `authState`; the callback refuses to create a user without them. Google requests the `email` scope only; facebook and microsoft are not registered.
 - `GET /login/{token}` renders a page with one "Sign in" button; `POST /login/{token}` consumes the token: single use, 15 minutes, made with `crypto.randomBytes`. Mail scanners that prefetch links cannot burn it.
-- `DELETE /_/account` (Keybr's route) also deletes the person's login requests, read progress, sign-in attempts, their stats and settings files (and Keybr's renamed stats copies) and their entries in `highscores.json`.
-- The consent sentence, shown before the first sync, plain words: "Signing in stores your email and your reading progress (which books and chapters you typed) so they follow you to other devices."
+- `DELETE /_/account` (Keybr's route) also deletes the person's login requests, read progress, day records, sign-in attempts, their stats and settings files (and Keybr's renamed stats copies) and their entries in `highscores.json`.
+- The consent sentence, shown before the first sync, plain words: "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices."
 
 ## 6. Stored data (for `/privacy`, `purgeUser` and the schema check)
 
-Signed out: nothing on the server; in the browser, Keybr's settings and results (localStorage, IndexedDB `history`), Gutentype's read rows (IndexedDB `gutentype-read`), the counter once-flags, the theme cookie `prefs`. Signed in, on the server: Keybr tables `user` (id, email, name, anonymized, created_at), `user_external_id` (provider, id, name, url, image_url), `user_login_request`, `order` (always empty, checkout removed); Gutentype tables `gutentype_read_progress`, `gutentype_counter`, `gutentype_sign_in_attempt`; files under the data directory: per-user stats and settings, `highscores.json` entries; session files (14 days). Sessions use Keybr's cookie only after sign-in starts.
+Signed out: nothing on the server; in the browser, Keybr's settings and results (localStorage, IndexedDB `history`), Gutentype's read rows (IndexedDB `gutentype-read`) and day records (IndexedDB `gutentype-daily`), the counter once-flags, the theme cookie `prefs`. Signed in, on the server: Keybr tables `user` (id, email, name, anonymized, created_at), `user_external_id` (provider, id, name, url, image_url), `user_login_request`, `order` (always empty, checkout removed); Gutentype tables `gutentype_read_progress`, `gutentype_day`, `gutentype_counter`, `gutentype_sign_in_attempt`; files under the data directory: per-user stats and settings, `highscores.json` entries; session files (14 days). Sessions use Keybr's cookie only after sign-in starts.
 
 ## 7. Phones and layout
 
 At 390 px a phone lands on `/read` (Chuck, 2026-11-02); Learn stays desktop-first. `Template.tsx` carries `data-gt="layout"`, `data-gt="nav"` and `data-gt="main"` so a Gutentype stylesheet can stack the layout under 40rem; Read pages never use Keybr's `Screen` (60rem minimum width).
+
+## 8. Day records (`@gutentype/challenge` arithmetic, `@gutentype/server` server)
+
+- Record: `DayRecord = {date, minutes, goal, met}`, defined with its merge rule and its bounds in `gutentype-challenge/lib/daily/contract.ts`.
+- Signed out: IndexedDB database `gutentype-daily`.
+- Signed in: `GET /_/gutentype/days` returns `{days: DayRecord[]}`, oldest first; `PUT /_/gutentype/days` with body `{days: DayRecord[]}` returns 204. Both 403 without a session. Table `gutentype_day(user_id, date, minutes, goal, met)`, primary key `(user_id, date)`.
+- Bounds: `isDayRecordBatch`, at most 4,000 records a request. One record out of bounds is a 400 for the whole request and nothing is stored. The server does not know a person's time zone, so "the future" is any date later than tomorrow in UTC.
+- Merge: `mergeDayRecords`, on both sides: the larger minutes win, a met day stays met.
+- A day typed with the goal switched off (goal 0) stays in its browser.

@@ -6,6 +6,7 @@ import { populationPath } from "@gutentype/content";
 import { type User } from "@keybr/database";
 import { Logger } from "@keybr/logger";
 import { bumpCounter, lessonPopulation } from "./counter.ts";
+import { loadDays, parseDays, saveDays } from "./days.ts";
 import {
   loadReadProgress,
   parsePackId,
@@ -43,6 +44,22 @@ const putRead: Middleware<RouterState & AuthState & JsonBodyState> = async (
 ) => {
   const user = requireUser(ctx);
   await saveReadProgress(user.id!, parseVerseRows(ctx.state.body));
+  ctx.response.status = 204;
+};
+
+/** `GET /_/gutentype/days`: the person's day records, oldest first (CONTRACTS § 8). 403 without a session. */
+const getDays: Middleware<RouterState & AuthState> = async (ctx) => {
+  const user = requireUser(ctx);
+  ctx.response.body = { days: await loadDays(user.id!) };
+  ctx.response.headers.set("Cache-Control", "private, no-cache");
+};
+
+/** `PUT /_/gutentype/days` with `{days}`: merged; 204, or 400 with nothing stored when one is out of bounds. */
+const putDays: Middleware<RouterState & AuthState & JsonBodyState> = async (
+  ctx,
+) => {
+  const user = requireUser(ctx);
+  await saveDays(user.id!, parseDays(ctx.state.body));
   ctx.response.status = 204;
 };
 
@@ -91,6 +108,16 @@ export function apiRoutes(): RouteOptions[] {
         signedIn as any,
         expectJson("application/json", { maxLength: 4 * 1024 * 1024 }) as any,
         putRead as any,
+      ],
+    },
+    { path: "/_/gutentype/days", method: "GET", middleware: getDays as any },
+    {
+      path: "/_/gutentype/days",
+      method: "PUT",
+      middleware: [
+        signedIn as any,
+        expectJson("application/json", { maxLength: 512 * 1024 }) as any,
+        putDays as any,
       ],
     },
     { path: populationPath, method: "GET", middleware: population as any },

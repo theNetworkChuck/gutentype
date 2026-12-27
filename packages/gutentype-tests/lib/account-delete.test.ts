@@ -1,6 +1,6 @@
 /*
  * ISC-24: a signed-in person deletes their account, and afterward no row for them remains in the database (login
- * requests, Google ids, orders, reading progress and sign-in attempts included) and no per-user file remains under
+ * requests, Google ids, orders, reading progress, day records and sign-in attempts included) and no per-user file remains under
  * the data directory (settings, stats, Keybr's renamed stats copies, their sessions, their high-score entries).
  * Another person's data is untouched.
  */
@@ -9,6 +9,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { Application } from "@fastr/core";
+import { gutentypeTables, purgedTables } from "@gutentype/server";
 import { DataDir } from "@keybr/config";
 import { User } from "@keybr/database";
 import { Model } from "objection";
@@ -81,6 +82,17 @@ async function seedPerson(email: string) {
     ).status,
     204,
   );
+  equal(
+    (
+      await request.PUT("/_/gutentype/days").send({
+        days: [
+          { date: "2026-12-19", minutes: 31, goal: 30, met: true },
+          { date: "2026-12-20", minutes: 4.5, goal: 30, met: false },
+        ],
+      })
+    ).status,
+    204,
+  );
   // A pending sign-in link and its rate-limit row.
   const anon = startApp(context.get(Application, kMain));
   equal(
@@ -140,6 +152,7 @@ test("deleting an account leaves no row and no file for that person", async () =
     await knex("gutentype_read_progress").where({ user_id: me.id }),
     [],
   );
+  deepEqual(await knex("gutentype_day").where({ user_id: me.id }), []);
   equal((await knex("gutentype_sign_in_attempt")).length, 1);
 
   // No file.
@@ -170,6 +183,7 @@ test("deleting an account leaves no row and no file for that person", async () =
     (await knex("gutentype_read_progress").where({ user_id: them.id })).length,
     2,
   );
+  equal((await knex("gutentype_day").where({ user_id: them.id })).length, 2);
   equal(
     (await knex("user_login_request").where({ email: "user2@keybr.com" }))
       .length,
@@ -178,6 +192,15 @@ test("deleting an account leaves no row and no file for that person", async () =
   const theirs = String(them.id).padStart(9, "0");
   equal(files.filter((f) => f.endsWith(theirs)).length, 2); // settings + stats
   equal(await them.request.who(), "user2@keybr.com");
+});
+
+test("every Gutentype table with a user id is on the purge list", async () => {
+  const knex = Model.knex();
+  const personal: string[] = [];
+  for (const table of gutentypeTables) {
+    if ("user_id" in (await knex(table).columnInfo())) personal.push(table);
+  }
+  deepEqual([...purgedTables].sort(), personal.sort());
 });
 
 test("a signed-out request cannot delete an account", async () => {

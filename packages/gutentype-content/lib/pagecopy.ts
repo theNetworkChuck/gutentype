@@ -19,7 +19,7 @@ export const privacyCopy: {
     {
       heading: "If you never sign in",
       paragraphs: [
-        "Nothing about you is stored on our server, apart from the error log described below. Your lesson results, your settings and the verses you have typed stay in this browser (local storage and IndexedDB) until you clear them.",
+        "Nothing about you is stored on our server, apart from the error log described below. Your lesson results, your settings, the verses you have typed and your day records (how many minutes you typed each day, and your goal) stay in this browser (local storage and IndexedDB) until you clear them.",
         "A cookie named prefs remembers your color theme. It holds no identifier.",
         "When you finish a book, and when you pass your tenth Learn lesson, the browser sends one anonymous count to our server.",
         "After each Learn lesson, signed in or not, the browser also sends one anonymous count of that lesson's speed and accuracy, rounded down to the nearest 5 words per minute and the nearest whole percent (for example, 40 wpm and 96%). The Profile page compares your speed and accuracy with these counts from the last 90 days.",
@@ -29,8 +29,9 @@ export const privacyCopy: {
     {
       heading: "If you sign in",
       paragraphs: [
-        "Signing in stores your email and your reading progress (which books and chapters you typed) so they follow you to other devices.",
-        "On our server we keep: your account (email, a display name, the date you joined, and whether you chose to stay anonymous); if you use Google, the Google account id, name, profile link and picture link Google sends us; pending sign-in links (deleted after 15 minutes or on use); your settings and lesson statistics; your best lesson results in a high-score list (kept for the high-score table, which is switched off); your reading progress per verse (speed and accuracy); and a session file that keeps you signed in for 14 days.",
+        "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices.",
+        "On our server we keep: your account (email, a display name, the date you joined, and whether you chose to stay anonymous); if you use Google, the Google account id, name, profile link and picture link Google sends us; pending sign-in links (deleted after 15 minutes or on use); your settings and lesson statistics; your best lesson results in a high-score list (kept for the high-score table, which is switched off); your reading progress per verse (speed and accuracy); a day record for each day you typed; and a session file that keeps you signed in for 14 days.",
+        "A day record holds four things: the date, the minutes you typed that day, your daily goal in minutes, and whether you met it. We keep it until you delete your account.",
         "To stop abuse of sign-in emails we keep a salted hash of the email address and of the network address for one hour after each sign-in request. A table left from Keybr's paid tier (orders) exists but is always empty: there is nothing to buy.",
         "Sign-in emails are sent by our email provider, which sees your address to deliver the message.",
       ],
@@ -50,7 +51,7 @@ export const privacyCopy: {
     {
       heading: "Deleting your account",
       paragraphs: [
-        "On your account page you can delete your account. That removes your account, your sign-in links, your settings, your lesson statistics and your reading progress from our server.",
+        "On your account page you can delete your account. That removes your account, your sign-in links, your settings, your lesson statistics, your reading progress and your day records from our server.",
       ],
     },
     {

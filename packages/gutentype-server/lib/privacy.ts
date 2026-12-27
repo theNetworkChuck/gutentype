@@ -50,6 +50,11 @@ export const storedFields: Readonly<Record<string, string>> = {
     "your reading progress per verse (speed and accuracy)",
   "gutentype_read_progress.ts":
     "your reading progress per verse (speed and accuracy)",
+  "gutentype_day.user_id": "a day record for each day you typed",
+  "gutentype_day.date": "the date, the minutes you typed that day",
+  "gutentype_day.minutes": "the date, the minutes you typed that day",
+  "gutentype_day.goal": "your daily goal in minutes",
+  "gutentype_day.met": "whether you met it",
   "gutentype_counter.name": "We keep a daily total per counter",
   "gutentype_counter.day": "We keep a daily total per counter",
   "gutentype_counter.count": "We keep a daily total per counter",
