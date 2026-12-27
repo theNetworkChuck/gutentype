@@ -42,9 +42,17 @@ export type VerseTally = {
   readonly total: number;
 };
 
+export type ChapterCount = VerseTally & {
+  /** From 1. */
+  readonly chapter: number;
+  readonly mark: BookMark;
+};
+
 export type BookCount = VerseTally & {
   readonly book: BookInfo;
   readonly mark: BookMark;
+  /** In order; they sum to the book. */
+  readonly chapters: readonly ChapterCount[];
   readonly chaptersDone: number;
   readonly chaptersTotal: number;
 };

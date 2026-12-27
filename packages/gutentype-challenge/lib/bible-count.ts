@@ -1,6 +1,8 @@
 import { offeredBook, type Pack } from "@gutentype/content";
 import {
   type BookCount,
+  type BookMark,
+  type ChapterCount,
   type CountBible,
   type FindNextVerse,
   type TestamentCount,
@@ -90,20 +92,26 @@ export const countBible: CountBible = (rows, pack) => {
   const verses = versesOf(pack);
   const typed = markTyped(rows, verses);
   const books = pack.info.books.map((book): BookCount => {
-    const count = { typed: 0, total: 0, chaptersDone: 0 };
-    for (const { from, verses: n, total } of verses.books.get(book.id)!) {
+    const chapters = verses.books.get(book.id)!.map((at, c): ChapterCount => {
       let done = 0;
-      for (let i = from; i < from + n; i++) done += typed[i];
-      count.typed += done;
-      count.total += total;
-      if (done === total) count.chaptersDone += 1;
-    }
+      for (let i = at.from; i < at.from + at.verses; i++) done += typed[i];
+      return {
+        chapter: c + 1,
+        typed: done,
+        total: at.total,
+        mark: markOf(done, at.total),
+      };
+    });
+    const done = sum(chapters, (c) => c.typed);
+    const total = sum(chapters, (c) => c.total);
     return {
-      ...count,
       book,
-      mark:
-        count.typed === count.total ? "done" : count.typed > 0 ? "work" : "new",
-      chaptersTotal: book.chapters.length,
+      typed: done,
+      total,
+      mark: markOf(done, total),
+      chapters,
+      chaptersDone: chapters.filter((c) => c.mark === "done").length,
+      chaptersTotal: chapters.length,
     };
   });
   const testament = (
@@ -130,10 +138,11 @@ const tally = (books: readonly BookCount[]) => ({
   booksDone: books.filter((b) => b.mark === "done").length,
 });
 
-const sum = (
-  books: readonly BookCount[],
-  of: (book: BookCount) => number,
-): number => books.reduce((n, book) => n + of(book), 0);
+const sum = <T>(parts: readonly T[], of: (part: T) => number): number =>
+  parts.reduce((n, part) => n + of(part), 0);
+
+const markOf = (typed: number, total: number): BookMark =>
+  typed === total ? "done" : typed > 0 ? "work" : "new";
 
 /**
  * Where Continue goes (ISC-102): the first verse not typed yet of the chapter typed last. When that chapter is
