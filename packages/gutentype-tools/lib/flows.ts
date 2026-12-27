@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Browser, type Page } from "./browser.ts";
+import { syncFlows } from "./challenge-sync.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { typingFlows } from "./typing-line.ts";
 import { currentText, keysFor } from "./typing-speed.ts";
@@ -57,6 +58,8 @@ export class Visit {
     readonly origin: string,
     readonly width: number,
     readonly token: string | null,
+    /** Gives one more, for a second browser. */
+    readonly newToken: (() => Promise<string>) | null = null,
   ) {}
 
   url(path: string): string {
@@ -1330,6 +1333,7 @@ export const flows: readonly Flow[] = [
     },
   },
   ...typingFlows,
+  ...syncFlows,
 ];
 
 export type Outcome = {
@@ -1488,6 +1492,7 @@ async function runFlow(
       origin,
       width,
       flow.signsIn && token != null ? await token() : null,
+      token,
     );
     more = await flow.run(visit, out);
     if (flow.id === "book-finished") {

@@ -526,3 +526,11 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Tell the wrong key, cursor, upcoming, typed and corrected letters apart without hue.
 - **Proof:** The wrong key has a double box. The ordinary cursor is filled, the correction has one line and the captured words differ in brightness.
 - **Capture:** `typing-line-gray-1440.png`, `typing-line-gray-390.png`
+
+### challenge-sync (new browser, signed in)
+
+- **Address:** `/account`
+- **Reached by:** Sign in on two browsers with one account that agreed to the sentence before it named days, with days typed on both.
+- **A person can:** Read the sentence, agree, and find the same days and the same daily goal on the other browser.
+- **Proof:** No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. Deleting the account signs both out.
+- **Capture:** `challenge-sync-1440.png`, `challenge-sync-390.png`
