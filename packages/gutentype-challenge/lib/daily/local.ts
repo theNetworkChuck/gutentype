@@ -169,20 +169,30 @@ export class IdbDays implements LocalDays {
       if (!isStoredDay(row)) throw new RangeError();
     }
     const incoming = mergeDayRecords([], rows);
+    const date = this.today();
+    // The bar uses the active goal today. Commit the same result before
+    // tomorrow's streak depends on the stored flag alone.
+    const recheck = (day: DayRecord, goal: number) =>
+      day.date === date ? (updateDay(day, date, goal, 0) ?? day) : day;
     const db = await this.#db();
     if (!db) {
+      const { days, goal } = this.#memory;
       this.#memory = {
-        ...this.#memory,
-        days: mergeDayRecords(this.#memory.days, incoming),
+        goal,
+        days: mergeDayRecords(days, incoming).map((day) => recheck(day, goal)),
       };
       return;
     }
-    await transaction(db, "readwrite", (days) => {
+    await transaction(db, "readwrite", (days, settings) => {
+      const setting = settings.get("goal");
       for (const row of incoming) {
         const record = days.get(row.date);
         record.onsuccess = () => {
           const have = record.result;
-          days.put(isStoredDay(have) ? mergeDayRecords([have], [row])[0] : row);
+          const merged = isStoredDay(have)
+            ? mergeDayRecords([have], [row])[0]
+            : row;
+          days.put(recheck(merged, goalOrDefault(setting.result)));
         };
       }
     });
