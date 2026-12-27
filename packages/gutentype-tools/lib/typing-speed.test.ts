@@ -251,6 +251,10 @@ test("what is not a report is nothing to compare with", async () => {
       { ...bench, runs: [] },
       { ...bench, runs: [null] },
       { ...bench, runs: [run("/", good)] },
+      ...[null, 1, {}, run("/other", null)].map((other) => ({
+        ...bench,
+        runs: [...pages.map((page) => run(page, good)), other],
+      })),
       { ...bench, runs: pages.map((page) => run(page, null)) },
       { ...bench, runs: pages.map((page) => run(page, { median: 1 })) },
       {

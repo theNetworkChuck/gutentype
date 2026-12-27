@@ -353,18 +353,17 @@ export async function saveAndCompare(
   return verdicts;
 }
 
-/** The value, if it has every number a comparison needs. */
+/** The value, if every run in it has the numbers a comparison needs, and every page has a run. */
 function asReport(value: any): Report {
   const isTime = (ms: unknown) => Number.isFinite(ms) && (ms as number) > 0;
-  const isGood = pages.every((page) => {
-    const runs: any[] = Array.isArray(value?.runs)
-      ? value.runs.filter((run: any) => run?.page === page)
-      : [];
-    return (
-      runs.length > 0 &&
-      runs.every(({ cpu }) => isTime(cpu?.median) && isTime(cpu?.p95))
-    );
-  });
+  const isRun = (run: any) =>
+    typeof run?.page === "string" &&
+    isTime(run.cpu?.median) &&
+    isTime(run.cpu?.p95);
+  const runs: any[] = Array.isArray(value?.runs) ? value.runs : [];
+  const isGood =
+    runs.every(isRun) &&
+    pages.every((page) => runs.some((run) => run.page === page));
   if (!isGood) {
     throw new Error("The baseline is not a report of this script");
   }
