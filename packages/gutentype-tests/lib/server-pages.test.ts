@@ -137,8 +137,8 @@ test("signed out, the front page's shelves are the app's own, and its number wai
   equal($(".gt-front--held").length, 1);
   equal(
     $(".gt-front .gt-bible__parts").text(),
-    app(".gt-bible__parts").text(),
-    "the counts keep their line",
+    app(".gt-bible__n .gt-sr").text(),
+    "the line of the counts says what the page waits for, in the app's words",
   );
 });
 

@@ -468,12 +468,21 @@
 
 /*
  * The server's page, signed out: what was typed is known only in the browser, so the number and the button keep their
- * place and wait for the app. Without scripts they show at once, and on a slow network after two seconds.
+ * place and wait for the app. Without scripts they show at once, and on a slow network after two seconds. The words that
+ * say what the page waits for show sooner, and only where there is an app to wait for.
  */
+.gt-front__wait {
+  visibility: hidden;
+}
+
 @media (scripting: enabled) {
   .gt-front--held .gt-bible__n,
   .gt-front--held .gt-go {
     animation: gt-front-held 2s steps(1) both;
+  }
+
+  .gt-front__wait {
+    animation: gt-front-held 400ms steps(1) both;
   }
 }
 

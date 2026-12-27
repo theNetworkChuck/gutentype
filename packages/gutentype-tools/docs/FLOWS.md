@@ -68,7 +68,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/`
 - **Reached by:** Open the address signed out, before the app is here; then with it. First with nothing typed, then with forty days of typing in this browser.
 - **A person can:** Look at the page from the first moment, and see nothing jump and no number that is not theirs.
-- **Proof:** On the server's page the number and the button keep their place unseen for two seconds. The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.
+- **Proof:** On the server's page the number and the button keep their place unseen for two seconds, and the line under them says "Counting verses". The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.
 - **Capture:** `front-first-paint-1440.png`, `front-first-paint-390.png`
 
 ### front-signed-in (signed in)

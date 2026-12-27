@@ -17,7 +17,7 @@ import { type CSSProperties, type ReactNode } from "react";
  * when the app takes over.
  *
  * `known` is false when signed out: only the browser knows what was typed there. The number and the button then wait for
- * the app (`gt-front--held`), and no count of what was typed is claimed.
+ * the app (`gt-front--held`), and no count of what was typed is claimed: its line says that the verses are being counted.
  */
 type FrontProps = {
   readonly count: BibleCount;
@@ -53,7 +53,7 @@ export function FrontBand({ count, next, known }: FrontProps): ReactNode {
                 )}
               </>
             ) : (
-              "\u00a0"
+              <span className="gt-front__wait">{challengeCopy.loading}</span>
             )}
           </div>
         </div>

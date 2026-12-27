@@ -242,7 +242,7 @@ export const frontFlows: readonly Flow[] = [
       "Open the address signed out, before the app is here; then with it. First with nothing typed, then with forty days of typing in this browser.",
     can: "Look at the page from the first moment, and see nothing jump and no number that is not theirs.",
     proof:
-      "On the server's page the number and the button keep their place unseen for two seconds. The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.",
+      'On the server\'s page the number and the button keep their place unseen for two seconds, and the line under them says "Counting verses". The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.',
     fresh: true,
     run: async (visit, out) => {
       const before = await serverFront(visit, out, "front-first-paint-server");
@@ -250,16 +250,29 @@ export const frontFlows: readonly Flow[] = [
       const shownAt = (ms: number) => `(() => {
         const waits = document.getAnimations().filter((a) => a.animationName === "gt-front-held");
         for (const wait of waits) { wait.pause(); wait.currentTime = ${ms}; }
-        return waits.length === 2 && [".gt-bible__n", ".gt-go"].map((e) =>
+        return waits.length === 3 && [".gt-bible__n", ".gt-go", ".gt-front__wait"].map((e) =>
           getComputedStyle(document.querySelector(e)).visibility).join();
       })()`;
       await visit.check(
-        "the number and the button wait",
-        `${shownAt(1900)} === "hidden,hidden"`,
+        "at first nothing is said",
+        `${shownAt(300)} === "hidden,hidden,hidden"`,
       );
       await visit.check(
-        "on a slow network they show",
-        `${shownAt(2000)} === "visible,visible"`,
+        "the number and the button wait, and the page says for what",
+        `${shownAt(1900)} === "hidden,hidden,visible"`,
+      );
+      await visit.sees("Counting verses");
+      await writeFile(
+        join(out, `front-first-paint-waiting-${visit.width}.png`),
+        await visit.page.screenshot({ full: false }),
+      );
+      await visit.check(
+        "on a slow network they show, still counting",
+        `${shownAt(2000)} === "visible,visible,visible"`,
+      );
+      await writeFile(
+        join(out, `front-first-paint-slow-${visit.width}.png`),
+        await visit.page.screenshot({ full: false }),
       );
       await appTakesOver(visit, before);
       await visit.check("Start is offered", goes("Start at John 1:1"));
@@ -272,7 +285,7 @@ export const frontFlows: readonly Flow[] = [
       );
       await visit.check(
         "the number waits",
-        `${shownAt(0)} === "hidden,hidden"`,
+        `${shownAt(0)} === "hidden,hidden,hidden"`,
       );
       if (visit.width >= 640) {
         await appTakesOver(visit, back);
