@@ -112,7 +112,7 @@ export class Controller {
     if (limit === "site") {
       Logger.warn("The daily cap on sign-in emails is reached");
     }
-    if (limit != null) throw gt.mailNotSent();
+    if (limit != null) throw gt.mailLimitReached(limit);
     const token = await gt.createLoginToken(email);
     const link = String(
       new URL(ctx.state.router.makePath("login", { token }), this.canonicalUrl),

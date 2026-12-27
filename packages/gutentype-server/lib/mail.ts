@@ -1,4 +1,5 @@
 import { ApplicationError } from "@fastr/errors";
+import { type MailLimit, mailLimitText } from "@gutentype/content";
 import { type DataDir, Env } from "@keybr/config";
 import { User } from "@keybr/database";
 import { type Knex } from "knex";
@@ -36,11 +37,19 @@ export function deadLinkText(): string {
 }
 
 /**
- * The one answer for every sign-in email that does not go out: no mail set up, the daily cap, or a send that failed
+ * The one answer for a sign-in email that does not go out because no mail is set up or because the send failed
  * (ISC-125). An `ApplicationError`, because Keybr's error handler logs a request's headers for other server errors.
  */
 export function mailNotSent(): ApplicationError {
   return new ApplicationError("The email could not be sent.", { status: 503 });
+}
+
+/** The answer past one of the day's limits: why, and when it opens again. */
+export function mailLimitReached(limit: MailLimit): ApplicationError {
+  const google = ["AUTH_GOOGLE_CLIENT_ID", "AUTH_GOOGLE_CLIENT_SECRET"].every(
+    (name) => Env.getString(name, "").trim() !== "",
+  );
+  return new ApplicationError(mailLimitText(limit, google), { status: 503 });
 }
 
 /**
@@ -77,9 +86,6 @@ export const networkMailPerDay = 10;
 
 /** What an address with an account gets a day, beside its 3 an hour. It draws on no network's share. */
 export const memberMailPerDay = 5;
-
-/** Whose emails for today are used up. */
-export type MailLimit = "address" | "network" | "site";
 
 /** Takes one of a day's emails counted under this, which is kept only as a hash that is different every day. */
 async function takeHashed(
