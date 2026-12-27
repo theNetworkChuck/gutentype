@@ -1,16 +1,181 @@
+import { offeredBook, type Pack } from "@gutentype/content";
 import {
-  type BibleCount,
+  type BookCount,
   type CountBible,
   type FindNextVerse,
-  type NextVerse,
+  type TestamentCount,
+  type TestamentId,
+  type TypedVerse,
 } from "./contract.ts";
 
-/** The whole-Bible counter: one function feeds every page (ISC-99, ISC-100, ISC-108). */
-export const countBible: CountBible = (): BibleCount => {
-  throw new Error("countBible: not built yet");
+/*
+ * The whole-Bible counter, worked out from the verse rows already stored. Every page reads its numbers from here
+ * (ISC-99); nothing is stored or sent.
+ */
+
+const oldTestamentBooks = 39;
+
+type Chapter = {
+  /** The place of the chapter's first verse among all the Bible's verses. */
+  readonly from: number;
+  readonly verses: number;
+  /** The verses the pack can be typed in. */
+  readonly total: number;
 };
 
-/** Where Continue goes (ISC-102). */
-export const findNextVerse: FindNextVerse = (): NextVerse | null => {
-  throw new Error("findNextVerse: not built yet");
+type Verses = {
+  readonly length: number;
+  readonly books: ReadonlyMap<string, readonly Chapter[]>;
+  /** 1 where the pack leaves the verse out. */
+  readonly omitted: Uint8Array;
+};
+
+const known = new WeakMap<Pack, Verses>();
+
+/** Every verse of a pack numbered from 0, worked out once: a page counts again on each finished verse. */
+function versesOf(pack: Pack): Verses {
+  let verses = known.get(pack);
+  if (verses == null) {
+    const books = new Map<string, Chapter[]>();
+    const out: number[] = [];
+    let from = 0;
+    for (const { id, chapters } of pack.info.books) {
+      books.set(
+        id,
+        chapters.map((count, c) => {
+          const start = from;
+          let total = 0;
+          for (let v = 1; v <= count; v++, from++) {
+            if (pack.isOmitted(id, c + 1, v)) {
+              out.push(from);
+            } else {
+              total += 1;
+            }
+          }
+          return { from: start, verses: count, total };
+        }),
+      );
+    }
+    const omitted = new Uint8Array(from);
+    for (const at of out) omitted[at] = 1;
+    verses = { length: from, books, omitted };
+    known.set(pack, verses);
+  }
+  return verses;
+}
+
+/** A row's verse by number, or null when it names no verse of the Bible. */
+function placeOf(
+  { book, chapter, verse }: TypedVerse,
+  verses: Verses,
+): number | null {
+  const at = verses.books.get(book)?.[chapter - 1];
+  return at != null && verse >= 1 && verse <= at.verses
+    ? at.from + verse - 1
+    : null;
+}
+
+/** 1 for each verse that has a row in any pack and that the active pack can be typed in (ISC-100). */
+function markTyped(rows: readonly TypedVerse[], verses: Verses): Uint8Array {
+  const typed = new Uint8Array(verses.length);
+  for (const row of rows) {
+    const i = placeOf(row, verses);
+    if (i != null && verses.omitted[i] === 0) typed[i] = 1;
+  }
+  return typed;
+}
+
+/** Verses typed out of the Bible's total, whole, by testament and by book. `rows` holds every pack's rows. */
+export const countBible: CountBible = (rows, pack) => {
+  const verses = versesOf(pack);
+  const typed = markTyped(rows, verses);
+  const books = pack.info.books.map((book): BookCount => {
+    const count = { typed: 0, total: 0, chaptersDone: 0 };
+    for (const { from, verses: n, total } of verses.books.get(book.id)!) {
+      let done = 0;
+      for (let i = from; i < from + n; i++) done += typed[i];
+      count.typed += done;
+      count.total += total;
+      if (done === total) count.chaptersDone += 1;
+    }
+    return {
+      ...count,
+      book,
+      mark:
+        count.typed === count.total ? "done" : count.typed > 0 ? "work" : "new",
+      chaptersTotal: book.chapters.length,
+    };
+  });
+  const testament = (
+    id: TestamentId,
+    books: readonly BookCount[],
+  ): TestamentCount => ({ id, ...tally(books), books });
+  return {
+    pack,
+    ...tally(books),
+    booksTotal: books.length,
+    chaptersDone: sum(books, (b) => b.chaptersDone),
+    chaptersTotal: sum(books, (b) => b.chaptersTotal),
+    testaments: [
+      testament("old", books.slice(0, oldTestamentBooks)),
+      testament("new", books.slice(oldTestamentBooks)),
+    ],
+    books,
+  };
+};
+
+const tally = (books: readonly BookCount[]) => ({
+  typed: sum(books, (b) => b.typed),
+  total: sum(books, (b) => b.total),
+  booksDone: books.filter((b) => b.mark === "done").length,
+});
+
+const sum = (
+  books: readonly BookCount[],
+  of: (book: BookCount) => number,
+): number => books.reduce((n, book) => n + of(book), 0);
+
+/**
+ * Where Continue goes (ISC-102): the first verse not typed yet of the chapter typed last. When that chapter is
+ * finished, the next open chapter of its book, back round to its first; then the book `/read` offers. Null when every
+ * verse is typed. `rows` holds every pack's rows.
+ */
+export const findNextVerse: FindNextVerse = (rows, pack) => {
+  const verses = versesOf(pack);
+  const typed = markTyped(rows, verses);
+
+  let last: TypedVerse | null = null;
+  for (const row of rows) {
+    if ((last == null || row.ts >= last.ts) && placeOf(row, verses) != null) {
+      last = row;
+    }
+  }
+
+  /** The first open verse of a book, looking from one chapter on and then from the first. */
+  const openIn = (bookId: string, fromChapter: number) => {
+    const chapters = verses.books.get(bookId)!;
+    for (let k = 0; k < chapters.length; k++) {
+      const c = (fromChapter - 1 + k) % chapters.length;
+      const { from, verses: n } = chapters[c];
+      for (let v = 0; v < n; v++) {
+        if (typed[from + v] === 0 && verses.omitted[from + v] === 0) {
+          return { chapter: c + 1, verse: v + 1 };
+        }
+      }
+    }
+    return null;
+  };
+
+  const kind = last == null ? "start" : "continue";
+  if (last != null) {
+    const open = openIn(last.book, last.chapter);
+    if (open != null) return { kind, book: pack.book(last.book)!, ...open };
+  }
+  // The offer looks at one pack's rows; a verse typed in any of them is typed here.
+  const book = offeredBook(
+    pack,
+    rows.map(({ book, ts }) => ({ pack: pack.id, book, ts })),
+    ({ id }) => openIn(id, 1) == null,
+  );
+  return book == null ? null : { kind, book, ...openIn(book.id, 1)! };
 };
