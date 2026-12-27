@@ -263,3 +263,20 @@ for (const event of ["close", "versionchange"] as const) {
     deepStrictEqual(days, [{ date: today, goal: 10, minutes: 10, met: true }]);
   });
 }
+
+test("signing out after a failed write removes the account's last durable copy", async (t) => {
+  const factory = new IDBFactory();
+  const store = new IdbDays(factory, () => today);
+  await store.setOwner("first", 10);
+  await store.add(7 * minute);
+  const quota = t.mock.method(IDBObjectStore.prototype, "put", () => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  await store.add(2 * minute);
+  quota.mock.restore();
+  equal((await store.read()).temporary, true);
+  equal((await store.read()).days[0].minutes, 9);
+  equal((await rawDays(factory)).length, 1);
+  await store.setOwner(null);
+  deepStrictEqual(await rawDays(factory), []);
+});

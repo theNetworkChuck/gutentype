@@ -155,6 +155,25 @@ function transaction(
   });
 }
 
+/** A quota failure can prevent writes while still allowing deletion. Check
+ * ownership again inside the transaction in case another tab has signed in. */
+async function clearDurableCopy(factory: IDBFactory, owner: string | null) {
+  let db: IDBDatabase | undefined;
+  try {
+    db = await open(factory);
+    const stored = new DayData();
+    await transaction(db, stored, [], "readwrite", () => {
+      if (stored.owner === owner) stored.clear();
+    });
+    return stored.cleared;
+  } catch {
+    // Storage is still unavailable. Keep the page in temporary mode.
+    return false;
+  } finally {
+    db?.close();
+  }
+}
+
 class DayStorage {
   readonly changes = new Changes(dailyDbName);
   readonly #data = new DayData();
@@ -176,9 +195,11 @@ class DayStorage {
       let applied = false;
       let value: T;
       let notice: string[] | undefined;
+      let previousOwner: string | null = null;
       const wasTemporary = this.temporary;
       const apply = () => {
         const { goal, owner } = this.#data;
+        previousOwner = owner;
         this.#data.changed.clear();
         this.#data.cleared = false;
         value = change(this.#data);
@@ -207,8 +228,13 @@ class DayStorage {
       }
       // A late abort (e.g. quota) already applied the increment to the copy.
       if (!applied) apply();
+      const erased =
+        this.temporary &&
+        this.#data.cleared &&
+        this.factory &&
+        (await clearDurableCopy(this.factory, previousOwner));
       if (notice || wasTemporary !== this.temporary)
-        this.changes.publish(notice ?? [], this.temporary);
+        this.changes.publish(notice ?? [], this.temporary && !erased);
       return value!;
     });
     this.#queue = result.then(
