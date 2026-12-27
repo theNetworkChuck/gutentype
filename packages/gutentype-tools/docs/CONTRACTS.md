@@ -4,15 +4,15 @@ Fixed before the build lanes branch (2026-11-02). A lane may add to its own pack
 
 ## Packages and owners
 
-| Package | Lane | May modify these Keybr files |
-|---|---|---|
-| `@gutentype/content` | integrator (done) | none |
-| `@gutentype/lesson` | Learn | `keybr-lesson-loader/lib/LessonLoader.tsx`, the practice settings file that lists lesson types |
-| `@gutentype/read` | Read | none |
-| `@gutentype/server` | Server | `server/lib/app/routes.ts`, `server/lib/app/auth/controller.ts`, `server/lib/app/auth/module.ts` |
-| `@gutentype/pages` | Shell | `keybr-pages-browser/lib/App.tsx`, `keybr-pages-browser/lib/Template.tsx`, `keybr-lesson-ui/lib/styles.ts`, `keybr-textinput-ui/lib/styles.ts` |
-| `@gutentype/tools`, `@gutentype/tests` | every lane adds its own files (`lib/<lane>-*.ts`, `lib/<criterion>.test.ts`) | none |
-| `@keybr/thirdparties` stub, `Shell.tsx`, `webpack.config.js` | integrator (done) | |
+| Package                                                      | Lane                                                                         | May modify these Keybr files                                                                                                                   |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@gutentype/content`                                         | integrator (done)                                                            | none                                                                                                                                           |
+| `@gutentype/lesson`                                          | Learn                                                                        | `keybr-lesson-loader/lib/LessonLoader.tsx`, the practice settings file that lists lesson types                                                 |
+| `@gutentype/read`                                            | Read                                                                         | none                                                                                                                                           |
+| `@gutentype/server`                                          | Server                                                                       | `server/lib/app/routes.ts`, `server/lib/app/auth/controller.ts`, `server/lib/app/auth/module.ts`                                               |
+| `@gutentype/pages`                                           | Shell                                                                        | `keybr-pages-browser/lib/App.tsx`, `keybr-pages-browser/lib/Template.tsx`, `keybr-lesson-ui/lib/styles.ts`, `keybr-textinput-ui/lib/styles.ts` |
+| `@gutentype/tools`, `@gutentype/tests`                       | every lane adds its own files (`lib/<lane>-*.ts`, `lib/<criterion>.test.ts`) | none                                                                                                                                           |
+| `@keybr/thirdparties` stub, `Shell.tsx`, `webpack.config.js` | integrator (done)                                                            |                                                                                                                                                |
 
 Dependency lines in Keybr `package.json` files and `bun.lock` have one writer: the integrator. A lane that needs a new dependency says so in its report.
 
@@ -69,7 +69,7 @@ Lesson buckets (ISC-75, ISC-76; Chuck, 2026-11-02: compare against Gutentype's o
 
 ## 6. Stored data (for `/privacy`, `purgeUser` and the schema check)
 
-Signed out: nothing on the server; in the browser, Keybr's settings and results (localStorage, IndexedDB `history`), Gutentype's read rows (IndexedDB `gutentype-read`) and day records (IndexedDB `gutentype-daily`), the counter once-flags, the theme cookie `prefs`. Signed in, on the server: Keybr tables `user` (id, email, name, anonymized, created_at), `user_external_id` (provider, id, name, url, image_url), `user_login_request`, `order` (always empty, checkout removed); Gutentype tables `gutentype_read_progress`, `gutentype_day`, `gutentype_counter`, `gutentype_sign_in_attempt`; files under the data directory: per-user stats and settings, `highscores.json` entries; session files (14 days). Sessions use Keybr's cookie only after sign-in starts.
+Signed out: nothing on the server; in the browser, Keybr's settings and results (localStorage, IndexedDB `history`), Gutentype's read rows (IndexedDB `gutentype-read`) and day records with the goal and the account's public id (IndexedDB `gutentype-daily`), the counter once-flags, the theme cookie `prefs`. Signed in, on the server: Keybr tables `user` (id, email, name, anonymized, created_at), `user_external_id` (provider, id, name, url, image_url), `user_login_request`, `order` (always empty, checkout removed); Gutentype tables `gutentype_read_progress`, `gutentype_day`, `gutentype_counter`, `gutentype_sign_in_attempt`; files under the data directory: per-user stats and settings, `highscores.json` entries; session files (14 days). Sessions use Keybr's cookie only after sign-in starts.
 
 ## 7. Phones and layout
 
@@ -78,11 +78,11 @@ At 390 px a phone lands on `/read` (Chuck, 2026-11-02); Learn stays desktop-firs
 ## 8. Day records (`@gutentype/challenge` arithmetic, `@gutentype/server` server)
 
 - Record: `DayRecord = {date, minutes, goal, met}`, defined with its merge rule and its bounds in `gutentype-challenge/lib/daily/contract.ts`.
-- Signed out: IndexedDB database `gutentype-daily`.
+- In the browser: IndexedDB database `gutentype-daily`, with the days, the goal and the public id of the account they belong to. Days typed signed out go to the first account that signs in; signing out, deleting the account or signing in as someone else clears them. `daysStore` does this: await `daysStore.leave({send})` before leaving an account.
 - Signed in: `GET /_/gutentype/days` returns `{days: DayRecord[]}`, oldest first; `PUT /_/gutentype/days` with body `{days: DayRecord[]}` returns 204. Both 403 without a session. Table `gutentype_day(user_id, date, minutes, goal, met)`, primary key `(user_id, date)`.
 - Bounds: `isDayRecordBatch`, at most `maxDayRecords` records a request and none before `firstDailyDate`, the day this ships. One record out of bounds is a 400 for the whole request and nothing is stored. The server does not know a person's time zone, so "the future" is any date later than tomorrow in UTC.
-- Client: `daysStore` and `useDays()` in `gutentype-challenge/lib/days/`. Typing pages call `daysStore.add(ms)`; the account hears of new minutes at most every 15 seconds, when the page is left, and on the next load.
-- The goal is Keybr's `lesson.dailyGoal` setting, already kept with the account. The store takes it from the page data once a page; a page that changes the setting also calls `daysStore.setGoal(goal)`.
+- Client: `daysStore` and `useDays()` in `gutentype-challenge/lib/days/`. Typing pages call `daysStore.add(ms, endedAtMs)`: Learn with a new result's `time` and `timeStamp`, Read with one gap from `createReadTimer`. The account hears of new minutes at most every 15 seconds, when the page is left, and on the next load.
+- The goal is Keybr's `lesson.dailyGoal` setting, already kept with the account. The store takes a signed-in person's from the page data. A typing page calls `daysStore.setGoal(goal)` when the settings are loaded and when they change; until then the goal of someone signed out is `null`, the bar draws nothing, and minutes wait unjudged and unsent.
 - Agreement: nothing is sent for an account until its person has agreed to the consent sentence that names days. The mark is in this browser's local storage: `gutentype.days-agreed` when the sign-in form's sentence is accepted, which the next account signed in here takes over as `gutentype.days-agreed.<user id>`. An account that already holds day records counts as agreed. The server stores nothing for it.
-- Merge: `mergeDayRecords`, on both sides: the larger minutes win, a met day stays met.
+- Merge: `mergeDayRecords`, on both sides: the larger minutes win, a met day stays met and keeps the smallest goal it was met by.
 - A day typed with the goal switched off (goal 0) stays in its browser.
