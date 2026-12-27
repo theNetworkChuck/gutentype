@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { accountHeader } from "@gutentype/content";
 import { openPage } from "./browser.ts";
 import { type Flow, Visit } from "./flows.ts";
 
@@ -14,6 +15,9 @@ type Day = {
   readonly goal: number;
   readonly met: boolean;
 };
+
+/** `firstDailyDate` of the challenge package: the server takes no day before it. */
+const launch = "2026-12-28";
 
 const goal = 20;
 
@@ -66,7 +70,9 @@ const shown = inDatabase(
   }`,
 );
 
-const kept = `fetch("/_/gutentype/days").then((r) => r.json()).then(({ days }) => days.length)`;
+/** The account the page was loaded for, as the page's own requests name it. */
+const named = `headers: { "${accountHeader}": __PAGE_DATA__.user?.id ?? "" }`;
+const kept = `fetch("/_/gutentype/days", { ${named} }).then((r) => r.json()).then(({ days }) => days.length)`;
 const verses = `fetch("/_/gutentype/read?pack=bsb").then((r) => r.json()).then(({ rows }) => rows.length)`;
 const sentence = `document.querySelector('[data-gt="days-sentence"]')`;
 
@@ -79,7 +85,7 @@ async function signIn(visit: Visit, token: string): Promise<void> {
   });
 }
 
-const deleteAccount = `fetch("/_/account", { method: "DELETE" }).then((r) => r.status)`;
+const deleteAccount = `fetch("/_/account", { method: "DELETE", ${named} }).then((r) => r.status)`;
 
 /** Every flow signs in with one address, and an earlier one leaves finished books in its account: start without. */
 async function removeOldAccount(visit: Visit): Promise<void> {
@@ -99,7 +105,8 @@ async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
   await removeOldAccount(visit);
   await page.call("Emulation.setTimezoneOverride", { timezoneId });
   await visit.goTo("/robots.txt");
-  const [before, short, long] = [day(1, 25), day(0, 12), day(0, 22.5)];
+  const before = day(1, 25);
+  const [short, long, longer] = [day(0, 12), day(0, 22.5), day(0, 26)];
   await page.evaluate(typed([before, short]));
   await signIn(visit, await visit.newToken!());
   await visit.check(
@@ -122,7 +129,12 @@ async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
     await page.screenshot({ full: true }),
   );
   await visit.pressButton("I agree");
-  await visit.check("the days are kept", `${kept}.then((n) => n === 2)`);
+  // Yesterday stays in its browser until the second day after the launch.
+  const sent = [before, short].filter(({ date }) => date >= launch);
+  await visit.check(
+    "the days are kept",
+    `${kept}.then((n) => n === ${sent.length})`,
+  );
   await visit.check("the sentence is gone", `${sentence} == null`);
 
   await visit.goTo("/read/3-john/1");
@@ -145,19 +157,41 @@ async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
     await signIn(other, other.token!);
     await other.goTo("/account");
     await other.sees("Signed in as");
-    const same = JSON.stringify({ goal, days: [before, long] });
+    const has = (...days: readonly Day[]) =>
+      `${shown}.then((text) => text === ${JSON.stringify(JSON.stringify({ goal, days }))})`;
+    const early = sent.filter((day) => day !== short);
     await other.check(
       "the second browser has the merged days and the goal",
-      `${shown}.then((text) => text === ${JSON.stringify(same)})`,
+      has(...early, long),
     );
     await other.check("it is not asked", `${sentence} == null`);
     await other.check("it has the verse", `${verses}.then((n) => n === 1)`);
     await visit.goTo("/account");
-    await visit.check(
-      "the first browser has the same",
-      `${shown}.then((text) => text === ${JSON.stringify(same)})`,
-    );
+    await visit.check("the first browser has the same", has(before, long));
+
     await other.goTo("/account");
+    await other.sees("reading progress and typing days");
+    const network = (offline: boolean) =>
+      other.page.call("Network.emulateNetworkConditions", {
+        offline,
+        latency: 0,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+      });
+    await other.page.call("Network.enable");
+    await network(true);
+    await other.page.evaluate(typed([longer]));
+    await other.pressButton("Sign out");
+    await other.sees(
+      "Today's typing from this browser has not reached your account.",
+    );
+    await other.check("nothing is erased", has(...early, longer));
+    await writeFile(
+      join(out, `challenge-sync-unsent-${width}.png`),
+      await other.page.screenshot({ full: true }),
+    );
+    await other.pressButton("Stay signed in");
+    await network(false);
     await other.pressButton("Sign out");
     await other.sees("You do not need an account to type");
     await other.check(
@@ -173,6 +207,12 @@ async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
     await other.check(
       "signing out leaves no day in that browser",
       `${shown}.then((text) => JSON.parse(text).days.length === 0)`,
+    );
+    // The first browser's page has stayed open.
+    await page.evaluate(`window.dispatchEvent(new Event("focus"))`);
+    await visit.check(
+      "looked at again, the first browser has what the second sent before it signed out",
+      has(before, longer),
     );
     done = true;
   } finally {
@@ -207,7 +247,7 @@ export const syncFlows: readonly Flow[] = [
       "Sign in on two browsers with one account that agreed to the sentence before it named days, with days typed on both.",
     can: "Read the sentence, agree, and find the same days and the same daily goal on the other browser.",
     proof:
-      "No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. Signing out of one leaves none of the days in it, and deleting the account removes them from the server.",
+      "No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. With no connection, signing out of one says that today's typing has not reached the account and erases nothing; with one, it sends that first, leaves none of the days there, and the other page shows it without a reload. Deleting the account removes them from the server.",
     fresh: true,
     signsIn: true,
     run: async (visit, out) => {

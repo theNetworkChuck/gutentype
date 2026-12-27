@@ -564,7 +564,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/account`
 - **Reached by:** Sign in on two browsers with one account that agreed to the sentence before it named days, with days typed on both.
 - **A person can:** Read the sentence, agree, and find the same days and the same daily goal on the other browser.
-- **Proof:** No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. Signing out of one leaves none of the days in it, and deleting the account removes them from the server.
+- **Proof:** No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. With no connection, signing out of one says that today's typing has not reached the account and erases nothing; with one, it sends that first, leaves none of the days there, and the other page shows it without a reload. Deleting the account removes them from the server.
 - **Capture:** `challenge-sync-1440.png`, `challenge-sync-390.png`
 
 ### lead-counter-fits (new browser)
