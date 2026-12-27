@@ -4,7 +4,7 @@
  * sets the miss color as a background), so Keybr's own chars test keeps its pinned styles.
  */
 export const errorMarkSelectors = {
-  /** A character typed wrong: double underline. */
+  /** A character typed after a miss has one solid underline. */
   miss: 'span[style*="--textinput--miss__color"]:not([style*="background"])',
   /** A stray character typed past the text: struck through. */
   garbage: 'span[style*="--textinput--miss__color"][style*="background"]',

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { isIPv6 } from "node:net";
 import { dirname } from "node:path";
 import { type Context } from "@fastr/core";
 import { BadRequestError, createError, ForbiddenError } from "@fastr/errors";
@@ -9,7 +10,8 @@ import { User, UserLoginRequest } from "@keybr/database";
 import { type Knex } from "knex";
 import { Model } from "objection";
 import { z } from "zod";
-import { ensureDatabase, signInAttemptTable } from "./schema.ts";
+import { dayOf, hashedCount } from "./counter.ts";
+import { counterTable, ensureDatabase, signInAttemptTable } from "./schema.ts";
 
 /*
  * Sign-in rules (CONTRACTS § 5): a birth year and the consent flag before any link is sent, single-use links that
@@ -151,7 +153,64 @@ export function clientAddress(ctx: Context): string {
 }
 
 /**
- * Refuses (429) past 3 links per address or 20 per network address in an hour. The attempt is recorded first and
+ * The network an address belongs to, for the limits: an IPv4 address itself, or an IPv6 address's /56. One home is
+ * usually given a whole /56 and can use any address in it, so an IPv6 address alone says nothing about who is asking.
+ */
+export function networkOf(address: string): string {
+  const [ip] = address.split("%"); // A zone (`fe80::1%en0`) is not part of the address.
+  if (!isIPv6(ip)) {
+    return address;
+  }
+  const parse = (part: string) =>
+    part === ""
+      ? []
+      : part.split(":").flatMap((group) => {
+          if (!group.includes(".")) return [parseInt(group, 16)];
+          const [a, b, c, d] = group.split(".").map(Number);
+          return [a * 256 + b, c * 256 + d];
+        });
+  const [head, tail] = ip.split("::");
+  const start = parse(head);
+  const end = parse(tail ?? "");
+  const groups = [
+    ...start,
+    ...Array<number>(8 - start.length - end.length).fill(0),
+    ...end,
+  ];
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    return groups
+      .slice(6)
+      .flatMap((g) => [g >> 8, g & 255])
+      .join("."); // An IPv4 address written as IPv6.
+  }
+  const [a, b, c, d] = groups;
+  return `${[a, b, c, d & 0xff00].map((g) => g.toString(16)).join(":")}::/56`;
+}
+
+/**
+ * Deletes what is past its time: links older than 15 minutes, rate-limit hashes older than an hour, and the hashed
+ * counts of a day that has been over for an hour (a link made just before midnight is still counted after it). It runs first on
+ * every sign-in request, before anything can refuse it, because `/privacy` says the next request deletes them (ISC-130).
+ */
+export async function deleteOldSignIns({
+  now = Date.now(),
+  knex = Model.knex(),
+}: { now?: number; knex?: Knex } = {}): Promise<void> {
+  await ensureDatabase(knex);
+  await UserLoginRequest.query(knex)
+    .where("createdAt", "<", new Date(now - linkLifetimeMs))
+    .delete();
+  await knex(signInAttemptTable)
+    .where("created_at", "<", now - hour)
+    .delete();
+  await knex(counterTable)
+    .where("name", "like", `${hashedCount}%`)
+    .where("day", "<", dayOf(now - hour))
+    .delete();
+}
+
+/**
+ * Refuses (429) past 3 links per address or 20 per network (`networkOf`) in an hour. The attempt is recorded first and
  * counted after, so four workers racing on one address can never all pass a count taken before any of them wrote:
  * a race can only refuse one too many, never let one too many through. Refused attempts stay counted for the hour.
  */
@@ -164,13 +223,11 @@ export async function checkSignInRate(
   await ensureDatabase(knex);
   const salt = await hashSalt(dataDir);
   const emailHash = saltedHash(salt, `email:${normalizeEmail(email)}`);
-  const ipHash = saltedHash(salt, `ip:${ip}`);
-  await knex(signInAttemptTable)
-    .where("created_at", "<", now - hour)
-    .delete();
+  const ipHash = saltedHash(salt, `ip:${networkOf(ip)}`);
   const count = async (column: string, value: string) => {
     const [{ n }] = await knex(signInAttemptTable)
       .where(column, value)
+      .where("created_at", ">=", now - hour)
       .count({ n: "*" });
     return Number(n);
   };
@@ -206,9 +263,6 @@ export async function createLoginToken(
   email: string,
   now = Date.now(),
 ): Promise<string> {
-  await UserLoginRequest.query()
-    .where("createdAt", "<", new Date(now - linkLifetimeMs))
-    .delete();
   await UserLoginRequest.query().where({ email }).delete();
   const accessToken = randomBytes(32).toString("base64url");
   await UserLoginRequest.query().insert({
@@ -222,6 +276,23 @@ export async function createLoginToken(
 /** Whether this has the shape of a token at all; most addresses under `/login/` that nobody was sent do not. */
 export const isLoginToken = (token: string): boolean =>
   /^[A-Za-z0-9_-]{32,64}$/.test(token);
+
+/** When the link was made, if a press would sign someone in right now; else null. Reads only: the link stays. */
+export async function liveLink(
+  token: string,
+  now = Date.now(),
+): Promise<{ readonly email: string; readonly madeAt: number } | null> {
+  const request = isLoginToken(token)
+    ? await UserLoginRequest.findByAccessToken(token)
+    : null;
+  if (request == null) {
+    return null;
+  }
+  const madeAt = new Date(request.createdAt!).getTime();
+  return now - madeAt < linkLifetimeMs
+    ? { email: request.email!, madeAt }
+    : null;
+}
 
 /** Signs in with a token once: the row is deleted whatever happens next, and a link older than 15 minutes fails. */
 export async function consumeLoginToken(

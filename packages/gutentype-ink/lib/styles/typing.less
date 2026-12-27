@@ -1,12 +1,25 @@
 /*
- * The typing screen. Keybr's text area is itself the dark screen (swaps/TextArea.module.less), so Learn, Read, the
- * Typing Test and every preview get it with no markup of their own. `.gt-type` is the same screen with a line of words
+ * The typing screen. Keybr's text area is itself the dark screen (swaps/TextArea.module.less) on Learn, Read and the
+ * Typing Test. `.gt-type` is the same screen with a line of words
  * above and below the text; inside it the text area goes bare.
  *
  * The marks read the inline styles Keybr's textinput-ui/lib/styles.ts puts on each character, so they survive its hashed
  * class names. While typing, a hit dims, a correction adds one underline, a stray character is struck through,
  * and a wrong key draws a double box around the cursor.
  */
+
+/* The moving example and Replay stand alone. In a live TextArea the
+ * line has a sibling taking input and the parent supplies these colors. */
+.gt-typing-line:only-child {
+  .gt-screen();
+  .ink-typing-colors();
+
+  border-radius: var(--r-sm);
+
+  > div {
+    padding: 6px 12px;
+  }
+}
 
 .gt-type {
   position: relative;
@@ -105,37 +118,21 @@
   outline-offset: 1px;
 }
 
-/* Static text and replays use the fallback single and double underlines. */
-
 span[style*="--textinput--hit__color"] {
-  text-decoration: var(--gt-hit-decoration, underline 2px);
-  text-decoration-skip-ink: none;
-  text-underline-offset: 0.24em;
+  text-decoration: none;
 }
 
 span[style*="--textinput--miss__color"]:not([style*="background"]) {
-  text-decoration: var(--gt-miss-decoration, underline double 2px);
+  text-decoration: underline solid 2px;
   text-decoration-color: var(--textinput--miss__line, currentColor);
   text-decoration-skip-ink: none;
-  text-underline-offset: var(--gt-miss-offset, 0.2em);
+  text-underline-offset: 0.24em;
 }
 
 span[style*="--textinput--miss__color"][style*="background"] {
   color: var(--on-dark) !important;
   background-color: var(--hot) !important;
   text-decoration: line-through 2px;
-}
-
-/* TextEvents stays in place when a pause removes the cursor wrapper.
- * Inherit these values. Matching descendant spans here made Chrome
- * recalculate styles for the whole on-screen keyboard on every key. */
-div:has(> textarea) ~ div {
-  --textinput--hit__color: var(--syntax-comment);
-  --textinput--miss__color: var(--syntax-comment);
-  --textinput-cursor__background-color: var(--screen-hi);
-  --gt-hit-decoration: none;
-  --gt-miss-decoration: underline solid 2px;
-  --gt-miss-offset: 0.24em;
 }
 
 /*
@@ -148,4 +145,18 @@ div:has(> textarea) ~ div {
 
   outline: 3px double var(--on-dark);
   outline-offset: 1px;
+}
+
+@media (forced-colors: active) {
+  .gt-swatch--typed,
+  span[style*="--textinput--hit__color"] {
+    text-decoration: underline dotted 2px;
+    text-decoration-skip-ink: none;
+    text-underline-offset: 0.24em;
+  }
+
+  .gt-swatch--here,
+  span[style*="--textinput-cursor__background-color"] {
+    outline: 2px solid CanvasText;
+  }
 }

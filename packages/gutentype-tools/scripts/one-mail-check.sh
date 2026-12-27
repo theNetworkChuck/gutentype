@@ -13,6 +13,10 @@ controller="packages/server/lib/app/auth/controller.ts"
 mail="packages/server/lib/app/mail"
 fail=0
 
+# The edges of a word, in what POSIX promises of an extended pattern (`\b` is an extra that not every grep has).
+start='(^|[^0-9A-Za-z_])'
+end='([^0-9A-Za-z_]|$)'
+
 # search <pattern>: matches in every package that is part of the server or that the server could load.
 search() {
   grep -rnE --include='*.ts' --include='*.tsx' --include='*.js' \
@@ -22,7 +26,7 @@ search() {
     -e "$1" packages
 }
 
-calls="$(search '\bsendMail\b' | grep -v "^$mail/" || true)"
+calls="$(search "${start}sendMail${end}" | grep -v "^$mail/" || true)"
 count="$(printf '%s' "$calls" | grep -c . || true)"
 echo "call sites of the mailer: $count (want 1)"
 printf '%s\n' "$calls"
@@ -32,7 +36,7 @@ if [ "$count" != 1 ] || [[ "$calls" != "$controller:"*"gt.signInMessage("* ]]; t
 fi
 
 # Keybr's unused auth/email.ts names the message's type; a type cannot send.
-known="$(search '\bMailer\b|MailgunMailer' | grep -vE "^($mail/|$controller:)" | grep -vE 'import \{ type Mailer \}|\bMailer\.Message\b' || true)"
+known="$(search "${start}Mailer${end}|MailgunMailer" | grep -vE "^($mail/|$controller:)" | grep -vE "import \{ type Mailer \}|${start}Mailer\.Message${end}" || true)"
 if [ -n "$known" ]; then
   echo "FAIL: another file reaches the mailer:"
   printf '%s\n' "$known"

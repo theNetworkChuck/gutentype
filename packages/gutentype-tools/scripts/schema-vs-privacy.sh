@@ -19,18 +19,10 @@ else
   exit 1
 fi
 
-# ISC-128: /privacy names the mail service, and its key is in no tracked file: neither a key of either shape Mailgun
-# gives out, nor a value after MAIL_KEY= in a settings file.
+# ISC-128: /privacy names the mail service, and its key is in no tracked file.
 if ! grep -q "carried by Mailgun" "$GT_ROOT/packages/gutentype-content/lib/pagecopy.ts"; then
   echo "FAIL ISC-128: /privacy does not name the mail service"
   exit 1
 fi
-status=0
-found="$(git -C "$GT_ROOT" grep -lE -e '\bkey-[0-9a-f]{32}\b' -e '\b[0-9a-f]{32}-[0-9a-f]{8}-[0-9a-f]{8}\b' \
-  -e '^(export )?MAIL_KEY=[^[:space:]]')" || status=$?
-# 1 is "nothing found"; above it git grep itself failed. Names only: a key is never printed.
-if [ "$status" -ne 1 ]; then
-  echo "FAIL ISC-128: a mail key is in a tracked file, or the search failed: $found"
-  exit 1
-fi
-echo "PASS ISC-128: the mail service is named and no tracked file holds its key"
+echo "PASS ISC-128: /privacy names the mail service"
+bash "$GT_ROOT/packages/gutentype-tools/scripts/mail-key-check.sh" "$GT_ROOT"
