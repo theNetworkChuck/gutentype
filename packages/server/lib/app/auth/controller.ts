@@ -100,12 +100,16 @@ export class Controller {
     ctx: Context<RouterState & SessionState & AuthState>,
     @body.json(null, jsonOpts) value: unknown,
   ) {
+    // Gutentype: old links and hashes go whatever the answer is (ISC-130).
+    await gt.deleteOldSignIns();
     // Gutentype: birth year and consent first (ISC-57), then whether mail is set up (ISC-124), the hourly limits
-    // (ISC-58) and the site's daily cap (ISC-132), then a fresh random token. Every email that does not go out gets
+    // (ISC-58), the network's share of the day and the site's daily cap (ISC-132), then a fresh random token. Every email that does not go out gets
     // the same answer (ISC-125).
     const { email } = gt.parseSignIn(value);
     if (!gt.canSendMail()) throw gt.mailNotSent();
-    await gt.checkSignInRate(this.dataDir, email, gt.clientAddress(ctx));
+    const ip = gt.clientAddress(ctx);
+    await gt.checkSignInRate(this.dataDir, email, ip);
+    if (!(await gt.takeNetworkMail(this.dataDir, ip))) throw gt.mailNotSent();
     if (!(await gt.takeDailyMail())) {
       Logger.warn("The daily cap on sign-in emails is reached");
       throw gt.mailNotSent();
@@ -148,9 +152,7 @@ export class Controller {
       ctx.response.redirect("/account", 303);
     } else {
       throw new ForbiddenError("Invalid sign-in link", {
-        description:
-          "This sign-in link was already used or is more than 15 minutes old. " +
-          "Enter your email again to get a new link.",
+        description: gt.deadLinkText(),
       });
     }
   }

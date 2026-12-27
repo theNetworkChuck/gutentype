@@ -1,7 +1,8 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { type Flow, type Visit } from "./flows.ts";
-import { currentText } from "./typing-speed.ts";
+import { currentText, keysFor } from "./typing-speed.ts";
 
 const caret = `span[style*="--textinput-cursor__background-color"]`;
 const hit = `span[style*="--textinput--hit__color"]`;
@@ -50,7 +51,11 @@ async function capture(visit: Visit, out: string, name: string) {
   return png;
 }
 
-async function checkLine(visit: Visit, legend: boolean) {
+async function checkLine(
+  visit: Visit,
+  legend: boolean,
+  source: "typing" | "example" | "replay" = "typing",
+) {
   return visit.page.evaluate<string[]>(`(() => {
     const errors = [];
     const check = (ok, what) => { if (!ok) errors.push(what); };
@@ -68,7 +73,8 @@ async function checkLine(visit: Visit, legend: boolean) {
     const block = s => s.backgroundColor === bright && s.color === "rgb(30, 31, 33)" && s.outlineStyle === "none";
     check(plain(getComputedStyle(next)), "text to type");
     check(typed(getComputedStyle(line.querySelector('${hit}'))), "dim only");
-    check(corrected(getComputedStyle(line.querySelector('${miss}'))), "single underline");
+    if (${source !== "example"}) check(corrected(getComputedStyle(line.querySelector('${miss}'))), "single underline");
+    if (${source !== "typing"}) check(getComputedStyle(line).backgroundColor === "rgb(12, 13, 14)", "typing background");
     check(text.includes("\\u00a0") && !/[\\ue000\\ue001]/.test(text), "unmarked spaces");
     check(block(getComputedStyle(cursor)) && cursor.textContent.length === 1 &&
       cursor.textContent === next.textContent && cursor.offsetWidth === next.offsetWidth &&
@@ -157,6 +163,100 @@ async function checkGray(visit: Visit, png: Buffer) {
   })()`);
 }
 
+async function preview(
+  visit: Visit,
+  out: string,
+  skin: string,
+  name: string,
+  path: string,
+) {
+  await start(visit, path, skin);
+  const { page } = visit;
+  if (path === "/") {
+    await visit.pressIcon("Change lesson settings");
+  } else {
+    await page.click('[...document.querySelectorAll("main button")].at(-1)');
+    await page.click(
+      '[...document.querySelectorAll("span")].find(e => e.textContent.trim() === "Typing")',
+    );
+  }
+  await visit.sees("Text appearance", "Cursor movement:");
+  const cursor = `document.querySelector('${caret}')`;
+  // ExampleText types a correct character every 500 ms. Catch a letter, not a space.
+  await page.until(
+    `document.querySelector('${hit}') && !!${cursor}?.textContent.trim()`,
+  );
+  await page.evaluate(
+    `${cursor}.scrollIntoView({block: "center", behavior: "instant"})`,
+  );
+  const errors = await checkLine(visit, false, "example");
+  await capture(visit, out, `typing-line-${name}-example-${skin}`);
+
+  const choose = (label: string) =>
+    page.click(
+      `[...document.querySelectorAll("label")].find(e => e.textContent.trim() === "${label}")`,
+    );
+  await choose("Line cursor");
+  await choose("Smooth cursor");
+  await visit.check(
+    "the example slides a line",
+    `(() => {
+    const c = ${cursor};
+    return c.offsetWidth === 2 && c.textContent === "" && c.getAnimations().length === 1;
+  })()`,
+  );
+  await choose("Jumping cursor");
+  await choose("Block cursor");
+  const left = await page.evaluate(`${cursor}.style.left`);
+  await visit.check(
+    "the example jumps a block again",
+    `${cursor}.textContent.length === 1 && ${cursor}.style.left !== "${left}" && !${cursor}.getAnimations().length`,
+  );
+  return errors.map((error) => `${skin} ${name} settings: ${error}`);
+}
+
+async function replay(visit: Visit, out: string, skin: string) {
+  const { page } = visit;
+  await start(visit, "/typing-test", skin);
+  // The link can wrap across two rows on a phone, with its center off the link.
+  await page.evaluate(
+    `[...document.querySelectorAll("a")].find(e => e.textContent.trim() === "100 characters").click()`,
+  );
+  await visit.startTyping();
+  const remaining = async () => {
+    const text = await page.evaluate<string>(
+      `[...document.querySelectorAll("div[dir]")].map(e => e.textContent).join("")`,
+    );
+    const { hit, miss } = await visit.letters();
+    return keysFor(text).slice(hit + miss);
+  };
+  // Leave a pause in the recording so the corrected first line is on screen for the capture.
+  const keys = await remaining();
+  const at = keys.findIndex((key, i) => i >= 3 && key !== " ");
+  const end = keys.findIndex((key, i) => i >= 10 && key !== " ");
+  await visit.typeKeys([...keys.slice(0, at), "#", ...keys.slice(at, end)]);
+  await visit.checkLetters(end - 1, 1);
+  await delay(1500);
+  for (let typed = end; typed < 100; typed += 10) {
+    await visit.typeKeys(
+      (await remaining()).slice(0, Math.min(10, 100 - typed)),
+    );
+  }
+  await visit.sees("Replay");
+  await visit.check(
+    "the recording reached the correction",
+    `
+    document.querySelector('${miss}') &&
+    [...document.querySelectorAll('${hit}')].reduce((n,e) => n + e.textContent.length, 0) === ${end - 1}`,
+  );
+  await page.evaluate(
+    `document.querySelector('${caret}').scrollIntoView({block: "center", behavior: "instant"})`,
+  );
+  const errors = await checkLine(visit, false, "replay");
+  await capture(visit, out, `typing-line-replay-${skin}`);
+  return errors.map((error) => `${skin} replay: ${error}`);
+}
+
 export const typingFlows: readonly Flow[] = [
   {
     id: "typing-line",
@@ -222,6 +322,74 @@ export const typingFlows: readonly Flow[] = [
         failures.push(...(await checkLine(visit, false)));
       }
       if (failures.length) throw new Error(failures.join(", "));
+    },
+  },
+  {
+    id: "typing-line-previews",
+    address: "/, /typing-test",
+    reach:
+      "Open both Text appearance examples, change the cursor, then finish a 100-character test with a correction.",
+    can: "See the same marks in settings, during typing and in Replay.",
+    proof:
+      "Both skins show quiet marks and plain spaces. The examples switch between a jumping block and a sliding line. Replay underlines the correction once.",
+    fresh: true,
+    windowOnly: true,
+    run: async (visit, out) => {
+      const failures: string[] = [];
+      for (const skin of ["night", "kraft"]) {
+        failures.push(...(await preview(visit, out, skin, "learn", "/")));
+        failures.push(
+          ...(await preview(visit, out, skin, "test", "/typing-test")),
+        );
+        failures.push(...(await replay(visit, out, skin)));
+      }
+      if (failures.length) throw new Error(failures.join(", "));
+    },
+  },
+  {
+    id: "typing-line-forced",
+    address: "/read/john/1",
+    reach: "Use a contrast theme, type part of John 1 and correct a wrong key.",
+    can: "Follow the cursor and tell progress from a correction even when the browser replaces the colors.",
+    proof:
+      "Typed letters have dots, corrections a solid underline and upcoming letters no mark. The cursor has a single outline and a wrong key has a double one.",
+    fresh: true,
+    windowOnly: true,
+    run: async (visit, out) => {
+      const { page } = visit;
+      await page.call("Emulation.setEmulatedMedia", {
+        features: [{ name: "forced-colors", value: "active" }],
+      });
+      const failures: string[] = [];
+      for (const skin of ["night", "kraft"]) {
+        const keys = await start(visit, "/read/john/1", skin);
+        await visit.check(
+          "forced colors active",
+          'matchMedia("(forced-colors: active)").matches',
+        );
+        await visit.typeKeys([...keys.slice(0, 11), "#"]);
+        await visit.check(
+          "wrong key has a double outline",
+          `getComputedStyle(document.querySelector('${caret}')).outlineStyle === "double"`,
+        );
+        await capture(visit, out, `typing-line-forced-${skin}-wrong`);
+        await visit.typeKeys(keys.slice(11, 25));
+        await visit.checkLetters(24, 1);
+        await capture(visit, out, `typing-line-forced-${skin}-corrected`);
+        const distinct = await page.evaluate(`(() => {
+          const style = selector => getComputedStyle(document.querySelector(selector));
+          const cursor = style('${caret}'), typed = style('${hit}'), corrected = style('${miss}');
+          return cursor.outlineStyle === "solid" && parseFloat(cursor.outlineWidth) >= 1 &&
+            typed.textDecorationLine === "underline" && typed.textDecorationStyle === "dotted" &&
+            corrected.textDecorationLine === "underline" && corrected.textDecorationStyle === "solid" &&
+            style('${normal}').textDecorationLine === "none";
+        })()`);
+        if (!distinct) failures.push(skin);
+      }
+      if (failures.length)
+        throw new Error(
+          "Indistinct marks under forced colors in " + failures.join(", "),
+        );
     },
   },
 ];
