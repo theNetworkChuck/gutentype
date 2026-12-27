@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Browser, type Page } from "./browser.ts";
 import { syncFlows } from "./challenge-sync.ts";
+import { leadCounterFlows } from "./lead-counter.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
+import { signInFlows } from "./sign-in-flows.ts";
 import { typingFlows } from "./typing-line.ts";
 import { currentText, keysFor } from "./typing-speed.ts";
 
@@ -1224,6 +1226,7 @@ export const flows: readonly Flow[] = [
       await visit.sees("403", "more than 15 minutes old", "Start over");
     },
   },
+  ...signInFlows,
   {
     id: "account-signed-in",
     address: "/account",
@@ -1334,6 +1337,7 @@ export const flows: readonly Flow[] = [
   },
   ...typingFlows,
   ...syncFlows,
+  ...leadCounterFlows,
 ];
 
 export type Outcome = {

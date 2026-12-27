@@ -18,3 +18,11 @@ else
   echo "FAIL ISC-64: '-' lines are stored but not named on /privacy, '+' lines are named but not stored"
   exit 1
 fi
+
+# ISC-128: /privacy names the mail service, and its key is in no tracked file.
+if ! grep -q "carried by Mailgun" "$GT_ROOT/packages/gutentype-content/lib/pagecopy.ts"; then
+  echo "FAIL ISC-128: /privacy does not name the mail service"
+  exit 1
+fi
+echo "PASS ISC-128: /privacy names the mail service"
+bash "$GT_ROOT/packages/gutentype-tools/scripts/mail-key-check.sh" "$GT_ROOT"

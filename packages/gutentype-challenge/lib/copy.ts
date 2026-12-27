@@ -11,6 +11,12 @@ export const formatCount = (value: number): string =>
 const outOf = (typed: number, total: number) =>
   `${formatCount(typed)} of ${formatCount(total)}`;
 
+const markWords = {
+  done: "finished",
+  work: "in progress",
+  new: "not started",
+} satisfies Record<BookMark, string>;
+
 export const challengeCopy = {
   /** The challenge in one line: the front page's first heading. */
   title: "Type the whole Bible",
@@ -26,6 +32,12 @@ export const challengeCopy = {
   chapters: (done: number, total: number) => `${outOf(done, total)} chapters`,
   chaptersDone: (done: number, total: number) =>
     `${outOf(done, total)} ${total === 1 ? "chapter" : "chapters"} done`,
+  /** A row of the by-book list: `329 of 1,533`, and for a screen reader what it counts and the mark. */
+  count: outOf,
+  rowRest: (mark: BookMark) => `verses, ${markWords[mark]}`,
+  noBookStarted: "No book started yet.",
+  showAll: (books: number) => `Show all ${books} books`,
+  showStarted: "Show started books only",
   /** The finished-book card's whole-Bible line (ISC-109). */
   standing: (typed: number, total: number) =>
     `${outOf(typed, total)} verses of the Bible typed`,
@@ -40,9 +52,5 @@ export const challengeCopy = {
     old: "Old Testament",
     new: "New Testament",
   } satisfies Record<TestamentId, string>,
-  mark: {
-    done: "finished",
-    work: "in progress",
-    new: "not started",
-  } satisfies Record<BookMark, string>,
+  mark: markWords,
 } as const;

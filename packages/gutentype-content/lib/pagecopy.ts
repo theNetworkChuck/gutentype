@@ -30,10 +30,13 @@ export const privacyCopy: {
       heading: "If you sign in",
       paragraphs: [
         "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices.",
-        "On our server we keep: your account (email, a display name, the date you joined, and whether you chose to stay anonymous); if you use Google, the Google account id, name, profile link and picture link Google sends us; pending sign-in links (deleted after 15 minutes or on use); your settings and lesson statistics; your best lesson results in a high-score list (kept for the high-score table, which is switched off); your reading progress per verse (speed and accuracy); a day record for each day you typed; and a session file that keeps you signed in for 14 days.",
-        "A day record holds four things: the date, the minutes you typed that day, your daily goal in minutes, and whether you met it. We keep it until you delete your account. While you are signed in, this browser holds a copy too; signing out removes that copy.",
-        "To stop abuse of sign-in emails we keep a salted hash of the email address and of the network address for one hour after each sign-in request. A table left from Keybr's paid tier (orders) exists but is always empty: there is nothing to buy.",
-        "Sign-in emails are sent by our email provider, which sees your address to deliver the message.",
+        "On our server we keep: your account (email, a display name, the date you joined, and whether you chose to stay anonymous); if you use Google, the Google account id, name, profile link and picture link Google sends us; pending sign-in links, with the address each was sent to; your settings and lesson statistics; your best lesson results in a high-score list (kept for the high-score table, which is switched off); your reading progress per verse (speed and accuracy); a day record for each day you typed; and a session file that keeps you signed in for 14 days.",
+        "A day record holds four things: the date, the minutes you typed that day, your daily goal in minutes, and whether you met it. We keep it until you delete your account. A browser you sign in with holds a copy too. The copy is deleted from that browser when you sign out, when you delete your account there, or when someone else signs in there. If your session only runs out, the copy stays in that browser, not shown, until you sign in there again.",
+        "Opening a sign-in link that still works starts a session, with its cookie, before you press the button; opening it adds nothing to it about the link or you. One link starts at most five sessions. A session stops working after 14 days without a visit. Its file is deleted when you sign out, when you delete your account, or, once those 14 days are over, by a daily clean-up, which also runs at the first visit after the server starts.",
+        "A sign-in link stops working after 15 minutes. It is deleted when you use it, and a new link for the same address replaces it. One that is not used is, after those 15 minutes, deleted the next time anyone asks for a sign-in email, not on a timer, and whether or not that email is sent.",
+        "To stop abuse of sign-in emails we keep a salted hash of the email address and of the network address for one hour after each sign-in request; they too are deleted at the next request after that, whatever its answer. We count how many sign-in emails each network address asked for in a day, under a salted hash that changes daily, and how many sessions each sign-in link started, under a salted hash of the link; a day's counts are deleted at the first sign-in request once that day has been over for an hour. We also keep a daily total of the sign-in emails the whole site sends, as a number and nothing else. A table left from Keybr's paid tier (orders) exists but is always empty: there is nothing to buy.",
+        "Sign-in emails are carried by Mailgun, a mail service. We give it your email address and the sign-in link, in the message it delivers, and it keeps a delivery log that holds your address. The key that lets us send through it is kept only in a settings file on our server, never in the site's public source code.",
+        "If you sign in with Google, your Google profile picture is shown on the site, and it loads from Google.",
       ],
     },
     {
@@ -58,7 +61,7 @@ export const privacyCopy: {
       heading: "Ads and analytics",
       paragraphs: [
         "There are no ads on this site. Cloudflare, which serves it, counts visits for us with a small script called Cloudflare Web Analytics. It tells us which pages are opened and how fast they load, what site you came from, your country, and your kind of browser, device and operating system. Cloudflare says it uses no cookies and does not identify you.",
-        "That script does not run on the page a sign-in link opens. Everything else on a page loads only from this site.",
+        "That script does not run on the page a sign-in link opens. Everything else on a page loads only from this site, apart from the picture of someone signed in with Google.",
       ],
     },
   ],

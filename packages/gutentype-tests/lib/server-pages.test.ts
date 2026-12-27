@@ -259,6 +259,31 @@ test("/privacy says what is stored and for how long", async () => {
   match(text, /15 minutes/);
 });
 
+test("ISC-128: /privacy names the mail service, what it is given and the log it keeps", async () => {
+  const text = (await page("/privacy")).$("[data-gt=page]").text();
+  match(text, /Sign-in emails are carried by Mailgun/);
+  match(text, /We give it your email address and the sign-in link/);
+  match(text, /keeps a delivery log that holds your address/);
+  match(text, /key .* is kept only in a settings file on our server/);
+});
+
+test("ISC-126: /privacy says what opening a sign-in link stores, and for how long", async () => {
+  const text = (await page("/privacy")).$("[data-gt=page]").text();
+  match(text, /Opening a sign-in link that still works starts a session/);
+  match(text, /adds nothing to it about the link or you/);
+  match(text, /stops working after 14 days.* by a daily clean-up/);
+});
+
+test("ISC-130:/privacy says where a Google picture loads from and when unused links go", async () => {
+  const text = (await page("/privacy")).$("[data-gt=page]").text();
+  match(text, /your Google profile picture .* loads from Google/);
+  match(
+    text,
+    /not used .* deleted the next time anyone asks for a sign-in email, not on a timer/,
+  );
+  ok(!/deleted after 15 minutes/.test(text));
+});
+
 test("/donate carries the page copy and no surplus sentence", async () => {
   const { $ } = await page("/donate");
   const text = $("[data-gt=page]").text();

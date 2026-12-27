@@ -24,6 +24,27 @@ Server.prototype.close = function (
   return close.call(this, callback);
 } as typeof close;
 
+// `listen()` takes a port on every address at once, and macOS then also lets it have a port that another program (an
+// emulator, say) already holds on the loopback address alone. That program gets the test's requests, and the test
+// hangs or reads nonsense. Asking for the loopback address itself never gives a port that is taken there.
+// `_listen2` is the step inside `listen` that takes the port at once: the test client reads it straight away, and
+// `listen` with an address takes it a moment later.
+const listen = Server.prototype.listen;
+Server.prototype.listen = function (this: Server, ...args: unknown[]) {
+  if (args.length > 0) {
+    return Reflect.apply(listen, this, args);
+  }
+  (this as unknown as { _listen2: (...args: unknown[]) => void })._listen2(
+    "::1",
+    0,
+    6,
+    511,
+    undefined,
+    0,
+  );
+  return this;
+} as typeof listen;
+
 export { kGame, kMain } from "@keybr/server/lib/app/module.ts";
 export { TestContext } from "@keybr/server/lib/app/test/context.ts";
 export { startApp } from "@keybr/server/lib/app/test/request.ts";

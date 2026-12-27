@@ -5,13 +5,18 @@ import { pageRoutes } from "./pages.tsx";
 export * from "./confirm.tsx";
 export * from "./counter.ts";
 export * from "./days.ts";
+export * from "./double-press.ts";
 export * from "./gate.ts";
+export * from "./log.ts";
+export * from "./mail.ts";
 export * from "./privacy.ts";
 export * from "./purge.ts";
 export * from "./read.ts";
 export * from "./schema.ts";
+export * from "./session-save.ts";
 export * from "./share.ts";
 export * from "./signin.ts";
+export * from "./sweep.ts";
 
 /**
  * Every Gutentype route, registered in Keybr's `server/lib/app/routes.ts` after Keybr's own, so Gutentype's `/` and

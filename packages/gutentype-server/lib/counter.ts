@@ -51,6 +51,35 @@ export async function bumpCounter(
   }
 }
 
+/**
+ * Takes one of `max` under this name and day, or answers false when none is left. One UPDATE both checks and adds, so
+ * four workers racing can never take more.
+ */
+export async function takeOne(
+  name: string,
+  day: string,
+  max: number,
+  knex: Knex = Model.knex(),
+): Promise<boolean> {
+  await ensureDatabase(knex);
+  await knex(counterTable)
+    .insert({ name, day, count: 0 })
+    .onConflict(["name", "day"])
+    .ignore();
+  const updated = await knex(counterTable)
+    .where({ name, day })
+    .where("count", "<", max)
+    .increment("count", 1);
+  return updated === 1;
+}
+
+/** Starts the names of counts kept under a salted hash. They limit sign-in and are deleted once their day is over. */
+export const hashedCount = "hash:";
+
+/** Such a name: 32 characters, the most the column takes; the 27 of the hash are 108 bits. */
+export const hashedCountName = (hash: string): string =>
+  hashedCount + hash.slice(0, 27);
+
 export const statsWindowDays = 90;
 
 export type CounterTotals = {

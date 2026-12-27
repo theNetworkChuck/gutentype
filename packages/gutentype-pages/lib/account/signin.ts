@@ -1,4 +1,5 @@
 import { type DaysStore } from "@gutentype/challenge";
+import { type SignInDoors, signInDoorsPath } from "@gutentype/content";
 import { request } from "@keybr/request";
 
 /** CONTRACTS § 5: shown before anything is sent (ISC-56); the doors stay shut until it is accepted (ISC-63). */
@@ -51,6 +52,8 @@ function checkAge(birthYear: number, thisYear: number): void {
 
 /** Everything the account page does that leaves the page, so tests can watch it. */
 export type AccountService = {
+  /** Whether the server can send a sign-in email (ISC-124). */
+  readonly emailDoor: () => Promise<boolean>;
   readonly registerEmail: (body: SignInBody) => Promise<void>;
   readonly goTo: (url: string) => void;
   readonly deleteAccount: () => Promise<void>;
@@ -61,13 +64,26 @@ export type AccountService = {
   readonly forgetDays: (userId: string) => void;
 };
 
-/** A sign-in request error, worded for the person (the server answers 429 past its rate limits, ISC-58). */
+/**
+ * A sign-in request error, worded for the person (ISC-125). Only the status is read: 429 past the hourly limits
+ * (ISC-58), 400 for an address the server does not take. Everything else is an email that did not go out, whatever
+ * the reason, no answer included.
+ */
 export function signInErrorText(error: unknown): string {
-  const status = (error as { status?: number } | null)?.status;
-  if (status === 429) {
-    return "Too many sign-in links were asked for. Try again in an hour.";
+  switch ((error as { status?: number } | null)?.status) {
+    case 429:
+      return "Too many sign-in links were asked for. Try again in an hour, or continue with Google.";
+    case 400:
+      return "The email could not be sent. Check the address and try again, or continue with Google.";
+    default:
+      return "The email could not be sent. Continue with Google, or try again later.";
   }
-  return "The sign-in link could not be sent. Check the address and try again.";
+}
+
+export async function getEmailDoor(): Promise<boolean> {
+  const response = await request.GET(signInDoorsPath).send();
+  const doors = await response.json<Partial<SignInDoors> | null>();
+  return doors?.email === true;
 }
 
 export async function postSignInBody(body: SignInBody): Promise<void> {

@@ -463,6 +463,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The server's error page says the link was used or is more than 15 minutes old.
 - **Capture:** `sign-in-used-link-1440.png`, `sign-in-used-link-390.png`
 
+### sign-in-double-press (new browser, signed in)
+
+- **Address:** `/login/{token}`
+- **Reached by:** Press Sign in twice, fast, on a good link.
+- **A person can:** End signed in, as after one press.
+- **Proof:** Two presses within 100 ms both reach the server, and the account page opens signed in with no error text.
+- **Capture:** `sign-in-double-press-1440.png`, `sign-in-double-press-390.png`
+
+### sign-in-slow-network (new browser, signed in)
+
+- **Address:** `/login/{token}`
+- **Reached by:** Press Sign in twice on a good link, on a slow network.
+- **A person can:** Read words the whole time, and end signed in.
+- **Proof:** With 1.5 s to the server and presses 700 ms apart, the account page is never blank for half a second, and ends signed in.
+- **Capture:** `sign-in-slow-network-1440.png`, `sign-in-slow-network-390.png`
+
 ### account-signed-in (signed in)
 
 - **Address:** `/account`
@@ -527,6 +543,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The wrong key has a double box. The ordinary cursor is filled, the correction has one line and the captured words differ in brightness.
 - **Capture:** `typing-line-gray-1440.png`, `typing-line-gray-390.png`
 
+### typing-line-previews (new browser)
+
+- **Address:** `/, /typing-test`
+- **Reached by:** Open both Text appearance examples, change the cursor, then finish a 100-character test with a correction.
+- **A person can:** See the same marks in settings, during typing and in Replay.
+- **Proof:** Both skins show quiet marks and plain spaces. The examples switch between a jumping block and a sliding line. Replay underlines the correction once.
+- **Capture:** `typing-line-previews-1440.png`, `typing-line-previews-390.png`
+
+### typing-line-forced (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Use a contrast theme, type part of John 1 and correct a wrong key.
+- **A person can:** Follow the cursor and tell progress from a correction even when the browser replaces the colors.
+- **Proof:** Typed letters have dots, corrections a solid underline and upcoming letters no mark. The cursor has a single outline and a wrong key has a double one.
+- **Capture:** `typing-line-forced-1440.png`, `typing-line-forced-390.png`
+
 ### challenge-sync (new browser, signed in)
 
 - **Address:** `/account`
@@ -534,3 +566,11 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Read the sentence, agree, and find the same days and the same daily goal on the other browser.
 - **Proof:** No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. Signing out of one leaves none of the days in it, and deleting the account removes them from the server.
 - **Capture:** `challenge-sync-1440.png`, `challenge-sync-390.png`
+
+### lead-counter-fits (new browser)
+
+- **Address:** `/read`
+- **Reached by:** Nothing to press: the check puts the front page's counter in the band, at 1440 and at four phone widths (390, 375, 360, 320), in both skins.
+- **A person can:** Read the whole number of verses and the two lines under it.
+- **Proof:** The letters of all three lines end inside the band's padding, for a new person, 40 days in, all of KJV and the widest count from 1 to 31,102, found by measuring each one. At 1440 the number is 176 px tall.
+- **Capture:** `lead-counter-fits-1440.png`, `lead-counter-fits-390.png`

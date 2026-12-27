@@ -8,12 +8,14 @@ import { SignedIn } from "./SignedIn.tsx";
 import {
   type AccountService,
   deleteAccountRequest,
+  getEmailDoor,
   postSignInBody,
 } from "./signin.ts";
 import { SignInForm } from "./SignInForm.tsx";
 
 /** The form opens both doors only after its sentence, which names days and minutes, is accepted (ISC-131). */
 export const accountService: AccountService = {
+  emailDoor: getEmailDoor,
   registerEmail: async (body) => {
     await postSignInBody(body);
     daysAgreement.onForm();

@@ -79,6 +79,7 @@ for (const [profile, smooth] of [
       });
     mock.timers.enable({ apis: ["setTimeout"] });
     const animate = HTMLElement.prototype.animate;
+    const starts: string[] = [];
     let slidingTo: string | null = null;
     mock.method(
       HTMLElement.prototype,
@@ -89,6 +90,7 @@ for (const [profile, smooth] of [
         options: KeyframeAnimationOptions,
       ) {
         const slide = animate.call(this, frames, options);
+        starts.push(String(frames[0].left));
         slidingTo = String(frames.at(-1)!.left);
         const timer = setTimeout(() => {
           slidingTo = null;
@@ -122,13 +124,22 @@ for (const [profile, smooth] of [
       const expected: (string | null)[] = [];
       for (let i = 1; i <= 12; i++) {
         mock.timers.tick(60);
+        const visible: number = caret.offsetLeft;
         input.appendChar(i * 60, input.at(input.pos).codePoint, 60);
         r.rerender(view());
+        if (smooth) equal(starts[i - 1], `${visible}px`, `key ${i}`);
         equal(caret.style.left, `${i * 10 - (smooth ? 2 : 0)}px`);
         moves.push(slidingTo);
         expected.push(smooth ? caret.style.left : null);
       }
       deepEqual(moves, expected);
+      // A wrong key mid-slide leaves the destination unchanged.
+      mock.timers.tick(60);
+      input.appendChar(780, "#".codePointAt(0)!, 60);
+      r.rerender(view());
+      equal(input.pos, 12);
+      equal(starts.length, smooth ? 12 : 0);
+      equal(slidingTo, smooth ? "118px" : null);
       mock.timers.tick(100);
       equal(slidingTo, null);
       equal(
