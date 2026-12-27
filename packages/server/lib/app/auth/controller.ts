@@ -152,9 +152,7 @@ export class Controller {
       ctx.response.redirect("/account", 303);
     } else {
       throw new ForbiddenError("Invalid sign-in link", {
-        description:
-          "This sign-in link was already used or is more than 15 minutes old. " +
-          "Enter your email again to get a new link.",
+        description: gt.deadLinkText(),
       });
     }
   }

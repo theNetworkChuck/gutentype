@@ -23,6 +23,16 @@ export function canSendMail(): boolean {
   return mailSettings.every((name) => Env.getString(name, "").trim() !== "");
 }
 
+/** What a link that no longer works says. The way on is the door the account page draws right now (ISC-124). */
+export function deadLinkText(): string {
+  return (
+    "This sign-in link was already used or is more than 15 minutes old. " +
+    (canSendMail()
+      ? "Enter your email again to get a new link."
+      : "Signing in by email is off right now. Open the account page and press Continue with Google.")
+  );
+}
+
 /**
  * The one answer for every sign-in email that does not go out: no mail set up, the daily cap, or a send that failed
  * (ISC-125). An `ApplicationError`, because Keybr's error handler logs a request's headers for other server errors.
