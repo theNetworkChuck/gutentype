@@ -82,6 +82,67 @@ async function pictures(visit: Visit, out: string, name: string) {
   }
 }
 
+/** Where the parts of the front page stand, to the pixel: what a person would see jump. */
+const places = `Object.fromEntries(
+  [
+    ["heading", "h1"],
+    ["number", ".gt-bible__n b"],
+    ["counts", ".gt-bible__parts"],
+    ["button", ".gt-go"],
+    ...[...document.querySelectorAll("[data-gt-book]")].map(({ dataset: { gtBook } }) =>
+      [gtBook, '[data-gt-book="' + gtBook + '"]']),
+  ].map(([name, selector]) => {
+    const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+    // The number and the counts are text: how wide they are is what they say.
+    const box = name === "number" || name === "counts" ? [x, y, height] : [x, y, width, height];
+    return [name, box.map(Math.round).join(" ")];
+  })
+)`;
+
+/** Opens the front page as the server sends it, with the app's scripts not here yet. */
+async function serverFront(
+  visit: Visit,
+  out: string,
+  name: string,
+): Promise<Record<string, string>> {
+  const { page, width } = visit;
+  await page.call("Network.enable");
+  await page.call("Network.setBlockedURLs", { urls: ["*.js"] });
+  try {
+    await visit.goTo("/");
+  } finally {
+    await page.call("Network.setBlockedURLs", { urls: [] });
+  }
+  await visit.check(
+    "this is the server's page",
+    `document.querySelector('[data-gt="home"]') == null`,
+  );
+  await writeFile(
+    join(out, `${name}-${width}.png`),
+    await page.screenshot({ full: false }),
+  );
+  return await page.evaluate(places);
+}
+
+/** Opens the front page as the app draws it, and fails if a part stands anywhere else than on the server's page. */
+async function appTakesOver(
+  visit: Visit,
+  before: Record<string, string>,
+): Promise<void> {
+  await visit.goTo("/");
+  await visit.check("the verses are counted", `${continueLink} != null`);
+  const after = await visit.page.evaluate<Record<string, string>>(places);
+  const moved = Object.keys(after).filter(
+    (name) => after[name] !== before[name],
+  );
+  if (moved.length > 0) {
+    const [name] = moved;
+    throw new Error(
+      `Not so: nothing moves when the app takes over (${moved.join(", ")}; ${name} from ${before[name]} to ${after[name]})`,
+    );
+  }
+}
+
 export const frontFlows: readonly Flow[] = [
   {
     id: "front-challenge",
@@ -172,6 +233,93 @@ export const frontFlows: readonly Flow[] = [
       }
       await visit.typeKeys([first]);
       await visit.checkLetters(1, 0);
+    },
+  },
+  {
+    id: "front-first-paint",
+    address: "/",
+    reach:
+      "Open the address signed out, before the app is here; then with it. First with nothing typed, then with forty days of typing in this browser.",
+    can: "Look at the page from the first moment, and see nothing jump and no number that is not theirs.",
+    proof:
+      "On the server's page the number and the button keep their place unseen for two seconds. The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.",
+    fresh: true,
+    run: async (visit, out) => {
+      const before = await serverFront(visit, out, "front-first-paint-server");
+      // Put at the start of the wait, and at its end, however long the machine took to get here.
+      const shownAt = (ms: number) => `(() => {
+        const waits = document.getAnimations().filter((a) => a.animationName === "gt-front-held");
+        for (const wait of waits) { wait.pause(); wait.currentTime = ${ms}; }
+        return waits.length === 2 && [".gt-bible__n", ".gt-go"].map((e) =>
+          getComputedStyle(document.querySelector(e)).visibility).join();
+      })()`;
+      await visit.check(
+        "the number and the button wait",
+        `${shownAt(1900)} === "hidden,hidden"`,
+      );
+      await visit.check(
+        "on a slow network they show",
+        `${shownAt(2000)} === "visible,visible"`,
+      );
+      await appTakesOver(visit, before);
+      await visit.check("Start is offered", goes("Start at John 1:1"));
+
+      await frontOf(visit, fortyDaysRows());
+      const back = await serverFront(
+        visit,
+        out,
+        "front-first-paint-server-forty-days",
+      );
+      await visit.check(
+        "the number waits",
+        `${shownAt(0)} === "hidden,hidden"`,
+      );
+      if (visit.width >= 640) {
+        await appTakesOver(visit, back);
+      } else {
+        await visit.goTo("/");
+      }
+      await visit.check("1,872 verses are counted", typedVerses(1872));
+    },
+  },
+  {
+    id: "front-signed-in",
+    address: "/",
+    reach:
+      "Sign in with 67 verses typed, the last one John 5:2, and open the front page before the app is here; then with it.",
+    can: "Read their own count and go on from the first moment.",
+    proof:
+      "The server's page says 67 of 31,086 verses typed and Continue at John 5:3, a link to John 5. The app says the same, and nothing moves when it takes over.",
+    signsIn: true,
+    run: async (visit, out) => {
+      await visit.goTo(`/login/${visit.token}`);
+      await visit.pressButton("Sign in");
+      await delay(2000); // The page changes: nothing can be asked of it before it has.
+      await visit.sees("Signed in as");
+      await visit.goTo("/");
+      await visit.check(
+        "the progress is kept with the account",
+        `fetch("/_/gutentype/read?pack=bsb").then((r) => r.json()).then(({ rows }) => rows.length === 67)`,
+      );
+      const before = await serverFront(visit, out, "front-signed-in-server");
+      await visit.check(
+        "the server's page counts the account's verses",
+        `document.querySelector(".gt-bible__n").textContent === "67 of 31,086 verses typed"`,
+      );
+      await visit.check(
+        "and its button goes on",
+        `(() => {
+          const { textContent, pathname } = document.querySelector("a.gt-go");
+          return textContent === "Continue at John 5:3" && pathname === "/read/john/5";
+        })()`,
+      );
+      await visit.check(
+        "nothing waits",
+        `getComputedStyle(document.querySelector("a.gt-go")).animationName === "none"`,
+      );
+      await appTakesOver(visit, before);
+      await visit.check("67 verses are counted", typedVerses(67));
+      await visit.check("Continue", goes("Continue at John 5:3"));
     },
   },
   {

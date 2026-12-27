@@ -6,7 +6,6 @@ import {
   countBible,
   findNextVerse,
 } from "@gutentype/challenge/lib/bible-count.ts";
-import { type NextVerse } from "@gutentype/challenge/lib/contract.ts";
 import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
 import {
   activePackFromJson,
@@ -54,6 +53,7 @@ import {
   type IntlShape,
   RawIntlProvider,
 } from "react-intl";
+import { FrontBand, FrontShelf } from "./front.tsx";
 import { loadReadProgress, type VerseRow } from "./read.ts";
 import {
   parseShareCard,
@@ -352,9 +352,9 @@ const home: Page = {
         [...Pack.ALL].map((pack) => loadProgressRows(ctx, pack)),
       )
     ).flat();
-    const { typed, total, testaments } = countBible(rows, pack);
-    const next = ctx.state.user != null ? findNextVerse(rows, pack) : null;
-    const description = challengeLine(pack, formatCount(total));
+    const count = countBible(rows, pack);
+    const known = ctx.state.user != null;
+    const description = challengeLine(pack, formatCount(count.total));
     return {
       title: challengeCopy.title,
       meta: [
@@ -363,65 +363,16 @@ const home: Page = {
         { name: "twitter:card", content: "summary_large_image" },
       ],
       band: (
-        <div className="gt-wrap gt-front">
-          <div className="gt-front__count">
-            <h1 className="gt-kicker">{challengeCopy.title}</h1>
-            <div className="gt-bible gt-bible--lead">
-              <div className="gt-bible__n">
-                <b>{formatCount(typed > 0 ? typed : total)}</b>{" "}
-                <span>
-                  {typed > 0
-                    ? challengeCopy.ofTotalTyped(total)
-                    : challengeCopy.toType}
-                </span>
-              </div>
-            </div>
-            <p className="gt-front__pack" data-gt="label">
-              {translationLabel(pack)}
-            </p>
-          </div>
-          <div className="gt-front__go">
-            <a
-              className="gt-btn gt-btn--main gt-btn--lg gt-go"
-              href={
-                next != null
-                  ? readChapterPath(next.book.id, next.chapter)
-                  : "/read"
-              }
-            >
-              {next != null ? nextText(next) : challengeCopy.allBooks}
-            </a>
-          </div>
-        </div>
+        <FrontBand
+          count={count}
+          next={findNextVerse(rows, pack)}
+          known={known}
+        />
       ),
-      body: testaments.map(({ id, books }) => (
-        <section key={id} className="gt-stack">
-          <h2 className="gt-h2">{challengeCopy.testament[id]}</h2>
-          <ul className="gt-shelf" data-gt="books">
-            {books.map(({ book, mark }) => (
-              <li key={book.id} data-gt-book={book.id}>
-                <a
-                  className="gt-spine"
-                  data-state={mark}
-                  href={readBookPath(book.id)}
-                >
-                  <b>{book.name}</b>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )),
+      body: <FrontShelf count={count} known={known} />,
     };
   },
 };
-
-const nextText = ({ kind, book, chapter, verse }: NextVerse) =>
-  (kind === "start" ? challengeCopy.startAt : challengeCopy.continueAt)(
-    book.name,
-    chapter,
-    verse,
-  );
 
 const learn: Page = {
   path: "/learn",

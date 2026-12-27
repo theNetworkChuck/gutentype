@@ -7,6 +7,7 @@
 import { deepEqual, equal, match, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { Application } from "@fastr/core";
+import { type TypedVerse } from "@gutentype/challenge";
 import {
   donateCopy,
   Pack,
@@ -21,6 +22,12 @@ import {
   TestContext,
   viaProxy,
 } from "./server-harness.ts";
+
+const { BibleCounter, BibleShelf, ContinueLink, countBible, findNextVerse } =
+  await import("@gutentype/challenge");
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { MemoryRouter } = await import("react-router");
 
 const context = new TestContext();
 
@@ -93,10 +100,45 @@ test("the front page's band, title, description and card state the challenge and
   );
   // Every book is a link, and none is said to come first.
   deepEqual(
-    $("[data-gt=books] a")
+    $("[data-gt=bible-shelf] a")
       .map((_, a) => $(a).attr("href"))
       .get(),
     Pack.BSB.info.books.map(({ id }) => "/read/" + id),
+  );
+});
+
+/** What the browser app draws for these verses. `pending` is its first moment, before it has read any. */
+function appParts(rows: readonly TypedVerse[], pending = false) {
+  const view = {
+    count: countBible(rows, Pack.BSB),
+    next: findNextVerse(rows, Pack.BSB),
+    pending,
+  };
+  const $ = load(
+    renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(BibleCounter, { view }),
+        createElement(ContinueLink, { view }),
+        createElement(BibleShelf, { view }),
+      ),
+    ),
+  );
+  $("a").removeAttr("data-discover"); // The router's own mark on its links.
+  return $;
+}
+
+test("signed out, the front page's shelves are the app's own, and its number waits for the app", async () => {
+  const { $ } = await page("/");
+  const app = appParts([], true);
+  equal($.html("[data-gt=bible-shelf]"), app.html("[data-gt=bible-shelf]"));
+  // The server cannot know what this browser holds: "to type" would be untrue for a person who comes back.
+  equal($(".gt-front--held").length, 1);
+  equal(
+    $(".gt-front .gt-bible__parts").text(),
+    app(".gt-bible__parts").text(),
+    "the counts keep their line",
   );
 });
 
@@ -115,6 +157,11 @@ test("signed in, the front page counts the verses of every translation and says 
   const go = $(".gt-band a");
   equal(go.text(), "Continue at Ruth 1:2");
   equal(go.attr("href"), "/read/ruth/1");
+  const app = appParts(rows);
+  equal($.html("[data-gt=bible-shelf]"), app.html("[data-gt=bible-shelf]"));
+  equal($(".gt-front .gt-bible").html(), app(".gt-bible").html());
+  equal(go.text(), app(".gt-go").text());
+  equal($(".gt-front--held").length, 0, "nothing waits: the account knows");
 });
 
 test("Learn has an address of its own, and says what it is", async () => {

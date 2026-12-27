@@ -466,6 +466,52 @@
   gap: 22px;
 }
 
+/*
+ * The server's page, signed out: what was typed is known only in the browser, so the number and the button keep their
+ * place and wait for the app. Without scripts they show at once, and on a slow network after two seconds.
+ */
+@media (scripting: enabled) {
+  .gt-front--held .gt-bible__n,
+  .gt-front--held .gt-go {
+    animation: gt-front-held 2s steps(1) both;
+  }
+}
+
+@keyframes gt-front-held {
+  from {
+    visibility: hidden;
+  }
+
+  to {
+    visibility: visible;
+  }
+}
+
+/*
+ * While the app reads the verses, the words under the number keep their place too: the place a new person's words take,
+ * which on a phone is two lines each.
+ */
+.gt-front .gt-bible--lead[aria-busy] .gt-bible__n::after {
+  content: "\a0";
+
+  @media (max-width: 487px) {
+    content: "\a0\a\a0";
+    white-space: pre;
+  }
+}
+
+.gt-front--held .gt-bible__parts,
+.gt-front .gt-bible--lead[aria-busy] .gt-bible__parts {
+  @media (max-width: 409px) {
+    min-block-size: 3.2em;
+  }
+}
+
+/* A testament's count, before it is known, is as wide as "0 of 23,145 verses", so it wraps where the count will. */
+[data-gt="bible-shelf"] .gt-head .gt-label {
+  min-inline-size: 12.6em;
+}
+
 .gt-front__learn {
   display: flex;
   flex-wrap: wrap;

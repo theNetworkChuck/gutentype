@@ -63,6 +63,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The front page does not send a phone away. The first press opens John 1 at verse 1; after the second at most, the first letter typed is marked right.
 - **Capture:** `front-challenge-phone-1440.png`, `front-challenge-phone-390.png`
 
+### front-first-paint (new browser)
+
+- **Address:** `/`
+- **Reached by:** Open the address signed out, before the app is here; then with it. First with nothing typed, then with forty days of typing in this browser.
+- **A person can:** Look at the page from the first moment, and see nothing jump and no number that is not theirs.
+- **Proof:** On the server's page the number and the button keep their place unseen for two seconds. The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.
+- **Capture:** `front-first-paint-1440.png`, `front-first-paint-390.png`
+
+### front-signed-in (signed in)
+
+- **Address:** `/`
+- **Reached by:** Sign in with 67 verses typed, the last one John 5:2, and open the front page before the app is here; then with it.
+- **A person can:** Read their own count and go on from the first moment.
+- **Proof:** The server's page says 67 of 31,086 verses typed and Continue at John 5:3, a link to John 5. The app says the same, and nothing moves when it takes over.
+- **Capture:** `front-signed-in-1440.png`, `front-signed-in-390.png`
+
 ### any-order (new browser)
 
 - **Address:** `/read/{book}, /read/{book}/{chapter}`
