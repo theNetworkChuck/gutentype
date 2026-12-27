@@ -354,14 +354,14 @@ test("raising the goal after a win saves tomorrow's target separately", async ()
 });
 
 test("server dates begin on the configurable ship day, never in year one", () => {
-  const floor = "2026-12-27";
+  const floor = "2026-12-28";
   const first = { ...earlier, date: floor };
-  const prior = { ...earlier, date: "2026-12-26" };
+  const prior = { ...earlier, date: "2026-12-27" };
   equal(isDayRecord({ ...earlier, date: "0001-01-01" }, today), false);
   equal(isDayRecord(prior, today), false);
   equal(isDayRecord(first, today), true);
   equal(isDayRecordBatch([prior, first], today), false);
-  equal(isDayRecordBatch([first], today, "2026-12-28"), false);
+  equal(isDayRecordBatch([first], today, "2026-12-29"), false);
   equal(isDayRecordBatch([prior, first], today, prior.date), true);
   equal(isDayRecord(first, today, "2026-02-30"), false);
   equal(isDayRecordBatch([], today, ""), false);

@@ -3,7 +3,7 @@ import { isGoal, maxMinutes } from "./daily-goal.ts";
 import { isLocalDate } from "./dates.ts";
 
 // No historical backfill. A deployment may supply a later launch date.
-export const firstDailyDate = "2026-12-27";
+export const firstDailyDate = "2026-12-28";
 export const maxDayRecords = 3700;
 
 /** A date can be ahead of the local clock after travelling west. Keep it on disk. */
