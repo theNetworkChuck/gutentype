@@ -151,6 +151,23 @@ export function clientAddress(ctx: Context): string {
 }
 
 /**
+ * Deletes what is past its time: links older than 15 minutes, and rate-limit hashes older than an hour. It runs first on
+ * every sign-in request, before anything can refuse it, because `/privacy` says the next request deletes them (ISC-130).
+ */
+export async function deleteOldSignIns({
+  now = Date.now(),
+  knex = Model.knex(),
+}: { now?: number; knex?: Knex } = {}): Promise<void> {
+  await ensureDatabase(knex);
+  await UserLoginRequest.query(knex)
+    .where("createdAt", "<", new Date(now - linkLifetimeMs))
+    .delete();
+  await knex(signInAttemptTable)
+    .where("created_at", "<", now - hour)
+    .delete();
+}
+
+/**
  * Refuses (429) past 3 links per address or 20 per network address in an hour. The attempt is recorded first and
  * counted after, so four workers racing on one address can never all pass a count taken before any of them wrote:
  * a race can only refuse one too many, never let one too many through. Refused attempts stay counted for the hour.
@@ -165,12 +182,10 @@ export async function checkSignInRate(
   const salt = await hashSalt(dataDir);
   const emailHash = saltedHash(salt, `email:${normalizeEmail(email)}`);
   const ipHash = saltedHash(salt, `ip:${ip}`);
-  await knex(signInAttemptTable)
-    .where("created_at", "<", now - hour)
-    .delete();
   const count = async (column: string, value: string) => {
     const [{ n }] = await knex(signInAttemptTable)
       .where(column, value)
+      .where("created_at", ">=", now - hour)
       .count({ n: "*" });
     return Number(n);
   };
@@ -206,9 +221,6 @@ export async function createLoginToken(
   email: string,
   now = Date.now(),
 ): Promise<string> {
-  await UserLoginRequest.query()
-    .where("createdAt", "<", new Date(now - linkLifetimeMs))
-    .delete();
   await UserLoginRequest.query().where({ email }).delete();
   const accessToken = randomBytes(32).toString("base64url");
   await UserLoginRequest.query().insert({

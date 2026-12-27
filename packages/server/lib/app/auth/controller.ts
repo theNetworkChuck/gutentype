@@ -100,6 +100,8 @@ export class Controller {
     ctx: Context<RouterState & SessionState & AuthState>,
     @body.json(null, jsonOpts) value: unknown,
   ) {
+    // Gutentype: old links and hashes go whatever the answer is (ISC-130).
+    await gt.deleteOldSignIns();
     // Gutentype: birth year and consent first (ISC-57), then whether mail is set up (ISC-124), the hourly limits
     // (ISC-58) and the site's daily cap (ISC-132), then a fresh random token. Every email that does not go out gets
     // the same answer (ISC-125).
