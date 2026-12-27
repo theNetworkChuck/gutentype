@@ -5,6 +5,7 @@ import { isStoredDay } from "./day-records.ts";
 
 export const dailyDbName = "gutentype-daily";
 const daysStore = "days";
+const offStore = "offDays";
 const settingsStore = "settings";
 const storageTimeout = 600;
 
@@ -18,7 +19,7 @@ export function storage(): IDBFactory | null {
 
 function open(factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = factory.open(dailyDbName, 1);
+    const request = factory.open(dailyDbName, 2);
     let expired = false;
     const fail = () => {
       expired = true;
@@ -27,10 +28,13 @@ function open(factory: IDBFactory): Promise<IDBDatabase> {
     };
     const timer = setTimeout(fail, storageTimeout);
     request.onblocked = request.onerror = fail;
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = ({ oldVersion }) => {
       const db = request.result;
-      db.createObjectStore(daysStore, { keyPath: "date" });
-      db.createObjectStore(settingsStore);
+      if (oldVersion === 0) {
+        db.createObjectStore(daysStore, { keyPath: "date" });
+        db.createObjectStore(settingsStore);
+      }
+      db.createObjectStore(offStore, { keyPath: "date" });
     };
     request.onsuccess = () => {
       clearTimeout(timer);
@@ -45,11 +49,14 @@ export class DayData {
   owner: string | null = null;
   goal: number | null = null;
   readonly days = new Map<string, DayRecord>();
+  // The same four fields, isolated so an earned row can never absorb off time.
+  readonly offDays = new Map<string, DayRecord>();
   readonly changed = new Set<string>();
   cleared = false;
 
-  set(day: DayRecord) {
-    const old = this.days.get(day.date);
+  set(day: DayRecord, off = false) {
+    const records = off ? this.offDays : this.days;
+    const old = records.get(day.date);
     if (
       old &&
       old.goal === day.goal &&
@@ -59,17 +66,29 @@ export class DayData {
       return;
     // Keep fields written by newer clients on disk. Snapshots and merges
     // project just the four fields this version understands.
-    this.days.set(day.date, { ...old, ...day });
+    records.set(day.date, { ...old, ...day });
     this.changed.add(day.date);
   }
 
   clear() {
     this.days.clear();
+    this.offDays.clear();
     this.changed.clear();
     this.owner = null;
     this.goal = null;
     this.cleared = true;
   }
+}
+
+function readRows(store: IDBObjectStore, dates: readonly string[] | null) {
+  const all = dates == null ? store.getAll() : null;
+  const some = dates?.map((date) => store.get(date));
+  return (rows: Map<string, DayRecord>, ownerChanged: boolean) => {
+    if (dates == null || ownerChanged) rows.clear();
+    else for (const date of dates) rows.delete(date);
+    const values = all ? all.result : some!.map((r) => r.result);
+    for (const day of values) if (isStoredDay(day)) rows.set(day.date, day);
+  };
 }
 
 function transaction(
@@ -80,7 +99,7 @@ function transaction(
   apply: () => void,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([daysStore, settingsStore], mode);
+    const tx = db.transaction([daysStore, offStore, settingsStore], mode);
     let expired = false;
     const fail = () => {
       expired = true;
@@ -99,11 +118,12 @@ function transaction(
       resolve();
     };
     const days = tx.objectStore(daysStore);
+    const off = tx.objectStore(offStore);
     const settings = tx.objectStore(settingsStore);
     // IDB dispatches requests in order. Apply synchronously while the
     // transaction is active and other tabs cannot interleave their writes.
-    const all = dates == null ? days.getAll() : null;
-    const some = dates?.map((date) => days.get(date));
+    const loadDays = readRows(days, dates);
+    const loadOff = readRows(off, dates);
     const owner = settings.get("owner");
     const goal = settings.get("goal");
     goal.onsuccess = () => {
@@ -111,23 +131,23 @@ function transaction(
       try {
         const current = owner.result ?? null;
         data.goal = isGoal(goal.result) ? goal.result : null;
-        if (dates == null || current !== data.owner) data.days.clear();
-        else for (const date of dates) data.days.delete(date);
+        loadDays(data.days, current !== data.owner);
+        loadOff(data.offDays, current !== data.owner);
         data.owner = current;
-        const records = all ? all.result : some!.map((r) => r.result);
-        for (const day of records) {
-          if (isStoredDay(day)) data.days.set(day.date, day);
-        }
         apply();
         if (data.cleared) {
           days.clear();
+          off.clear();
           settings.clear();
         }
         if (data.owner != null && (data.cleared || data.owner !== current))
           settings.put(data.owner, "owner");
         if (data.goal != null && (data.cleared || data.goal !== goal.result))
           settings.put(data.goal, "goal");
-        for (const date of data.changed) days.put(data.days.get(date));
+        for (const date of data.changed) {
+          if (data.days.has(date)) days.put(data.days.get(date));
+          if (data.offDays.has(date)) off.put(data.offDays.get(date));
+        }
       } catch {
         fail();
       }
