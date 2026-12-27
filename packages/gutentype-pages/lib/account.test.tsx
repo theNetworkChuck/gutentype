@@ -155,6 +155,9 @@ test("under 13 continues without an account: no form, no door, a way back to typ
   const r = await renderSignedOut(service);
   enterBirthYear(r, "2015");
   equal(r.container.querySelectorAll("input").length, 0);
+  isNotNull(
+    r.queryByText(/the verses and days typed here go to their account/),
+  );
   equal(doors(r).length, 0);
   equal(r.getByRole("link", { name: "Keep typing" }).getAttribute("href"), "/");
   deepEqual(calls, []);

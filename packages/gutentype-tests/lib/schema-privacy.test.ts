@@ -5,7 +5,7 @@
  * same comparison as a diff.
  */
 import "./server-env.ts";
-import { deepEqual, ok } from "node:assert/strict";
+import { deepEqual, match, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { privacyCopy } from "@gutentype/content";
 import { dumpSchema, initDatabase, storedFields } from "@gutentype/server";
@@ -22,6 +22,38 @@ test("every stored field is named on /privacy", () => {
       `${column}: "${phrase}" is not on /privacy`,
     );
   }
+});
+
+test("/privacy says what becomes of day records typed signed out, on signing out, when a session runs out and on deletion", () => {
+  const section = (heading: string) =>
+    privacyCopy.sections
+      .find((s) => s.heading === heading)!
+      .paragraphs.join(" ");
+  const says = {
+    "If you never sign in": [
+      /As long as nobody signs in in this browser, nothing about you is stored on our server/,
+      /become part of that person's account, whoever typed them/,
+    ],
+    "If you sign in": [
+      /No day record is sent before you have agreed/,
+      /goal switched off is never sent/,
+      /If that does not work, the page says so, and you choose/,
+      /does not let us delete it, the page says so, and it is deleted when the site is next opened there/,
+      /A page that is still open goes on showing it/,
+      /minutes typed there in the meantime without an account added to it/,
+      /your copy is deleted, together with anything in it that had not been sent/,
+      /that counts for 15 minutes/,
+    ],
+    "Children": [
+      /as long as nobody signs in in that browser, nothing about you is stored/,
+      /go to that account and are stored on our server with it/,
+    ],
+    "Deleting your account": [/A copy in another browser .* stays there/],
+  };
+  for (const [heading, phrases] of Object.entries(says)) {
+    for (const phrase of phrases) match(section(heading), phrase);
+  }
+  ok(!/nothing is stored on our server/.test(privacyText));
 });
 
 test("the schema holds exactly the fields /privacy names", async () => {
