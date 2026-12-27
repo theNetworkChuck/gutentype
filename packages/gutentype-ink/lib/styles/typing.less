@@ -146,3 +146,17 @@ span[style*="--textinput--miss__color"][style*="background"] {
   outline: 3px double var(--on-dark);
   outline-offset: 1px;
 }
+
+@media (forced-colors: active) {
+  .gt-swatch--typed,
+  span[style*="--textinput--hit__color"] {
+    text-decoration: underline dotted 2px;
+    text-decoration-skip-ink: none;
+    text-underline-offset: 0.24em;
+  }
+
+  .gt-swatch--here,
+  span[style*="--textinput-cursor__background-color"] {
+    outline: 2px solid CanvasText;
+  }
+}

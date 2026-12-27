@@ -534,3 +534,11 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** See the same marks in settings, during typing and in Replay.
 - **Proof:** Both skins show quiet marks and plain spaces. The examples switch between a jumping block and a sliding line. Replay underlines the correction once.
 - **Capture:** `typing-line-previews-1440.png`, `typing-line-previews-390.png`
+
+### typing-line-forced (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Use a contrast theme, type part of John 1 and correct a wrong key.
+- **A person can:** Follow the cursor and tell progress from a correction even when the browser replaces the colors.
+- **Proof:** Typed letters have dots, corrections a solid underline and upcoming letters no mark. The cursor has a single outline and a wrong key has a double one.
+- **Capture:** `typing-line-forced-1440.png`, `typing-line-forced-390.png`

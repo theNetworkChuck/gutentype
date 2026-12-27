@@ -346,4 +346,50 @@ export const typingFlows: readonly Flow[] = [
       if (failures.length) throw new Error(failures.join(", "));
     },
   },
+  {
+    id: "typing-line-forced",
+    address: "/read/john/1",
+    reach: "Use a contrast theme, type part of John 1 and correct a wrong key.",
+    can: "Follow the cursor and tell progress from a correction even when the browser replaces the colors.",
+    proof:
+      "Typed letters have dots, corrections a solid underline and upcoming letters no mark. The cursor has a single outline and a wrong key has a double one.",
+    fresh: true,
+    windowOnly: true,
+    run: async (visit, out) => {
+      const { page } = visit;
+      await page.call("Emulation.setEmulatedMedia", {
+        features: [{ name: "forced-colors", value: "active" }],
+      });
+      const failures: string[] = [];
+      for (const skin of ["night", "kraft"]) {
+        const keys = await start(visit, "/read/john/1", skin);
+        await visit.check(
+          "forced colors active",
+          'matchMedia("(forced-colors: active)").matches',
+        );
+        await visit.typeKeys([...keys.slice(0, 11), "#"]);
+        await visit.check(
+          "wrong key has a double outline",
+          `getComputedStyle(document.querySelector('${caret}')).outlineStyle === "double"`,
+        );
+        await capture(visit, out, `typing-line-forced-${skin}-wrong`);
+        await visit.typeKeys(keys.slice(11, 25));
+        await visit.checkLetters(24, 1);
+        await capture(visit, out, `typing-line-forced-${skin}-corrected`);
+        const distinct = await page.evaluate(`(() => {
+          const style = selector => getComputedStyle(document.querySelector(selector));
+          const cursor = style('${caret}'), typed = style('${hit}'), corrected = style('${miss}');
+          return cursor.outlineStyle === "solid" && parseFloat(cursor.outlineWidth) >= 1 &&
+            typed.textDecorationLine === "underline" && typed.textDecorationStyle === "dotted" &&
+            corrected.textDecorationLine === "underline" && corrected.textDecorationStyle === "solid" &&
+            style('${normal}').textDecorationLine === "none";
+        })()`);
+        if (!distinct) failures.push(skin);
+      }
+      if (failures.length)
+        throw new Error(
+          "Indistinct marks under forced colors in " + failures.join(", "),
+        );
+    },
+  },
 ];
