@@ -41,6 +41,7 @@ function open(factory: IDBFactory): Promise<IDBDatabase> {
 
 /** A page copy survives a failed transaction. Only touched rows are flushed. */
 export class DayData {
+  owner: string | null = null;
   goal: number | null = null;
   readonly days = new Map<string, DayRecord>();
   readonly changed = new Set<string>();
@@ -54,6 +55,7 @@ export class DayData {
   clear() {
     this.days.clear();
     this.changed.clear();
+    this.owner = null;
     this.goal = null;
     this.cleared = true;
   }
@@ -91,13 +93,16 @@ function transaction(
     // transaction is active and other tabs cannot interleave their writes.
     const all = dates == null ? days.getAll() : null;
     const some = dates?.map((date) => days.get(date));
+    const owner = settings.get("owner");
     const goal = settings.get("goal");
     goal.onsuccess = () => {
       if (expired) return;
       try {
+        const current = owner.result ?? null;
         data.goal = isGoal(goal.result) ? goal.result : null;
-        if (dates == null) data.days.clear();
+        if (dates == null || current !== data.owner) data.days.clear();
         else for (const date of dates) data.days.delete(date);
+        data.owner = current;
         const records = all ? all.result : some!.map((r) => r.result);
         for (const day of records) {
           if (isStoredDay(day)) data.days.set(day.date, day);
@@ -107,6 +112,8 @@ function transaction(
           days.clear();
           settings.clear();
         }
+        if (data.owner != null && (data.cleared || data.owner !== current))
+          settings.put(data.owner, "owner");
         if (data.goal != null && (data.cleared || data.goal !== goal.result))
           settings.put(data.goal, "goal");
         for (const date of data.changed) days.put(data.days.get(date));

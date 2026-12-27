@@ -1,6 +1,6 @@
-import { deepStrictEqual, equal } from "node:assert/strict";
+import { deepStrictEqual, equal, rejects } from "node:assert/strict";
 import { test } from "node:test";
-import { IdbDays } from "./index.ts";
+import { IdbDays, streak } from "./index.ts";
 
 const today = "2027-01-02";
 const minute = 60_000;
@@ -104,3 +104,78 @@ for (const kind of ["missing", "refused"]) {
     equal((await learn.read()).days.length, 0);
   });
 }
+
+for (const kind of ["IndexedDB", "memory"]) {
+  test(`${kind} claims guest days once and cannot replay them into another account`, async () => {
+    const factory = kind === "memory" ? null : new IDBFactory();
+    const guest = new IdbDays(factory, () => today);
+    const a = new IdbDays(factory, () => today);
+    const b = new IdbDays(factory, () => today);
+    await guest.clear();
+    await guest.setGoal(30);
+    await guest.add(12 * minute);
+    const claimed = await a.setOwner("a", 10);
+    equal(claimed.goal, 10);
+    equal(claimed.owner, "a");
+    deepStrictEqual(claimed.days, [
+      { date: today, minutes: 12, goal: 10, met: true },
+    ]);
+    const prior = { date: "2027-01-01", minutes: 9, goal: 10, met: false };
+    await a.put([prior], "a");
+    equal((await guest.read()).days.length, 0);
+    equal(await guest.add(minute), null);
+    equal((await new IdbDays(factory).setOwner("a")).days.length, 2);
+    const switched = await b.setOwner("b");
+    deepStrictEqual(switched, {
+      owner: "b",
+      goal: null,
+      days: [],
+      temporary: kind === "memory",
+    });
+    await b.setGoal(60);
+    await b.add(minute);
+    await a.put(claimed.days, "a");
+    await b.put([prior], "a");
+    await b.put([prior]);
+    await a.setGoal(1);
+    await a.add(40 * minute);
+    await a.clear();
+    equal((await a.read()).days.length, 0);
+    const state = await b.read();
+    deepStrictEqual(state.days, [
+      { date: today, minutes: 1, goal: 60, met: false },
+    ]);
+    const out = await b.setOwner(null);
+    deepStrictEqual(out, {
+      owner: null,
+      goal: null,
+      days: [],
+      temporary: kind === "memory",
+    });
+    await b.put([prior], "b");
+    equal((await guest.read()).days.length, 0);
+    await guest.setGoal(30);
+    await guest.add(2 * minute);
+    const back = await a.setOwner("a", null);
+    equal(back.goal, 30);
+    equal(back.days[0].minutes, 2);
+    await a.setOwner(null);
+  });
+}
+
+test("a resolved account goal earns today's minutes before tomorrow, including a first pull", async () => {
+  let date = today;
+  const store = new IdbDays(new IDBFactory(), () => date);
+  await store.setOwner("first", 10);
+  await store.put([{ date, minutes: 12, goal: 60, met: false }], "first");
+  equal((await store.read()).days[0].met, true);
+  date = "2027-01-03";
+  const { days, goal } = await store.read();
+  equal(streak(days, goal, date).current, 1);
+  await store.setOwner("second", 60);
+  await store.put([{ date, minutes: 40, goal: 60, met: false }], "second");
+  equal((await store.read()).days[0].met, false);
+  await rejects(store.setOwner("", 5), RangeError);
+  await rejects(store.setOwner("third", 200), RangeError);
+  equal((await store.read()).owner, "second");
+});
