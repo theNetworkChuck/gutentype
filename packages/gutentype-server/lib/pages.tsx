@@ -9,9 +9,7 @@ import {
   helpCopy,
   homeLine,
   loadBook,
-  offerCopy,
-  offeredBook,
-  type Pack,
+  Pack,
   privacyCopy,
   readBookPath,
   readChapterPath,
@@ -48,6 +46,7 @@ import {
   RawIntlProvider,
 } from "react-intl";
 import { loadReadProgress, type VerseRow } from "./read.ts";
+import { ReadIndexBody } from "./read-index.tsx";
 import {
   parseShareCard,
   type ShareCard,
@@ -242,14 +241,6 @@ type ChapterProgress = {
   readonly done: boolean;
 };
 
-type BookProgress = {
-  readonly chapters: readonly ChapterProgress[];
-  readonly chaptersDone: number;
-  readonly typed: number;
-  readonly total: number;
-  readonly done: boolean;
-};
-
 async function loadProgressRows(
   ctx: Ctx,
   pack: Pack,
@@ -259,22 +250,18 @@ async function loadProgressRows(
   return await loadReadProgress(user.id!, pack);
 }
 
-function bookProgress(
+function chapterProgress(
   rows: readonly VerseRow[],
   pack: Pack,
   book: BookInfo,
-): BookProgress {
+): readonly ChapterProgress[] {
   const typed = new Set<string>();
   for (const r of rows) {
     if (r.book === book.id) {
       typed.add(`${r.chapter}:${r.verse}`);
     }
   }
-  const chapters: ChapterProgress[] = [];
-  let chaptersDone = 0;
-  let typedAll = 0;
-  let totalAll = 0;
-  book.chapters.forEach((count, index) => {
+  return book.chapters.map((count, index) => {
     const chapter = index + 1;
     let n = 0;
     let total = 0;
@@ -284,51 +271,12 @@ function bookProgress(
       if (typed.has(`${chapter}:${v}`)) n += 1;
     }
     const done = n === total && total > 0;
-    if (done) chaptersDone += 1;
-    typedAll += n;
-    totalAll += total;
-    chapters.push({ chapter, typed: n, total, done });
+    return { chapter, typed: n, total, done };
   });
-  return {
-    chapters,
-    chaptersDone,
-    typed: typedAll,
-    total: totalAll,
-    done: chaptersDone === book.chapters.length,
-  };
-}
-
-function nextUntypedVerse(
-  rows: readonly VerseRow[],
-  pack: Pack,
-  book: BookInfo,
-): { readonly chapter: number; readonly verse: number } | null {
-  const typed = new Set<string>();
-  for (const r of rows) {
-    if (r.book === book.id) {
-      typed.add(`${r.chapter}:${r.verse}`);
-    }
-  }
-  for (let chapter = 1; chapter <= book.chapters.length; chapter++) {
-    const count = book.chapters[chapter - 1] ?? 0;
-    for (let verse = 1; verse <= count; verse++) {
-      if (
-        !pack.isOmitted(book.id, chapter, verse) &&
-        !typed.has(`${chapter}:${verse}`)
-      ) {
-        return { chapter, verse };
-      }
-    }
-  }
-  return null;
 }
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
-
-/** "Done" is a word, not a color (ISC-5). */
-const DoneMark = ({ done }: { readonly done: boolean }) =>
-  done ? <span data-gt="done"> · done</span> : null;
 
 // The pages.
 
@@ -352,154 +300,19 @@ const home: Page = {
   }),
 };
 
-const oldTestamentCount = 39;
-
-/** The book to type next, at the top of `/read`. */
-function offerCard(rows: readonly VerseRow[], pack: Pack): ReactNode {
-  const book = offeredBook(
-    pack,
-    rows,
-    (book) => nextUntypedVerse(rows, pack, book) == null,
-  );
-  if (book == null) {
-    return (
-      <article className="gt-card gt-keep" data-gt="keep">
-        <div>
-          <span className="gt-label">{offerCopy.finished}</span>
-          <h2 className="gt-keep__name">{offerCopy.everyBook}</h2>
-          <p className="gt-hint">
-            {offerCopy.everyBookDone(pack.info.books.length)}
-          </p>
-        </div>
-      </article>
-    );
-  }
-  const progress = bookProgress(rows, pack, book);
-  const next = nextUntypedVerse(rows, pack, book)!;
-  const chapter = progress.chapters[next.chapter - 1];
-  return (
-    <article className="gt-card gt-keep" data-gt="keep">
-      <div>
-        <span className="gt-label">
-          {offerCopy.label(book, progress.typed)}
-        </span>
-        <h2 className="gt-keep__name">{book.name}</h2>
-        <p className="gt-hint">
-          {chapter.typed} of {chapter.total} verses typed in chapter{" "}
-          {next.chapter} · {progress.chaptersDone} of {book.chapters.length}{" "}
-          chapters done
-        </p>
-      </div>
-      <div className="gt-keep__side">
-        <a
-          className="gt-btn gt-btn--main gt-btn--lg"
-          href={readChapterPath(book.id, next.chapter)}
-        >
-          {progress.typed > 0
-            ? `Continue at ${book.name} ${next.chapter}:${next.verse}`
-            : `Start ${book.name}`}
-        </a>
-      </div>
-    </article>
-  );
+/** The signed-in person's rows from every translation, as the whole-Bible counter takes them; null when signed out. */
+async function loadAllRows(ctx: Ctx): Promise<readonly VerseRow[] | null> {
+  if (ctx.state.user == null) return null;
+  const packs = [...Pack.ALL].map((pack) => loadProgressRows(ctx, pack));
+  return (await Promise.all(packs)).flat();
 }
 
 const readIndex: Page = {
   path: "/read",
-  render: async (ctx, pack) => {
-    const rows = await loadProgressRows(ctx, pack);
-    const books = pack.info.books;
-    const oldTestament = books.slice(0, oldTestamentCount);
-    const newTestament = books.slice(oldTestamentCount);
-    const renderBook = (book: BookInfo) => {
-      const bp = bookProgress(rows, pack, book);
-      const total = book.chapters.length;
-      const state = markState(bp.done, bp.typed);
-      return (
-        <li
-          key={book.id}
-          data-gt="book"
-          data-gt-book={book.id}
-          data-book={book.id}
-          data-done={String(bp.done)}
-        >
-          <a
-            className="gt-book"
-            data-state={kitState(state)}
-            href={readBookPath(book.id)}
-          >
-            <span data-gt-mark={state}>
-              <span
-                className="gt-sym"
-                data-sym={stateSym(state)}
-                aria-hidden="true"
-              />
-            </span>
-            <b>{book.name}</b>
-            <small>
-              {bp.chaptersDone} of {total}
-              <DoneMark done={bp.done} />
-              {state === "partial" && (
-                <span className="gt-sr">, in progress</span>
-              )}
-            </small>
-          </a>
-        </li>
-      );
-    };
-
-    return {
-      title: "Read",
-      body: (
-        <>
-          <h1>Read</h1>
-          {offerCard(rows, pack)}
-          <div className="gt-stack">
-            <div className="gt-row">
-              <div className="gt-head">
-                <h2 className="gt-h2">Old Testament</h2>
-                <span className="gt-label">
-                  {oldTestament.length} books · the count is chapters done
-                </span>
-              </div>
-              <ul className="gt-legend">
-                <li>
-                  <span className="gt-sym" data-sym="tick" aria-hidden="true" />
-                  finished
-                </li>
-                <li>
-                  <span className="gt-sym" data-sym="half" aria-hidden="true" />
-                  in progress
-                </li>
-                <li>
-                  <span className="gt-sym" data-sym="ring" aria-hidden="true" />
-                  not started
-                </li>
-              </ul>
-            </div>
-            <ul className="gt-books" data-gt="books" aria-label="Old Testament">
-              {oldTestament.map(renderBook)}
-            </ul>
-          </div>
-          {newTestament.length > 0 && (
-            <div className="gt-stack">
-              <div className="gt-head">
-                <h2 className="gt-h2">New Testament</h2>
-                <span className="gt-label">{newTestament.length} books</span>
-              </div>
-              <ul
-                className="gt-books"
-                data-gt="books"
-                aria-label="New Testament"
-              >
-                {newTestament.map(renderBook)}
-              </ul>
-            </div>
-          )}
-        </>
-      ),
-    };
-  },
+  render: async (ctx, pack) => ({
+    title: "Read",
+    body: <ReadIndexBody rows={await loadAllRows(ctx)} pack={pack} />,
+  }),
 };
 
 function bookParam(ctx: Ctx, pack: Pack) {
@@ -520,7 +333,7 @@ const readBook: Page = {
   render: async (ctx, pack) => {
     const book = bookParam(ctx, pack);
     const rows = await loadProgressRows(ctx, pack);
-    const bp = bookProgress(rows, pack, book);
+    const chapters = chapterProgress(rows, pack, book);
     return {
       title: book.name,
       body: (
@@ -539,7 +352,7 @@ const readBook: Page = {
             </span>
           </div>
           <ol className="gt-chaps" data-gt="chapters">
-            {bp.chapters.map(({ chapter, typed, total, done }) => {
+            {chapters.map(({ chapter, typed, total, done }) => {
               const state = markState(done, typed);
               return (
                 <li
