@@ -1,11 +1,15 @@
+import { goalCopy, useDays } from "@gutentype/challenge";
 import { Heading } from "@gutentype/ink";
 import { type UserDetails } from "@keybr/pages-shared";
 import { clsx } from "clsx";
 import { useEffect, useRef } from "react";
 import * as styles from "./account.module.less";
-import { type AccountService, syncMarkKey } from "./signin.ts";
+import { type AccountService, consentSentence, syncMarkKey } from "./signin.ts";
 
-/** Signed in: who you are, sign out, delete the account (ISC-24), and the one Read merge after signing in. */
+/**
+ * Signed in: who you are, sign out, delete the account (ISC-24), and the one Read merge after signing in. A person who
+ * agreed to the sentence before it named days and minutes reads it here, and sends no day until they agree (ISC-131).
+ */
 export function SignedIn({
   user,
   service,
@@ -14,6 +18,7 @@ export function SignedIn({
   readonly service: AccountService;
 }) {
   useFirstSync(user.id, service);
+  const { unasked } = useDays(service.days);
   return (
     <div className="gt-stack">
       <section className={clsx("gt-card", styles.card)}>
@@ -21,8 +26,11 @@ export function SignedIn({
           Signed in as <strong>{user.email}</strong>.
         </p>
         <p className={styles.copy}>
-          Your settings, lesson statistics and reading progress are kept with
-          your account, so they follow you to your other devices.
+          Your settings, lesson statistics
+          {unasked
+            ? " and reading progress"
+            : ", reading progress and typing days"}{" "}
+          are kept with your account, so they follow you to your other devices.
         </p>
         <div className={styles.actions}>
           <button
@@ -30,13 +38,37 @@ export function SignedIn({
             type="button"
             onClick={() => {
               forget(syncMarkKey(user.id));
-              service.goTo("/auth/logout");
+              void service.days.leave({ send: true }).finally(() => {
+                service.goTo("/auth/logout");
+              });
             }}
           >
             Sign out
           </button>
         </div>
       </section>
+
+      {unasked && (
+        <section
+          className={clsx("gt-card", styles.card)}
+          data-gt="days-sentence"
+        >
+          <Heading small={true}>{goalCopy.askTitle}</Heading>
+          <p className="gt-notice">{consentSentence}</p>
+          <p className={styles.copy}>{goalCopy.askNow}</p>
+          <div className={styles.actions}>
+            <button
+              className="gt-btn gt-btn--main"
+              type="button"
+              onClick={() => {
+                void service.days.agree();
+              }}
+            >
+              {goalCopy.agree}
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className={clsx("gt-card gt-card--plain", styles.card)}>
         <Heading small={true}>Delete account</Heading>
@@ -57,7 +89,9 @@ export function SignedIn({
                 forget(syncMarkKey(user.id));
                 service
                   .deleteAccount()
-                  .then(() => {
+                  .then(async () => {
+                    service.forgetDays(user.id);
+                    await service.days.leave({ send: false });
                     service.goTo("/");
                   })
                   .catch(() => {

@@ -1,3 +1,4 @@
+import { type DaysStore } from "@gutentype/challenge";
 import {
   mailLimits,
   mailLimitText,
@@ -8,7 +9,7 @@ import { request } from "@keybr/request";
 
 /** CONTRACTS § 5: shown before anything is sent (ISC-56); the doors stay shut until it is accepted (ISC-63). */
 export const consentSentence =
-  "Signing in stores your email and your reading progress (which books and chapters you typed) so they follow you to other devices.";
+  "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices.";
 
 export type AgeGate = "invalid" | "under13" | "ok";
 
@@ -63,6 +64,9 @@ export type AccountService = {
   readonly deleteAccount: () => Promise<void>;
   readonly confirm: (message: string) => boolean;
   readonly syncReadProgress: () => Promise<void>;
+  readonly days: DaysStore;
+  /** After the account is deleted: whoever signs in next is asked about their days again. */
+  readonly forgetDays: (userId: string) => void;
 };
 
 /**

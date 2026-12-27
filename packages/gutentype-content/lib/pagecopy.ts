@@ -19,7 +19,7 @@ export const privacyCopy: {
     {
       heading: "If you never sign in",
       paragraphs: [
-        "Nothing about you is stored on our server, apart from the error log described below. Your lesson results, your settings and the verses you have typed stay in this browser (local storage and IndexedDB) until you clear them.",
+        "Nothing about you is stored on our server, apart from the error log described below. Your lesson results, your settings, the verses you have typed and your day records (how many minutes you typed each day, and your goal) stay in this browser (local storage and IndexedDB) until you clear them.",
         "A cookie named prefs remembers your color theme. It holds no identifier.",
         "When you finish a book, and when you pass your tenth Learn lesson, the browser sends one anonymous count to our server.",
         "After each Learn lesson, signed in or not, the browser also sends one anonymous count of that lesson's speed and accuracy, rounded down to the nearest 5 words per minute and the nearest whole percent (for example, 40 wpm and 96%). The Profile page compares your speed and accuracy with these counts from the last 90 days.",
@@ -29,8 +29,9 @@ export const privacyCopy: {
     {
       heading: "If you sign in",
       paragraphs: [
-        "Signing in stores your email and your reading progress (which books and chapters you typed) so they follow you to other devices.",
-        "On our server we keep: your account (email, a display name, the date you joined, and whether you chose to stay anonymous); if you use Google, the Google account id, name, profile link and picture link Google sends us; pending sign-in links, with the address each was sent to; your settings and lesson statistics; your best lesson results in a high-score list (kept for the high-score table, which is switched off); your reading progress per verse (speed and accuracy); and a session file that keeps you signed in for 14 days.",
+        "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices.",
+        "On our server we keep: your account (email, a display name, the date you joined, and whether you chose to stay anonymous); if you use Google, the Google account id, name, profile link and picture link Google sends us; pending sign-in links, with the address each was sent to; your settings and lesson statistics; your best lesson results in a high-score list (kept for the high-score table, which is switched off); your reading progress per verse (speed and accuracy); a day record for each day you typed; and a session file that keeps you signed in for 14 days.",
+        "A day record holds four things: the date, the minutes you typed that day, your daily goal in minutes, and whether you met it. We keep it until you delete your account. A browser you sign in with holds a copy too. The copy is deleted from that browser when you sign out, when you delete your account there, or when someone else signs in there. If your session only runs out, the copy stays in that browser, not shown, until you sign in there again.",
         "Opening a sign-in link that still works starts a session, with its cookie, before you press the button; opening it adds nothing to it about the link or you. One link starts at most five sessions. A session stops working after 14 days without a visit. Its file is deleted when you sign out, when you delete your account, or, once those 14 days are over, by a daily clean-up, which also runs at the first visit after the server starts.",
         "A sign-in link stops working after 15 minutes. It is deleted when you use it, and a new link for the same address replaces it. One that is not used is, after those 15 minutes, deleted the next time anyone asks for a sign-in email, not on a timer, and whether or not that email is sent.",
         "To stop abuse of sign-in emails we keep a salted hash of the email address and of the network address for one hour after each sign-in request; they too are deleted at the next request after that, whatever its answer. We also count, per day, the sign-in emails asked for by each address that has an account, and those that each network address asked for to addresses that have none, both under salted hashes that change daily; and how many sessions each sign-in link started, under a salted hash of the link; a day's counts are deleted at the first sign-in request once that day has been over for an hour. We also keep two daily totals, as numbers and nothing else: the sign-in emails the whole site sends, and how many of them went to addresses that have no account. A table left from Keybr's paid tier (orders) exists but is always empty: there is nothing to buy.",
@@ -53,7 +54,7 @@ export const privacyCopy: {
     {
       heading: "Deleting your account",
       paragraphs: [
-        "On your account page you can delete your account. That removes your account, your sign-in links, your settings, your lesson statistics and your reading progress from our server.",
+        "On your account page you can delete your account. That removes your account, your sign-in links, your settings, your lesson statistics, your reading progress and your day records from our server.",
       ],
     },
     {

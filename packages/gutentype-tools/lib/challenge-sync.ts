@@ -1,0 +1,223 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { openPage } from "./browser.ts";
+import { type Flow, Visit } from "./flows.ts";
+
+/*
+ * ISC-112 and ISC-131 in real browsers: one account, two browser contexts. The day records are put in the first
+ * browser's own database, as typing leaves them there.
+ */
+
+type Day = {
+  readonly date: string;
+  readonly minutes: number;
+  readonly goal: number;
+  readonly met: boolean;
+};
+
+const goal = 20;
+
+/** Both browsers are where the date changes first, whatever the zone of the computer this runs on. */
+const timezoneId = "Pacific/Kiritimati";
+
+const day = (daysAgo: number, minutes: number): Day => ({
+  date: new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString(
+    "sv-SE", // Year, month and day, with dashes.
+    { timeZone: timezoneId },
+  ),
+  minutes,
+  goal,
+  met: minutes >= goal,
+});
+
+/** Runs `use(store of days, store of settings)` in the page's day database: whatever version it has, or a new one of the first. */
+const inDatabase = (mode: "readonly" | "readwrite", use: string) =>
+  `new Promise((resolve, reject) => {
+    const open = indexedDB.open("gutentype-daily");
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore("days", { keyPath: "date" });
+      open.result.createObjectStore("settings");
+    };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction(["days", "settings"], "${mode}");
+      const result = (${use})(tx.objectStore("days"), tx.objectStore("settings"));
+      tx.oncomplete = () => { db.close(); resolve(result?.()); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  })`;
+
+const typed = (days: readonly Day[]) =>
+  inDatabase(
+    "readwrite",
+    `(store) => { for (const day of ${JSON.stringify(days)}) store.put(day); }`,
+  );
+
+/** The goal and the days this browser shows, as text to compare: oldest first, fields in one order. */
+const shown = inDatabase(
+  "readonly",
+  `(store, settings) => {
+    const days = store.getAll(), goal = settings.get("goal");
+    return () => JSON.stringify({
+      goal: goal.result,
+      days: days.result.map(({ date, minutes, goal, met }) => ({ date, minutes, goal, met })),
+    });
+  }`,
+);
+
+const kept = `fetch("/_/gutentype/days").then((r) => r.json()).then(({ days }) => days.length)`;
+const verses = `fetch("/_/gutentype/read?pack=bsb").then((r) => r.json()).then(({ rows }) => rows.length)`;
+const sentence = `document.querySelector('[data-gt="days-sentence"]')`;
+
+async function signIn(visit: Visit, token: string): Promise<void> {
+  await visit.goTo(`/login/${token}`);
+  const left = `location.pathname.startsWith("/login/") === false && document.readyState === "complete"`;
+  await visit.pressButton("Sign in");
+  await visit.page.until(left).catch(() => {
+    throw new Error("Not so: the link signs in");
+  });
+}
+
+const deleteAccount = `fetch("/_/account", { method: "DELETE" }).then((r) => r.status)`;
+
+/** Every flow signs in with one address, and an earlier one leaves finished books in its account: start without. */
+async function removeOldAccount(visit: Visit): Promise<void> {
+  const { width } = visit;
+  const page = await openPage(visit.page.connection, { width, height: 900 });
+  try {
+    const old = new Visit(page, visit.origin, width, visit.token);
+    await signIn(old, visit.token!);
+    await page.evaluate(deleteAccount);
+  } finally {
+    await page.close();
+  }
+}
+
+async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
+  const { page, width } = visit;
+  await removeOldAccount(visit);
+  await page.call("Emulation.setTimezoneOverride", { timezoneId });
+  await visit.goTo("/robots.txt");
+  const [before, short, long] = [day(1, 25), day(0, 12), day(0, 22.5)];
+  await page.evaluate(typed([before, short]));
+  await signIn(visit, await visit.newToken!());
+  await visit.check(
+    "the goal is saved with the account's settings",
+    `fetch("/_/sync/settings", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: '{"lesson.dailyGoal":${goal}}',
+        }).then((r) => r.ok)`,
+  );
+
+  await visit.goTo("/account");
+  await visit.sees("on which days and for how many minutes you typed");
+  await visit.check(
+    "no day has left the browser",
+    `${kept}.then((n) => n === 0)`,
+  );
+  await writeFile(
+    join(out, `challenge-sync-sentence-${width}.png`),
+    await page.screenshot({ full: true }),
+  );
+  await visit.pressButton("I agree");
+  await visit.check("the days are kept", `${kept}.then((n) => n === 2)`);
+  await visit.check("the sentence is gone", `${sentence} == null`);
+
+  await visit.goTo("/read/3-john/1");
+  const keys = await visit.keys(); // Waits for the text, so the box is there too.
+  await visit.startTyping();
+  await visit.typeKeys(keys);
+  await visit.check("the verse is kept", `${verses}.then((n) => n === 1)`);
+
+  const other = new Visit(
+    await openPage(page.connection, { width, height: 900 }),
+    visit.origin,
+    width,
+    await visit.newToken!(),
+  );
+  let done = false;
+  try {
+    await other.page.call("Emulation.setTimezoneOverride", { timezoneId });
+    await other.goTo("/robots.txt");
+    await other.page.evaluate(typed([long]));
+    await signIn(other, other.token!);
+    await other.goTo("/account");
+    await other.sees("Signed in as");
+    const same = JSON.stringify({ goal, days: [before, long] });
+    await other.check(
+      "the second browser has the merged days and the goal",
+      `${shown}.then((text) => text === ${JSON.stringify(same)})`,
+    );
+    await other.check("it is not asked", `${sentence} == null`);
+    await other.check("it has the verse", `${verses}.then((n) => n === 1)`);
+    await visit.goTo("/account");
+    await visit.check(
+      "the first browser has the same",
+      `${shown}.then((text) => text === ${JSON.stringify(same)})`,
+    );
+    await other.goTo("/account");
+    await other.pressButton("Sign out");
+    await other.sees("You do not need an account to type");
+    await other.check(
+      "signing out leaves no hidden copy of the account's days either",
+      `${inDatabase(
+        "readonly",
+        `(store, settings) => {
+          const owner = settings.get("owner"), saved = settings.get("savedAccount");
+          return () => owner.result == null && saved.result == null;
+        }`,
+      )}`,
+    );
+    await other.check(
+      "signing out leaves no day in that browser",
+      `${shown}.then((text) => JSON.parse(text).days.length === 0)`,
+    );
+    done = true;
+  } finally {
+    if (!done) await other.page.close();
+  }
+
+  return async () => {
+    try {
+      await page.evaluate("window.confirm = () => true");
+      await visit.pressButton("Delete account");
+      await visit.check(
+        "the account page is left",
+        `location.pathname !== "/account"`,
+      );
+      for (const each of [visit, other]) {
+        await each.check(
+          "the days are gone with the account",
+          `fetch("/_/gutentype/days").then((r) => r.status === 403)`,
+        );
+      }
+    } finally {
+      await other.page.close();
+    }
+  };
+}
+
+export const syncFlows: readonly Flow[] = [
+  {
+    id: "challenge-sync",
+    address: "/account",
+    reach:
+      "Sign in on two browsers with one account that agreed to the sentence before it named days, with days typed on both.",
+    can: "Read the sentence, agree, and find the same days and the same daily goal on the other browser.",
+    proof:
+      "No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. Signing out of one leaves none of the days in it, and deleting the account removes them from the server.",
+    fresh: true,
+    signsIn: true,
+    run: async (visit, out) => {
+      try {
+        return await run(visit, out);
+      } catch (err) {
+        // An account left behind has its days already, and the next width would not be asked.
+        await visit.page.evaluate(deleteAccount).catch(() => {});
+        throw err;
+      }
+    },
+  },
+];

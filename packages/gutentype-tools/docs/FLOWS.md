@@ -559,6 +559,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Typed letters have dots, corrections a solid underline and upcoming letters no mark. The cursor has a single outline and a wrong key has a double one.
 - **Capture:** `typing-line-forced-1440.png`, `typing-line-forced-390.png`
 
+### challenge-sync (new browser, signed in)
+
+- **Address:** `/account`
+- **Reached by:** Sign in on two browsers with one account that agreed to the sentence before it named days, with days typed on both.
+- **A person can:** Read the sentence, agree, and find the same days and the same daily goal on the other browser.
+- **Proof:** No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. Signing out of one leaves none of the days in it, and deleting the account removes them from the server.
+- **Capture:** `challenge-sync-1440.png`, `challenge-sync-390.png`
+
 ### lead-counter-fits (new browser)
 
 - **Address:** `/read`

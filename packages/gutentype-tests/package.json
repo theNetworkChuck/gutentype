@@ -42,7 +42,9 @@
     "@keybr/textinput": "*",
     "@keybr/tsl": "*"
   },
-  "devDependencies": {},
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.5"
+  },
   "scripts": {
     "clean": "rm -fr .types",
     "compile": "tsc",

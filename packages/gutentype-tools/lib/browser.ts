@@ -177,34 +177,40 @@ export class Browser {
     }
   }
 
-  /** A page in a browser context of its own: no cookie, no local storage and no database from any other page. */
-  async newPage(viewport: Viewport): Promise<Page> {
-    const { connection } = this;
-    const { browserContextId } = await connection.call(
-      "Target.createBrowserContext",
-      { disposeOnDetach: true },
-    );
-    const { targetId } = await connection.call("Target.createTarget", {
-      url: "about:blank",
-      browserContextId,
-    });
-    const { sessionId } = await connection.call("Target.attachToTarget", {
-      targetId,
-      flatten: true,
-    });
-    const page = new Page(connection, sessionId, browserContextId);
-    await page.call("Page.enable");
-    await page.call("Runtime.enable");
-    await page.call("Emulation.setFocusEmulationEnabled", { enabled: true });
-    // Like a phone, and like a desktop browser's overlay scrollbars: the page is as wide as the window.
-    await page.call("Emulation.setScrollbarsHidden", { hidden: true });
-    await page.resize(viewport);
-    return page;
+  newPage(viewport: Viewport): Promise<Page> {
+    return openPage(this.connection, viewport);
   }
 
   async close(): Promise<void> {
     await this.#close();
   }
+}
+
+/** A page in a browser context of its own: no cookie, no local storage and no database from any other page. */
+export async function openPage(
+  connection: Connection,
+  viewport: Viewport,
+): Promise<Page> {
+  const { browserContextId } = await connection.call(
+    "Target.createBrowserContext",
+    { disposeOnDetach: true },
+  );
+  const { targetId } = await connection.call("Target.createTarget", {
+    url: "about:blank",
+    browserContextId,
+  });
+  const { sessionId } = await connection.call("Target.attachToTarget", {
+    targetId,
+    flatten: true,
+  });
+  const page = new Page(connection, sessionId, browserContextId);
+  await page.call("Page.enable");
+  await page.call("Runtime.enable");
+  await page.call("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // Like a phone, and like a desktop browser's overlay scrollbars: the page is as wide as the window.
+  await page.call("Emulation.setScrollbarsHidden", { hidden: true });
+  await page.resize(viewport);
+  return page;
 }
 
 /** Chrome writes the port it picked, and the path of its debugger, into its profile. */

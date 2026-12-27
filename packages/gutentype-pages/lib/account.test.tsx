@@ -1,9 +1,18 @@
 /*
  * ISC-21 (two doors), ISC-51 (no password field), ISC-56 (the consent sentence first), ISC-57 (form side: birth
  * year first, under 13 continues without an account), ISC-63 (nothing is sent before consent), ISC-24 (the delete
- * control exists), and the one first-sign-in Read sync.
+ * control exists), the one first-sign-in Read sync, and ISC-131 (no day is sent before the sentence is agreed to).
  */
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
+import { fakeAdapter } from "@fastr/fetch";
+import {
+  type Agreement,
+  browserAgreement,
+  type DayRecord,
+  daysAgreement,
+  DaysStore,
+  IdbDays,
+} from "@gutentype/challenge";
 import { mailLimitText } from "@gutentype/content";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
@@ -12,16 +21,52 @@ import {
   render,
   type RenderResult,
 } from "@testing-library/react";
-import { deepEqual, equal, isNotNull, isNull, isTrue } from "rich-assert";
+import {
+  deepEqual,
+  equal,
+  isFalse,
+  isNotNull,
+  isNull,
+  isTrue,
+} from "rich-assert";
 import {
   type AccountService,
+  accountService,
   AccountView,
   consentSentence,
   signInErrorText,
 } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
 
-function fakeService() {
+const open: DaysStore[] = [];
+afterEach(() => {
+  for (const store of open.splice(0)) store.close();
+});
+
+/** The days of a signed-in person, with a stand-in for the account. */
+function fakeDays(agreement: Agreement, calls: string[]) {
+  const kept: DayRecord[] = [];
+  const store = new DaysStore({
+    local: new IdbDays(new IDBFactory()),
+    remote: {
+      get: async () => [...kept],
+      put: async (days) => {
+        calls.push(`putDays ${days.length}`);
+        kept.push(...days);
+        return true;
+      },
+    },
+    agreement,
+    account: () => ({ id: "u1", goal: 30 }),
+    sendEveryMs: 1,
+  });
+  open.push(store);
+  return store;
+}
+
+function fakeService({ agreed = true }: { agreed?: boolean } = {}) {
+  const agreement = browserAgreement(() => null);
+  if (agreed) agreement.give("u1");
   const calls: string[] = [];
   const bodies: unknown[] = [];
   const service: AccountService = {
@@ -39,6 +84,10 @@ function fakeService() {
     confirm: () => true,
     syncReadProgress: async () => {
       calls.push("syncReadProgress");
+    },
+    days: fakeDays(agreement, calls),
+    forgetDays: (id) => {
+      calls.push(`forgetDays ${id}`);
     },
   };
   return { service, calls, bodies };
@@ -217,6 +266,12 @@ const user: UserDetails = {
   createdAt: "2026-11-02T00:00:00Z",
 };
 
+/** Lets this browser's database answer. */
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+
 test("signed in: sign out, delete account, and one Read sync per sign-in", async () => {
   localStorage.clear();
   const { service, calls } = fakeService();
@@ -226,7 +281,7 @@ test("signed in: sign out, delete account, and one Read sync per sign-in", async
     </TestProviders>
   );
   const r = render(view());
-  await act(async () => {});
+  await settle();
   isNotNull(r.queryByText(/person@example.com/));
   isNotNull(r.queryByRole("button", { name: "Sign out" }));
   isNotNull(r.queryByRole("button", { name: "Delete account" }));
@@ -235,12 +290,18 @@ test("signed in: sign out, delete account, and one Read sync per sign-in", async
   r.unmount();
 
   const again = render(view());
-  await act(async () => {});
+  await settle();
   deepEqual(calls, ["syncReadProgress"], "not again in the same sign-in");
   await act(async () => {
     fireEvent.click(again.getByRole("button", { name: "Delete account" }));
   });
-  deepEqual(calls, ["syncReadProgress", "deleteAccount", "goTo /"]);
+  await settle();
+  deepEqual(calls, [
+    "syncReadProgress",
+    "deleteAccount",
+    "forgetDays u1",
+    "goTo /",
+  ]);
   again.unmount();
 });
 
@@ -252,9 +313,77 @@ test("signing out clears the sync mark so the next sign-in merges again", async 
       <AccountView service={service} thisYear={2026} />
     </TestProviders>,
   );
-  await act(async () => {});
+  await settle();
   fireEvent.click(r.getByRole("button", { name: "Sign out" }));
+  await settle();
   deepEqual(calls, ["syncReadProgress", "goTo /auth/logout"]);
   equal(localStorage.length, 0);
   r.unmount();
+});
+
+test("an account that agreed before the sentence named days reads it, and sends no day until it agrees", async () => {
+  localStorage.clear();
+  const { service, calls } = fakeService({ agreed: false });
+  await service.days.add(60_000);
+  const r = render(
+    <TestProviders user={user} path="/account">
+      <AccountView service={service} thisYear={2026} />
+    </TestProviders>,
+  );
+  await settle();
+  isNotNull(r.queryByText(consentSentence));
+  isNotNull(r.queryByText(/stay in this browser/));
+  deepEqual(calls, ["syncReadProgress"]);
+
+  await act(async () => {
+    fireEvent.click(r.getByRole("button", { name: "I agree" }));
+  });
+  await settle();
+  isNull(r.queryByText(consentSentence));
+  isNotNull(r.queryByText(/reading progress and typing days/));
+  deepEqual(calls, ["syncReadProgress", "putDays 1"]);
+  r.unmount();
+});
+
+test("an account that already agreed is not asked again", async () => {
+  localStorage.clear();
+  const { service } = fakeService();
+  const r = render(
+    <TestProviders user={user} path="/account">
+      <AccountView service={service} thisYear={2026} />
+    </TestProviders>,
+  );
+  await settle();
+  isNull(r.queryByText(consentSentence));
+  isNull(r.queryByRole("button", { name: "I agree" }));
+  r.unmount();
+});
+
+test("the sentence names what is stored: books and chapters, days and minutes", () => {
+  isTrue(/email/.test(consentSentence));
+  isTrue(/which books and chapters/.test(consentSentence));
+  isTrue(/which days/.test(consentSentence));
+  isTrue(/how many minutes/.test(consentSentence));
+});
+
+test("agreeing on the form counts for the account that signs in next, and it is not asked again", async () => {
+  localStorage.clear();
+  fakeAdapter.reset();
+  fakeAdapter.on
+    .POST("/auth/login/register-email")
+    .replyWith("", { status: 200 });
+  try {
+    isFalse(daysAgreement.has("form-1"));
+    await accountService.registerEmail({
+      email: "person@example.com",
+      birthYear: 1990,
+      consent: true,
+    });
+    isTrue(daysAgreement.has("form-1"));
+    isFalse(daysAgreement.has("form-2"));
+  } finally {
+    fakeAdapter.reset();
+    accountService.forgetDays("form-1");
+  }
+  isFalse(daysAgreement.has("form-1"));
 });
