@@ -534,3 +534,43 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Tell the wrong key, cursor, upcoming, typed and corrected letters apart without hue.
 - **Proof:** The wrong key has a double box. The ordinary cursor is filled, the correction has one line and the captured words differ in brightness.
 - **Capture:** `typing-line-gray-1440.png`, `typing-line-gray-390.png`
+
+### read-start (new browser)
+
+- **Address:** `/read`
+- **Reached by:** Open Read in a browser that has never been here.
+- **A person can:** Press Start, or open any book.
+- **Proof:** The counter is 0 of 31,086, the button reads Start at John 1:1 and opens that verse, and every book is a link.
+- **Capture:** `read-start-1440.png`, `read-start-390.png`
+
+### read-continue
+
+- **Address:** `/read, /read/john/5`
+- **Reached by:** Press Continue on Read, type the verse it opens, reload, then type that verse again.
+- **A person can:** Go on in the chapter typed last, and see each new verse counted.
+- **Proof:** Continue opens John 5:3. Typing it takes the counter from 67 to 68 on the chapter and on Read; typing it again leaves 68. After a reload the next open verse is current.
+- **Capture:** `read-continue-1440.png`, `read-continue-390.png`
+
+### read-continue-other-translation
+
+- **Address:** `/read`
+- **Reached by:** Type in the Berean Standard Bible, switch to the King James Version, and press Continue on Read.
+- **A person can:** Go on where the other translation left off.
+- **Proof:** The counter keeps its 67 verses, now of 31,102, and Continue opens John 5:3, though John 5:1 is not typed in the King James Version.
+- **Capture:** `read-continue-other-translation-1440.png`, `read-continue-other-translation-390.png`
+
+### read-forty-days (new browser)
+
+- **Address:** `/read, /read/genesis, /read/genesis/13, /read/james`
+- **Reached by:** Open Read, a book, a chapter and a finished book forty days in.
+- **A person can:** See the whole-Bible count, each testament's and each book's, and the finished book's card with the count on it.
+- **Proof:** Every page says 1,872 of 31,086; the books' verses add up to it; the card and its link carry it. Captured in Night and Kraft, each in grayscale too.
+- **Capture:** `read-forty-days-1440.png`, `read-forty-days-390.png`
+
+### share-standing (new browser)
+
+- **Address:** `/share?pack=bsb&book=james&wpm=52&acc=97&date=2026-12-27&typed=1872&total=31086`
+- **Reached by:** Open the link someone copied from their card.
+- **A person can:** See how much of the Bible they have typed, on the page and in the picture.
+- **Proof:** The card says 1,872 of 31,086 verses; `/share.png` with the same fields is a PNG, another one than for a link made before the card had the count, which still answers.
+- **Capture:** `share-standing-1440.png`, `share-standing-390.png`
