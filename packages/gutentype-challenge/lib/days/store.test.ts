@@ -10,7 +10,7 @@ import { mergeDayRecords } from "../daily/day-records.ts";
 import { IdbDays } from "../daily/local.ts";
 import { streak } from "../daily/streak.ts";
 import { type Agreement, browserAgreement } from "./agreement.ts";
-import { type RemoteDays } from "./remote.ts";
+import { HttpDays, type RemoteDays } from "./remote.ts";
 import { type DaysAccount, DaysStore } from "./store.ts";
 
 // No day before the launch is ever sent, so the days before today need a today well after it.
@@ -171,7 +171,8 @@ test("one record the server would refuse does not hold back the rest", async () 
   const store = await browser(remote, {
     days: [
       day(1, 40),
-      { ...day(-9, 5), met: false }, // Under a clock that was wrong.
+      day(-1, 5), // Before a flight west: it waits for its date.
+      day(-9, 5), // Under a clock that was wrong.
       { ...day(2, 5), goal: 0, met: false }, // With the goal switched off.
     ],
   });
@@ -180,7 +181,52 @@ test("one record the server would refuse does not hold back the rest", async () 
     remote.puts.map((days) => days.map(({ date }) => date)),
     [[ago(1)]],
   );
-  equal(store.view().days.length, 3);
+  equal(store.view().days.length, 4);
+});
+
+test("malformed rows in this browser are neither shown nor sent at the first sign-in", async () => {
+  const storage = new IDBFactory();
+  const remote = new Account();
+  const store = await browser(remote, { storage, days: [day(1, 40)] });
+  await new Promise<void>((resolve, reject) => {
+    const request = storage.open("gutentype-daily");
+    request.onerror = () => {
+      reject(request.error);
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction("days", "readwrite");
+      const rows = tx.objectStore("days");
+      rows.put({ ...day(2, 5), minutes: NaN });
+      rows.put({ ...day(3, 5), minutes: "12" });
+      rows.put({ ...day(4, 5), minutes: 99999 });
+      rows.put({ date: ago(5) });
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+    };
+  });
+  await store.load();
+  deepEqual(remote.days, [day(1, 40)]);
+  deepEqual(store.view().days, [day(1, 40)]);
+});
+
+test("malformed rows from the network are dropped, and a body that is no list is no answer", async () => {
+  const { fetch } = globalThis;
+  const answer = (body: unknown) => {
+    globalThis.fetch = async () => new Response(JSON.stringify(body));
+  };
+  try {
+    answer({ days: [null, { ...day(2, 5), minutes: "5" }, day(1, 40)] });
+    deepEqual(await new HttpDays().get(), [day(1, 40)]);
+    for (const body of [null, [], {}, { days: {} }]) {
+      answer(body);
+      equal(await new HttpDays().get(), null);
+    }
+  } finally {
+    globalThis.fetch = fetch;
+  }
 });
 
 test("a goal set on this page is not undone by the older one the page came with", async () => {

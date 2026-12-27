@@ -6,10 +6,10 @@ import {
   type LocalDays,
 } from "../daily/contract.ts";
 import { defaultGoal, isGoal } from "../daily/daily-goal.ts";
+import { localDate } from "../daily/dates.ts";
 import { isDayRecord, maxDayRecords } from "../daily/day-records.ts";
 import { IdbDays } from "../daily/local.ts";
 import { type Agreement, daysAgreement } from "./agreement.ts";
-import { latestDay } from "./bounds.ts";
 import { HttpDays, type RemoteDays } from "./remote.ts";
 
 /** What the pages show: hand it to `GoalBar`, or its `days` and `goal` to `streak`. */
@@ -244,11 +244,12 @@ export class DaysStore {
   async #send(): Promise<void> {
     const account = this.#who();
     if (account == null || !this.#agreement.has(account.id)) return;
-    const latest = latestDay();
-    // A day typed with the goal switched off, or under a wrong clock, stays here: the server would refuse them all.
+    const today = localDate();
+    // One row out of bounds and the server refuses them all. A day typed with the goal switched off stays here, and
+    // one dated ahead (a flight west, a clock that was wrong) waits for its date.
     const days = this.#view.days.filter(
       (day) =>
-        !same(day, this.#theirs.get(day.date)) && isDayRecord(day, latest),
+        !same(day, this.#theirs.get(day.date)) && isDayRecord(day, today),
     );
     for (let i = 0; i < days.length; i += maxDayRecords) {
       const part = days.slice(i, i + maxDayRecords);

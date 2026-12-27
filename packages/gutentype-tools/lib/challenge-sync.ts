@@ -17,9 +17,14 @@ type Day = {
 
 const goal = 20;
 
-/** Today or tomorrow in UTC: the two dates the server takes wherever this runs, from the day of the launch on. */
-const day = (ahead: 0 | 1, minutes: number): Day => ({
-  date: new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10),
+/** Both browsers are where the date changes first, whatever the zone of the computer this runs on. */
+const timezoneId = "Pacific/Kiritimati";
+
+const day = (daysAgo: number, minutes: number): Day => ({
+  date: new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString(
+    "sv-SE", // Year, month and day, with dashes.
+    { timeZone: timezoneId },
+  ),
   minutes,
   goal,
   met: minutes >= goal,
@@ -92,9 +97,10 @@ async function removeOldAccount(visit: Visit): Promise<void> {
 async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
   const { page, width } = visit;
   await removeOldAccount(visit);
+  await page.call("Emulation.setTimezoneOverride", { timezoneId });
   await visit.goTo("/robots.txt");
-  const [short, long, next] = [day(0, 12), day(0, 22.5), day(1, 25)];
-  await page.evaluate(typed([short, next]));
+  const [before, short, long] = [day(1, 25), day(0, 12), day(0, 22.5)];
+  await page.evaluate(typed([before, short]));
   await signIn(visit, await visit.newToken!());
   await visit.check(
     "the goal is saved with the account's settings",
@@ -133,12 +139,13 @@ async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
   );
   let done = false;
   try {
+    await other.page.call("Emulation.setTimezoneOverride", { timezoneId });
     await other.goTo("/robots.txt");
     await other.page.evaluate(typed([long]));
     await signIn(other, other.token!);
     await other.goTo("/account");
     await other.sees("Signed in as");
-    const same = JSON.stringify({ goal, days: [long, next] });
+    const same = JSON.stringify({ goal, days: [before, long] });
     await other.check(
       "the second browser has the merged days and the goal",
       `${shown}.then((text) => text === ${JSON.stringify(same)})`,
