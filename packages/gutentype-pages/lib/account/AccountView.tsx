@@ -1,3 +1,4 @@
+import { daysAgreement, daysStore } from "@gutentype/challenge";
 import { BandAside, PageName } from "@gutentype/ink";
 import { syncReadProgress } from "@gutentype/read";
 import { usePageData } from "@keybr/pages-shared";
@@ -11,14 +12,21 @@ import {
 } from "./signin.ts";
 import { SignInForm } from "./SignInForm.tsx";
 
+/** The form opens both doors only after its sentence, which names days and minutes, is accepted (ISC-131). */
 export const accountService: AccountService = {
-  registerEmail: postSignInBody,
+  registerEmail: async (body) => {
+    await postSignInBody(body);
+    daysAgreement.onForm();
+  },
   goTo: (url) => {
+    if (url.startsWith("/auth/oauth-init/")) daysAgreement.onForm();
     window.location.assign(url);
   },
   deleteAccount: deleteAccountRequest,
   confirm: (message) => window.confirm(message),
   syncReadProgress,
+  days: daysStore,
+  forgetDays: daysAgreement.forget,
 };
 
 /** `/account`, in place of Keybr's account page and its checkout (ISC-45). */

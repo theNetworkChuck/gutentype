@@ -1,3 +1,4 @@
+import { type DaysStore } from "@gutentype/challenge";
 import { request } from "@keybr/request";
 
 /** CONTRACTS § 5: shown before anything is sent (ISC-56); the doors stay shut until it is accepted (ISC-63). */
@@ -55,6 +56,9 @@ export type AccountService = {
   readonly deleteAccount: () => Promise<void>;
   readonly confirm: (message: string) => boolean;
   readonly syncReadProgress: () => Promise<void>;
+  readonly days: DaysStore;
+  /** After the account is deleted: whoever signs in next is asked about their days again. */
+  readonly forgetDays: (userId: string) => void;
 };
 
 /** A sign-in request error, worded for the person (the server answers 429 past its rate limits, ISC-58). */

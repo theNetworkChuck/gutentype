@@ -1,24 +1,16 @@
 import { BadRequestError, ForbiddenError } from "@fastr/errors";
 import { type DayRecord } from "@gutentype/challenge/lib/daily/contract.ts";
-import { localDate } from "@gutentype/challenge/lib/daily/dates.ts";
 import {
   isDayRecordBatch,
   mergeDayRecords,
 } from "@gutentype/challenge/lib/daily/day-records.ts";
+import {
+  latestDay,
+  maxDaysPerPut,
+} from "@gutentype/challenge/lib/days/bounds.ts";
 import { type Knex } from "knex";
 import { Model } from "objection";
 import { dayTable, ensureDatabase } from "./schema.ts";
-
-/** More than ten years of days; a longer history is sent in parts. */
-export const maxDaysPerPut = 4000;
-
-/**
- * The last date that is not in the future for someone somewhere: tomorrow in UTC. The server does not know a person's
- * time zone, and the clocks furthest ahead (UTC+14) are never more than one date past UTC.
- */
-export function latestDay(now: Date = new Date()): string {
-  return localDate(new Date(now.getTime() + 24 * 60 * 60 * 1000), "UTC");
-}
 
 /** The body of a PUT, or 400 for the whole of it when any record is out of bounds (ISC-133). */
 export function parseDays(body: unknown, now?: Date): DayRecord[] {

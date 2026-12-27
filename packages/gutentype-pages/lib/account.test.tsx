@@ -1,9 +1,16 @@
 /*
  * ISC-21 (two doors), ISC-51 (no password field), ISC-56 (the consent sentence first), ISC-57 (form side: birth
  * year first, under 13 continues without an account), ISC-63 (nothing is sent before consent), ISC-24 (the delete
- * control exists), and the one first-sign-in Read sync.
+ * control exists), the one first-sign-in Read sync, and ISC-131 (no day is sent before the sentence is agreed to).
  */
 import { test } from "node:test";
+import {
+  type Agreement,
+  browserAgreement,
+  type DayRecord,
+  DaysStore,
+  IdbDays,
+} from "@gutentype/challenge";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
   act,
@@ -15,7 +22,28 @@ import { deepEqual, equal, isNotNull, isNull, isTrue } from "rich-assert";
 import { type AccountService, AccountView, consentSentence } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
 
-function fakeService() {
+/** The days of a signed-in person, with a stand-in for the account. */
+function fakeDays(agreement: Agreement, calls: string[]) {
+  const kept: DayRecord[] = [];
+  return new DaysStore({
+    local: new IdbDays(null),
+    remote: {
+      get: async () => [...kept],
+      put: async (days) => {
+        calls.push(`putDays ${days.length}`);
+        kept.push(...days);
+        return true;
+      },
+    },
+    agreement,
+    account: () => ({ id: "u1", goal: null }),
+    sendEveryMs: 1,
+  });
+}
+
+function fakeService({ agreed = true }: { agreed?: boolean } = {}) {
+  const agreement = browserAgreement(() => null);
+  if (agreed) agreement.give("u1");
   const calls: string[] = [];
   const bodies: unknown[] = [];
   const service: AccountService = {
@@ -32,6 +60,10 @@ function fakeService() {
     confirm: () => true,
     syncReadProgress: async () => {
       calls.push("syncReadProgress");
+    },
+    days: fakeDays(agreement, calls),
+    forgetDays: (id) => {
+      calls.push(`forgetDays ${id}`);
     },
   };
   return { service, calls, bodies };
@@ -175,7 +207,12 @@ test("signed in: sign out, delete account, and one Read sync per sign-in", async
   await act(async () => {
     fireEvent.click(again.getByRole("button", { name: "Delete account" }));
   });
-  deepEqual(calls, ["syncReadProgress", "deleteAccount", "goTo /"]);
+  deepEqual(calls, [
+    "syncReadProgress",
+    "deleteAccount",
+    "forgetDays u1",
+    "goTo /",
+  ]);
   again.unmount();
 });
 
@@ -192,4 +229,48 @@ test("signing out clears the sync mark so the next sign-in merges again", async 
   deepEqual(calls, ["syncReadProgress", "goTo /auth/logout"]);
   equal(localStorage.length, 0);
   r.unmount();
+});
+
+test("an account that agreed before the sentence named days reads it, and sends no day until it agrees", async () => {
+  localStorage.clear();
+  const { service, calls } = fakeService({ agreed: false });
+  await service.days.add(60_000);
+  const r = render(
+    <TestProviders user={user} path="/account">
+      <AccountView service={service} thisYear={2026} />
+    </TestProviders>,
+  );
+  await act(async () => {});
+  isNotNull(r.queryByText(consentSentence));
+  isNotNull(r.queryByText(/stay in this browser/));
+  deepEqual(calls, ["syncReadProgress"]);
+
+  await act(async () => {
+    fireEvent.click(r.getByRole("button", { name: "I agree" }));
+  });
+  isNull(r.queryByText(consentSentence));
+  isNotNull(r.queryByText(/reading progress and typing days/));
+  deepEqual(calls, ["syncReadProgress", "putDays 1"]);
+  r.unmount();
+});
+
+test("an account that already agreed is not asked again", async () => {
+  localStorage.clear();
+  const { service } = fakeService();
+  const r = render(
+    <TestProviders user={user} path="/account">
+      <AccountView service={service} thisYear={2026} />
+    </TestProviders>,
+  );
+  await act(async () => {});
+  isNull(r.queryByText(consentSentence));
+  isNull(r.queryByRole("button", { name: "I agree" }));
+  r.unmount();
+});
+
+test("the sentence names what is stored: books and chapters, days and minutes", () => {
+  isTrue(/email/.test(consentSentence));
+  isTrue(/which books and chapters/.test(consentSentence));
+  isTrue(/which days/.test(consentSentence));
+  isTrue(/how many minutes/.test(consentSentence));
 });

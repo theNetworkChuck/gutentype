@@ -9,7 +9,11 @@ import {
   type DayRecord,
   localDate,
 } from "@gutentype/challenge/lib/daily/index.ts";
-import { latestDay, maxDaysPerPut, saveDays } from "@gutentype/server";
+import {
+  latestDay,
+  maxDaysPerPut,
+} from "@gutentype/challenge/lib/days/bounds.ts";
+import { saveDays } from "@gutentype/server";
 import { Model } from "objection";
 import { findUser, kMain, startApp, TestContext } from "./server-harness.ts";
 

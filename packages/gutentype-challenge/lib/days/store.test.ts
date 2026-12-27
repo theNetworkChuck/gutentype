@@ -1,0 +1,229 @@
+/*
+ * ISC-112, browser side: the goal, the day records and the streak read the same in a second browser, by way of a
+ * stand-in for the account that merges as the server does. ISC-131: nothing is sent before the sentence is agreed to.
+ */
+import { test } from "node:test";
+import { deepEqual, equal, isFalse, isTrue } from "rich-assert";
+import { type DayRecord } from "../daily/contract.ts";
+import { localDate } from "../daily/dates.ts";
+import { mergeDayRecords } from "../daily/day-records.ts";
+import { IdbDays } from "../daily/local.ts";
+import { streak } from "../daily/streak.ts";
+import { type Agreement, browserAgreement } from "./agreement.ts";
+import { type RemoteDays } from "./remote.ts";
+import { type DaysAccount, DaysStore } from "./store.ts";
+
+const ago = (days: number) => {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return localDate(date);
+};
+const day = (daysAgo: number, minutes: number, met = minutes >= 30) => ({
+  date: ago(daysAgo),
+  minutes,
+  goal: 30,
+  met,
+});
+
+class Account implements RemoteDays {
+  days: DayRecord[] = [];
+  readonly puts: DayRecord[][] = [];
+  down = false;
+  async get() {
+    return this.down ? null : structuredClone(this.days);
+  }
+  async put(days: readonly DayRecord[]) {
+    if (this.down) return false;
+    this.puts.push([...days]);
+    this.days = mergeDayRecords(this.days, days);
+    return true;
+  }
+}
+
+function fakeStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => void map.set(key, value),
+    removeItem: (key: string) => void map.delete(key),
+  } as Storage;
+}
+
+async function browser(
+  remote: Account,
+  {
+    days = [],
+    agreement = agreed(),
+    account = { id: "u1", goal: null },
+  }: {
+    days?: DayRecord[];
+    agreement?: Agreement;
+    account?: DaysAccount | null;
+  } = {},
+) {
+  const local = new IdbDays(null); // In memory: the same class, no database.
+  await local.put(days);
+  return new DaysStore({
+    local,
+    remote,
+    agreement,
+    account: () => account,
+    sendEveryMs: 5,
+  });
+}
+
+function agreed(): Agreement {
+  const agreement = newAgreement();
+  agreement.give("u1");
+  return agreement;
+}
+function newAgreement(storage = fakeStorage()): Agreement {
+  return browserAgreement(() => storage);
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+
+test("signed out, everything works and nothing is asked of the server", async () => {
+  const remote = new Account();
+  const store = await browser(remote, { account: null });
+  await store.load();
+  await store.add(60_000);
+  await settle();
+  equal(store.view().days[0].minutes, 1);
+  isFalse(store.view().unasked);
+  deepEqual(remote.puts, []);
+});
+
+test("a second browser shows the same days, goal and streak; overlapping days keep the larger minutes", async () => {
+  const remote = new Account();
+  const account = { id: "u1", goal: 20 };
+  const a = await browser(remote, {
+    account,
+    days: [day(3, 31), day(2, 12), day(1, 40)],
+  });
+  await a.load();
+  const b = await browser(remote, {
+    account,
+    days: [day(2, 35), day(1, 5), day(9, 8)],
+  });
+  await b.load();
+  await a.sync();
+  const sorted = (store: DaysStore) => mergeDayRecords(store.view().days, []);
+  deepEqual(sorted(a), sorted(b));
+  deepEqual(
+    sorted(b).map(({ minutes, met }) => [minutes, met]),
+    [
+      [8, false],
+      [31, true],
+      [35, true],
+      [40, true],
+    ],
+  );
+  equal(a.view().goal, 20);
+  equal(b.view().goal, 20);
+  deepEqual(streak(b.view().days, 20), { current: 3, longest: 3, total: 3 });
+  // A sync with nothing new sends nothing.
+  const puts = remote.puts.length;
+  await b.sync();
+  equal(remote.puts.length, puts);
+});
+
+test("minutes typed while signed in reach the account together, not one by one", async () => {
+  const remote = new Account();
+  const store = await browser(remote);
+  await store.load();
+  for (let i = 0; i < 20; i++) await store.add(6000);
+  await settle();
+  equal(remote.days[0].minutes, 2);
+  isTrue(remote.puts.length < 20);
+});
+
+test("minutes typed while the server is away are sent by the next sync", async () => {
+  const remote = new Account();
+  const store = await browser(remote);
+  await store.load();
+  remote.down = true;
+  await store.add(60_000);
+  await settle();
+  deepEqual(remote.days, []);
+  remote.down = false;
+  await store.sync();
+  deepEqual(
+    remote.puts.flat().map(({ minutes }) => minutes),
+    [1],
+  );
+});
+
+test("one record the server would refuse does not hold back the rest", async () => {
+  const remote = new Account();
+  const store = await browser(remote, {
+    days: [
+      day(1, 40),
+      { ...day(-9, 5), met: false }, // Under a clock that was wrong.
+      { ...day(2, 5), goal: 0, met: false }, // With the goal switched off.
+    ],
+  });
+  await store.load();
+  deepEqual(
+    remote.puts.map((days) => days.map(({ date }) => date)),
+    [[ago(1)]],
+  );
+  equal(store.view().days.length, 3);
+});
+
+test("a goal set on this page is not undone by the older one the page came with", async () => {
+  const remote = new Account();
+  const store = await browser(remote, { account: { id: "u1", goal: 45 } });
+  await store.setGoal(10);
+  await store.load();
+  equal(store.view().goal, 10);
+});
+
+test("before the sentence is agreed to, days come in but none go out", async () => {
+  const remote = new Account();
+  const storage = fakeStorage();
+  const store = await browser(remote, {
+    agreement: newAgreement(storage),
+    days: [day(1, 40)],
+  });
+  await store.load();
+  isTrue(store.view().unasked);
+  await store.add(60_000);
+  await settle();
+  await store.flush();
+  await store.sync();
+  deepEqual(remote.puts, []);
+  equal(store.view().days.length, 2, "the browser's own records keep working");
+
+  await store.agree();
+  isFalse(store.view().unasked);
+  equal(remote.days.length, 2);
+
+  // The same browser remembers, and a second one learns it from the account's own records.
+  const again = await browser(remote, { agreement: newAgreement(storage) });
+  await again.load();
+  isFalse(again.view().unasked);
+  const second = await browser(remote, { agreement: newAgreement() });
+  await second.load();
+  isFalse(second.view().unasked);
+});
+
+test("agreeing on the sign-in form counts for the account that signs in next, and for no other", () => {
+  const storage = fakeStorage();
+  const agreement = newAgreement(storage);
+  isFalse(agreement.has("u1"));
+  agreement.onForm();
+  isTrue(agreement.has("u1"));
+  isTrue(agreement.has("u1"));
+  isFalse(agreement.has("u2"));
+  agreement.forget("u1");
+  isFalse(newAgreement(storage).has("u1"));
+});
+
+test("with storage blocked the answer lasts for the page", () => {
+  const agreement = browserAgreement(() => {
+    throw new Error("blocked");
+  });
+  isFalse(agreement.has("u1"));
+  agreement.give("u1");
+  isTrue(agreement.has("u1"));
+});

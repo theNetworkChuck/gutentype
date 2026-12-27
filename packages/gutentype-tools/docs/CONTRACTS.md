@@ -81,5 +81,8 @@ At 390 px a phone lands on `/read` (Chuck, 2026-11-02); Learn stays desktop-firs
 - Signed out: IndexedDB database `gutentype-daily`.
 - Signed in: `GET /_/gutentype/days` returns `{days: DayRecord[]}`, oldest first; `PUT /_/gutentype/days` with body `{days: DayRecord[]}` returns 204. Both 403 without a session. Table `gutentype_day(user_id, date, minutes, goal, met)`, primary key `(user_id, date)`.
 - Bounds: `isDayRecordBatch`, at most 4,000 records a request. One record out of bounds is a 400 for the whole request and nothing is stored. The server does not know a person's time zone, so "the future" is any date later than tomorrow in UTC.
+- Client: `daysStore` and `useDays()` in `gutentype-challenge/lib/days/`. Typing pages call `daysStore.add(ms)`; the account hears of new minutes at most every 15 seconds, when the page is left, and on the next load.
+- The goal is Keybr's `lesson.dailyGoal` setting, already kept with the account. The store takes it from the page data once a page; a page that changes the setting also calls `daysStore.setGoal(goal)`.
+- Agreement: nothing is sent for an account until its person has agreed to the consent sentence that names days. The mark is in this browser's local storage: `gutentype.days-agreed` when the sign-in form's sentence is accepted, which the next account signed in here takes over as `gutentype.days-agreed.<user id>`. An account that already holds day records counts as agreed. The server stores nothing for it.
 - Merge: `mergeDayRecords`, on both sides: the larger minutes win, a met day stays met.
 - A day typed with the goal switched off (goal 0) stays in its browser.
