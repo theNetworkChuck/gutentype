@@ -153,8 +153,8 @@ export function clientAddress(ctx: Context): string {
 }
 
 /**
- * The network an address belongs to, for the limits: an IPv4 address itself, or an IPv6 address's /64. One customer is
- * given a whole /64 at least and can use any address in it, so an IPv6 address alone says nothing about who is asking.
+ * The network an address belongs to, for the limits: an IPv4 address itself, or an IPv6 address's /56. One home is
+ * usually given a whole /56 and can use any address in it, so an IPv6 address alone says nothing about who is asking.
  */
 export function networkOf(address: string): string {
   const [ip] = address.split("%"); // A zone (`fe80::1%en0`) is not part of the address.
@@ -183,10 +183,8 @@ export function networkOf(address: string): string {
       .flatMap((g) => [g >> 8, g & 255])
       .join("."); // An IPv4 address written as IPv6.
   }
-  return `${groups
-    .slice(0, 4)
-    .map((g) => g.toString(16))
-    .join(":")}::/64`;
+  const [a, b, c, d] = groups;
+  return `${[a, b, c, d & 0xff00].map((g) => g.toString(16)).join(":")}::/56`;
 }
 
 /**

@@ -1,5 +1,5 @@
 /*
- * ISC-58, ISC-132: one network (an IPv4 address, or an IPv6 /64, which is what one customer is given) has a small share
+ * ISC-58, ISC-132: one network (an IPv4 address, or an IPv6 /56, which is what one home is given) has a small share
  * of the day's sign-in emails, so no single stranger can use the day up and lock everyone else out.
  */
 import { deepEqual, equal, ok } from "node:assert/strict";
@@ -21,12 +21,14 @@ async function ask(ip: string, request: ReturnType<typeof startApp>) {
   return response.status;
 }
 
-test("90 requests from one /64 leave the door open for a person on another network", async () => {
+test("90 requests from one /56 leave the door open for a person on another network", async () => {
   context.mailer.dump();
   const request = startApp(context.get(Application, kMain));
   const statuses = [];
   for (let i = 1; i <= gt.mailPerDay; i++) {
-    statuses.push(await ask(`2001:db8:1:2:${i.toString(16)}::${i}`, request));
+    statuses.push(
+      await ask(`2001:db8:1:${(i % 256).toString(16)}:${i}::1`, request),
+    );
   }
   // Five emails, then the plain "could not be sent", and past 20 in the hour "too many".
   deepEqual(statuses, [
@@ -35,7 +37,7 @@ test("90 requests from one /64 leave the door open for a person on another netwo
     ...Array(gt.mailPerDay - 20).fill(429),
   ]);
   equal(context.mailer.dump().length, 5);
-  equal(await ask("2001:db8:1:3::1", request), 200);
+  equal(await ask("2001:db8:1:100::1", request), 200);
   equal(await ask("192.0.2.1", request), 200);
 });
 
@@ -64,11 +66,14 @@ test("what counts as one network", () => {
     ["192.0.2.7", "192.0.2.7"],
     ["::ffff:192.0.2.7", "192.0.2.7"],
     ["::ffff:c000:207", "192.0.2.7"],
-    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"],
-    ["2001:0DB8:0001:0002::1", "2001:db8:1:2::/64"],
-    ["2001:db8::1", "2001:db8:0:0::/64"],
-    ["fe80::1%en0", "fe80:0:0:0::/64"],
-    ["::1", "0:0:0:0::/64"],
+    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:0::/56"],
+    ["2001:db8:1:ff::1", "2001:db8:1:0::/56"],
+    ["2001:db8:1:100::1", "2001:db8:1:100::/56"],
+    ["2001:db8:1:abcd::1", "2001:db8:1:ab00::/56"],
+    ["2001:0DB8:0001:0002::1", "2001:db8:1:0::/56"],
+    ["2001:db8::1", "2001:db8:0:0::/56"],
+    ["fe80::1%en0", "fe80:0:0:0::/56"],
+    ["::1", "0:0:0:0::/56"],
     ["not an address", "not an address"],
     ["", ""],
   ]) {
