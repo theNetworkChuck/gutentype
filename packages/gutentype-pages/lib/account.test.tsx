@@ -4,10 +4,12 @@
  * control exists), the one first-sign-in Read sync, and ISC-131 (no day is sent before the sentence is agreed to).
  */
 import { test } from "node:test";
+import { fakeAdapter } from "@fastr/fetch";
 import {
   type Agreement,
   browserAgreement,
   type DayRecord,
+  daysAgreement,
   DaysStore,
   IdbDays,
 } from "@gutentype/challenge";
@@ -18,8 +20,20 @@ import {
   render,
   type RenderResult,
 } from "@testing-library/react";
-import { deepEqual, equal, isNotNull, isNull, isTrue } from "rich-assert";
-import { type AccountService, AccountView, consentSentence } from "./index.ts";
+import {
+  deepEqual,
+  equal,
+  isFalse,
+  isNotNull,
+  isNull,
+  isTrue,
+} from "rich-assert";
+import {
+  type AccountService,
+  accountService,
+  AccountView,
+  consentSentence,
+} from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
 
 /** The days of a signed-in person, with a stand-in for the account. */
@@ -273,4 +287,26 @@ test("the sentence names what is stored: books and chapters, days and minutes", 
   isTrue(/which books and chapters/.test(consentSentence));
   isTrue(/which days/.test(consentSentence));
   isTrue(/how many minutes/.test(consentSentence));
+});
+
+test("agreeing on the form counts for the account that signs in next, and it is not asked again", async () => {
+  localStorage.clear();
+  fakeAdapter.reset();
+  fakeAdapter.on
+    .POST("/auth/login/register-email")
+    .replyWith("", { status: 200 });
+  try {
+    isFalse(daysAgreement.has("form-1"));
+    await accountService.registerEmail({
+      email: "person@example.com",
+      birthYear: 1990,
+      consent: true,
+    });
+    isTrue(daysAgreement.has("form-1"));
+    isFalse(daysAgreement.has("form-2"));
+  } finally {
+    fakeAdapter.reset();
+    accountService.forgetDays("form-1");
+  }
+  isFalse(daysAgreement.has("form-1"));
 });
