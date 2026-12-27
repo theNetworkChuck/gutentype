@@ -2,8 +2,9 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fortyDaysRows } from "@gutentype/challenge/lib/fixtures.ts";
+import { Pack } from "@gutentype/content";
 import { type Flow, type Visit } from "./flows.ts";
-import { seedExpression } from "./seed.ts";
+import { type ReadRow, seedExpression } from "./seed.ts";
 
 /*
  * The whole-Bible counter on Read, in a real browser: the same number on every Read page, Continue and the verse it
@@ -86,6 +87,26 @@ async function capture(
   }
 }
 
+/** Every verse the Berean Standard Bible can be typed in. */
+function everyVerse(): readonly ReadRow[] {
+  const pack = Pack.BSB;
+  return pack.info.books.flatMap(({ id, chapters }) =>
+    chapters.flatMap((count, c) =>
+      Array.from({ length: count }, (_, v) => v + 1)
+        .filter((verse) => !pack.isOmitted(id, c + 1, verse))
+        .map((verse) => ({
+          pack: pack.id,
+          book: id,
+          chapter: c + 1,
+          verse,
+          speed: 260,
+          accuracy: 0.97,
+          ts: Date.UTC(2026, 11, 27),
+        })),
+    ),
+  );
+}
+
 export const readCounterFlows: readonly Flow[] = [
   {
     id: "read-start",
@@ -151,7 +172,7 @@ export const readCounterFlows: readonly Flow[] = [
     can: "Go on where the other translation left off.",
     proof:
       "The counter keeps its 67 verses, now of 31,102, and Continue opens John 5:3, though John 5:1 is not typed in the King James Version.",
-    run: async (visit) => {
+    run: async (visit, out) => {
       await visit.goTo("/translations");
       await visit.pressButton("Use the King James Version");
       await visit.sees("Use the Berean Standard Bible");
@@ -165,6 +186,36 @@ export const readCounterFlows: readonly Flow[] = [
         "53 of 879 verses typed",
         "0 of 879 verses typed in the KJV",
       );
+      await capture(visit, out, "read-kjv", "/read");
+      await capture(visit, out, "read-kjv-book", "/read/john");
+    },
+  },
+  {
+    id: "read-all-typed",
+    address: "/read",
+    reach: "Open Read with every verse of the Bible typed.",
+    can: "See that the whole Bible is done, and open any book.",
+    proof:
+      "The counter is 31,086 of 31,086 with 66 of 66 books; the top card says every book is finished and has no button; no book is left open.",
+    fresh: true,
+    run: async (visit, out) => {
+      await visit.goTo("/robots.txt");
+      await visit.page.evaluate(
+        seedExpression({ read: everyVerse(), lessons: [] }),
+      );
+      await visit.goTo("/read");
+      await counts(visit, 31086);
+      await visit.sees(
+        "66 of 66 books · 1,189 of 1,189 chapters",
+        "Every book",
+        "66 of 66 books done",
+      );
+      await visit.check("no Continue", `${go} == null`);
+      await visit.check(
+        "every book is finished",
+        `document.querySelectorAll('[data-gt-book] a[data-state="done"]').length === 66`,
+      );
+      await capture(visit, out, "read-all-typed", "/read");
     },
   },
   {

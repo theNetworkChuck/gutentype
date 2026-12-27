@@ -591,6 +591,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The counter keeps its 67 verses, now of 31,102, and Continue opens John 5:3, though John 5:1 is not typed in the King James Version.
 - **Capture:** `read-continue-other-translation-1440.png`, `read-continue-other-translation-390.png`
 
+### read-all-typed (new browser)
+
+- **Address:** `/read`
+- **Reached by:** Open Read with every verse of the Bible typed.
+- **A person can:** See that the whole Bible is done, and open any book.
+- **Proof:** The counter is 31,086 of 31,086 with 66 of 66 books; the top card says every book is finished and has no button; no book is left open.
+- **Capture:** `read-all-typed-1440.png`, `read-all-typed-390.png`
+
 ### read-forty-days (new browser)
 
 - **Address:** `/read, /read/genesis, /read/genesis/13, /read/james`
