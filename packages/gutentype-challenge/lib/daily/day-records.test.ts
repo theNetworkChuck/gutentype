@@ -310,3 +310,28 @@ test("never chosen differs from an explicit 30 even after reopening", async () =
   await store.setGoal(30);
   equal((await new IdbDays(factory).read()).goal, 30);
 });
+
+test("a lesson straddling local midnight earns yesterday and starts today", async () => {
+  const store = new IdbDays(new IDBFactory(), () => today);
+  await store.setGoal(30);
+  const end = new Date(2024, 2, 1, 0, 0, 5).getTime();
+  await store.add(29.5 * 60_000, end - 50_000);
+  const last = await store.add(50_000, end);
+  const after = { date: today, minutes: 5 / 60, goal: 30, met: false };
+  deepStrictEqual(last, after);
+  const { days, goal } = await store.read();
+  deepStrictEqual(days, [
+    { date: "2024-02-29", minutes: 30.25, goal: 30, met: true },
+    after,
+  ]);
+  equal(streak(days, goal, today).current, 1);
+});
+
+test("an exact midnight end credits only the previous local date", async () => {
+  const store = new IdbDays(new IDBFactory(), () => today);
+  await store.setGoal(10);
+  const midnight = new Date(2024, 2, 1).getTime();
+  equal((await store.add(600_000, midnight))!.date, "2024-02-29");
+  equal((await store.read()).days.length, 1);
+  await rejects(store.add(1, NaN), RangeError);
+});

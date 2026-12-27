@@ -1,6 +1,6 @@
 import { type DailyState, type DayRecord, type LocalDays } from "./contract.ts";
 import { isGoal, updateDay } from "./daily-goal.ts";
-import { isLocalDate, localDate } from "./dates.ts";
+import { isLocalDate, localDate, splitTyping } from "./dates.ts";
 import { isStoredDay, mergeDayRecords } from "./day-records.ts";
 
 export const dailyDbName = "gutentype-daily";
@@ -121,8 +121,16 @@ export class IdbDays implements LocalDays {
     };
   }
 
-  add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null> {
-    return this.#update(elapsedMs);
+  async add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null> {
+    if (endedAtMs == null && this.today !== localDate)
+      return this.#update(elapsedMs);
+    const parts = splitTyping(elapsedMs, endedAtMs ?? Date.now());
+    const results = await Promise.all(
+      parts.map(({ date, elapsedMs }) =>
+        this.#update(elapsedMs, undefined, date),
+      ),
+    );
+    return results.at(-1) ?? null;
   }
 
   setGoal(goal: number): Promise<DayRecord | null> {
@@ -132,9 +140,8 @@ export class IdbDays implements LocalDays {
   async #update(
     elapsedMs: number,
     newGoal?: number,
+    date = this.today(),
   ): Promise<DayRecord | null> {
-    // Stamp the input now. A queued transaction might run tomorrow.
-    const date = this.today();
     if (
       !isLocalDate(date) ||
       !Number.isFinite(elapsedMs) ||
