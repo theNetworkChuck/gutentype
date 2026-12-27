@@ -66,7 +66,7 @@ test("one-mail-check passes on the one call", async () => {
   equal(await check("one-mail-check.sh", { [controller]: call }), 0);
 });
 
-for (const [name, files] of Object.entries({
+for (const [name, files] of Object.entries<Record<string, string>>({
   "no call": { [controller]: "\n" },
   "a second call": { [controller]: call + call },
   "a call elsewhere": {
