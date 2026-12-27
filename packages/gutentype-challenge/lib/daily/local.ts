@@ -2,19 +2,19 @@ import { type DailyState, type DayRecord, type LocalDays } from "./contract.ts";
 import { isGoal, updateDay } from "./daily-goal.ts";
 import { isLocalDate, localDate, splitTyping } from "./dates.ts";
 import { isStoredDay, mergeDayRecords } from "./day-records.ts";
-import { DayStorage, storage } from "./storage.ts";
+import { pageStorage, storage } from "./storage.ts";
 
 export { dailyDbName } from "./storage.ts";
 
 /** One browser, one row per date. No result history, verse data or network access. */
 export class IdbDays implements LocalDays {
-  readonly #store: DayStorage;
+  readonly #store: ReturnType<typeof pageStorage>;
 
   constructor(
     factory: IDBFactory | null = storage(),
     private readonly today: () => string = localDate,
   ) {
-    this.#store = new DayStorage(factory);
+    this.#store = pageStorage(factory);
   }
 
   async setOwner(

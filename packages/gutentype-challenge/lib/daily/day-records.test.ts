@@ -273,6 +273,7 @@ test("a bad write leaves both stores intact and clear removes both", async () =>
 
 test("blocked storage still permits typing in memory", async () => {
   const store = new IdbDays(null, () => today);
+  await store.clear();
   await store.setGoal(5);
   await store.put([earlier]);
   await store.add(60_000);

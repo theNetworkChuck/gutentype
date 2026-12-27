@@ -117,7 +117,7 @@ function transaction(
   });
 }
 
-export class DayStorage {
+class DayStorage {
   readonly #data = new DayData();
   #db?: IDBDatabase;
   #queue = Promise.resolve();
@@ -170,4 +170,15 @@ export class DayStorage {
     );
     return result;
   }
+}
+
+// Each window gets its own module. Separate factories model separate browsers.
+const stores = new WeakMap<IDBFactory, DayStorage>();
+const memory = new DayStorage(null);
+
+export function pageStorage(factory: IDBFactory | null): DayStorage {
+  if (!factory) return memory;
+  let store = stores.get(factory);
+  if (!store) stores.set(factory, (store = new DayStorage(factory)));
+  return store;
 }

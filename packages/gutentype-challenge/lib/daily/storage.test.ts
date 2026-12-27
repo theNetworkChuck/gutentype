@@ -79,3 +79,28 @@ test(
     equal(state.days[0].minutes, 11);
   },
 );
+
+for (const kind of ["missing", "refused"]) {
+  test(`Learn and Read share this page's progress when storage is ${kind}`, async (t) => {
+    const factory = kind === "missing" ? null : new IDBFactory();
+    if (factory)
+      t.mock.method(factory, "open", () => {
+        throw new DOMException("denied", "SecurityError");
+      });
+    const learn = new IdbDays(factory, () => today);
+    const read = new IdbDays(factory, () => today);
+    await learn.clear();
+    await learn.setGoal(30);
+    await Promise.all([learn.add(10 * minute), read.add(20 * minute)]);
+    const expected = {
+      goal: 30,
+      owner: null,
+      temporary: true,
+      days: [{ date: today, goal: 30, minutes: 30, met: true }],
+    };
+    deepStrictEqual(await read.read(), expected);
+    deepStrictEqual(await learn.read(), expected);
+    await read.clear();
+    equal((await learn.read()).days.length, 0);
+  });
+}
