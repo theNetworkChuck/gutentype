@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Context } from "@fastr/core";
+import { HttpError } from "@fastr/errors";
 import {
   type Session,
   type SessionOptions,
@@ -8,12 +9,14 @@ import {
 } from "@fastr/middleware-session";
 import { DataDir } from "@keybr/config";
 import { User } from "@keybr/database";
+import { Logger } from "@keybr/logger";
 import { dayOf, hashedCountName, takeOne } from "./counter.ts";
 import {
   consumeLoginToken,
   hashSalt,
   liveLink,
   normalizeEmail,
+  putLoginTokenBack,
   saltedHash,
 } from "./signin.ts";
 
@@ -24,7 +27,7 @@ import {
  *
  *   - Opening the page gives the browser a session id made then and there, with nothing new in it, and the button's
  *     address carries a proof that ties that id to this link, and one that ties it to the link's email address.
- *   - The first press uses the link up and signs that same session in.
+ *   - The first press uses the link up and signs that same session in. The link is used up only if that is saved.
  *   - A later press with the proof, whose link is gone, waits for its own session to be signed in as the link's owner
  *     and goes on to the account. It gives the browser nothing the browser's session does not already hold. Someone
  *     signed in as anyone else is told that the link no longer works.
@@ -110,6 +113,7 @@ export async function pressSignIn(
   const dataDir = ctx.container.get(DataDir);
   const [page = "", owner = ""] = proof?.split(".") ?? [];
   const ownPage = id != null && same(page, await pageProof(dataDir, id, token));
+  const live = await liveLink(token);
   const user = await consumeLoginToken(token);
   if (user != null) {
     if (!ownPage) {
@@ -117,6 +121,13 @@ export async function pressSignIn(
       session.start();
     }
     signIn(session, user.id!);
+    try {
+      await saveNow(ctx);
+    } catch (err: any) {
+      const back =
+        live != null && (await putLoginTokenBack({ ...live, token }));
+      throw notFinished(err, back);
+    }
     return true;
   }
   if (ownPage) {
@@ -127,6 +138,9 @@ export async function pressSignIn(
       signIn(session, userId);
       return true;
     }
+    if ((await liveLink(token)) != null) {
+      throw notFinished(new Error("The other press could not save"), true);
+    }
   }
   return false;
 }
@@ -134,6 +148,47 @@ export async function pressSignIn(
 function signIn(session: Session, userId: number): void {
   session.clear();
   session.set("userId", userId);
+}
+
+/**
+ * Saves the session before the press is answered, while the link can still be put back. The page's own session may be
+ * locked by another request; a new id has a file that nobody else holds.
+ */
+async function saveNow({
+  state: { session },
+  container,
+}: Context<SessionState>): Promise<void> {
+  const { store } = container.get<SessionOptions>("sessionOptions");
+  if (store == null || store === "cookie") {
+    return;
+  }
+  const save = async () => {
+    const expires = session.expires;
+    await store.store(session.id!, {
+      expires: expires != null ? Math.floor(expires.getTime() / 1000) : null,
+      data: Object.fromEntries(session.entries()),
+    });
+  };
+  try {
+    await save();
+  } catch (err: any) {
+    Logger.warn("Session not saved, trying a new one: %s", String(err?.name));
+    session.regenerate();
+    await save();
+  }
+}
+
+/** The page after a press that could not be finished; what it says of the link is true. */
+function notFinished(cause: Error, linkIsBack: boolean): HttpError {
+  return new HttpError(503, "Sign-in not finished", {
+    cause,
+    expose: true,
+    description:
+      "The server could not finish signing you in. " +
+      (linkIsBack
+        ? "Your link still works until it is 15 minutes old: wait a minute, then open it again."
+        : "This link no longer works. Wait a minute, then ask for a new one on the account page."),
+  });
 }
 
 const waitMs = 1500;

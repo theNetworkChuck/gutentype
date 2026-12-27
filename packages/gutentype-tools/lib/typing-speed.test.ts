@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { Attr, TextInput, textInputSettings } from "@keybr/textinput";
 import {
   deepEqual,
   equal,
@@ -251,6 +252,10 @@ test("what is not a report is nothing to compare with", async () => {
       { ...bench, runs: [] },
       { ...bench, runs: [null] },
       { ...bench, runs: [run("/", good)] },
+      ...[null, 1, {}, run("/other", null)].map((other) => ({
+        ...bench,
+        runs: [...pages.map((page) => run(page, good)), other],
+      })),
       { ...bench, runs: pages.map((page) => run(page, null)) },
       { ...bench, runs: pages.map((page) => run(page, { median: 1 })) },
       {
@@ -284,38 +289,85 @@ test("what is not a report is nothing to compare with", async () => {
 });
 
 test("a key taken for a wrong one is seen, whenever it was", async () => {
-  const texts = ["abc", "def", "ghij"];
-  /** A page that takes the n-th key for a wrong one, and shows that for as long as it shows the text. */
-  const typing = async (wrong: number, count: number) => {
+  const texts = ["ab cdef", "ghijkl", "mnopqrst", "uvwxyz"];
+  const colors = new Map([
+    [Attr.Hit, "--textinput--hit__color"],
+    [Attr.Miss, "--textinput--miss__color"],
+  ]);
+  /** Keybr's own text input on a page: the n-th key reaches it as another one, and a finished text gives way to the next. */
+  const typing = async (wrong: number, instead: string, count: number) => {
+    const root = document.body.appendChild(document.createElement("div"));
+    const box = root.appendChild(document.createElement("textarea"));
+    const line = root.appendChild(document.createElement("div"));
+    line.dir = "ltr";
     let text = 0;
-    let keys = 0;
-    let misses = 0;
+    let input = new TextInput(texts[text], textInputSettings);
+    const draw = () => {
+      line.replaceChildren(
+        ...input.chars.map(({ codePoint, attrs }) => {
+          const span = document.createElement("span");
+          span.textContent = String.fromCodePoint(codePoint);
+          const color = colors.get(attrs) ?? "--textinput__color";
+          span.setAttribute("style", `color: var(${color})`);
+          return span;
+        }),
+      );
+    };
+    draw();
+    // The same expressions the browser is asked, on the document of this test.
+    const evaluate = async (expression: string) =>
+      new Function(`return ${expression}`)();
     let typed = "";
-    await typeTexts(
-      {
-        until: async <T>() => texts[text] as T,
-        evaluate: async <T>() => misses as T,
-        press: async (key) => {
-          typed += key;
-          keys += 1;
-          if (typed.length === wrong) {
-            misses += 1;
-          }
-          if (keys === texts[text].length) {
-            text += 1;
-            keys = 0;
-            misses = 0;
-          }
+    try {
+      await typeTexts(
+        {
+          until: async (expression) => {
+            const value = await evaluate(expression);
+            if (!value) {
+              throw new Error("Not true");
+            }
+            return value;
+          },
+          evaluate,
+          press: async (key) => {
+            typed += key;
+            const data = typed.length === wrong ? instead : key;
+            box.dispatchEvent(new InputEvent("input", { data, bubbles: true }));
+            input.onInput({
+              timeStamp: typed.length,
+              inputType: "appendChar",
+              codePoint: data.codePointAt(0)!,
+              timeToType: 1,
+            });
+            if (input.completed) {
+              text += 1;
+              input = new TextInput(texts[text], textInputSettings);
+            }
+            draw();
+          },
         },
-      },
-      count,
-      0,
-    );
+        count,
+        0,
+      );
+    } finally {
+      root.remove();
+    }
     return typed;
   };
-  equal(await typing(0, 8), "abcdefgh");
-  equal(await typing(0, 6), "abcdef");
-  for (const wrong of [1, 2, 4, 5, 7, 8]) {
-    await rejects(() => typing(wrong, 8), /typed a wrong key/, String(wrong));
+  equal(await typing(0, "", 17), "ab cdefghijklmnop");
+  equal(await typing(0, "", 13), "ab cdefghijkl");
+  for (const count of [13, 17]) {
+    for (const instead of ["#", " "]) {
+      for (let wrong = 1; wrong <= count; wrong++) {
+        if (wrong === 3 && instead === " ") {
+          continue; // The third key is a space.
+        }
+        await rejects(
+          () => typing(wrong, instead, count),
+          /typed a wrong key/,
+          `key ${wrong} of ${count} as "${instead}"`,
+        );
+      }
+    }
   }
 });
