@@ -231,12 +231,12 @@ test("a link that is no good points to the door that is there: the email form, o
   };
   const withMail = await press();
   match(withMail, /already used or is more than 15 minutes old/);
-  match(withMail, /Enter your email again to get a new link/);
+  match(withMail, /enter your email again to get a new link/i);
   process.env.MAIL_KEY = "";
   const without = await press();
   match(without, /already used or is more than 15 minutes old/);
   match(without, /Continue with Google/);
-  ok(!/Enter your email/.test(without));
+  ok(!/enter your email/i.test(without));
 });
 
 const google = {

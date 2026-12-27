@@ -26,12 +26,19 @@ export function canSendMail(): boolean {
   return mailSettings.every((name) => Env.getString(name, "").trim() !== "");
 }
 
-/** What a link that no longer works says. The way on is the door the account page draws right now (ISC-124). */
-export function deadLinkText(): string {
+/**
+ * What a link that no longer works says. The way on is the door the account page draws right now (ISC-124). Without the
+ * page's proof a double press cannot be told from an old link (double-press.ts), so the words then cover both.
+ */
+export function deadLinkText(proof: string | null): string {
+  const twice =
+    proof == null
+      ? "If you pressed the button twice just now, you may already be signed in: look at the account page. If not, enter"
+      : "Enter";
   return (
     "This sign-in link was already used or is more than 15 minutes old. " +
     (canSendMail()
-      ? "Enter your email again to get a new link."
+      ? `${twice} your email again to get a new link.`
       : "Signing in by email is off right now. Open the account page and press Continue with Google.")
   );
 }

@@ -151,7 +151,7 @@ export class Controller {
       ctx.response.redirect("/account", 303);
     } else {
       throw new ForbiddenError("Invalid sign-in link", {
-        description: gt.deadLinkText(),
+        description: gt.deadLinkText(proof),
       });
     }
   }

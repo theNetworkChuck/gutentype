@@ -17,6 +17,7 @@ import {
   createLoginToken,
   liveLink,
   putLoginTokenBack,
+  sessionsPerLink,
 } from "@gutentype/server";
 import { DataDir } from "@keybr/config";
 import { User, UserLoginRequest } from "@keybr/database";
@@ -413,4 +414,23 @@ test("a link put back is as old as it was, and never beside a newer one", async 
     (await UserLoginRequest.query()).map(({ accessToken }) => accessToken),
     [newer],
   );
+});
+
+test("past the 5 opens a second press says they may be signed in, and what to do if not", async () => {
+  const token = await createLoginToken("reader@example.com");
+  for (let i = 0; i < sessionsPerLink; i++) await open(token);
+  const page = await open(token);
+  equal(page.action, `/login/${token}`);
+  const unsigned = { ...page, session: "none" };
+  const first = await press(unsigned);
+  signedIn(first);
+  equal(await who(sessionOf(first)), "reader@example.com");
+  const second = await press(unsigned);
+  equal(second.status, 403);
+  const text = await second.body.text();
+  match(
+    text,
+    /If you pressed the button twice just now, you may already be signed in: look at the account page/,
+  );
+  match(text, /If not, enter your email again to get a new link/);
 });
