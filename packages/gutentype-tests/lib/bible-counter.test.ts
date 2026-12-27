@@ -1,0 +1,239 @@
+/*
+ * The whole-Bible counter: ISC-99 (a new verse adds exactly 1, a retyped one 0), ISC-100 (a reference counts once
+ * whatever translation it was typed in, the total is what the active pack can be typed in, and the counter reaches it
+ * and never passes it) and ISC-108 (by testament and by book, in Bible order). The rows go through Read's own store
+ * where the criterion is about typing.
+ */
+import { test } from "node:test";
+import { Pack } from "@gutentype/content";
+import { deepEqual, equal, isNull, isTrue } from "rich-assert";
+import { read, type VerseRow } from "./read-lane.ts";
+
+const { countBible, findNextVerse } = await import("@gutentype/challenge");
+const { fortyDaysRows, newPersonRows } =
+  await import("@gutentype/challenge/lib/fixtures.ts");
+
+const { BSB, KJV } = Pack;
+const totals = [
+  [BSB, 31_086],
+  [KJV, 31_102],
+] as const;
+
+const row = (
+  book: string,
+  chapter: number,
+  verse: number,
+  pack: Pack = BSB,
+  ts = 1,
+): VerseRow => ({
+  pack: pack.id,
+  book,
+  chapter,
+  verse,
+  speed: 200,
+  accuracy: 0.95,
+  ts,
+});
+
+/** A row for every verse the pack can be typed in. */
+const everyVerse = (pack: Pack): VerseRow[] =>
+  pack.info.books
+    .flatMap(({ id, chapters }) =>
+      chapters.flatMap((count, c) =>
+        Array.from({ length: count }, (_, v) => row(id, c + 1, v + 1, pack)),
+      ),
+    )
+    .filter((r) => !pack.isOmitted(r.book, r.chapter, r.verse));
+
+const typed = (rows: readonly VerseRow[], pack: Pack) =>
+  countBible(rows, pack).typed;
+
+const next = (rows: readonly VerseRow[], pack: Pack = BSB) => {
+  const n = findNextVerse(rows, pack);
+  return n == null ? null : `${n.kind} ${n.book.id} ${n.chapter}:${n.verse}`;
+};
+
+test("both packs have the same books and the same verse numbers", () => {
+  // What lets a reference typed in one pack count in the other.
+  deepEqual(
+    BSB.info.books.map(({ id, chapters }) => [id, chapters]),
+    KJV.info.books.map(({ id, chapters }) => [id, chapters]),
+  );
+});
+
+test("the total is what the active pack can be typed in", () => {
+  for (const [pack, total] of totals) {
+    const count = countBible(newPersonRows(), pack);
+    equal(count.typed, 0);
+    equal(count.total, total);
+    equal(count.booksTotal, 66);
+    equal(count.chaptersTotal, 1189);
+  }
+});
+
+test("ISC-99: a new verse adds exactly 1 and a retyped verse adds 0, through Read's own store", () => {
+  const store = new read.ReadProgressStore({
+    local: { read: async () => [], put: async () => {} },
+    signedIn: () => false,
+  });
+  const now = () =>
+    [...Pack.ALL].flatMap((pack) => [...store.rows(pack.id)]) as VerseRow[];
+  equal(typed(now(), BSB), 0);
+  store.record(row("john", 1, 1, BSB, 1));
+  equal(typed(now(), BSB), 1);
+  store.record(row("john", 1, 1, BSB, 2));
+  equal(typed(now(), BSB), 1);
+  store.record(row("john", 1, 2, BSB, 3));
+  equal(typed(now(), BSB), 2);
+  store.record(row("john", 1, 2, KJV, 4));
+  equal(typed(now(), BSB), 2);
+  equal(typed(now(), KJV), 2);
+});
+
+test("ISC-100: the same reference in two packs is one verse; two references are two", () => {
+  for (const [pack] of totals) {
+    equal(typed([row("john", 1, 1, BSB), row("john", 1, 1, KJV)], pack), 1);
+    equal(typed([row("john", 1, 1, KJV), row("genesis", 1, 1, BSB)], pack), 2);
+  }
+});
+
+test("ISC-100: a verse the active pack omits never counts", () => {
+  equal(BSB.info.omitted.length, 16);
+  for (const ref of BSB.info.omitted) {
+    const [, book, chapter, verse] = /^(\S+) (\d+):(\d+)$/.exec(ref)!;
+    const rows = [row(book, Number(chapter), Number(verse), KJV)];
+    equal(typed(rows, BSB), 0, ref);
+    equal(typed(rows, KJV), 1, ref);
+  }
+});
+
+test("a row that names no verse of the Bible never counts", () => {
+  const rows = [
+    row("nowhere", 1, 1),
+    row("john", 22, 1),
+    row("john", 1, 52),
+    row("john", 0, 1),
+    row("john", 1, 0),
+  ];
+  equal(typed(rows, BSB), 0);
+  equal(next(rows), "start john 1:1");
+});
+
+test("ISC-100: a full history in either pack reaches the total and never passes it", () => {
+  for (const [pack, total] of totals) {
+    const both = [...everyVerse(BSB), ...everyVerse(KJV)];
+    for (const rows of [everyVerse(pack), both]) {
+      const count = countBible(rows, pack);
+      equal(count.typed, total);
+      equal(count.total, total);
+      equal(count.booksDone, 66);
+      equal(count.chaptersDone, 1189);
+      isTrue(count.books.every(({ mark }) => mark === "done"));
+      isNull(findNextVerse(rows, pack));
+    }
+  }
+  // BSB leaves 16 verses out, so all of BSB is 16 short of all of KJV.
+  equal(typed(everyVerse(BSB), KJV), 31_086);
+  equal(next(everyVerse(BSB), KJV), "continue matthew 17:21");
+});
+
+test("ISC-108: 66 books in Bible order, and the parts sum to the whole", () => {
+  for (const [pack] of totals) {
+    for (const rows of [newPersonRows(), fortyDaysRows(), everyVerse(pack)]) {
+      const count = countBible(rows, pack);
+      deepEqual(
+        count.books.map(({ book }) => book.id),
+        pack.info.books.map(({ id }) => id),
+      );
+      deepEqual(
+        count.testaments.map(({ id, books }) => [
+          id,
+          books.length,
+          books[0].book.id,
+          books.at(-1)!.book.id,
+        ]),
+        [
+          ["old", 39, "genesis", "malachi"],
+          ["new", 27, "matthew", "revelation"],
+        ],
+      );
+      for (const key of ["typed", "total"] as const) {
+        const sum = (parts: readonly { typed: number; total: number }[]) =>
+          parts.reduce((n, part) => n + part[key], 0);
+        equal(sum(count.testaments), count[key]);
+        equal(sum(count.books), count[key]);
+      }
+    }
+  }
+});
+
+test("the by-book numbers agree with Read's own for rows of one pack", () => {
+  const rows = fortyDaysRows().filter(({ pack }) => pack === BSB.id);
+  for (const { book, ...n } of countBible(rows, BSB).books) {
+    const want = read.bookProgress(rows, BSB, book);
+    equal(n.typed, want.typed, book.id);
+    equal(n.total, want.total, book.id);
+    equal(n.chaptersDone, want.chaptersDone, book.id);
+    equal(n.mark === "done", want.done, book.id);
+  }
+});
+
+test("the person 40 days in has the numbers the fixture promises", () => {
+  const marks = (pack: Pack, mark: string) =>
+    countBible(fortyDaysRows(), pack)
+      .books.filter((b) => b.mark === mark)
+      .map(({ book }) => book.id);
+  equal(typed(fortyDaysRows(), BSB), 1872);
+  equal(typed(fortyDaysRows(), KJV), 1872);
+  deepEqual(marks(BSB, "done"), [
+    "ruth",
+    "jonah",
+    "john",
+    "philippians",
+    "james",
+  ]);
+  deepEqual(marks(BSB, "work"), ["genesis", "psalms", "proverbs", "mark"]);
+  isTrue(marks(KJV, "work").includes("john"));
+  equal(next(fortyDaysRows()), "continue genesis 13:11");
+});
+
+test("ISC-102: Start opens John 1:1 for a person who has typed nothing", () => {
+  equal(next([]), "start john 1:1");
+  equal(next([], KJV), "start john 1:1");
+});
+
+test("ISC-102: Continue is the next untyped verse of the chapter typed last", () => {
+  const rows = [1, 2, 3].map((v) => row("romans", 8, v, BSB, v));
+  equal(next(rows), "continue romans 8:4");
+  // A chapter opened later is the one that counts, whatever the order of the rows.
+  equal(next([row("ruth", 2, 1, BSB, 9), ...rows]), "continue ruth 2:2");
+  // Typed in the other translation, the verse is typed: the next one is new to the counter.
+  equal(next([...rows, row("romans", 8, 4, KJV, 4)]), "continue romans 8:5");
+  // A verse skipped earlier in the chapter is still the next one to type.
+  equal(next([row("romans", 8, 5, BSB, 1)]), "continue romans 8:1");
+  // An omitted verse is stepped over.
+  const upTo36 = Array.from({ length: 36 }, (_, i) =>
+    row("acts", 8, i + 1, BSB, i),
+  );
+  equal(next(upTo36), "continue acts 8:38");
+  equal(next(upTo36, KJV), "continue acts 8:37");
+});
+
+test("ISC-102: a finished chapter goes on to the book's next open chapter, then to the next book", () => {
+  const all = everyVerse(BSB);
+  const of = (book: string, chapter: number, ts: number) =>
+    all
+      .filter((r) => r.book === book && r.chapter === chapter)
+      .map((r) => ({ ...r, ts }));
+  equal(next(of("ruth", 2, 1)), "continue ruth 3:1");
+  equal(next([...of("ruth", 3, 1), ...of("ruth", 4, 2)]), "continue ruth 1:1");
+  equal(
+    next([
+      ...of("ruth", 1, 1),
+      ...of("ruth", 2, 2),
+      ...of("ruth", 3, 3),
+      ...of("ruth", 4, 4),
+    ]),
+    "continue john 1:1",
+  );
+});

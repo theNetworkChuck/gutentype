@@ -137,8 +137,15 @@ export type ContinueLinkProps = {
 /** Both testaments, each a heading with its count over a shelf of books; root `data-gt="bible-shelf"`. */
 export type BibleShelfProps = { readonly view: BibleView };
 
-/** Both testaments, each a heading with its count over one row a book; root `data-gt="by-book"`. */
-export type ByBookListProps = { readonly view: BibleView };
+/**
+ * Both testaments, each a heading with its count over one row a book; root `data-gt="by-book"`. It lists the books
+ * started, with a button that shows the rest; `all` lists every book and draws no button. Its headings are `h3`: the page
+ * puts an `h2` over it.
+ */
+export type ByBookListProps = {
+  readonly view: BibleView;
+  readonly all?: boolean;
+};
 
 /** What the three marks mean; "spine" shows the outlined book the shelf uses for not started. */
 export type BookMarkLegendProps = { readonly open?: "ring" | "spine" };

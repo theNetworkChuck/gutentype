@@ -1,33 +1,286 @@
-import { type ReactNode } from "react";
+import {
+  GutentypePaths,
+  readBookPath,
+  readChapterPath,
+} from "@gutentype/content";
+import { fraction, Heading, Sym, type SymName } from "@gutentype/ink";
+import { clsx } from "clsx";
+import { type CSSProperties, type ReactNode, useState } from "react";
+import { Link } from "react-router";
 import {
   type BibleCounterProps,
   type BibleShelfProps,
+  type BibleView,
+  type BookCount,
+  type BookMark,
   type BookMarkLegendProps,
   type ByBookListProps,
   type ContinueLinkProps,
+  type TestamentCount,
 } from "./contract.ts";
+import { challengeCopy, formatCount } from "./copy.ts";
 
-export function BibleCounter(_: BibleCounterProps): ReactNode {
-  return null;
+const symOf: Record<BookMark, SymName> = {
+  done: "tick",
+  work: "half",
+  new: "ring",
+};
+
+/** The whole-Bible counter: the number, what it is out of, and the books and chapters finished. */
+export function BibleCounter({
+  view: { count, pending },
+  size = "lead",
+}: BibleCounterProps): ReactNode {
+  const { typed, total } = count;
+  // The front page of a person who has typed nothing leads with what there is to type.
+  const start = size === "lead" && typed === 0;
+  return (
+    <div
+      className={clsx("gt-bible", `gt-bible--${size}`)}
+      data-gt="bible-counter"
+      data-typed={pending ? undefined : typed}
+      data-total={total}
+      aria-busy={pending || undefined}
+    >
+      <div className="gt-bible__n">
+        {pending ? (
+          <>
+            <b aria-hidden="true">{"\u00a0"}</b>{" "}
+            <span className="gt-sr">{challengeCopy.loading}</span>
+          </>
+        ) : (
+          <>
+            <b>{formatCount(start ? total : typed)}</b>{" "}
+            <span>
+              {start ? challengeCopy.toType : challengeCopy.ofTotalTyped(total)}
+            </span>
+          </>
+        )}
+      </div>
+      <div className="gt-bible__parts">
+        {pending ? (
+          "\u00a0"
+        ) : (
+          <>
+            {start && <>{challengeCopy.nothingTyped} · </>}
+            {challengeCopy.books(count.booksDone, count.booksTotal)} ·{" "}
+            {challengeCopy.chapters(count.chaptersDone, count.chaptersTotal)}
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
-/** The verse a `ContinueLink` sent along, or null. */
-export function verseFromState(_: unknown): number | null {
-  return null;
+const verseState = (verse: number) => ({ gutentypeVerse: verse });
+
+/** The verse a `ContinueLink` sent along in the router's location state, or null. */
+export function verseFromState(state: unknown): number | null {
+  const verse = (state as Partial<ReturnType<typeof verseState>> | null)
+    ?.gutentypeVerse;
+  return typeof verse === "number" && Number.isInteger(verse) && verse > 0
+    ? verse
+    : null;
 }
 
-export function ContinueLink(_: ContinueLinkProps): ReactNode {
-  return null;
+/** Continue at the next verse, or Start; the way to every book while the rows load and once every verse is typed. */
+export function ContinueLink({
+  view: { next, pending },
+  className,
+}: ContinueLinkProps): ReactNode {
+  const classes = clsx(
+    "gt-btn gt-btn--main gt-btn--lg gt-go",
+    pending && "gt-go--pending",
+    className,
+  );
+  if (pending || next == null) {
+    return (
+      <Link className={classes} to={GutentypePaths.read} data-gt="continue">
+        {challengeCopy.allBooks}
+      </Link>
+    );
+  }
+  const { kind, book, chapter, verse } = next;
+  const text =
+    kind === "start" ? challengeCopy.startAt : challengeCopy.continueAt;
+  return (
+    <Link
+      className={classes}
+      to={readChapterPath(book.id, chapter)}
+      state={verseState(verse)}
+      data-gt="continue"
+    >
+      {text(book.name, chapter, verse)}
+    </Link>
+  );
 }
 
-export function BookMarkLegend(_: BookMarkLegendProps): ReactNode {
-  return null;
+/** What the three marks mean. */
+export function BookMarkLegend({
+  open = "ring",
+}: BookMarkLegendProps): ReactNode {
+  return (
+    <ul className="gt-legend">
+      {(["done", "work", "new"] as const).map((mark) => (
+        <li key={mark}>
+          {mark === "new" && open === "spine" ? (
+            <span className="gt-spine-key" aria-hidden="true" />
+          ) : (
+            <Sym name={symOf[mark]} />
+          )}
+          {challengeCopy.mark[mark]}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-export function BibleShelf(_: BibleShelfProps): ReactNode {
-  return null;
+/** All 66 books standing on two shelves: finished ticked, started half-marked, not started outlined. */
+export function BibleShelf({ view }: BibleShelfProps): ReactNode {
+  return (
+    <div className="gt-stack" data-gt="bible-shelf">
+      {view.count.testaments.map((testament, i) => (
+        <section key={testament.id} className="gt-stack">
+          <div className="gt-row">
+            <Heading label={versesText(view, testament)}>
+              {challengeCopy.testament[testament.id]}
+            </Heading>
+            {i === 0 && <BookMarkLegend open="spine" />}
+          </div>
+          <ul
+            className="gt-shelf"
+            aria-label={challengeCopy.testament[testament.id]}
+          >
+            {testament.books.map((book) => (
+              <Spine key={book.book.id} count={book} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
 }
 
-export function ByBookList(_: ByBookListProps): ReactNode {
-  return null;
+const versesText = (
+  { pending }: BibleView,
+  { typed, total }: TestamentCount,
+): string => (pending ? "\u00a0" : challengeCopy.verses(typed, total));
+
+/** One book: the longer it is, the wider and the taller it stands. */
+function Spine({ count }: { readonly count: BookCount }): ReactNode {
+  const { book, mark, typed, total, chaptersDone, chaptersTotal } = count;
+  const chapters = challengeCopy.chaptersDone(chaptersDone, chaptersTotal);
+  const size = {
+    "--grow": Math.round(total ** 0.55),
+    "--tall": `${Math.round(136 + 44 * Math.min(1, Math.sqrt(total / 1600)))}px`,
+  } as CSSProperties;
+  return (
+    <li style={size} data-gt-book={book.id}>
+      <Link
+        className="gt-spine"
+        data-state={mark}
+        style={fraction(typed / total)}
+        to={readBookPath(book.id)}
+        title={`${book.name}: ${chapters}`}
+        aria-label={`${book.name}, ${challengeCopy.mark[mark]}, ${chapters}`}
+      >
+        <b>{book.name}</b>
+        {mark !== "new" && <Sym name={symOf[mark]} />}
+      </Link>
+    </li>
+  );
+}
+
+/** Verses typed out of each testament's and each book's total, in Bible order (ISC-108). */
+export function ByBookList({ view, all = false }: ByBookListProps): ReactNode {
+  return (
+    <div className="gt-bybook" data-gt="by-book">
+      {view.count.testaments.map((testament) => (
+        <TestamentList
+          key={testament.id}
+          view={view}
+          testament={testament}
+          all={all}
+        />
+      ))}
+    </div>
+  );
+}
+
+function TestamentList({
+  view,
+  testament,
+  all,
+}: {
+  readonly view: BibleView;
+  readonly testament: TestamentCount;
+  readonly all: boolean;
+}): ReactNode {
+  const [open, setOpen] = useState(all);
+  const { id, typed, total, books } = testament;
+  const name = challengeCopy.testament[id];
+  const shown = open ? books : books.filter(({ mark }) => mark !== "new");
+  return (
+    <section className="gt-bybook__part" data-gt-testament={id}>
+      <Heading small={true} level="h3" label={versesText(view, testament)}>
+        {name}
+      </Heading>
+      <Bar value={typed / total} />
+      {shown.length > 0 ? (
+        <ul className="gt-bybook__books" aria-label={name}>
+          {shown.map((count) => (
+            <BookRow key={count.book.id} count={count} />
+          ))}
+        </ul>
+      ) : (
+        !view.pending && (
+          <p className="gt-hint">{challengeCopy.noBookStarted}</p>
+        )
+      )}
+      {!all && (
+        <button
+          type="button"
+          className="gt-btn"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          {open
+            ? challengeCopy.showStarted
+            : challengeCopy.showAll(books.length)}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function BookRow({ count }: { readonly count: BookCount }): ReactNode {
+  const { book, mark, typed, total } = count;
+  return (
+    <li data-gt-book={book.id}>
+      <Link
+        className="gt-bybook__book"
+        data-state={mark}
+        to={readBookPath(book.id)}
+      >
+        <Sym name={symOf[mark]} />
+        <b>{book.name}</b>
+        <Bar value={typed / total} />
+        <small>
+          {challengeCopy.count(typed, total)}
+          <span className="gt-sr"> {challengeCopy.rowRest(mark)}</span>
+        </small>
+      </Link>
+    </li>
+  );
+}
+
+/** Drawn beside the count it shows, so a screen reader skips it. */
+function Bar({ value }: { readonly value: number }): ReactNode {
+  return (
+    <span className="gt-goal__bar" aria-hidden="true">
+      <i style={fraction(value)} />
+    </span>
+  );
 }
