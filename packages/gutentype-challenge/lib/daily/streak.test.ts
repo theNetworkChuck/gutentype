@@ -64,7 +64,7 @@ test("changing zones changes today, never the dates already earned", () => {
   equal(west, "2023-12-31");
   equal(east, "2024-01-02");
   deepStrictEqual(streak(days, 60, east), { current: 3, longest: 3, total: 3 });
-  deepStrictEqual(streak(days, 60, west), { current: 1, longest: 1, total: 1 });
+  deepStrictEqual(streak(days, 60, west), { current: 2, longest: 2, total: 2 });
   deepStrictEqual(streak([...days, ...days], 60, east), {
     current: 3,
     longest: 3,
@@ -124,4 +124,37 @@ test("every seven-day history of absent, short or met days across local midnight
       );
     }
   }
+});
+test("flying west retains one day ahead and ignores later dates", () => {
+  const days = ["10", "11", "12", "13", "14"].map((d) => day("2026-05-" + d));
+  deepStrictEqual(streak(days, 30, "2026-05-11"), {
+    current: 3,
+    longest: 3,
+    total: 3,
+  });
+  deepStrictEqual(streak(days, 30, "2026-05-12"), {
+    current: 4,
+    longest: 4,
+    total: 4,
+  });
+  const gap = [days[2], days[0], day("2026-05-09")];
+  deepStrictEqual(streak(gap, 30, "2026-05-11"), {
+    current: 1,
+    longest: 2,
+    total: 3,
+  });
+  deepStrictEqual(streak(gap.reverse(), 30, "2026-05-11"), {
+    current: 1,
+    longest: 2,
+    total: 3,
+  });
+});
+
+test("a malformed zero-goal win never extends a streak", () => {
+  const invalid = { ...day("2027-01-01"), goal: 0 };
+  deepStrictEqual(streak([invalid], 30, "2027-01-02"), {
+    current: 0,
+    longest: 0,
+    total: 0,
+  });
 });

@@ -103,7 +103,15 @@ test("zero disables the goal while keeping actual typing time", () => {
     value: 0,
     met: false,
   });
-  equal(updateDay(off, today, 15, 0)!.met, true);
+  deepStrictEqual(updateDay(off, today, 15, 0), off);
+  deepStrictEqual(updateDay(off, today, 15, minute), {
+    date: today,
+    goal: 15,
+    minutes: 1,
+    met: false,
+  });
+  const win = updateDay(undefined, today, 15, 15 * minute)!;
+  deepStrictEqual(updateDay(win, today, 0, minute), win);
 });
 
 test("the accumulator stays within one day and refuses invalid inputs", () => {
@@ -115,4 +123,14 @@ test("the accumulator stays within one day and refuses invalid inputs", () => {
   for (const goal of [-1, NaN, 0.5, 121]) {
     throws(() => updateDay(full, today, goal, 0), RangeError);
   }
+});
+
+test("a seven-minute win cannot become a sixty-minute win", () => {
+  const day = updateDay(undefined, today, 7, 7 * minute)!;
+  const expected = { goal: 7, minutes: 7, value: 1, met: true };
+  deepStrictEqual(dailyGoal([day], 60, today), expected);
+  deepStrictEqual(dailyGoal([day], 5, today), expected);
+  deepStrictEqual(updateDay(day, today, 60, 0), day);
+  deepStrictEqual(updateDay(day, today, 60, minute), { ...day, minutes: 8 });
+  equal(dailyGoal([day], 0, today).met, false);
 });

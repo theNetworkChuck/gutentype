@@ -43,7 +43,14 @@ export const updateDay: DailyFunctions["updateDay"] = (
   ) {
     throw new RangeError();
   }
-  const day = previous?.date === today ? previous : undefined;
+  let day = previous?.date === today ? previous : undefined;
+  // The caller keeps disabled time separately. Never move those minutes
+  // into a positive-goal row, or increase an earned row while disabled.
+  if (goal === 0 && day?.met) return day;
+  if (goal > 0 && day?.goal === 0) {
+    if (!elapsedMs) return day;
+    day = undefined;
+  }
   // Sum integer microseconds so repeated fractional gaps land exactly on the goal.
   const perMinute = 60_000_000;
   const total =
@@ -53,8 +60,8 @@ export const updateDay: DailyFunctions["updateDay"] = (
   return {
     date: today,
     minutes,
-    // Switching off hides the streak but never removes an earned day.
-    goal: goal === 0 && day?.met ? day.goal : goal,
+    // The setting can change again. A win keeps its original target.
+    goal: day?.met ? day.goal : goal,
     met: day?.met === true || (goal > 0 && minutes >= goal),
   };
 };
@@ -64,11 +71,14 @@ export const dailyGoal: DailyFunctions["dailyGoal"] = (
   goal,
   today = localDate(),
 ) => {
-  const day = days.find((row) => row.date === today);
+  if (goal == null) return { goal: 0, minutes: 0, value: 0, met: false };
+  const day = days.find(
+    (row) => row.date === today && (goal === 0 || row.goal > 0),
+  );
   const minutes = day?.minutes ?? 0;
   const met = goal > 0 && (day?.met === true || minutes >= goal);
   return {
-    goal,
+    goal: goal > 0 && day?.met ? day.goal : goal,
     minutes,
     met,
     value: goal === 0 ? 0 : met ? 1 : minutes / goal,

@@ -1,212 +1,180 @@
 import { type DailyState, type DayRecord, type LocalDays } from "./contract.ts";
-import { defaultGoal, isGoal, updateDay } from "./daily-goal.ts";
-import { isLocalDate, localDate } from "./dates.ts";
+import { isGoal, maxMinutes, updateDay } from "./daily-goal.ts";
+import { isLocalDate, localDate, splitTyping } from "./dates.ts";
 import { isStoredDay, mergeDayRecords } from "./day-records.ts";
+import { type DayData, pageStorage, storage } from "./storage.ts";
 
-export const dailyDbName = "gutentype-daily";
-const daysStore = "days";
-const settingsStore = "settings";
+export { dailyDbName } from "./storage.ts";
 
-function storage(): IDBFactory | null {
-  try {
-    return globalThis.indexedDB ?? null;
-  } catch {
-    return null;
-  }
+function credit(data: DayData, date: string, elapsedMs: number) {
+  const off = data.goal === 0;
+  const previous = (off ? data.offDays : data.days).get(date);
+  // An unjudged row in days was typed before settings arrived. Explicitly
+  // disabled time lives only in offDays and can never be reclassified.
+  const goal = data.goal ?? (previous?.met ? previous.goal : 0);
+  const day =
+    previous?.goal === 0 && goal > 0 ? { ...previous, goal } : previous;
+  const next = updateDay(day, date, goal, elapsedMs);
+  if (next) data.set(next, off);
 }
 
-function open(factory: IDBFactory): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = factory.open(dailyDbName, 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      db.createObjectStore(daysStore, { keyPath: "date" });
-      db.createObjectStore(settingsStore);
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+// Only a local zero-goal row may include disabled time. The earned row always
+// takes precedence. When enabled, the bar sees only eligible minutes.
+function visibleDay(data: DayData, date: string, today: string) {
+  const active = data.days.get(date);
+  const off = data.offDays.get(date);
+  if (!active) return off;
+  if (date !== today || !off || data.goal !== 0 || active.met) return active;
+  return {
+    ...off,
+    minutes: Math.min(maxMinutes, active.minutes + off.minutes),
+  };
 }
 
-/** Resolve only after commit, including writes scheduled by the read callbacks. */
-function transaction<T>(
-  db: IDBDatabase,
-  mode: IDBTransactionMode,
-  start: (days: IDBObjectStore, settings: IDBObjectStore) => T,
-): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction([daysStore, settingsStore], mode);
-    tx.onabort = () => reject(tx.error ?? new Error());
-    try {
-      const result = start(
-        tx.objectStore(daysStore),
-        tx.objectStore(settingsStore),
-      );
-      tx.oncomplete = () => resolve(result);
-    } catch (error) {
-      tx.abort();
-      reject(error);
-    }
-  });
-}
-
-function goalOrDefault(value: unknown): number {
-  return isGoal(value) ? value : defaultGoal;
+function snapshot(data: DayData, owner: string | null, today: string) {
+  if (data.owner !== owner) return { owner, goal: null, days: [] };
+  const dates = new Set([...data.days.keys(), ...data.offDays.keys()]);
+  return {
+    owner,
+    goal: data.goal,
+    days: mergeDayRecords(
+      [],
+      [...dates].map((date) => visibleDay(data, date, today)),
+    ),
+  };
 }
 
 /** One browser, one row per date. No result history, verse data or network access. */
 export class IdbDays implements LocalDays {
-  #connection?: Promise<IDBDatabase | null>;
-  #memory: DailyState = { goal: defaultGoal, days: [] };
+  readonly #store: ReturnType<typeof pageStorage>;
+  #owner: string | null = null;
 
   constructor(
-    private readonly factory: IDBFactory | null = storage(),
+    factory: IDBFactory | null = storage(),
     private readonly today: () => string = localDate,
-  ) {}
+  ) {
+    this.#store = pageStorage(factory);
+  }
 
-  // Keep one connection for the keystroke path. Only fall back to memory when
-  // storage is unavailable, never treat a failed transaction as a saved day.
-  #db(): Promise<IDBDatabase | null> {
-    if (!this.factory) return Promise.resolve(null);
-    return (this.#connection ??= open(this.factory)
-      .then((db) => {
-        db.onversionchange = db.onclose = () => {
-          this.#connection = undefined;
-          db.close();
-        };
-        return db;
-      })
-      .catch((error) => {
-        if (
-          error?.name === "SecurityError" ||
-          error?.name === "InvalidStateError"
-        )
-          return null;
-        this.#connection = undefined;
-        throw error;
-      }));
+  async setOwner(
+    owner: string | null,
+    accountGoal?: number | null,
+  ): Promise<DailyState> {
+    if (owner != null && (typeof owner !== "string" || !owner.trim()))
+      throw new RangeError();
+    if (accountGoal != null && !isGoal(accountGoal)) throw new RangeError();
+    const date = this.today();
+    const previous = this.#owner;
+    this.#owner = owner;
+    const state = await this.#store.run("readwrite", null, (data) => {
+      // A stale sign-out must not erase a different account in another tab.
+      if (owner == null && previous != null && previous !== data.owner)
+        return snapshot(data, owner, date);
+      if (data.owner != null && data.owner !== owner) data.clear();
+      data.owner = owner;
+      if (owner != null && accountGoal != null) {
+        data.goal = accountGoal;
+        if (accountGoal > 0) credit(data, date, 0);
+      }
+      return snapshot(data, owner, date);
+    });
+    return { ...state, temporary: this.#store.temporary };
+  }
+
+  subscribe(listener: (dates: readonly string[]) => void): () => void {
+    return this.#store.changes.subscribe(listener);
   }
 
   async read(): Promise<DailyState> {
-    const db = await this.#db();
-    if (!db) return structuredClone(this.#memory);
-    const { records, setting } = await transaction(
-      db,
-      "readonly",
-      (days, settings) => ({
-        records: days.getAll(),
-        setting: settings.get("goal"),
-      }),
+    const owner = this.#owner;
+    const state = await this.#store.run("readonly", null, (data) =>
+      snapshot(data, owner, this.today()),
     );
-    return {
-      goal: goalOrDefault(setting.result),
-      days: records.result.filter(isStoredDay),
-    };
+    return { ...state, temporary: this.#store.temporary };
   }
 
-  add(elapsedMs: number): Promise<DayRecord | null> {
-    return this.#update(elapsedMs);
+  async add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null> {
+    // Stamp the input before queuing work. An IDB request may complete tomorrow.
+    const parts =
+      endedAtMs == null && this.today !== localDate
+        ? [{ date: this.today(), elapsedMs }]
+        : splitTyping(elapsedMs, endedAtMs ?? Date.now());
+    return this.#update(parts);
   }
 
-  setGoal(goal: number): Promise<DayRecord | null> {
-    return this.#update(0, goal);
+  async setGoal(goal: number): Promise<DayRecord | null> {
+    if (!isGoal(goal)) throw new RangeError();
+    return this.#update([{ date: this.today(), elapsedMs: 0 }], goal);
   }
 
   async #update(
-    elapsedMs: number,
+    parts: readonly { date: string; elapsedMs: number }[],
     newGoal?: number,
   ): Promise<DayRecord | null> {
-    // Stamp the input now. A queued transaction might run tomorrow.
-    const date = this.today();
-    if (
-      !isLocalDate(date) ||
-      !Number.isFinite(elapsedMs) ||
-      elapsedMs < 0 ||
-      (newGoal !== undefined && !isGoal(newGoal))
-    )
-      throw new RangeError();
-    const db = await this.#db();
-    if (!db) {
-      const goal = newGoal ?? this.#memory.goal;
-      const days = this.#memory.days;
-      const next = updateDay(
-        days.find((d) => d.date === date),
-        date,
-        goal,
-        elapsedMs,
-      );
-      this.#memory = {
-        goal,
-        days: next
-          ? mergeDayRecords(
-              days.filter((d) => d.date !== date),
-              [next],
-            )
-          : days,
-      };
-      return next;
+    if (!parts.length) return null;
+    for (const { date, elapsedMs } of parts) {
+      if (!isLocalDate(date) || !Number.isFinite(elapsedMs) || elapsedMs < 0)
+        throw new RangeError();
     }
-
-    let next: DayRecord | null = null;
-    await transaction(db, "readwrite", (days, settings) => {
-      // Requests within one transaction run in order. Only read today's row.
-      const setting = settings.get("goal");
-      const record = days.get(date);
-      record.onsuccess = () => {
-        const goal = newGoal ?? goalOrDefault(setting.result);
-        const previous = isStoredDay(record.result) ? record.result : undefined;
-        next = updateDay(previous, date, goal, elapsedMs);
-        if (newGoal !== undefined) settings.put(goal, "goal");
-        if (next) days.put(next);
-      };
-    });
-    return next;
+    const owner = this.#owner;
+    const today = this.today();
+    return this.#store.run(
+      "readwrite",
+      parts.map((p) => p.date),
+      (data) => {
+        if (data.owner !== owner) return null;
+        if (newGoal !== undefined) data.goal = newGoal;
+        for (const { date, elapsedMs } of parts) credit(data, date, elapsedMs);
+        const last = visibleDay(data, parts[parts.length - 1].date, today);
+        if (!last) return null;
+        const { date, minutes, goal, met } = last;
+        return { date, minutes, goal, met };
+      },
+    );
   }
 
-  async put(rows: readonly DayRecord[]): Promise<void> {
+  async put(
+    rows: readonly DayRecord[],
+    owner: string | null = null,
+  ): Promise<void> {
+    if (owner !== this.#owner) return;
     if (!rows.length) return;
-    for (const row of rows) {
-      if (!isStoredDay(row)) throw new RangeError();
-    }
-    const incoming = mergeDayRecords([], rows);
+    if (!rows.every(isStoredDay)) throw new RangeError();
+    const incoming = [
+      ...mergeDayRecords(
+        [],
+        rows.filter((row) => row.goal > 0),
+      ),
+      ...mergeDayRecords(
+        [],
+        rows.filter((row) => row.goal === 0),
+      ),
+    ];
     const date = this.today();
-    // The bar uses the active goal today. Commit the same result before
-    // tomorrow's streak depends on the stored flag alone.
-    const recheck = (day: DayRecord, goal: number) =>
-      day.date === date ? (updateDay(day, date, goal, 0) ?? day) : day;
-    const db = await this.#db();
-    if (!db) {
-      const { days, goal } = this.#memory;
-      this.#memory = {
-        goal,
-        days: mergeDayRecords(days, incoming).map((day) => recheck(day, goal)),
-      };
-      return;
-    }
-    await transaction(db, "readwrite", (days, settings) => {
-      const setting = settings.get("goal");
-      for (const row of incoming) {
-        const record = days.get(row.date);
-        record.onsuccess = () => {
-          const have = record.result;
-          const merged = isStoredDay(have)
-            ? mergeDayRecords([have], [row])[0]
-            : row;
-          days.put(recheck(merged, goalOrDefault(setting.result)));
-        };
-      }
-    });
+    await this.#store.run(
+      "readwrite",
+      incoming.map((row) => row.date),
+      (data) => {
+        if (data.owner !== owner) return;
+        for (const row of incoming) {
+          const off = row.goal === 0;
+          const have = (off ? data.offDays : data.days).get(row.date);
+          const merged = have ? mergeDayRecords([have], [row])[0] : row;
+          const checked =
+            !off && row.date === date && data.goal
+              ? updateDay(merged, date, data.goal, 0)
+              : null;
+          data.set(checked ?? merged, off);
+        }
+      },
+    );
   }
 
   async clear(): Promise<void> {
-    const db = await this.#db();
-    if (!db) {
-      this.#memory = { goal: defaultGoal, days: [] };
-      return;
-    }
-    await transaction(db, "readwrite", (days, settings) => {
-      days.clear();
-      settings.clear();
+    const owner = this.#owner;
+    this.#owner = null;
+    await this.#store.run("readwrite", null, (data) => {
+      if (data.owner === owner) data.clear();
     });
   }
 }
