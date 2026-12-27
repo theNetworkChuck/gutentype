@@ -63,7 +63,8 @@ const same = (a: DayRecord, b: DayRecord | undefined): boolean =>
 /**
  * The day records and the goal: this browser's copy, and, only while signed in and only once the person has agreed to
  * the sentence that names days, the account's. The browser's copy belongs to the person signed in, or to nobody; the
- * local store hands days typed signed out to the first account that signs in, and drops them all when it is left. A
+ * local store hands days typed signed out to the first account that signs in, keeps an account's days unseen when its
+ * session runs out, and erases them on `leave` or when someone else signs in. A
  * failing network is quiet and the next `sync` makes up for it.
  */
 export class DaysStore {
@@ -192,10 +193,17 @@ export class DaysStore {
       ]);
       clearTimeout(timer);
     }
+    await this.#bind(); // The local store erases the days of the person it is bound to.
     this.#stopTimer();
     this.#left = true;
     this.#theirs = new Map();
-    await this.#bind();
+    this.#bound = {
+      id: null,
+      done: this.#local.signOut().then((state) => {
+        this.#show(state);
+      }),
+    };
+    await this.#bound.done;
   }
 
   /** Stops listening and waiting. The page's own store lives as long as the page; a test closes the ones it makes. */

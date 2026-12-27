@@ -161,6 +161,16 @@ async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
     await other.pressButton("Sign out");
     await other.sees("You do not need an account to type");
     await other.check(
+      "signing out leaves no hidden copy of the account's days either",
+      `${inDatabase(
+        "readonly",
+        `(store, settings) => {
+          const owner = settings.get("owner"), saved = settings.get("savedAccount");
+          return () => owner.result == null && saved.result == null;
+        }`,
+      )}`,
+    );
+    await other.check(
       "signing out leaves no day in that browser",
       `${shown}.then((text) => JSON.parse(text).days.length === 0)`,
     );

@@ -294,6 +294,37 @@ test("signing out sends the last minutes and leaves nothing behind for the next 
   );
 });
 
+test("signing out or deleting the account erases the days, even for the same person coming back", async () => {
+  for (const send of [true, false]) {
+    const storage = new IDBFactory();
+    const store = await browser(new Account(), { storage, days: [day(1, 40)] });
+    await store.load();
+    await store.leave({ send });
+    const back = await browser(new Account(), { storage });
+    await back.load();
+    deepEqual(back.view().days, []);
+  }
+});
+
+test("a session that ran out keeps the unsent days for its own person, unseen by a guest", async () => {
+  const storage = new IDBFactory();
+  const remote = new Account();
+  remote.down = true;
+  const store = await browser(remote, { storage, days: [day(1, 40)] });
+  await store.load();
+  store.close();
+
+  const guest = await browser(remote, { storage, account: null });
+  await guest.load();
+  deepEqual(guest.view().days, []);
+
+  remote.down = false;
+  const back = await browser(remote, { storage });
+  await back.load();
+  deepEqual(back.view().days, [day(1, 40)]);
+  deepEqual(remote.days, [day(1, 40)]);
+});
+
 test("the days of one account never reach another that signs in without a sign-out between", async () => {
   const storage = new IDBFactory();
   const first = new Account();
