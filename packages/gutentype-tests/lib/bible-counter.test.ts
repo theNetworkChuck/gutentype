@@ -9,8 +9,11 @@ import { Pack } from "@gutentype/content";
 import { deepEqual, equal, isNull, isTrue } from "rich-assert";
 import { read, type VerseRow } from "./read-lane.ts";
 
-const { countBible, findNextVerse, useBibleView } =
+const { BibleCounter, countBible, findNextVerse, useBibleView } =
   await import("@gutentype/challenge");
+const { leadCounters } = await import("@gutentype/tools/lib/lead-counter.ts");
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
 const { act, renderHook } = await import("@testing-library/react");
 const { fortyDaysRows, newPersonRows } =
   await import("@gutentype/challenge/lib/fixtures.ts");
@@ -303,4 +306,21 @@ test("ISC-102: a finished chapter goes on to the book's next open chapter, then 
     ]),
     "continue john 1:1",
   );
+});
+
+test("the counter that lead-counter-fits measures in Chrome is the one the pages draw", () => {
+  const lead = (rows: readonly VerseRow[], pack: Pack) => {
+    const view = {
+      count: countBible(rows, pack),
+      next: findNextVerse(rows, pack),
+      pending: false,
+    };
+    return renderToStaticMarkup(createElement(BibleCounter, { view })).replace(
+      / data-[a-z]+="[^"]*"/g,
+      "",
+    );
+  };
+  equal(lead(newPersonRows(), BSB), leadCounters["a new person"]);
+  equal(lead(fortyDaysRows(), BSB), leadCounters["40 days in"]);
+  equal(lead(everyVerse(KJV), KJV), leadCounters["all of KJV"]);
 });
