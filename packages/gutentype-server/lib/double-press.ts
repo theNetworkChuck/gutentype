@@ -7,11 +7,13 @@ import {
   type SessionState,
 } from "@fastr/middleware-session";
 import { DataDir } from "@keybr/config";
+import { User } from "@keybr/database";
 import { dayOf, hashedCountName, takeOne } from "./counter.ts";
 import {
   consumeLoginToken,
   hashSalt,
-  liveLinkMadeAt,
+  liveLink,
+  normalizeEmail,
   saltedHash,
 } from "./signin.ts";
 
@@ -21,10 +23,11 @@ import {
  * link already used. So the two must share a session from before the first press:
  *
  *   - Opening the page gives the browser a session id made then and there, with nothing new in it, and the button's
- *     address carries a proof that ties that id to this link.
+ *     address carries a proof that ties that id to this link, and one that ties it to the link's email address.
  *   - The first press uses the link up and signs that same session in.
- *   - A later press with the proof, whose link is gone, waits for its own session to be signed in and goes on to the
- *     account. It gives the browser nothing the browser's session does not already hold.
+ *   - A later press with the proof, whose link is gone, waits for its own session to be signed in as the link's owner
+ *     and goes on to the account. It gives the browser nothing the browser's session does not already hold. Someone
+ *     signed in as anyone else is told that the link no longer works.
  *
  * Without the proof nothing changes: a used link is refused, and a good one signs in under a new session id. That is
  * also what keeps out session fixation: an id planted in someone's browser has no proof for their link, so it is
@@ -38,6 +41,18 @@ async function pageProof(
 ): Promise<string> {
   return createHmac("sha256", await hashSalt(dataDir))
     .update(`sign-in-page:${sessionId}:${token}`)
+    .digest("hex");
+}
+
+/** Says whose link the page was opened for. Once the link is used, nothing on the server does. */
+async function ownerProof(
+  dataDir: DataDir,
+  sessionId: string,
+  token: string,
+  email: string,
+): Promise<string> {
+  return createHmac("sha256", await hashSalt(dataDir))
+    .update(`sign-in-owner:${sessionId}:${token}:${normalizeEmail(email)}`)
     .digest("hex");
 }
 
@@ -56,20 +71,25 @@ export async function openSignInPage(
   ctx: Context<SessionState>,
   token: string,
 ): Promise<string | null> {
-  const madeAt = await liveLinkMadeAt(token);
-  if (madeAt == null) {
+  const live = await liveLink(token);
+  if (live == null) {
     return null; // Nothing to sign in to. Otherwise any made-up address would leave a session file on the server.
   }
   const dataDir = ctx.container.get(DataDir);
   const link = saltedHash(await hashSalt(dataDir), `link:${token}`);
   // Under the day the link was made, so that midnight does not start a new count.
-  if (!(await takeOne(hashedCountName(link), dayOf(madeAt), sessionsPerLink))) {
+  const day = dayOf(live.madeAt);
+  if (!(await takeOne(hashedCountName(link), day, sessionsPerLink))) {
     return null;
   }
   const { session } = ctx.state;
   session.start();
   session.regenerate(); // Someone already signed in stays so, under a new id.
-  return await pageProof(dataDir, session.id!, token);
+  const id = session.id!;
+  return [
+    await pageProof(dataDir, id, token),
+    await ownerProof(dataDir, id, token, live.email),
+  ].join(".");
 }
 
 /** The press: signs the browser in and answers true, or answers false when the link is no good. */
@@ -79,10 +99,10 @@ export async function pressSignIn(
   proof: string | null,
 ): Promise<boolean> {
   const { session } = ctx.state;
-  const ownPage =
-    session.id != null &&
-    proof != null &&
-    proof === (await pageProof(ctx.container.get(DataDir), session.id, token));
+  const { id } = session;
+  const dataDir = ctx.container.get(DataDir);
+  const [page = "", owner = ""] = proof?.split(".") ?? [];
+  const ownPage = id != null && page === (await pageProof(dataDir, id, token));
   const user = await consumeLoginToken(token);
   if (user != null) {
     if (!ownPage) {
@@ -93,7 +113,9 @@ export async function pressSignIn(
     return true;
   }
   if (ownPage) {
-    const userId = await signedInByOtherPress(ctx);
+    const userId = await signedInByOtherPress(ctx, async (email) => {
+      return owner === (await ownerProof(dataDir, id, token, email));
+    });
     if (userId != null) {
       signIn(session, userId);
       return true;
@@ -111,19 +133,19 @@ const waitMs = 1500;
 const stepMs = 100;
 
 /**
- * Who this session is signed in as once the press that used the link has saved it, read from the store because this
- * request's own copy may be older. When nothing changes in time the answer is whoever was signed in all along, or
- * nobody. A session that is gone (signed out, account deleted) stays gone.
+ * The link's owner, once the press that used the link has signed this session in, read from the store because this
+ * request's own copy may be older. Nobody when that does not happen in time: another browser used the link, or it was
+ * too old. A session that is gone (signed out, account deleted) stays gone.
  */
-async function signedInByOtherPress({
-  state: { session },
-  container,
-}: Context<SessionState>): Promise<number | null> {
+async function signedInByOtherPress(
+  { state: { session }, container }: Context<SessionState>,
+  isOwner: (email: string) => Promise<boolean>,
+): Promise<number | null> {
   const { store } = container.get<SessionOptions>("sessionOptions");
   if (store == null || store === "cookie") {
     return null;
   }
-  const before = session.get("userId") as number | null;
+  let seen: number | null = null;
   const giveUpAt = Date.now() + waitMs;
   for (;;) {
     const stored = await store.load(session.id!);
@@ -131,8 +153,15 @@ async function signedInByOtherPress({
       return null;
     }
     const userId = (stored.data.userId as number | undefined) ?? null;
-    if ((userId != null && userId !== before) || Date.now() >= giveUpAt) {
-      return userId;
+    if (userId != null && userId !== seen) {
+      seen = userId;
+      const email = (await User.findById(userId))?.email;
+      if (email != null && (await isOwner(email))) {
+        return userId;
+      }
+    }
+    if (Date.now() >= giveUpAt) {
+      return null;
     }
     // Uneven steps: a third press waits too, and two that save the one session file at the same moment can fail.
     await delay(Math.random() * stepMs);

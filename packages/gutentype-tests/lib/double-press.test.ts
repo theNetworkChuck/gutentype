@@ -273,3 +273,25 @@ test("40 presses at the same moment all end signed in", async () => {
     equal(await who(page.session), "reader@example.com");
   }
 });
+
+for (const [name, kill] of Object.entries({
+  "was used in another browser": async (token: string) => {
+    signedIn(await press(await open(token)));
+  },
+  "passed 15 minutes": async (token: string) => {
+    await UserLoginRequest.query()
+      .where({ accessToken: token })
+      .patch({ createdAt: new Date(Date.now() - 16 * 60 * 1000) });
+  },
+})) {
+  test(`someone signed in is told when a link for another address ${name} after its page opened`, async () => {
+    const token = await createLoginToken("reader@example.com");
+    const { id } = await findUser("user1@keybr.com");
+    const old = await app().POST("/__tests_only_become__").send({ id });
+    const page = await open(token, sessionOf(old));
+    await kill(token);
+    equal((await press(page)).status, 403);
+    equal((await press(page)).status, 403);
+    equal(await who(page.session), "user1@keybr.com");
+  });
+}
