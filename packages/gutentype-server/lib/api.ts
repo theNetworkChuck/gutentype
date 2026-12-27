@@ -1,5 +1,5 @@
 import { type Context, type Middleware } from "@fastr/core";
-import { ForbiddenError } from "@fastr/errors";
+import { ApplicationError, ForbiddenError } from "@fastr/errors";
 import { expectJson, type JsonBodyState } from "@fastr/middleware-body";
 import { type RouteOptions, type RouterState } from "@fastr/middleware-router";
 import { populationPath } from "@gutentype/content";
@@ -47,11 +47,34 @@ const putRead: Middleware<RouterState & AuthState & JsonBodyState> = async (
   ctx.response.status = 204;
 };
 
+/**
+ * Runs a query on the day records and answers 503 here when the database fails. Thrown on, the failure would reach
+ * Keybr's error handler, which logs it whole: the query with the account id, the date and the minutes in it.
+ */
+async function daysOr503(
+  ctx: Context,
+  what: "read" | "saved",
+  query: () => Promise<void>,
+): Promise<void> {
+  try {
+    await query();
+  } catch (err: any) {
+    if (err instanceof ApplicationError) {
+      throw err;
+    }
+    Logger.warn("Day records not %s: %s", what, String(err?.code ?? "error"));
+    ctx.response.status = 503;
+    ctx.response.headers.set("Cache-Control", "no-store");
+  }
+}
+
 /** `GET /_/gutentype/days`: the person's day records, oldest first (CONTRACTS § 8). 403 without a session. */
 const getDays: Middleware<RouterState & AuthState> = async (ctx) => {
   const user = requireUser(ctx);
-  ctx.response.body = { days: await loadDays(user.id!) };
-  ctx.response.headers.set("Cache-Control", "private, no-cache");
+  await daysOr503(ctx, "read", async () => {
+    ctx.response.body = { days: await loadDays(user.id!) };
+    ctx.response.headers.set("Cache-Control", "private, no-cache");
+  });
 };
 
 /** `PUT /_/gutentype/days` with `{days}`: merged; 204, or 400 with nothing stored when one is out of bounds. */
@@ -59,8 +82,11 @@ const putDays: Middleware<RouterState & AuthState & JsonBodyState> = async (
   ctx,
 ) => {
   const user = requireUser(ctx);
-  await saveDays(user.id!, parseDays(ctx.state.body));
-  ctx.response.status = 204;
+  const days = parseDays(ctx.state.body);
+  await daysOr503(ctx, "saved", async () => {
+    await saveDays(user.id!, days);
+    ctx.response.status = 204;
+  });
 };
 
 /**

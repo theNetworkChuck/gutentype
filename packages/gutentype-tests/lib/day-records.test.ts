@@ -13,7 +13,8 @@ import {
   latestDay,
   maxDaysPerPut,
 } from "@gutentype/challenge/lib/days/bounds.ts";
-import { saveDays } from "@gutentype/server";
+import { createGutentypeSchema, saveDays } from "@gutentype/server";
+import { Level, Logger, type Message } from "@keybr/logger";
 import { Model } from "objection";
 import { findUser, kMain, startApp, TestContext } from "./server-harness.ts";
 
@@ -167,6 +168,49 @@ test("two devices sending at once both count", async () => {
   deepEqual(await (await me.GET(path).send()).body.json(), {
     days: [day({ minutes: 25, met: true })],
   });
+});
+
+test("no day, account id or email reaches the log, even when the database fails", async () => {
+  const messages: Message[] = [];
+  Logger.configure({
+    level: Level.DEBUG,
+    transports: [{ append: (message) => messages.push(message) }],
+  });
+  const me = await signedIn();
+  const days = [day({ minutes: 12.75 })];
+  equal((await me.PUT(path).send({ days })).status, 204);
+  equal((await me.PUT(path).send({ days: [...days, ...days] })).status, 400);
+  equal(
+    (
+      await me
+        .PUT(path)
+        .header("Content-Type", "application/json")
+        .send(JSON.stringify({ days }).slice(0, -2))
+    ).status,
+    400,
+  );
+
+  const knex = Model.knex();
+  await knex.schema.dropTable("gutentype_day");
+  try {
+    equal((await me.PUT(path).send({ days })).status, 503);
+    equal((await me.GET(path).send()).status, 503);
+  } finally {
+    await createGutentypeSchema(knex);
+  }
+  const log = messages
+    .map((m) =>
+      JSON.stringify([m.format, m.args, m.err?.message, m.err?.stack]),
+    )
+    .join("\n");
+  equal(
+    /Day records not %s.*saved/.test(log),
+    true,
+    "the failure is not logged",
+  );
+  for (const secret of ["2026-12-20", "12.75", "user_id", "user1@keybr.com"]) {
+    equal(log.includes(secret), false, `the log carries ${secret}`);
+  }
 });
 
 test("a request that outlives its account stores nothing", async () => {
