@@ -32,18 +32,18 @@ test("the 4th link for one address in an hour is refused, from any network addre
   equal(await ask("Flood@Example.com", "198.51.100.99"), 429);
 });
 
-test("the 21st request from one network address in an hour is refused, and 5 emails were sent", async () => {
+test("the 21st request from one network address in an hour is refused, and 10 emails were sent", async () => {
   const statuses = [];
   for (let i = 0; i < 22; i++) {
     statuses.push(await ask(`person${i}@example.com`, "192.0.2.50"));
   }
   deepEqual(statuses, [
-    ...Array(5).fill(200),
-    ...Array(15).fill(503),
+    ...Array(10).fill(200),
+    ...Array(10).fill(503),
     429,
     429,
   ]);
-  equal(context.mailer.dump().length, 5);
+  equal(context.mailer.dump().length, 10);
   equal(await ask("someone-else@example.com", "192.0.2.51"), 200);
 });
 
@@ -58,7 +58,7 @@ test("Cloudflare's client address header counts as the network address", async (
       .send(adultSignIn(`cf${i}@example.com`));
     statuses.push(response.status);
   }
-  deepEqual(statuses, [...Array(5).fill(200), ...Array(15).fill(503), 429]);
+  deepEqual(statuses, [...Array(10).fill(200), ...Array(10).fill(503), 429]);
 });
 
 test("attempts are stored only as salted hashes and pruned after an hour", async () => {

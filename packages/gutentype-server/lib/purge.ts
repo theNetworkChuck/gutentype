@@ -7,6 +7,7 @@ import { LockFile } from "@sosimple/fsx-lockfile";
 import { exponentialDelay } from "@sosimple/retry";
 import { type Knex } from "knex";
 import { Model } from "objection";
+import { forgetMemberMail } from "./mail.ts";
 import {
   dayTable,
   ensureDatabase,
@@ -38,6 +39,7 @@ export async function purgeUser(
       await trx(table).where("user_id", id).delete();
     }
     await trx(signInAttemptTable).where("email_hash", emailHash).delete();
+    await forgetMemberMail(dataDir, email, trx);
     await UserLoginRequest.query(trx).where({ email }).delete();
     await UserExternalId.query(trx).where("userId", id).delete();
     await Order.query(trx).where("userId", id).delete();
