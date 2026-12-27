@@ -1,5 +1,5 @@
 import { type Context, type Middleware } from "@fastr/core";
-import { ApplicationError, ForbiddenError } from "@fastr/errors";
+import { ApplicationError, ForbiddenError, HttpError } from "@fastr/errors";
 import { expectJson, type JsonBodyState } from "@fastr/middleware-body";
 import { type RouteOptions, type RouterState } from "@fastr/middleware-router";
 import {
@@ -9,6 +9,7 @@ import {
 } from "@gutentype/content";
 import { type User } from "@keybr/database";
 import { Logger } from "@keybr/logger";
+import { namesItsAccount } from "./account.ts";
 import { bumpCounter, lessonPopulation } from "./counter.ts";
 import { loadDays, parseDays, saveDays } from "./days.ts";
 import { canSendMail } from "./mail.ts";
@@ -64,33 +65,44 @@ async function daysOr503(
   try {
     await query();
   } catch (err: any) {
-    if (err instanceof ApplicationError) {
-      throw err;
+    if (err instanceof ApplicationError || err instanceof HttpError) {
+      throw err; // An answer of ours, such as 403 for an account deleted meanwhile.
     }
     Logger.warn("Day records not %s: %s", what, String(err?.code ?? "error"));
     ctx.response.status = 503;
-    ctx.response.headers.set("Cache-Control", "no-store");
   }
 }
 
-/** `GET /_/gutentype/days`: the person's day records, oldest first (CONTRACTS § 8). 403 without a session. */
+/**
+ * Comes first on both day record routes. No cache keeps any answer of theirs, an error included. Then 403 without a
+ * session and 409 when the page asking belongs to another account, both before the body is read.
+ */
+const ownDays: Middleware<RouterState & AuthState> = async (ctx, next) => {
+  ctx.response.headers.set("Cache-Control", "no-store");
+  if (namesItsAccount(ctx, requireUser(ctx))) {
+    await next();
+  }
+};
+
+/** `GET /_/gutentype/days`: the person's day records, oldest first (CONTRACTS § 8). */
 const getDays: Middleware<RouterState & AuthState> = async (ctx) => {
   const user = requireUser(ctx);
   await daysOr503(ctx, "read", async () => {
     ctx.response.body = { days: await loadDays(user.id!) };
-    ctx.response.headers.set("Cache-Control", "private, no-cache");
   });
 };
 
-/** `PUT /_/gutentype/days` with `{days}`: merged; 204, or 400 with nothing stored when one is out of bounds. */
+/**
+ * `PUT /_/gutentype/days` with `{days}`: merged, and answered with what the account now holds for those dates. 400
+ * with nothing stored when one is out of bounds.
+ */
 const putDays: Middleware<RouterState & AuthState & JsonBodyState> = async (
   ctx,
 ) => {
   const user = requireUser(ctx);
   const days = parseDays(ctx.state.body);
   await daysOr503(ctx, "saved", async () => {
-    await saveDays(user.id!, days);
-    ctx.response.status = 204;
+    ctx.response.body = { days: await saveDays(user.id!, days) };
   });
 };
 
@@ -147,12 +159,16 @@ export function apiRoutes(): RouteOptions[] {
         putRead as any,
       ],
     },
-    { path: "/_/gutentype/days", method: "GET", middleware: getDays as any },
+    {
+      path: "/_/gutentype/days",
+      method: "GET",
+      middleware: [ownDays as any, getDays as any],
+    },
     {
       path: "/_/gutentype/days",
       method: "PUT",
       middleware: [
-        signedIn as any,
+        ownDays as any,
         expectJson("application/json", { maxLength: 512 * 1024 }) as any,
         putDays as any,
       ],

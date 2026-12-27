@@ -38,13 +38,17 @@ export async function loadDays(
   return rows.map(toDay);
 }
 
-/** Merges records into the person's days by `mergeDayRecords`: the larger minutes win, and a met day stays met. */
+/**
+ * Merges records into the person's days by `mergeDayRecords`: the larger minutes win, and a met day stays met. Returns
+ * what is stored now for the dates given.
+ */
 export async function saveDays(
   userId: number,
   days: readonly DayRecord[],
   knex: Knex = Model.knex(),
-): Promise<void> {
+): Promise<DayRecord[]> {
   await ensureDatabase(knex);
+  const stored: DayRecord[] = [];
   await knex.transaction(async (trx) => {
     for (let i = 0; i < days.length; i += 100) {
       const batch = days.slice(i, i + 100);
@@ -62,6 +66,7 @@ export async function saveDays(
         .select("date", "minutes", "goal", "met");
       const have = new Map(rows.map((row) => [String(row.date), toDay(row)]));
       for (const day of mergeDayRecords([...have.values()], batch)) {
+        stored.push(day);
         const old = have.get(day.date)!;
         if (
           day.minutes !== old.minutes ||
@@ -79,4 +84,5 @@ export async function saveDays(
       throw new ForbiddenError();
     }
   });
+  return stored;
 }

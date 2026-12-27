@@ -10,8 +10,9 @@ import { mergeDayRecords } from "../daily/day-records.ts";
 import { IdbDays } from "../daily/local.ts";
 import { streak } from "../daily/streak.ts";
 import { type Agreement, browserAgreement } from "./agreement.ts";
+import { browserErasures, type Erasures } from "./erasures.ts";
 import { HttpDays, type RemoteDays } from "./remote.ts";
-import { type DaysAccount, DaysStore } from "./store.ts";
+import { type DaysAccount, DaysStore, type DaysStoreOptions } from "./store.ts";
 
 // No day before the launch is ever sent, so the days before today need a today well after it.
 mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T12:00:00Z") });
@@ -28,18 +29,25 @@ const day = (daysAgo: number, minutes: number, met = minutes >= 30) => ({
   met,
 });
 
+/** The server with one session: requests that name anyone but `session` are refused. */
 class Account implements RemoteDays {
   days: DayRecord[] = [];
   readonly puts: DayRecord[][] = [];
   down = false;
-  async get() {
-    return this.down ? null : structuredClone(this.days);
+  gets = 0;
+  constructor(public session = "u1") {}
+  async get(id: string) {
+    this.gets++;
+    if (this.down) return null;
+    if (id !== this.session) return "refused";
+    return structuredClone(this.days);
   }
-  async put(days: readonly DayRecord[]) {
-    if (this.down) return false;
+  async put(id: string, days: readonly DayRecord[]) {
+    if (this.down) return null;
+    if (id !== this.session) return "refused";
     this.puts.push([...days]);
     this.days = mergeDayRecords(this.days, days);
-    return true;
+    return this.days.filter(({ date }) => days.some((d) => d.date === date));
   }
 }
 
@@ -64,9 +72,11 @@ async function browser(
     agreement = agreed(),
     account = { id: "u1", goal: 30 },
     storage = new IDBFactory(),
-    sendEveryMs = 5,
-  }: {
-    sendEveryMs?: number;
+    ...options
+  }: Pick<
+    DaysStoreOptions,
+    "sendEveryMs" | "syncEveryMs" | "leaveWithinMs" | "erasures"
+  > & {
     days?: DayRecord[];
     storage?: IDBFactory;
     agreement?: Agreement;
@@ -79,7 +89,8 @@ async function browser(
     remote,
     agreement,
     account: () => account,
-    sendEveryMs,
+    sendEveryMs: 5,
+    ...options,
   });
   open.push(store);
   return store;
@@ -91,7 +102,7 @@ function agreed(): Agreement {
   return agreement;
 }
 function newAgreement(storage = fakeStorage()): Agreement {
-  return browserAgreement(() => storage);
+  return browserAgreement(() => storage, fakeStorage);
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 
@@ -219,10 +230,10 @@ test("malformed rows from the network are dropped, and a body that is no list is
   };
   try {
     answer({ days: [null, { ...day(2, 5), minutes: "5" }, day(1, 40)] });
-    deepEqual(await new HttpDays().get(), [day(1, 40)]);
+    deepEqual(await new HttpDays().get("u1"), [day(1, 40)]);
     for (const body of [null, [], {}, { days: {} }]) {
       answer(body);
-      equal(await new HttpDays().get(), null);
+      equal(await new HttpDays().get("u1"), null);
     }
   } finally {
     globalThis.fetch = fetch;
@@ -282,6 +293,7 @@ test("signing out sends the last minutes and leaves nothing behind for the next 
   const other = new Account();
   const agreement = newAgreement();
   agreement.give("u2");
+  other.session = "u2";
   const next = await browser(other, {
     storage,
     agreement,
@@ -325,13 +337,13 @@ test("a session that ran out keeps the unsent days for its own person, unseen by
   deepEqual(remote.days, [day(1, 40)]);
 });
 
-test("the days of one account never reach another that signs in without a sign-out between", async () => {
+test("the days of one account never reach another that signs in without a sign-out between; typing since counts for whoever is signed in", async () => {
   const storage = new IDBFactory();
   const first = new Account();
   const a = await browser(first, { storage, days: [day(1, 40)] });
   await a.load();
   equal(first.days.length, 1);
-  const second = new Account();
+  const second = new Account("u2");
   const agreement = newAgreement();
   agreement.give("u2");
   const b = await browser(second, {
@@ -341,10 +353,15 @@ test("the days of one account never reach another that signs in without a sign-o
   });
   await b.load();
   deepEqual(b.view().days, []);
+  first.session = "u2";
+  first.days = [];
   await a.add(60_000); // The tab the first person left open.
   await settle();
-  equal(first.puts.length, 1);
-  deepEqual(second.puts, []);
+  equal(first.puts.flat().filter(({ minutes }) => minutes === 40).length, 1);
+  isTrue(a.view().moved);
+  deepEqual(a.view().days, [day(0, 1)]);
+  deepEqual(b.view().days, [day(0, 1)]);
+  isFalse(second.puts.flat().some(({ minutes }) => minutes === 40));
 });
 
 test("a lesson typed across midnight shows and sends both days, and another view of this browser hears of it", async () => {
@@ -391,16 +408,100 @@ test("minutes typed before the goal is known are sent only once it is", async ()
   deepEqual(remote.days, [{ date: ago(0), minutes: 12, goal: 10, met: true }]);
 });
 
-test("agreeing on the sign-in form counts for the account that signs in next, and for no other", () => {
+const minutes = (count: number) => count * 60_000;
+const ana = { id: "u1", email: "Ana@example.com" };
+const ben = { id: "u2", email: "ben@example.com" };
+
+test("agreeing on the form with an email counts for that address, in another tab, once", () => {
+  const storage = fakeStorage();
+  const form = browserAgreement(() => storage, fakeStorage);
+  form.onForm({ email: " ana@example.com " });
+  isFalse(form.has("u1"));
+
+  const link = newAgreement(storage);
+  link.arrived(ben); // Someone else, whose link was asked for elsewhere.
+  isFalse(link.has("u2"));
+  link.arrived(ana);
+  isTrue(link.has("u1"));
+  isTrue(newAgreement(storage).has("u1"), "it is remembered");
+  link.arrived({ ...ana, id: "u3" }); // The address again, a new account.
+  isFalse(link.has("u3"), "used twice");
+
+  link.forget("u1");
+  isFalse(newAgreement(storage).has("u1"));
+});
+
+test("an attempt on the form runs out with its link, after 15 minutes, and a new one takes its place", () => {
+  const start = Date.now();
+  try {
+    for (const [after, counts] of [
+      [minutes(15), true],
+      [minutes(15) + 1, false],
+      [-1, false], // The clock was set back: its age is not known.
+    ] as const) {
+      for (const door of [{ email: ana.email }, "google"] as const) {
+        const [storage, tab] = [fakeStorage(), fakeStorage()];
+        const agreement = browserAgreement(
+          () => storage,
+          () => tab,
+        );
+        mock.timers.setTime(start);
+        agreement.onForm(door);
+        mock.timers.setTime(start + after);
+        agreement.arrived({ ...ana, google: true });
+        equal(agreement.has("u1"), counts, `${after} ms after`);
+      }
+    }
+  } finally {
+    mock.timers.setTime(start);
+  }
   const storage = fakeStorage();
   const agreement = newAgreement(storage);
-  isFalse(agreement.has("u1"));
-  agreement.onForm();
-  isTrue(agreement.has("u1"));
-  isTrue(agreement.has("u1"));
+  agreement.onForm({ email: ben.email });
+  agreement.onForm({ email: ana.email });
+  agreement.arrived(ben);
   isFalse(agreement.has("u2"));
-  agreement.forget("u1");
-  isFalse(newAgreement(storage).has("u1"));
+});
+
+test("agreeing on the form with Google counts for the Google account the same tab comes back with", () => {
+  const attempt = () => {
+    const [storage, tab] = [fakeStorage(), fakeStorage()];
+    const here = browserAgreement(
+      () => storage,
+      () => tab,
+    );
+    here.onForm("google");
+    return { here, elsewhere: browserAgreement(() => storage, fakeStorage) };
+  };
+  const { here, elsewhere } = attempt();
+  elsewhere.arrived({ ...ben, google: true });
+  isFalse(elsewhere.has("u2"), "another tab took it");
+  here.arrived({ ...ana, google: true });
+  isTrue(here.has("u1"));
+  here.arrived({ ...ben, google: true });
+  isFalse(here.has("u2"), "used twice");
+
+  // Given up: the tab shows a page signed out, or signed in some other way.
+  for (const page of [null, ben]) {
+    const { here } = attempt();
+    here.arrived(page);
+    here.arrived({ ...ben, google: true });
+    isFalse(here.has("u2"));
+  }
+});
+
+test("a sign-in given up never gives a later account its agreement, and nothing of that account is sent", async () => {
+  const storage = fakeStorage();
+  newAgreement(storage).onForm({ email: ana.email });
+  const remote = new Account("u2");
+  const store = await browser(remote, {
+    agreement: newAgreement(storage),
+    account: { ...ben, goal: 30 },
+    days: [day(1, 40)],
+  });
+  await store.load();
+  isTrue(store.view().unasked);
+  deepEqual(remote.puts, []);
 });
 
 test("with storage blocked the answer lasts for the page", () => {

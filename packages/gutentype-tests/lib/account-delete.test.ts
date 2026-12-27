@@ -7,10 +7,11 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { Application } from "@fastr/core";
 import { firstDailyDate } from "@gutentype/challenge/lib/daily/index.ts";
 import { latestDay } from "@gutentype/challenge/lib/days/bounds.ts";
+import { accountHeader } from "@gutentype/content";
 import {
   gutentypeTables,
   purgedTables,
@@ -27,6 +28,9 @@ import {
   startApp,
   TestContext,
 } from "./server-harness.ts";
+
+// After the launch day, so that the first day accepted and the latest are two.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T12:00:00Z") });
 
 const context = new TestContext();
 
@@ -91,14 +95,17 @@ async function seedPerson(email: string) {
   );
   equal(
     (
-      await request.PUT("/_/gutentype/days").send({
-        days: [
-          { date: firstDailyDate, minutes: 31, goal: 30, met: true },
-          { date: latestDay(), minutes: 4.5, goal: 30, met: false },
-        ],
-      })
+      await request
+        .PUT("/_/gutentype/days")
+        .header(accountHeader, user.toDetails().id)
+        .send({
+          days: [
+            { date: firstDailyDate, minutes: 31, goal: 30, met: true },
+            { date: latestDay(), minutes: 4.5, goal: 30, met: false },
+          ],
+        })
     ).status,
-    204,
+    200,
   );
   // A pending sign-in link and its rate-limit row.
   const anon = startApp(context.get(Application, kMain));
@@ -119,7 +126,7 @@ async function seedPerson(email: string) {
     user_id: id,
     created_at: Date.now(),
   });
-  return { id, request, other };
+  return { id, name: user.toDetails().id, request, other };
 }
 
 test("deleting an account leaves no row and no file for that person", async () => {
@@ -141,7 +148,10 @@ test("deleting an account leaves no row and no file for that person", async () =
   });
   await put(highScores, JSON.stringify([row(me.id), row(them.id), row(me.id)]));
 
-  const response = await me.request.DELETE("/_/account").send();
+  const response = await me.request
+    .DELETE("/_/account")
+    .header(accountHeader, me.name)
+    .send();
 
   equal(response.status, 204);
   equal(await me.request.who(), null);
@@ -208,6 +218,26 @@ test("every Gutentype table with a user id is on the purge list", async () => {
     if ("user_id" in (await knex(table).columnInfo())) personal.push(table);
   }
   deepEqual([...purgedTables].sort(), personal.sort());
+});
+
+test("a page of one account cannot delete the other one signed in since, and a request that names none deletes nothing", async () => {
+  const user1 = await findUser("user1@keybr.com");
+  const user2 = await findUser("user2@keybr.com");
+  const page = startApp(context.get(Application, kMain));
+  await page.become(user2.id!); // In another tab: the page still shows user 1.
+  for (const send of [
+    () =>
+      page
+        .DELETE("/_/account")
+        .header(accountHeader, user1.toDetails().id)
+        .send(),
+    () => page.DELETE("/_/account").send(),
+  ]) {
+    equal((await send()).status, 409);
+    ok(await User.findByEmail("user1@keybr.com"));
+    ok(await User.findByEmail("user2@keybr.com"));
+    equal(await page.who(), "user2@keybr.com", "still signed in");
+  }
 });
 
 test("a signed-out request cannot delete an account", async () => {

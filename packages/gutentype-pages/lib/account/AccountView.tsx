@@ -18,10 +18,10 @@ export const accountService: AccountService = {
   emailDoor: getEmailDoor,
   registerEmail: async (body) => {
     await postSignInBody(body);
-    daysAgreement.onForm();
+    daysAgreement.onForm({ email: body.email });
   },
   goTo: (url) => {
-    if (url.startsWith("/auth/oauth-init/")) daysAgreement.onForm();
+    if (url.startsWith("/auth/oauth-init/")) daysAgreement.onForm("google");
     window.location.assign(url);
   },
   deleteAccount: deleteAccountRequest,

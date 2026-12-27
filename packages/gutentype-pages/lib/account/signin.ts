@@ -1,5 +1,6 @@
 import { type DaysStore } from "@gutentype/challenge";
 import {
+  accountHeader,
   mailLimits,
   mailLimitText,
   type SignInDoors,
@@ -61,7 +62,8 @@ export type AccountService = {
   readonly emailDoor: () => Promise<boolean>;
   readonly registerEmail: (body: SignInBody) => Promise<void>;
   readonly goTo: (url: string) => void;
-  readonly deleteAccount: () => Promise<void>;
+  /** Deletes this person's account, and nothing when someone else is signed in by now. */
+  readonly deleteAccount: (userId: string) => Promise<void>;
   readonly confirm: (message: string) => boolean;
   readonly syncReadProgress: () => Promise<void>;
   readonly days: DaysStore;
@@ -117,8 +119,11 @@ export async function postSignInBody(body: SignInBody): Promise<void> {
   await response.blob(); // Ignore.
 }
 
-export async function deleteAccountRequest(): Promise<void> {
-  const response = await request.DELETE("/_/account").send();
+export async function deleteAccountRequest(userId: string): Promise<void> {
+  const response = await request
+    .DELETE("/_/account")
+    .header(accountHeader, userId)
+    .send();
   await response.blob(); // Ignore.
 }
 

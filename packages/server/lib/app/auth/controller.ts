@@ -182,6 +182,7 @@ export class Controller {
   @http.DELETE({ name: "delete-account", path: "/_/account" })
   async deleteAccount(ctx: Context<RouterState & SessionState & AuthState>) {
     const user = ctx.state.requireUser();
+    if (!gt.namesItsAccount(ctx, user)) return; // Gutentype: another person signed in since the page was loaded.
     await gt.purgeUser(this.dataDir, user); // Gutentype (ISC-24): every row and per-user file.
     ctx.state.session.destroy();
     ctx.response.status = 204;

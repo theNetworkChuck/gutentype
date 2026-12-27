@@ -14,15 +14,16 @@ import {
 
 const hidden = "[hidden]";
 
-/** The line without sign-in links, cookies and the names of session files. */
+/** The line without sign-in links, cookies, account ids in headers and the names of session files. */
 export function hideSecrets(line: string): string {
   return (
     line
       // `/login/<token>?page=<proof>`; not `/auth/login/register-email`, which holds nothing.
       .replace(/(?<!\/auth)(\/login\/)[^\s'"`]+/g, `$1${hidden}`)
-      // The value of a `cookie` or `set-cookie` header as Node prints an object: in any quotes, with or without color.
+      // The value of a `cookie`, `set-cookie` or `x-gutentype-account` header as Node prints an object: in any quotes,
+      // with or without color.
       .replace(
-        /(cookie['"]?: [^\s'"`]*)(['"`])(?:\\.|(?!\2).)*\2/gi,
+        /((?:cookie|x-gutentype-account)['"]?: [^\s'"`]*)(['"`])(?:\\.|(?!\2).)*\2/gi,
         `$1$2${hidden}$2`,
       )
       // `<data>/sessions/ab/cdef…`: the two parts together are the session's id.
