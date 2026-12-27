@@ -38,7 +38,9 @@ export function SignedIn({
             type="button"
             onClick={() => {
               forget(syncMarkKey(user.id));
-              service.goTo("/auth/logout");
+              void service.days.leave({ send: true }).finally(() => {
+                service.goTo("/auth/logout");
+              });
             }}
           >
             Sign out
@@ -87,8 +89,9 @@ export function SignedIn({
                 forget(syncMarkKey(user.id));
                 service
                   .deleteAccount()
-                  .then(() => {
+                  .then(async () => {
                     service.forgetDays(user.id);
+                    await service.days.leave({ send: false });
                     service.goTo("/");
                   })
                   .catch(() => {

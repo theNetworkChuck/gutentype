@@ -54,17 +54,18 @@ async function browser(
   {
     days = [],
     agreement = agreed(),
-    account = { id: "u1", goal: null },
+    account = { id: "u1", goal: 30 },
+    storage = new IDBFactory(),
   }: {
     days?: DayRecord[];
+    storage?: IDBFactory;
     agreement?: Agreement;
     account?: DaysAccount | null;
   } = {},
 ) {
-  const local = new IdbDays(null); // In memory: the same class, no database.
-  await local.put(days);
+  if (days.length > 0) await new IdbDays(storage).put(days); // Typed signed out.
   return new DaysStore({
-    local,
+    local: new IdbDays(storage),
     remote,
     agreement,
     account: () => account,
@@ -205,6 +206,80 @@ test("before the sentence is agreed to, days come in but none go out", async () 
   const second = await browser(remote, { agreement: newAgreement() });
   await second.load();
   isFalse(second.view().unasked);
+});
+
+test("signing out sends the last minutes and leaves nothing behind for the next person", async () => {
+  const storage = new IDBFactory();
+  const remote = new Account();
+  const store = await browser(remote, { storage });
+  await store.load();
+  await store.add(60_000);
+  await store.leave({ send: true });
+  equal(remote.days[0].minutes, 1);
+  deepEqual(store.view().days, []);
+  await store.add(60_000); // The page may still be there for a moment.
+  await settle();
+  equal(remote.puts.length, 1);
+
+  const other = new Account();
+  const agreement = newAgreement();
+  agreement.give("u2");
+  const next = await browser(other, {
+    storage,
+    agreement,
+    account: { id: "u2", goal: 30 },
+  });
+  await next.load();
+  deepEqual(
+    other.puts.flat().filter(({ minutes }) => minutes > 1),
+    [],
+  );
+});
+
+test("the days of one account never reach another that signs in without a sign-out between", async () => {
+  const storage = new IDBFactory();
+  const first = new Account();
+  const a = await browser(first, { storage, days: [day(1, 40)] });
+  await a.load();
+  equal(first.days.length, 1);
+  const second = new Account();
+  const agreement = newAgreement();
+  agreement.give("u2");
+  const b = await browser(second, {
+    storage,
+    agreement,
+    account: { id: "u2", goal: 30 },
+  });
+  await b.load();
+  deepEqual(b.view().days, []);
+  await a.add(60_000); // The tab the first person left open.
+  await settle();
+  equal(first.puts.length, 1);
+  deepEqual(second.puts, []);
+});
+
+test("after the account is deleted its last minutes are not sent", async () => {
+  const remote = new Account();
+  const store = await browser(remote);
+  await store.load();
+  await store.add(60_000);
+  await store.leave({ send: false });
+  await settle();
+  deepEqual(remote.puts, []);
+  deepEqual(store.view().days, []);
+});
+
+test("minutes typed before the goal is known are sent only once it is", async () => {
+  const remote = new Account();
+  const store = await browser(remote, { account: { id: "u1", goal: null } });
+  await store.load();
+  equal(store.view().goal, null);
+  await store.add(12 * 60_000);
+  await settle();
+  deepEqual(remote.puts, []);
+  await store.setGoal(10);
+  await settle();
+  deepEqual(remote.days, [{ date: ago(0), minutes: 12, goal: 10, met: true }]);
 });
 
 test("agreeing on the sign-in form counts for the account that signs in next, and for no other", () => {

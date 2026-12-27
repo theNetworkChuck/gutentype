@@ -40,7 +40,7 @@ import { TestProviders } from "./providers.test-helper.tsx";
 function fakeDays(agreement: Agreement, calls: string[]) {
   const kept: DayRecord[] = [];
   return new DaysStore({
-    local: new IdbDays(null),
+    local: new IdbDays(new IDBFactory()),
     remote: {
       get: async () => [...kept],
       put: async (days) => {
@@ -50,7 +50,7 @@ function fakeDays(agreement: Agreement, calls: string[]) {
       },
     },
     agreement,
-    account: () => ({ id: "u1", goal: null }),
+    account: () => ({ id: "u1", goal: 30 }),
     sendEveryMs: 1,
   });
 }
@@ -198,6 +198,12 @@ const user: UserDetails = {
   createdAt: "2026-11-02T00:00:00Z",
 };
 
+/** Lets this browser's database answer. */
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+
 test("signed in: sign out, delete account, and one Read sync per sign-in", async () => {
   localStorage.clear();
   const { service, calls } = fakeService();
@@ -207,7 +213,7 @@ test("signed in: sign out, delete account, and one Read sync per sign-in", async
     </TestProviders>
   );
   const r = render(view());
-  await act(async () => {});
+  await settle();
   isNotNull(r.queryByText(/person@example.com/));
   isNotNull(r.queryByRole("button", { name: "Sign out" }));
   isNotNull(r.queryByRole("button", { name: "Delete account" }));
@@ -216,11 +222,12 @@ test("signed in: sign out, delete account, and one Read sync per sign-in", async
   r.unmount();
 
   const again = render(view());
-  await act(async () => {});
+  await settle();
   deepEqual(calls, ["syncReadProgress"], "not again in the same sign-in");
   await act(async () => {
     fireEvent.click(again.getByRole("button", { name: "Delete account" }));
   });
+  await settle();
   deepEqual(calls, [
     "syncReadProgress",
     "deleteAccount",
@@ -238,8 +245,9 @@ test("signing out clears the sync mark so the next sign-in merges again", async 
       <AccountView service={service} thisYear={2026} />
     </TestProviders>,
   );
-  await act(async () => {});
+  await settle();
   fireEvent.click(r.getByRole("button", { name: "Sign out" }));
+  await settle();
   deepEqual(calls, ["syncReadProgress", "goTo /auth/logout"]);
   equal(localStorage.length, 0);
   r.unmount();
@@ -254,7 +262,7 @@ test("an account that agreed before the sentence named days reads it, and sends 
       <AccountView service={service} thisYear={2026} />
     </TestProviders>,
   );
-  await act(async () => {});
+  await settle();
   isNotNull(r.queryByText(consentSentence));
   isNotNull(r.queryByText(/stay in this browser/));
   deepEqual(calls, ["syncReadProgress"]);
@@ -262,6 +270,7 @@ test("an account that agreed before the sentence named days reads it, and sends 
   await act(async () => {
     fireEvent.click(r.getByRole("button", { name: "I agree" }));
   });
+  await settle();
   isNull(r.queryByText(consentSentence));
   isNotNull(r.queryByText(/reading progress and typing days/));
   deepEqual(calls, ["syncReadProgress", "putDays 1"]);
@@ -276,7 +285,7 @@ test("an account that already agreed is not asked again", async () => {
       <AccountView service={service} thisYear={2026} />
     </TestProviders>,
   );
-  await act(async () => {});
+  await settle();
   isNull(r.queryByText(consentSentence));
   isNull(r.queryByRole("button", { name: "I agree" }));
   r.unmount();

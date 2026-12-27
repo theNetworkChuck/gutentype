@@ -1,6 +1,10 @@
 import { getPageData } from "@keybr/pages-shared";
 import { useEffect, useSyncExternalStore } from "react";
-import { type DayRecord, type LocalDays } from "../daily/contract.ts";
+import {
+  type DailyState,
+  type DayRecord,
+  type LocalDays,
+} from "../daily/contract.ts";
 import { defaultGoal, isGoal } from "../daily/daily-goal.ts";
 import { isDayRecord } from "../daily/day-records.ts";
 import { IdbDays } from "../daily/local.ts";
@@ -10,12 +14,15 @@ import { HttpDays, type RemoteDays } from "./remote.ts";
 
 /** What the pages show: hand it to `GoalBar`, or its `days` and `goal` to `streak`. */
 export type DaysView = {
-  readonly goal: number;
+  /** Minutes a day, 0 when switched off, null until it is known. */
+  readonly goal: number | null;
   readonly days: readonly DayRecord[];
   /** True until this browser's records are read; show no number before that. */
   readonly pending: boolean;
   /** Signed in, and this person has not yet agreed to the sentence that names days: nothing is sent until they do. */
   readonly unasked: boolean;
+  /** This browser refuses to store anything: the days shown last until the page is left. */
+  readonly temporary: boolean;
 };
 
 /** The signed-in person. `goal` is the account's daily goal in minutes, null when it has no settings yet. */
@@ -55,8 +62,9 @@ const same = (a: DayRecord, b: DayRecord | undefined): boolean =>
 
 /**
  * The day records and the goal: this browser's copy, and, only while signed in and only once the person has agreed to
- * the sentence that names days, the account's. The browser's copy always works; storage and the network fail quietly
- * and the next `sync` makes up for it.
+ * the sentence that names days, the account's. The browser's copy belongs to the person signed in, or to nobody; the
+ * local store hands days typed signed out to the first account that signs in, and drops them all when it is left. A
+ * failing network is quiet and the next `sync` makes up for it.
  */
 export class DaysStore {
   readonly #local: LocalDays;
@@ -65,19 +73,21 @@ export class DaysStore {
   readonly #account: () => DaysAccount | null;
   readonly #sendEveryMs: number;
   readonly #listeners = new Set<() => void>();
-  /** Dates changed here and not sent yet. */
-  readonly #unsent = new Set<string>();
+  /** What the account is known to hold: only what differs from it is sent. */
+  #theirs = new Map<string, DayRecord>();
   #view: DaysView = {
-    goal: defaultGoal,
+    goal: null,
     days: [],
     pending: true,
     unasked: false,
+    temporary: false,
   };
+  #bound: { readonly id: string | null; readonly done: Promise<void> } | null =
+    null;
+  #left = false;
   #loaded: Promise<void> | null = null;
   #syncing: Promise<void> | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
-  /** The account's goal is as old as the page: it is taken once, and never over a goal set since. */
-  #goalTaken = false;
 
   constructor({
     local = new IdbDays(),
@@ -105,21 +115,31 @@ export class DaysStore {
   /** Reads this browser's records, then merges the account's. Once a page, however many parts ask. */
   load(): Promise<void> {
     return (this.#loaded ??= (async () => {
-      await this.#read();
+      // Another tab, local midnight, and both days of a lesson typed across it.
+      this.#local.subscribe(() => {
+        void this.#read().then(() => {
+          this.#sendSoon();
+        });
+      });
+      await this.#bind();
       await this.sync();
     })());
   }
 
-  /** Adds typing time in milliseconds to today: one Learn result's time, or one gap from `createReadTimer`. */
-  async add(elapsedMs: number): Promise<DayRecord | null> {
-    const day = await this.#local.add(elapsedMs);
+  /**
+   * Adds typing time in milliseconds. Learn: `add(result.time, result.timeStamp)`, only for a new result. Read: one gap
+   * from `createReadTimer`. Time typed before the goal is known counts once `setGoal` is called.
+   */
+  async add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null> {
+    await this.#bind();
+    const day = await this.#local.add(elapsedMs, endedAtMs);
     this.#changed(day);
     return day;
   }
 
-  /** The person changed their daily goal. */
+  /** The daily goal of Keybr's settings: call it when they are loaded and whenever the person changes it. */
   async setGoal(goal: number): Promise<void> {
-    this.#goalTaken = true;
+    await this.#bind(); // The page's own copy of the account's goal is older than this one.
     const day = await this.#local.setGoal(goal);
     this.#set({ goal });
     this.#changed(day);
@@ -127,7 +147,7 @@ export class DaysStore {
 
   /** The person read the sentence that names days and agreed. */
   async agree(): Promise<void> {
-    const account = this.#account();
+    const account = this.#who();
     if (account == null) return;
     this.#agreement.give(account.id);
     this.#set({ unasked: false });
@@ -135,79 +155,98 @@ export class DaysStore {
     await this.sync();
   }
 
-  /** Signed in only: takes the account's goal and records, and sends what the account does not have yet. */
+  /** Signed in only: takes the account's records, and sends what the account does not have yet. */
   sync(): Promise<void> {
-    return (this.#syncing ??= this.#sync()
-      .catch(() => {
-        // Storage failed: what was read stays on the page, and the next sync starts over.
-      })
-      .finally(() => {
-        this.#syncing = null;
-      }));
+    return (this.#syncing ??= this.#sync().finally(() => {
+      this.#syncing = null;
+    }));
   }
 
-  /** Sends today's new minutes now, for a page that is being left. */
+  /** Sends new minutes now, from what is on the page: a page being left has no time to read storage. */
   async flush(): Promise<void> {
-    if (this.#timer != null) {
-      clearTimeout(this.#timer);
-      this.#timer = null;
+    this.#stopTimer();
+    await this.#send();
+  }
+
+  /**
+   * Await this before signing out or after deleting the account: the person's days leave this browser. Signing out
+   * sends the last minutes first and does not wait long for it.
+   */
+  async leave({ send }: { readonly send: boolean }): Promise<void> {
+    if (send) {
+      let timer;
+      await Promise.race([
+        this.flush(),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, 2000);
+        }),
+      ]);
+      clearTimeout(timer);
     }
-    const dates = new Set(this.#unsent);
-    this.#unsent.clear();
-    const sent = await this.#send(
-      this.#view.days.filter(({ date }) => dates.has(date)),
-    );
-    if (!sent) {
-      for (const date of dates) this.#unsent.add(date);
+    this.#stopTimer();
+    this.#left = true;
+    this.#theirs = new Map();
+    await this.#bind();
+  }
+
+  #who(): DaysAccount | null {
+    return this.#left ? null : this.#account();
+  }
+
+  /** Tells the local store whose days these are. Everything that reads or writes it waits for this. */
+  #bind(): Promise<void> {
+    const account = this.#who();
+    const id = account?.id ?? null;
+    if (this.#bound == null || this.#bound.id !== id) {
+      this.#bound = {
+        id,
+        done: this.#local.setOwner(id, account?.goal).then((state) => {
+          this.#show(state);
+        }),
+      };
     }
+    return this.#bound.done;
   }
 
   async #sync(): Promise<void> {
-    const account = this.#account();
+    await this.#bind();
+    const account = this.#who();
     if (account == null) return;
-    if (!this.#goalTaken && account.goal != null) {
-      this.#goalTaken = true;
-      if (account.goal !== (await this.#local.read()).goal) {
-        await this.#local.setGoal(account.goal);
-      }
-      await this.#read();
-    }
     const theirs = await this.#remote.get();
-    if (theirs == null) return;
+    if (theirs == null || this.#who()?.id !== account.id) return;
     if (theirs.length > 0) this.#agreement.give(account.id);
-    await this.#local.put(theirs);
+    this.#theirs = new Map(theirs.map((day) => [day.date, day]));
+    await this.#local.put(theirs, account.id);
     await this.#read();
-    const agreed = this.#agreement.has(account.id);
-    this.#set({ unasked: !agreed });
-    if (!agreed) return;
-    const have = new Map(theirs.map((day) => [day.date, day]));
-    await this.#send(
-      this.#view.days.filter((day) => !same(day, have.get(day.date))),
-    );
+    this.#set({ unasked: !this.#agreement.has(account.id) });
+    await this.#send();
   }
 
   /** The one place a day record leaves the browser. */
-  async #send(days: readonly DayRecord[]): Promise<boolean> {
-    const account = this.#account();
-    if (account == null || !this.#agreement.has(account.id)) return false;
+  async #send(): Promise<void> {
+    const account = this.#who();
+    if (account == null || !this.#agreement.has(account.id)) return;
     const latest = latestDay();
     // A day typed with the goal switched off, or under a wrong clock, stays here: the server would refuse them all.
-    const inBounds = days.filter((day) => isDayRecord(day, latest));
-    for (let i = 0; i < inBounds.length; i += maxDaysPerPut) {
-      if (!(await this.#remote.put(inBounds.slice(i, i + maxDaysPerPut)))) {
-        return false;
-      }
+    const days = this.#view.days.filter(
+      (day) =>
+        !same(day, this.#theirs.get(day.date)) && isDayRecord(day, latest),
+    );
+    for (let i = 0; i < days.length; i += maxDaysPerPut) {
+      const part = days.slice(i, i + maxDaysPerPut);
+      if (!(await this.#remote.put(part))) return;
+      if (this.#who()?.id !== account.id) return;
+      for (const day of part) this.#theirs.set(day.date, day);
     }
-    return true;
   }
 
   async #read(): Promise<void> {
-    try {
-      const { goal, days } = await this.#local.read();
-      this.#set({ goal, days, pending: false });
-    } catch {
-      this.#set({ pending: false });
-    }
+    await this.#bind();
+    this.#show(await this.#local.read());
+  }
+
+  #show({ goal, days, temporary }: DailyState): void {
+    this.#set({ goal, days, temporary, pending: false });
   }
 
   #changed(day: DayRecord | null): void {
@@ -215,12 +254,23 @@ export class DaysStore {
     this.#set({
       days: [...this.#view.days.filter(({ date }) => date !== day.date), day],
     });
-    if (this.#account() == null) return;
-    this.#unsent.add(day.date);
+    this.#sendSoon();
+  }
+
+  #sendSoon(): void {
+    if (this.#who() == null) return;
     this.#timer ??= setTimeout(() => {
       this.#timer = null;
-      void this.flush();
+      // Read first: when another tab has signed in as someone else, nothing is left here to send.
+      void this.#read().then(() => this.#send());
     }, this.#sendEveryMs);
+  }
+
+  #stopTimer(): void {
+    if (this.#timer != null) {
+      clearTimeout(this.#timer);
+      this.#timer = null;
+    }
   }
 
   #set(part: Partial<DaysView>): void {

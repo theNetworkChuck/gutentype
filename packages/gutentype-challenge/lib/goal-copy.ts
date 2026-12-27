@@ -17,6 +17,6 @@ export const goalCopy = {
   /** On the account page, over the sentence, for a person who agreed before it named days. */
   askTitle: "Keep your typing days with your account",
   askNow:
-    "Until you agree, the days you typed and your minutes stay in this browser.",
+    "Until you agree, the days you typed and your minutes stay in this browser, and signing out removes them from it.",
   agree: "I agree",
 } as const;
