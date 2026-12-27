@@ -267,7 +267,14 @@ test("ISC-128: /privacy names the mail service, what it is given and the log it 
   match(text, /key .* is kept only in a settings file on our server/);
 });
 
-test("ISC-130: /privacy says where a Google picture loads from and when unused links go", async () => {
+test("ISC-126: /privacy says what opening a sign-in link stores, and for how long", async () => {
+  const text = (await page("/privacy")).$("[data-gt=page]").text();
+  match(text, /Opening a sign-in link that still works starts a session/);
+  match(text, /adds nothing to it about the link or you/);
+  match(text, /stops working after 14 days.* not on a timer/);
+});
+
+test("ISC-130:/privacy says where a Google picture loads from and when unused links go", async () => {
   const text = (await page("/privacy")).$("[data-gt=page]").text();
   match(text, /your Google profile picture .* loads from Google/);
   match(

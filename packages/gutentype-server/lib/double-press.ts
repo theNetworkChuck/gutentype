@@ -7,7 +7,7 @@ import {
   type SessionState,
 } from "@fastr/middleware-session";
 import { DataDir } from "@keybr/config";
-import { consumeLoginToken, hashSalt, isLoginToken } from "./signin.ts";
+import { consumeLoginToken, hashSalt, isLiveLoginToken } from "./signin.ts";
 
 /*
  * A double press on the sign-in link's button (ISC-126). The page runs no script (gate.ts), so both presses reach the
@@ -40,8 +40,8 @@ export async function openSignInPage(
   ctx: Context<SessionState>,
   token: string,
 ): Promise<string | null> {
-  if (!isLoginToken(token)) {
-    return null; // No link looks like this, so there is nothing to start a session for.
+  if (!(await isLiveLoginToken(token))) {
+    return null; // Nothing to sign in to. Otherwise any made-up address would leave a session file on the server.
   }
   const { session } = ctx.state;
   session.start();
@@ -85,7 +85,7 @@ function signIn(session: Session, userId: number): void {
 }
 
 const waitMs = 1500;
-const stepMs = 50;
+const stepMs = 100;
 
 /**
  * Who this session is signed in as once the press that used the link has saved it, read from the store because this
@@ -101,15 +101,17 @@ async function signedInByOtherPress({
     return null;
   }
   const before = session.get("userId") as number | null;
-  for (let waited = 0; ; waited += stepMs) {
+  const giveUpAt = Date.now() + waitMs;
+  for (;;) {
     const stored = await store.load(session.id!);
     if (stored == null) {
       return null;
     }
     const userId = (stored.data.userId as number | undefined) ?? null;
-    if ((userId != null && userId !== before) || waited >= waitMs) {
+    if ((userId != null && userId !== before) || Date.now() >= giveUpAt) {
       return userId;
     }
-    await delay(stepMs);
+    // Uneven steps: a third press waits too, and two that save the one session file at the same moment can fail.
+    await delay(Math.random() * stepMs);
   }
 }
