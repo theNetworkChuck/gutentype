@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Browser, type Page } from "./browser.ts";
+import { leadCounterFlows } from "./lead-counter.ts";
 import { readCounterFlows } from "./read-counter-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
@@ -1333,6 +1334,7 @@ export const flows: readonly Flow[] = [
     },
   },
   ...typingFlows,
+  ...leadCounterFlows,
   ...readCounterFlows,
 ];
 
