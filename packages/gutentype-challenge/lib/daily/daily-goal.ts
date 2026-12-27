@@ -64,6 +64,7 @@ export const dailyGoal: DailyFunctions["dailyGoal"] = (
   goal,
   today = localDate(),
 ) => {
+  if (goal == null) return { goal: 0, minutes: 0, value: 0, met: false };
   const day = days.find((row) => row.date === today);
   const minutes = day?.minutes ?? 0;
   const met = goal > 0 && (day?.met === true || minutes >= goal);

@@ -11,7 +11,7 @@ export const streak: DailyFunctions["streak"] = (
   goal,
   today = localDate(),
 ) => {
-  if (goal === 0) return { current: 0, longest: 0, total: 0 };
+  if (goal == null || goal === 0) return { current: 0, longest: 0, total: 0 };
   const now = ordinal(today);
   const met = new Set<number>();
   for (const day of days) {

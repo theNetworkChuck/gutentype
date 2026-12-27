@@ -57,7 +57,10 @@ function goalOrDefault(value: unknown): number {
 /** One browser, one row per date. No result history, verse data or network access. */
 export class IdbDays implements LocalDays {
   #connection?: Promise<IDBDatabase | null>;
-  #memory: DailyState = { goal: defaultGoal, days: [] };
+  #memory: Pick<DailyState, "goal" | "days"> & { goal: number } = {
+    goal: defaultGoal,
+    days: [],
+  };
 
   constructor(
     private readonly factory: IDBFactory | null = storage(),
@@ -87,9 +90,21 @@ export class IdbDays implements LocalDays {
       }));
   }
 
+  async setOwner(
+    owner: string | null,
+    accountGoal?: number | null,
+  ): Promise<DailyState> {
+    throw new Error("Owner binding pending");
+  }
+
+  subscribe(listener: (dates: readonly string[]) => void): () => void {
+    return () => {};
+  }
+
   async read(): Promise<DailyState> {
     const db = await this.#db();
-    if (!db) return structuredClone(this.#memory);
+    if (!db)
+      return { ...structuredClone(this.#memory), owner: null, temporary: true };
     const { records, setting } = await transaction(
       db,
       "readonly",
@@ -99,12 +114,14 @@ export class IdbDays implements LocalDays {
       }),
     );
     return {
+      owner: null,
+      temporary: false,
       goal: goalOrDefault(setting.result),
       days: records.result.filter(isStoredDay),
     };
   }
 
-  add(elapsedMs: number): Promise<DayRecord | null> {
+  add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null> {
     return this.#update(elapsedMs);
   }
 
@@ -163,7 +180,11 @@ export class IdbDays implements LocalDays {
     return next;
   }
 
-  async put(rows: readonly DayRecord[]): Promise<void> {
+  async put(
+    rows: readonly DayRecord[],
+    owner: string | null = null,
+  ): Promise<void> {
+    if (owner != null) throw new Error("Owner binding pending");
     if (!rows.length) return;
     for (const row of rows) {
       if (!isStoredDay(row)) throw new RangeError();

@@ -5,7 +5,7 @@ export type LocalDate = string;
 export type DayRecord = {
   readonly date: LocalDate;
   readonly minutes: number;
-  /** Whole minutes. Zero is local only, for typing with the goal switched off. */
+  /** Whole minutes. Keep the goal actually earned on a win. Zero never syncs. */
   readonly goal: number;
   readonly met: boolean;
 };
@@ -26,19 +26,43 @@ export type Streak = {
 };
 
 export type DailyState = {
-  readonly goal: number;
+  /** Keybr lesson.dailyGoal, null until known. An explicit 30 is a choice. */
+  readonly goal: number | null;
   readonly days: readonly DayRecord[];
+  /** Public account id, or null for signed-out typing. Never part of a wire row. */
+  readonly owner: string | null;
+  /** Storage unavailable. This page's shared copy will be lost on reload. */
+  readonly temporary: boolean;
 };
 
-/** new IdbDays() in the browser. Each write is an atomic change to local data. */
+/**
+ * Bind the session before reading or syncing. Keybr settings determine the
+ * goal. Apply the resolved setting on load and changes, including the actual
+ * default for a new typist. Never send an unknown goal as the default.
+ */
 export type LocalDays = {
+  /**
+   * Claim guest days once. The account's known goal wins on first sync,
+   * otherwise keep the guest's choice. Switching accounts or signing out
+   * (null) removes the previous account's data. Await before using the store.
+   */
+  setOwner(
+    owner: string | null,
+    accountGoal?: number | null,
+  ): Promise<DailyState>;
   read(): Promise<DailyState>;
-  /** Add a new Learn result.time or one Read gap, in milliseconds. Never seed from history. */
-  add(elapsedMs: number): Promise<DayRecord | null>;
-  /** 0..120, default 30. Recheck today only, without creating an empty day. */
+  /**
+   * Learn: add(result.time, result.timeStamp). Read: add(gapMs).
+   * End is epoch ms, default now. Split at local midnight and return the
+   * last credited day. The change listener receives every affected date.
+   */
+  add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null>;
+  /** Resolved setting 0..120. Recheck today only, without inventing a day. */
   setGoal(goal: number): Promise<DayRecord | null>;
-  /** Merge incoming records without overwriting newer typing. */
-  put(days: readonly DayRecord[]): Promise<void>;
+  /** Pass the account id captured before the GET. Stale responses are ignored. */
+  put(days: readonly DayRecord[], owner?: string | null): Promise<void>;
+  /** Local writes, other tabs and midnight. Empty dates mean refresh the view. */
+  subscribe(listener: (dates: readonly LocalDate[]) => void): () => void;
   clear(): Promise<void>;
 };
 
@@ -56,16 +80,28 @@ export type DailyFunctions = {
   ): DayRecord | null;
   dailyGoal(
     days: readonly DayRecord[],
-    goal: number,
+    goal: number | null,
     today?: LocalDate,
   ): DailyGoal;
-  streak(days: readonly DayRecord[], goal: number, today?: LocalDate): Streak;
+  streak(
+    days: readonly DayRecord[],
+    goal: number | null,
+    today?: LocalDate,
+  ): Streak;
   mergeDayRecords(
     a: readonly DayRecord[],
     b: readonly DayRecord[],
   ): DayRecord[];
   /** Server bounds. Supply today's date explicitly. Zero-goal days stay local. */
-  isDayRecord(value: unknown, today: LocalDate): value is DayRecord;
+  isDayRecord(
+    value: unknown,
+    today: LocalDate,
+    firstDay?: LocalDate,
+  ): value is DayRecord;
   /** Validate the entire submission for one person, including date uniqueness. */
-  isDayRecordBatch(value: unknown, today: LocalDate): value is DayRecord[];
+  isDayRecordBatch(
+    value: unknown,
+    today: LocalDate,
+    firstDay?: LocalDate,
+  ): value is DayRecord[];
 };
