@@ -94,6 +94,11 @@ export function ShareCardView({
             </div>
             <p className="gt-share__title">{text.book}</p>
           </div>
+          {text.standing != null && (
+            <p className={styles.standing} data-gt="share-standing">
+              {text.standing}
+            </p>
+          )}
           <div className="gt-share__foot">
             <Readouts>
               <Readout

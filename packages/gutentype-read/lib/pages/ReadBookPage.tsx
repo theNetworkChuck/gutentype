@@ -1,3 +1,4 @@
+import { formatCount, useBibleView } from "@gutentype/challenge";
 import {
   GutentypePaths,
   readChapterPath,
@@ -21,11 +22,12 @@ import {
   rowsOf,
   summarize,
 } from "../progress/rows.ts";
-import { useReadProgress } from "../progress/store.ts";
+import { readProgress, useReadProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
 import { shareCardFor } from "../share/card.ts";
 import { ShareCardView } from "../share/ShareCardView.tsx";
 import {
+  BibleStanding,
   kitState,
   markState,
   Page,
@@ -40,6 +42,7 @@ export function ReadBookPage(): ReactNode {
   const pack = usePack();
   const info = pack.book(bookId);
   const { rows, loading } = useReadProgress(pack);
+  const view = useBibleView(readProgress, pack);
   if (info == null) {
     return (
       <Page>
@@ -59,7 +62,11 @@ export function ReadBookPage(): ReactNode {
   const summary = summarize(rowsOf(rows, pack, info.id));
   const { speed, accuracy } = summaryText(summary);
   const next = nextUntypedVerse(rows, pack, info.id, info);
-  const card = progress.done ? shareCardFor(rows, pack, info.id) : null;
+  const card = progress.done
+    ? shareCardFor(rows, pack, info.id, view.count)
+    : null;
+  // The counter takes a verse in any translation; the chapters below are the active one's.
+  const count = view.count.books.find(({ book }) => book.id === info.id)!;
 
   return (
     <Page>
@@ -72,9 +79,14 @@ export function ReadBookPage(): ReactNode {
       <PageName>{info.name}</PageName>
       <BandAside>
         <p className="gt-band__stats">
-          <b>{progress.typed}</b> of {progress.total} verses typed
+          <span data-gt="book-count">
+            <b>{formatCount(count.typed)}</b> of {formatCount(count.total)}{" "}
+            verses typed
+          </span>
           <br />
-          <b>{progress.chaptersDone}</b> of {info.chapters.length} chapters done
+          <b>{count.chaptersDone}</b> of {count.chaptersTotal} chapters done
+          <br />
+          <BibleStanding view={view} />
         </p>
       </BandAside>
 
@@ -105,7 +117,15 @@ export function ReadBookPage(): ReactNode {
       <div className="gt-stack">
         <div className="gt-row">
           <Heading
-            label={`${info.chapters.length} ${info.chapters.length === 1 ? "chapter" : "chapters"}`}
+            label={
+              count.typed === progress.typed
+                ? `${info.chapters.length} ${info.chapters.length === 1 ? "chapter" : "chapters"}`
+                : readCopy.typedInPack(
+                    progress.typed,
+                    progress.total,
+                    pack.info.short,
+                  )
+            }
           >
             {readCopy.chaptersLabel}
           </Heading>

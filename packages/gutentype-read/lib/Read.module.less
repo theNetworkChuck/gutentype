@@ -130,6 +130,18 @@
   overflow: hidden;
 }
 
+/* Wide enough for the longest name beside its two counts, each on one line. */
+:root .books {
+  --book-least: min(320px, 100%);
+}
+
+/* Part of the card's one drawing, so it shrinks with it. */
+:root .standing {
+  margin: 0;
+  color: var(--screen-hi);
+  font: 700 2.9cqi / 1 var(--hand);
+}
+
 .shareSummary {
   text-align: center;
 }

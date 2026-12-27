@@ -1,3 +1,4 @@
+import { type BibleView, challengeCopy } from "@gutentype/challenge";
 import {
   activePack,
   type BookText,
@@ -52,6 +53,20 @@ export function StateLegend(): ReactNode {
         not started
       </li>
     </ul>
+  );
+}
+
+/** The whole-Bible counter as one line of words, for the band of a book or a chapter; nothing until it is counted. */
+export function BibleStanding({
+  view,
+}: {
+  readonly view: BibleView;
+}): ReactNode {
+  const { typed, total } = view.count;
+  return view.pending ? null : (
+    <span data-gt="bible-standing" data-typed={typed} data-total={total}>
+      {challengeCopy.standing(typed, total)}
+    </span>
   );
 }
 

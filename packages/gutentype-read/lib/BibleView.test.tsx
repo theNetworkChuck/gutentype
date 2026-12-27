@@ -1,0 +1,245 @@
+/*
+ * The whole-Bible counter on the Read pages: the number and its parts (ISC-99, ISC-108), Continue and the verse it opens
+ * (ISC-102), and the finished-book card's standing (ISC-109). Verses typed in both translations.
+ */
+import { afterEach, beforeEach, test } from "node:test";
+import { fortyDaysRows } from "@gutentype/challenge/lib/fixtures.ts";
+import { loadBook, Pack } from "@gutentype/content";
+import { FakeIntlProvider } from "@keybr/intl";
+import { FakeSettingsContext } from "@keybr/settings";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { type InitialEntry, MemoryRouter, Route, Routes } from "react-router";
+import { deepEqual, equal, includes, isNull } from "rich-assert";
+import { ReadBookPage } from "./pages/ReadBookPage.tsx";
+import { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
+import { ReadIndexPage } from "./pages/ReadIndexPage.tsx";
+import { SharePage } from "./pages/SharePage.tsx";
+import { IdbReadRows } from "./progress/local.ts";
+import { type VerseRow } from "./progress/rows.ts";
+import { readProgress } from "./progress/store.ts";
+
+function app(entry: InitialEntry): ReturnType<typeof render> {
+  return render(
+    <FakeIntlProvider>
+      <FakeSettingsContext>
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route path="/read" element={<ReadIndexPage />} />
+            <Route path="/read/:book" element={<ReadBookPage />} />
+            <Route path="/read/:book/:chapter" element={<ReadChapterPage />} />
+            <Route path="/share" element={<SharePage />} />
+          </Routes>
+        </MemoryRouter>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+}
+
+type Screen = ReturnType<typeof app>;
+
+const find = (r: Screen, selector: string): HTMLElement =>
+  r.container.querySelector<HTMLElement>(selector)!;
+
+const activeVerse = (r: Screen): string | undefined =>
+  find(r, "[data-gt-active-verse]")?.dataset.gtActiveVerse;
+
+/** The counter on a page: the readout on `/read`, the line of words on a book and a chapter. */
+const typedOn = (r: Screen): number =>
+  Number(
+    find(r, '[data-gt="bible-counter"], [data-gt="bible-standing"]').dataset
+      .typed,
+  );
+
+const row = (pack: string, verse: number, ts: number): VerseRow => ({
+  pack,
+  book: "john",
+  chapter: 1,
+  verse,
+  speed: 250,
+  accuracy: 0.98,
+  ts,
+});
+
+let clock = 1000;
+function type(box: Element, text: string): void {
+  for (const char of text) {
+    clock += 90;
+    const event = new InputEvent("input", {
+      inputType: "insertText",
+      data: char,
+    });
+    Object.defineProperty(event, "timeStamp", { value: clock });
+    act(() => {
+      fireEvent(box, event);
+    });
+  }
+}
+
+let saved: typeof fetch;
+
+test.before(async () => {
+  await new IdbReadRows().clear();
+  await readProgress.load("bsb");
+  await readProgress.load("kjv");
+});
+
+beforeEach(() => {
+  saved = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(null, { status: 204 })) as any;
+});
+
+afterEach(async () => {
+  cleanup();
+  await readProgress.settled();
+  globalThis.fetch = saved;
+});
+
+test("a new person sees nothing typed and Start at John 1:1", () => {
+  const r = app("/read");
+  equal(typedOn(r), 0);
+  equal(find(r, '[data-gt="bible-counter"]').dataset.total, "31086");
+  const go = find(r, '[data-gt="continue"]');
+  equal(go.textContent, "Start at John 1:1");
+  equal(go.getAttribute("href"), "/read/john/1");
+});
+
+test("Continue opens the verse it names, past verses typed in the other translation", async () => {
+  for (const v of [1, 2, 3]) readProgress.record(row("kjv", v, v));
+  const r = app("/read");
+  equal(typedOn(r), 3);
+  const go = find(r, '[data-gt="continue"]');
+  equal(go.textContent, "Continue at John 1:4");
+  includes(
+    find(r, ".gt-keep").textContent!,
+    "3 of 51 verses typed in chapter 1",
+  );
+  act(() => {
+    fireEvent.click(go);
+  });
+  const box = await r.findByRole("textbox", { name: "Verse" });
+  equal(activeVerse(r), "4");
+
+  // A verse typed for the first time adds exactly one.
+  const [verses] = (await loadBook(Pack.BSB, "john")).chapters;
+  equal(typedOn(r), 3);
+  type(box, verses[3]);
+  equal(activeVerse(r), "5");
+  equal(typedOn(r), 4);
+
+  // Typed again, or for the first time in this translation only, it adds nothing.
+  for (const v of [4, 1]) {
+    act(() => {
+      fireEvent.click(r.getByRole("button", { name: `Type verse ${v}` }));
+    });
+    equal(activeVerse(r), String(v));
+    type(box, verses[v - 1]);
+    equal(typedOn(r), 4);
+  }
+  cleanup();
+  equal(typedOn(app("/read")), 4);
+});
+
+test("a chapter opened again under the same link steps over the verse typed since", async () => {
+  for (const [verse, opens] of [
+    [4, "5"], // Typed.
+    [7, "7"],
+    [51, "51"],
+    [52, "2"], // No such verse: the first one open in this translation.
+    ["7", "2"],
+  ] as const) {
+    const r = app({
+      pathname: "/read/john/1",
+      state: { gutentypeVerse: verse },
+    });
+    await r.findByRole("textbox", { name: "Verse" });
+    equal(activeVerse(r), opens);
+    cleanup();
+  }
+});
+
+test("every book shows its verses in Bible order, and the parts sum to the whole", ({
+  mock,
+}) => {
+  const rows = fortyDaysRows();
+  const views = new Map(
+    [...Pack.ALL].map(({ id }) => [
+      id,
+      { rows: rows.filter(({ pack }) => pack === id), loading: false },
+    ]),
+  );
+  mock.method(readProgress, "view", (id: string) => views.get(id)!);
+  const r = app("/read");
+  equal(typedOn(r), 1872);
+  const tiles = [
+    ...r.container.querySelectorAll<HTMLElement>("[data-gt-book]"),
+  ];
+  deepEqual(
+    tiles.map((e) => e.dataset.gtBook),
+    Pack.BSB.info.books.map(({ id }) => id),
+  );
+  const numbers = tiles.map((e) =>
+    e
+      .querySelector('[data-gt="book-verses"]')!
+      .textContent!.replaceAll(",", "")
+      .match(/\d+/g)!
+      .map(Number),
+  );
+  const sum = (i: number, from = 0, to = 66) =>
+    numbers
+      .slice(from, to)
+      .reduce((n, pair) => n + pair[i], 0)
+      .toLocaleString("en-US");
+  equal(sum(0), "1,872");
+  equal(sum(1), "31,086");
+  for (const [id, from, to] of [
+    ["old", 0, 39],
+    ["new", 39, 66],
+  ] as const) {
+    includes(
+      find(r, `[data-gt-testament="${id}"] .gt-label`).textContent!,
+      `${sum(0, from, to)} of ${sum(1, from, to)} verses typed`,
+    );
+  }
+
+  // Ruth was typed in the KJV: finished for the counter.
+  equal(find(r, '[data-gt-book="ruth"] a').dataset.state, "done");
+  includes(find(r, '[data-gt-book="ruth"]').textContent!, "4 of 4 chapters");
+  includes(find(r, ".gt-keep").textContent!, "Continue at Genesis 13:11");
+  cleanup();
+
+  // Its page: the counter's numbers, and what this translation has.
+  const ruth = app("/read/ruth");
+  equal(typedOn(ruth), 1872);
+  includes(ruth.container.textContent!, "85 of 85 verses typed");
+  includes(ruth.container.textContent!, "0 of 85 verses typed in the BSB");
+  cleanup();
+
+  // A book finished in this translation: the card has the standing, and so does its link.
+  const john = app("/read/john");
+  equal(
+    find(john, '[data-gt="share-standing"]').textContent,
+    "1,872 of 31,086 verses of the Bible typed",
+  );
+  includes(
+    find(john, "input").getAttribute("value")!,
+    "&typed=1872&total=31086",
+  );
+});
+
+test("the share page shows the standing, and an older link's card without it", () => {
+  const old = "/share?pack=bsb&book=john&wpm=61&acc=97&date=2026-11-02";
+  const now = app(`${old}&typed=1872&total=31086`);
+  equal(
+    find(now, '[data-gt="share-standing"]').textContent,
+    "1,872 of 31,086 verses of the Bible typed",
+  );
+  cleanup();
+  const before = app(old);
+  includes(find(before, '[data-gt="share-card"]').textContent!, "61 wpm");
+  isNull(find(before, '[data-gt="share-standing"]'));
+});
+
+test.after(async () => {
+  await readProgress.settled();
+  await new IdbReadRows().clear();
+});

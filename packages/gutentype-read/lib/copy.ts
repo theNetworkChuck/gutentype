@@ -24,6 +24,9 @@ export const readCopy = {
     `${done} of ${total} chapters done`,
   versesTyped: (typed: number, total: number) =>
     `${typed} of ${total} verses typed`,
+  /** On a book page, when some of the book was typed in the other translation. */
+  typedInPack: (typed: number, total: number, short: string) =>
+    `${typed} of ${total} verses typed in the ${short}`,
   done: "Done",
   notStarted: "Not started",
   verseCount: (total: number) => `${total} ${total === 1 ? "verse" : "verses"}`,

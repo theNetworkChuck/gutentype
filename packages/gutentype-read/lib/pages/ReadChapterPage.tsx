@@ -1,3 +1,4 @@
+import { useBibleView, verseFromState } from "@gutentype/challenge";
 import {
   type BookInfo,
   type BookText,
@@ -40,7 +41,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { readCopy, summaryText } from "../copy.ts";
 import { keepVisible, lastTypedChar, useKeepVisible } from "../keep-visible.ts";
 import {
@@ -58,7 +59,7 @@ import {
   chapterVerses,
   VerseSession,
 } from "../verse-session.ts";
-import { Page, useBookText, usePack } from "./parts.tsx";
+import { BibleStanding, Page, useBookText, usePack } from "./parts.tsx";
 
 /**
  * `/read/:book/:chapter`: the chapter is the page (ISC-14). Its verses with their numbers, one verse typed at a time
@@ -188,10 +189,13 @@ export function Chapter({
     [book, pack, chapter],
   );
 
-  // On arrival the cursor sits on the first untyped verse of the chapter (CONTRACTS § 2 cursor rule).
+  // On arrival the cursor sits on the verse Continue named, or on the first untyped one of the chapter (CONTRACTS § 2
+  // cursor rule). A reload keeps the name, so a named verse typed since is stepped over.
+  const { state } = useLocation();
   const [active, setActive] = useState<number | null>(() =>
-    nextVerse(verses, typed, 0),
+    nextVerse(verses, typed, (verseFromState(state) ?? 1) - 1),
   );
+  const bible = useBibleView(readProgress, pack);
 
   const handleSelect = useCallback((verse: number) => {
     setActive(verse);
@@ -215,8 +219,9 @@ export function Chapter({
   const summary = useMemo(() => summarize(chapterRows), [chapterRows]);
   const { speed, accuracy } = useMemo(() => summaryText(summary), [summary]);
   const card = useMemo(
-    () => (active == null ? shareCardFor(rows, pack, info.id) : null),
-    [active, rows, pack, info.id],
+    () =>
+      active == null ? shareCardFor(rows, pack, info.id, bible.count) : null,
+    [active, rows, pack, info.id, bible.count],
   );
   const before = useMemo(
     () => (active == null ? verses : verses.slice(0, active - 1)),
@@ -238,6 +243,8 @@ export function Chapter({
       <BandAside>
         <p className="gt-band__stats">
           <b>{progress.typed}</b> of {progress.total} verses typed
+          <br />
+          <BibleStanding view={bible} />
           <br />
           No timer
         </p>

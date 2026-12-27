@@ -1,7 +1,7 @@
 /*
  * ISC-18, server side (and ISC-55's server half): `/share` carries an og:image pointing at `/share.png` with the
  * same card fields, and `/share.png` returns a PNG of the card. The URL carries the card itself (pack, book, wpm,
- * acc, date), so nothing is stored; any other query field (a name, an email) is dropped, never shown.
+ * acc, date, typed, total), so nothing is stored; any other query field (a name, an email) is dropped, never shown.
  * The card's text renders from a font shipped with the server, with system fonts off.
  */
 import { deepEqual, equal, match, notDeepEqual, ok } from "node:assert/strict";
@@ -78,6 +78,42 @@ test("/share.png returns a 1200 by 630 PNG that can be cached", async () => {
   match(response.headers.get("Cache-Control")!, /public/);
   const png = await response.body.buffer();
   deepEqual(pngSize(png), { width: 1200, height: 630 });
+});
+
+// ISC-109: the card also shows verses typed out of the whole Bible's total; the links above were made before it did.
+test("the whole-Bible standing is in the picture and in the links", async () => {
+  const query = `${card}&typed=1872&total=31086`;
+  const $ = load(await (await get(`/share?${query}`)).body.text());
+  for (const [property, more] of [
+    ["og:image", `&v=${sharePictureVersion}`],
+    ["og:url", ""],
+  ]) {
+    const url = new URL($(`meta[property="${property}"]`).attr("content")!);
+    equal(url.search, `?${query}${more}`);
+  }
+  const picture = async (q: string) => {
+    const response = await get(`/share.png?${q}`);
+    equal(response.status, 200);
+    return await response.body.buffer();
+  };
+  const png = await picture(query);
+  deepEqual(pngSize(png), { width: 1200, height: 630 });
+  const plain = await picture(card);
+  notDeepEqual(png, plain);
+  notDeepEqual(await picture(`${card}&typed=1873&total=31086`), png);
+  // Numbers that are no standing are left out, and the card still draws.
+  for (const bad of ["typed=5", "typed=5&total=7", "typed=x&total=31086"]) {
+    deepEqual(await picture(`${card}&${bad}`), plain);
+  }
+
+  const john = { pack: Pack.BSB, book: Pack.BSB.book("john")!, wpm: 72 };
+  const svg = (bible?: { typed: number; total: number }) =>
+    shareSvg({ ...john, acc: 0.98, date: "2026-11-02", bible });
+  match(
+    svg({ typed: 1872, total: 31086 }),
+    />1,872 of 31,086 verses of the Bible typed</,
+  );
+  ok(!svg().includes("of the Bible"));
 });
 
 // The picture is kept for a year wherever it was seen, so a new drawing needs a new address.
