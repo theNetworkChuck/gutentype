@@ -4,10 +4,7 @@ import {
   isDayRecordBatch,
   mergeDayRecords,
 } from "@gutentype/challenge/lib/daily/day-records.ts";
-import {
-  latestDay,
-  maxDaysPerPut,
-} from "@gutentype/challenge/lib/days/bounds.ts";
+import { latestDay } from "@gutentype/challenge/lib/days/bounds.ts";
 import { type Knex } from "knex";
 import { Model } from "objection";
 import { dayTable, ensureDatabase } from "./schema.ts";
@@ -15,11 +12,7 @@ import { dayTable, ensureDatabase } from "./schema.ts";
 /** The body of a PUT, or 400 for the whole of it when any record is out of bounds (ISC-133). */
 export function parseDays(body: unknown, now?: Date): DayRecord[] {
   const days = (body as { days?: unknown } | null)?.days;
-  if (
-    !Array.isArray(days) ||
-    days.length > maxDaysPerPut ||
-    !isDayRecordBatch(days, latestDay(now))
-  ) {
+  if (!isDayRecordBatch(days, latestDay(now))) {
     throw new BadRequestError("Invalid day records");
   }
   return days;

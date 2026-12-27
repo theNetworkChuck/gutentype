@@ -9,6 +9,8 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { Application } from "@fastr/core";
+import { firstDailyDate } from "@gutentype/challenge/lib/daily/index.ts";
+import { latestDay } from "@gutentype/challenge/lib/days/bounds.ts";
 import { gutentypeTables, purgedTables } from "@gutentype/server";
 import { DataDir } from "@keybr/config";
 import { User } from "@keybr/database";
@@ -86,8 +88,8 @@ async function seedPerson(email: string) {
     (
       await request.PUT("/_/gutentype/days").send({
         days: [
-          { date: "2026-12-19", minutes: 31, goal: 30, met: true },
-          { date: "2026-12-20", minutes: 4.5, goal: 30, met: false },
+          { date: firstDailyDate, minutes: 31, goal: 30, met: true },
+          { date: latestDay(), minutes: 4.5, goal: 30, met: false },
         ],
       })
     ).status,

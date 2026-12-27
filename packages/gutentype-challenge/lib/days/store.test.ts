@@ -2,7 +2,7 @@
  * ISC-112, browser side: the goal, the day records and the streak read the same in a second browser, by way of a
  * stand-in for the account that merges as the server does. ISC-131: nothing is sent before the sentence is agreed to.
  */
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { deepEqual, equal, isFalse, isTrue } from "rich-assert";
 import { type DayRecord } from "../daily/contract.ts";
 import { localDate } from "../daily/dates.ts";
@@ -12,6 +12,9 @@ import { streak } from "../daily/streak.ts";
 import { type Agreement, browserAgreement } from "./agreement.ts";
 import { type RemoteDays } from "./remote.ts";
 import { type DaysAccount, DaysStore } from "./store.ts";
+
+// No day before the launch is ever sent, so the days before today need a today well after it.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T12:00:00Z") });
 
 const ago = (days: number) => {
   const date = new Date();

@@ -3,7 +3,7 @@
  * older one sends no day record until it agrees to this one, and then two browsers read the same days.
  */
 import { deepEqual, equal, match } from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { Application } from "@fastr/core";
 import {
   browserAgreement,
@@ -16,8 +16,12 @@ import {
   streak,
 } from "@gutentype/challenge";
 import { consentSentence } from "@gutentype/pages";
+import { IDBFactory } from "fake-indexeddb";
 import { Model } from "objection";
 import { findUser, kMain, startApp, TestContext } from "./server-harness.ts";
+
+// No day before the launch is ever sent, so the days before today need a today well after it.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T12:00:00Z") });
 
 const context = new TestContext();
 
@@ -35,9 +39,10 @@ async function browser(days: readonly DayRecord[]) {
   const user = await findUser("user1@keybr.com");
   const request = startApp(context.get(Application, kMain));
   await request.become(user.id!);
-  const account: DaysAccount = { id: String(user.id), goal: null };
-  const local = new IdbDays(null, () => ago(0));
-  await local.put(days);
+  const account: DaysAccount = { id: String(user.id), goal: 30 };
+  const storage = new IDBFactory();
+  await new IdbDays(storage).put(days); // Typed signed out.
+  const local = new IdbDays(storage);
   const sent: DayRecord[] = [];
   const store = new DaysStore({
     local,

@@ -6,10 +6,10 @@ import {
   type LocalDays,
 } from "../daily/contract.ts";
 import { defaultGoal, isGoal } from "../daily/daily-goal.ts";
-import { isDayRecord } from "../daily/day-records.ts";
+import { isDayRecord, maxDayRecords } from "../daily/day-records.ts";
 import { IdbDays } from "../daily/local.ts";
 import { type Agreement, daysAgreement } from "./agreement.ts";
-import { latestDay, maxDaysPerPut } from "./bounds.ts";
+import { latestDay } from "./bounds.ts";
 import { HttpDays, type RemoteDays } from "./remote.ts";
 
 /** What the pages show: hand it to `GoalBar`, or its `days` and `goal` to `streak`. */
@@ -232,8 +232,8 @@ export class DaysStore {
       (day) =>
         !same(day, this.#theirs.get(day.date)) && isDayRecord(day, latest),
     );
-    for (let i = 0; i < days.length; i += maxDaysPerPut) {
-      const part = days.slice(i, i + maxDaysPerPut);
+    for (let i = 0; i < days.length; i += maxDayRecords) {
+      const part = days.slice(i, i + maxDayRecords);
       if (!(await this.#remote.put(part))) return;
       if (this.#who()?.id !== account.id) return;
       for (const day of part) this.#theirs.set(day.date, day);

@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { openPage, type Page } from "./browser.ts";
+import { openPage } from "./browser.ts";
 import { type Flow, Visit } from "./flows.ts";
 
 /*
@@ -17,20 +17,9 @@ type Day = {
 
 const goal = 20;
 
-/** Run in the page: the browser's own time zone decides the date. */
-const dateAgo = (days: number) => `(() => {
-  const d = new Date();
-  d.setDate(d.getDate() - ${days});
-  const two = (n) => String(n).padStart(2, "0");
-  return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
-})()`;
-
-const day = async (
-  page: Page,
-  daysAgo: number,
-  minutes: number,
-): Promise<Day> => ({
-  date: await page.evaluate<string>(dateAgo(daysAgo)),
+/** Today or tomorrow in UTC: the two dates the server takes wherever this runs, from the day of the launch on. */
+const day = (ahead: 0 | 1, minutes: number): Day => ({
+  date: new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10),
   minutes,
   goal,
   met: minutes >= goal,
@@ -85,6 +74,91 @@ async function signIn(visit: Visit, token: string): Promise<void> {
   });
 }
 
+async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
+  const { page, width } = visit;
+  await visit.goTo("/robots.txt");
+  const [short, long, next] = [day(0, 12), day(0, 22.5), day(1, 25)];
+  await page.evaluate(typed([short, next]));
+  await signIn(visit, visit.token!);
+  await visit.check(
+    "the goal is saved with the account's settings",
+    `fetch("/_/sync/settings", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: '{"lesson.dailyGoal":${goal}}',
+        }).then((r) => r.ok)`,
+  );
+
+  await visit.goTo("/account");
+  await visit.sees("on which days and for how many minutes you typed");
+  await visit.check(
+    "no day has left the browser",
+    `${kept}.then((n) => n === 0)`,
+  );
+  await writeFile(
+    join(out, `challenge-sync-sentence-${width}.png`),
+    await page.screenshot({ full: true }),
+  );
+  await visit.pressButton("I agree");
+  await visit.check("the days are kept", `${kept}.then((n) => n === 2)`);
+  await visit.check("the sentence is gone", `${sentence} == null`);
+
+  await visit.goTo("/read/3-john/1");
+  const keys = await visit.keys(); // Waits for the text, so the box is there too.
+  await visit.startTyping();
+  await visit.typeKeys(keys);
+  await visit.check("the verse is kept", `${verses}.then((n) => n === 1)`);
+
+  const other = new Visit(
+    await openPage(page.connection, { width, height: 900 }),
+    visit.origin,
+    width,
+    await visit.newToken!(),
+  );
+  let done = false;
+  try {
+    await other.goTo("/robots.txt");
+    await other.page.evaluate(typed([long]));
+    await signIn(other, other.token!);
+    await other.goTo("/account");
+    await other.sees("Signed in as");
+    const same = JSON.stringify({ goal, days: [long, next] });
+    await other.check(
+      "the second browser has the merged days and the goal",
+      `${shown}.then((text) => text === ${JSON.stringify(same)})`,
+    );
+    await other.check("it is not asked", `${sentence} == null`);
+    await other.check("it has the verse", `${verses}.then((n) => n === 1)`);
+    await visit.goTo("/account");
+    await visit.check(
+      "the first browser has the same",
+      `${shown}.then((text) => text === ${JSON.stringify(same)})`,
+    );
+    done = true;
+  } finally {
+    if (!done) await other.page.close();
+  }
+
+  return async () => {
+    try {
+      await page.evaluate("window.confirm = () => true");
+      await visit.pressButton("Delete account");
+      await visit.check(
+        "the account page is left",
+        `location.pathname !== "/account"`,
+      );
+      for (const each of [visit, other]) {
+        await each.check(
+          "the days are gone with the account",
+          `fetch("/_/gutentype/days").then((r) => r.status === 403)`,
+        );
+      }
+    } finally {
+      await other.page.close();
+    }
+  };
+}
+
 export const syncFlows: readonly Flow[] = [
   {
     id: "challenge-sync",
@@ -97,92 +171,17 @@ export const syncFlows: readonly Flow[] = [
     fresh: true,
     signsIn: true,
     run: async (visit, out) => {
-      const { page, width } = visit;
-      await visit.goTo("/robots.txt");
-      const [three, two, one, oneMore] = [
-        await day(page, 3, 31),
-        await day(page, 2, 25),
-        await day(page, 1, 12),
-        await day(page, 1, 22.5),
-      ];
-      await page.evaluate(typed([three, two, one]));
-      await signIn(visit, visit.token!);
-      await visit.check(
-        "the goal is saved with the account's settings",
-        `fetch("/_/sync/settings", {
-          method: "PUT",
-          headers: { "content-type": "application/json" },
-          body: '{"lesson.dailyGoal":${goal}}',
-        }).then((r) => r.ok)`,
-      );
-
-      await visit.goTo("/account");
-      await visit.sees("on which days and for how many minutes you typed");
-      await visit.check(
-        "no day has left the browser",
-        `${kept}.then((n) => n === 0)`,
-      );
-      await writeFile(
-        join(out, `challenge-sync-sentence-${width}.png`),
-        await page.screenshot({ full: true }),
-      );
-      await visit.pressButton("I agree");
-      await visit.check("the days are kept", `${kept}.then((n) => n === 3)`);
-      await visit.check("the sentence is gone", `${sentence} == null`);
-
-      await visit.goTo("/read/3-john/1");
-      await visit.startTyping();
-      await visit.typeKeys(await visit.keys());
-      await visit.check("the verse is kept", `${verses}.then((n) => n === 1)`);
-
-      const other = new Visit(
-        await openPage(page.connection, { width, height: 900 }),
-        visit.origin,
-        width,
-        await visit.newToken!(),
-      );
-      let done = false;
       try {
-        await other.goTo("/robots.txt");
-        await other.page.evaluate(typed([oneMore]));
-        await signIn(other, other.token!);
-        await other.goTo("/account");
-        await other.sees("Signed in as");
-        const same = JSON.stringify({ goal, days: [three, two, oneMore] });
-        await other.check(
-          "the second browser has the merged days and the goal",
-          `${shown}.then((text) => text === ${JSON.stringify(same)})`,
-        );
-        await other.check("it is not asked", `${sentence} == null`);
-        await other.check("it has the verse", `${verses}.then((n) => n === 1)`);
-        await visit.goTo("/account");
-        await visit.check(
-          "the first browser has the same",
-          `${shown}.then((text) => text === ${JSON.stringify(same)})`,
-        );
-        done = true;
-      } finally {
-        if (!done) await other.page.close();
+        return await run(visit, out);
+      } catch (err) {
+        // An account left behind has its days already, and the next width would not be asked.
+        await visit.page
+          .evaluate(
+            `fetch("/_/account", { method: "DELETE" }).then((r) => r.status)`,
+          )
+          .catch(() => {});
+        throw err;
       }
-
-      return async () => {
-        try {
-          await page.evaluate("window.confirm = () => true");
-          await visit.pressButton("Delete account");
-          await visit.check(
-            "the account page is left",
-            `location.pathname !== "/account"`,
-          );
-          for (const each of [visit, other]) {
-            await each.check(
-              "the days are gone with the account",
-              `fetch("/_/gutentype/days").then((r) => r.status === 403)`,
-            );
-          }
-        } finally {
-          await other.page.close();
-        }
-      };
     },
   },
 ];
