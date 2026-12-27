@@ -1,3 +1,4 @@
+import { Changes } from "./changes.ts";
 import { type DayRecord } from "./contract.ts";
 import { isGoal } from "./daily-goal.ts";
 import { isStoredDay } from "./day-records.ts";
@@ -48,6 +49,14 @@ export class DayData {
   cleared = false;
 
   set(day: DayRecord) {
+    const old = this.days.get(day.date);
+    if (
+      old &&
+      old.goal === day.goal &&
+      old.minutes === day.minutes &&
+      old.met === day.met
+    )
+      return;
     this.days.set(day.date, day);
     this.changed.add(day.date);
   }
@@ -125,6 +134,7 @@ function transaction(
 }
 
 class DayStorage {
+  readonly changes = new Changes(dailyDbName);
   readonly #data = new DayData();
   #db?: IDBDatabase;
   #queue = Promise.resolve();
@@ -143,11 +153,17 @@ class DayStorage {
     const result = this.#queue.then(async () => {
       let applied = false;
       let value: T;
+      let notice: string[] | undefined;
+      const wasTemporary = this.temporary;
       const apply = () => {
+        const { goal, owner } = this.#data;
         this.#data.changed.clear();
         this.#data.cleared = false;
         value = change(this.#data);
         applied = true;
+        if (this.#data.cleared || owner !== this.#data.owner) notice = [];
+        else if (goal !== this.#data.goal || this.#data.changed.size)
+          notice = [...this.#data.changed];
       };
       if (!this.temporary) {
         try {
@@ -169,6 +185,8 @@ class DayStorage {
       }
       // A late abort (e.g. quota) already applied the increment to the copy.
       if (!applied) apply();
+      if (notice || wasTemporary !== this.temporary)
+        this.changes.publish(notice ?? [], this.temporary);
       return value!;
     });
     this.#queue = result.then(
