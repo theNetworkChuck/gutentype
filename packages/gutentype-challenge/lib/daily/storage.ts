@@ -44,8 +44,16 @@ function open(factory: IDBFactory): Promise<IDBDatabase> {
   });
 }
 
+type SavedAccount = {
+  owner: string;
+  goal: number | null;
+  days: DayRecord[];
+  offDays: DayRecord[];
+};
+
 /** A page copy survives a failed transaction. Only touched rows are flushed. */
 export class DayData {
+  saved?: SavedAccount;
   owner: string | null = null;
   goal: number | null = null;
   readonly days = new Map<string, DayRecord>();
@@ -97,6 +105,8 @@ function transaction(
   dates: readonly string[] | null,
   mode: IDBTransactionMode,
   apply: () => void,
+  committed?: () => void,
+  timeout = storageTimeout,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction([daysStore, offStore, settingsStore], mode);
@@ -111,10 +121,13 @@ function transaction(
         // Already closed or aborted.
       }
     };
-    const timer = setTimeout(fail, storageTimeout);
+    let applied = false;
+    const timer = setTimeout(fail, timeout);
     tx.onabort = fail;
     tx.oncomplete = () => {
       clearTimeout(timer);
+      // A commit already in progress can win a race with the timeout.
+      if (applied) committed?.();
       resolve();
     };
     const days = tx.objectStore(daysStore);
@@ -124,6 +137,8 @@ function transaction(
     // transaction is active and other tabs cannot interleave their writes.
     const loadDays = readRows(days, dates);
     const loadOff = readRows(off, dates);
+    // The hidden account is only needed for a full session change or reload.
+    const saved = dates == null ? settings.get("savedAccount") : null;
     const owner = settings.get("owner");
     const goal = settings.get("goal");
     goal.onsuccess = () => {
@@ -134,11 +149,18 @@ function transaction(
         loadDays(data.days, current !== data.owner);
         loadOff(data.offDays, current !== data.owner);
         data.owner = current;
+        if (saved) data.saved = saved.result;
         apply();
+        applied = true;
         if (data.cleared) {
           days.clear();
           off.clear();
-          settings.clear();
+          settings.delete("owner");
+          settings.delete("goal");
+        }
+        if (saved && data.saved !== saved.result) {
+          if (data.saved) settings.put(data.saved, "savedAccount");
+          else settings.delete("savedAccount");
         }
         if (data.owner != null && (data.cleared || data.owner !== current))
           settings.put(data.owner, "owner");
@@ -162,8 +184,9 @@ async function clearDurableCopy(factory: IDBFactory, owner: string | null) {
   try {
     db = await open(factory);
     const stored = new DayData();
-    await transaction(db, stored, [], "readwrite", () => {
+    await transaction(db, stored, null, "readwrite", () => {
       if (stored.owner === owner) stored.clear();
+      if (stored.saved?.owner === owner) stored.saved = undefined;
     });
     return stored.cleared;
   } catch {
@@ -174,15 +197,76 @@ async function clearDurableCopy(factory: IDBFactory, owner: string | null) {
   }
 }
 
+type Write = (data: DayData) => void;
+
 class DayStorage {
   readonly changes = new Changes(dailyDbName);
-  readonly #data = new DayData();
+  #data = new DayData();
   #db?: IDBDatabase;
   #queue = Promise.resolve();
+  // Undefined means the initial open failed before we could see the owner.
+  readonly #pending = new Map<Write, string | null | undefined>();
+  #loaded = false;
+  #recovering = false;
   temporary: boolean;
 
   constructor(private readonly factory: IDBFactory | null) {
     this.temporary = !factory;
+  }
+
+  // Retry outside the page queue. Typing keeps updating the page copy even
+  // while a different tab still holds the transaction lock.
+  #scheduleRecovery(delay = 200) {
+    const factory = this.factory;
+    if (!factory || this.#recovering) return;
+    this.#recovering = true;
+    const timer = setTimeout(() => void this.#recover(factory, delay), delay);
+    timer.unref?.();
+  }
+
+  async #recover(factory: IDBFactory, delay: number) {
+    let db: IDBDatabase | undefined;
+    try {
+      db = await open(factory);
+      const stored = new DayData();
+      let batch: Write[] = [];
+      await transaction(
+        db,
+        stored,
+        null,
+        "readwrite",
+        () => {
+          // Apply only unsaved operations to the latest disk rows. In
+          // particular, never add the page's entire total to an existing day.
+          batch = [...this.#pending.keys()];
+          for (const write of batch) {
+            // A delayed guest transition must not displace a newer login.
+            const expected = this.#pending.get(write);
+            if (expected === undefined || expected === stored.owner)
+              write(stored);
+          }
+        },
+        () => {
+          for (const write of batch) this.#pending.delete(write);
+        },
+        8000,
+      );
+      // More typing may have arrived between the read and the commit.
+      if (!this.#pending.size) {
+        this.#data = stored;
+        this.#loaded = true;
+        this.temporary = false;
+        this.changes.publish([], false);
+      }
+      delay = 0;
+    } catch {
+      // Keep the page copy and pending operations until a confirmed commit.
+      delay = Math.min(delay * 2 || 200, 15000);
+    } finally {
+      db?.close();
+      this.#recovering = false;
+      if (this.temporary) this.#scheduleRecovery(delay);
+    }
   }
 
   /** Serialize the page copy too, including the transition to memory. */
@@ -198,13 +282,19 @@ class DayStorage {
       let previousOwner: string | null = null;
       const wasTemporary = this.temporary;
       const apply = () => {
-        const { goal, owner } = this.#data;
+        const { goal, owner, saved } = this.#data;
+        if (!this.temporary) this.#loaded = true;
         previousOwner = owner;
         this.#data.changed.clear();
         this.#data.cleared = false;
         value = change(this.#data);
         applied = true;
-        if (this.#data.cleared || owner !== this.#data.owner) notice = [];
+        if (
+          this.#data.cleared ||
+          owner !== this.#data.owner ||
+          saved !== this.#data.saved
+        )
+          notice = [];
         else if (goal !== this.#data.goal || this.#data.changed.size)
           notice = [...this.#data.changed];
       };
@@ -219,7 +309,9 @@ class DayStorage {
             this.#db = db;
             dates = null; // Warm the fallback once, then read just the affected rows.
           }
-          await transaction(this.#db, this.#data, dates, mode, apply);
+          await transaction(this.#db, this.#data, dates, mode, apply, () => {
+            this.#pending.delete(change);
+          });
         } catch {
           this.temporary = true;
           this.#db?.close();
@@ -228,11 +320,21 @@ class DayStorage {
       }
       // A late abort (e.g. quota) already applied the increment to the copy.
       if (!applied) apply();
+      if (this.temporary && this.factory) {
+        if (mode === "readwrite")
+          this.#pending.set(change, this.#loaded ? previousOwner : undefined);
+        this.#scheduleRecovery();
+      }
       const erased =
         this.temporary &&
         this.#data.cleared &&
+        this.#data.saved?.owner !== previousOwner &&
         this.factory &&
         (await clearDurableCopy(this.factory, previousOwner));
+      // If a switch already erased its predecessor, the bind now expects
+      // an empty guest slot. Never replay the erase against a later login.
+      if (erased && this.#data.owner != null && this.#pending.has(change))
+        this.#pending.set(change, null);
       if (notice || wasTemporary !== this.temporary)
         this.changes.publish(notice ?? [], this.temporary && !erased);
       return value!;
