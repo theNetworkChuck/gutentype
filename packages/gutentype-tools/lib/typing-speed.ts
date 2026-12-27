@@ -161,14 +161,33 @@ export function keyCosts(trace: readonly TraceEvent[]): KeyCost[] {
   });
 }
 
-/** The text being typed now: the one line of text beside the hidden input that takes the keys. */
-export const currentText = `(() => {
+/** The one line of text beside the hidden input that takes the keys. */
+const currentLine = `(() => {
   for (let e = document.querySelector("textarea"); e != null; e = e.parentElement) {
     const line = e.querySelector('div[dir]');
-    if (line != null) return line.textContent;
+    if (line != null) return line;
   }
   return null;
 })()`;
+
+/** The text being typed now. */
+export const currentText = `(${currentLine}?.textContent ?? null)`;
+
+/** Whether the text being typed has this many letters typed, every one of them right the first time. */
+const allRight = (letters: number) => `(() => {
+  const line = ${currentLine};
+  if (line == null || line.querySelector('span[style*="--textinput--miss__color"]') != null) return false;
+  const hits = [...line.querySelectorAll('span[style*="--textinput--hit__color"]')];
+  return hits.reduce((sum, { textContent }) => sum + [...textContent].length, 0) === ${letters};
+})()`;
+
+/** Keeps what the next key types into the page, for `caughtKey` to read. */
+const catchKey = `document.addEventListener(
+  "input",
+  ({ data }) => { globalThis.gutentypeCaughtKey = data; },
+  { capture: true, once: true },
+)`;
+const caughtKey = "globalThis.gutentypeCaughtKey";
 
 const isFocused = `document.activeElement?.tagName === "TEXTAREA"`;
 
@@ -182,39 +201,47 @@ async function startTyping(page: Page, url: string): Promise<void> {
 
 /**
  * Types the given number of keys, a lesson or a verse after another. Throws when the page took one of them for a wrong
- * one: it is asked before the last key of each text, which leaves the screen with that key.
+ * one. The last key of a text takes it off the screen, and any miss with it. So before that key every letter must have
+ * been typed right, and the key itself must reach the page as the one that was pressed.
  */
 export async function typeTexts(
   page: Pick<Page, "until" | "evaluate" | "press">,
   count: number,
   everyMs = keyEveryMs,
 ): Promise<void> {
-  const checkMisses = async () => {
-    const misses = await page.evaluate<number>(
-      `document.querySelectorAll('span[style*="--textinput--miss__color"]').length`,
-    );
-    if (misses > 0) {
+  const check = async (expression: string) => {
+    if (!(await page.evaluate<boolean>(expression))) {
       throw new Error("The script typed a wrong key");
     }
   };
   let typed = 0;
   let text = "";
+  let letters = 0;
   while (typed < count) {
     text = await page.until<string>(
       `(${currentText}) !== ${JSON.stringify(text)} && ${currentText}`,
     );
     const keys = keysFor(text).slice(0, count - typed);
+    letters = keys.length;
     for (const [index, key] of keys.entries()) {
-      if (index === keys.length - 1) {
-        await checkMisses();
+      const isLast = index === keys.length - 1;
+      if (isLast) {
+        await check(allRight(index));
+        await page.evaluate(catchKey);
       }
       const started = Date.now();
       await page.press(key, keyHeldMs);
       typed += 1;
       await delay(Math.max(0, everyMs - (Date.now() - started)));
+      if (isLast) {
+        await check(`${caughtKey} === ${JSON.stringify(key)}`);
+      }
     }
   }
-  await checkMisses();
+  // The text is still there when the keys ran out inside it, or when the page did not take the last one.
+  await check(
+    `${currentText} !== ${JSON.stringify(text)} || ${allRight(letters)}`,
+  );
 }
 
 /** Types the given number of keys and returns what each one cost. */
@@ -353,18 +380,17 @@ export async function saveAndCompare(
   return verdicts;
 }
 
-/** The value, if it has every number a comparison needs. */
+/** The value, if every run in it has the numbers a comparison needs, and every page has a run. */
 function asReport(value: any): Report {
   const isTime = (ms: unknown) => Number.isFinite(ms) && (ms as number) > 0;
-  const isGood = pages.every((page) => {
-    const runs: any[] = Array.isArray(value?.runs)
-      ? value.runs.filter((run: any) => run?.page === page)
-      : [];
-    return (
-      runs.length > 0 &&
-      runs.every(({ cpu }) => isTime(cpu?.median) && isTime(cpu?.p95))
-    );
-  });
+  const isRun = (run: any) =>
+    typeof run?.page === "string" &&
+    isTime(run.cpu?.median) &&
+    isTime(run.cpu?.p95);
+  const runs: any[] = Array.isArray(value?.runs) ? value.runs : [];
+  const isGood =
+    runs.every(isRun) &&
+    pages.every((page) => runs.some((run) => run.page === page));
   if (!isGood) {
     throw new Error("The baseline is not a report of this script");
   }

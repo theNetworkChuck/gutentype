@@ -57,9 +57,9 @@ function readThemePrefs(ctx: Context): ThemePrefs {
 
 /** A string in quotes, which may hold commas; one that is never closed goes on to the end. */
 const quoted = /"(?:\\.?|[^"\\])*(?:"|$)/g;
-/** Plain `text/html`, with no weight or with one above 0. */
+/** Plain `text/html`, with no weight or with one above 0: up to 1, with three decimals at most (RFC 9110, 12.4.2). */
 const plainHtml =
-  /^\s*text\/html\s*(;\s*q\s*=\s*(?!0*(\.0*)?\s*$)\d[\d.]*\s*)?$/i;
+  /^\s*text\/html\s*(;\s*q\s*=\s*(0\.(?!0+\s*$)\d{1,3}|1(\.0{0,3})?)\s*)?$/i;
 
 /** Whether the caller names the page we have as something it takes. */
 function acceptsHtml(ctx: Context): boolean {
