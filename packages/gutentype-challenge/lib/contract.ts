@@ -16,8 +16,8 @@ import { type Frame } from "@gutentype/ink";
  * active one. No page keeps arithmetic of its own (ISC-99).
  *
  * The package imports nothing from `@gutentype/read`, because Read imports it. The server and the share card's drawing
- * import `@gutentype/challenge/lib/copy.ts` and `@gutentype/challenge/lib/bible-count.ts` directly: neither pulls in
- * React or a stylesheet. Tests import `@gutentype/challenge/lib/fixtures.ts`: `newPersonRows()` and `fortyDaysRows()`.
+ * import `@gutentype/challenge/lib/copy.ts` and `@gutentype/challenge/lib/bible-count.ts` directly: neither pulls in a
+ * stylesheet. Tests import `@gutentype/challenge/lib/fixtures.ts`: `newPersonRows()` and `fortyDaysRows()`.
  *
  * Ink classes the parts draw with (`gutentype-ink/lib/styles/challenge.less`): `gt-bible` (counter), `gt-go` (Continue),
  * `gt-shelf` and `gt-spine` (shelves), `gt-bybook` (list), `gt-spine-key` (the legend's empty spine).
@@ -42,9 +42,17 @@ export type VerseTally = {
   readonly total: number;
 };
 
+export type ChapterCount = VerseTally & {
+  /** From 1. */
+  readonly chapter: number;
+  readonly mark: BookMark;
+};
+
 export type BookCount = VerseTally & {
   readonly book: BookInfo;
   readonly mark: BookMark;
+  /** In order; they sum to the book. */
+  readonly chapters: readonly ChapterCount[];
   readonly chaptersDone: number;
   readonly chaptersTotal: number;
 };
