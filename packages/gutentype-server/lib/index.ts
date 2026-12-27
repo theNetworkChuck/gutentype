@@ -5,6 +5,7 @@ import { pageRoutes } from "./pages.tsx";
 export * from "./confirm.tsx";
 export * from "./counter.ts";
 export * from "./gate.ts";
+export * from "./mail.ts";
 export * from "./privacy.ts";
 export * from "./purge.ts";
 export * from "./read.ts";

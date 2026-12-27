@@ -2,10 +2,15 @@ import { type Context, type Middleware } from "@fastr/core";
 import { ForbiddenError } from "@fastr/errors";
 import { expectJson, type JsonBodyState } from "@fastr/middleware-body";
 import { type RouteOptions, type RouterState } from "@fastr/middleware-router";
-import { populationPath } from "@gutentype/content";
+import {
+  populationPath,
+  type SignInDoors,
+  signInDoorsPath,
+} from "@gutentype/content";
 import { type User } from "@keybr/database";
 import { Logger } from "@keybr/logger";
 import { bumpCounter, lessonPopulation } from "./counter.ts";
+import { canSendMail } from "./mail.ts";
 import {
   loadReadProgress,
   parsePackId,
@@ -76,6 +81,12 @@ const population: Middleware<RouterState> = async (ctx) => {
   }
 };
 
+/** `GET /_/gutentype/sign-in`: whether the account page draws the email door (ISC-124). The same for every visitor. */
+const signInDoors: Middleware<RouterState> = async (ctx) => {
+  ctx.response.body = { email: canSendMail() } satisfies SignInDoors;
+  ctx.response.headers.set("Cache-Control", "no-store");
+};
+
 const countEmpty: Middleware<RouterState> = async (ctx) => {
   ctx.response.status = 204;
   ctx.response.headers.set("Cache-Control", "no-store");
@@ -94,6 +105,7 @@ export function apiRoutes(): RouteOptions[] {
       ],
     },
     { path: populationPath, method: "GET", middleware: population as any },
+    { path: signInDoorsPath, method: "GET", middleware: signInDoors as any },
     { path: "/_/count/{name}", method: "POST", middleware: count as any },
     { path: "/_/count", method: "POST", middleware: countEmpty as any },
     { path: "/_/count/", method: "POST", middleware: countEmpty as any },
