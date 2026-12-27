@@ -5,9 +5,10 @@
  * browser is refused, and so is one that did not come from the page (ISC-78, in signin-link.test.ts).
  */
 import { deepEqual, equal, match, notEqual } from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { type HttpResponse } from "@fastr/client";
 import { Application } from "@fastr/core";
 import { createLoginToken } from "@gutentype/server";
@@ -315,4 +316,46 @@ test("a proof that is cut short, changed or not a proof at all is refused, never
     equal(status, 403, bad);
   }
   signedIn(await press(page));
+});
+
+/** Holds the lock on this session's file, as a save that is under way in another worker does. */
+async function lockSession(session: string) {
+  const file = context
+    .get(DataDir)
+    .dataPath("sessions", session.slice(0, 2), `${session.slice(2)}.lock`);
+  await writeFile(file, "");
+  return () => rm(file);
+}
+
+test("a press that finds the session locked waits for it and signs in", async () => {
+  const page = await open(await createLoginToken("reader@example.com"));
+  const unlock = await lockSession(page.session);
+  const answers = [press(page), press(page)];
+  await delay(500);
+  await unlock();
+  for (const answer of await Promise.all(answers)) signedIn(answer);
+  equal(await who(page.session), "reader@example.com");
+});
+
+test("a session already signed in needs no lock: a later press goes on to the account", async () => {
+  const page = await open(await createLoginToken("reader@example.com"));
+  signedIn(await press(page));
+  const unlock = await lockSession(page.session);
+  try {
+    signedIn(await press(page));
+  } finally {
+    await unlock();
+  }
+});
+
+test("a lock that never opens ends in plain words, not in a 500", async () => {
+  const page = await open(await createLoginToken("reader@example.com"));
+  const unlock = await lockSession(page.session);
+  try {
+    const answer = await press(page);
+    equal(answer.status, 503);
+    match(await answer.body.text(), /could not be finished/);
+  } finally {
+    await unlock();
+  }
 });
