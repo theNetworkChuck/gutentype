@@ -105,6 +105,8 @@ function transaction(
   dates: readonly string[] | null,
   mode: IDBTransactionMode,
   apply: () => void,
+  committed?: () => void,
+  timeout = storageTimeout,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const tx = db.transaction([daysStore, offStore, settingsStore], mode);
@@ -119,10 +121,13 @@ function transaction(
         // Already closed or aborted.
       }
     };
-    const timer = setTimeout(fail, storageTimeout);
+    let applied = false;
+    const timer = setTimeout(fail, timeout);
     tx.onabort = fail;
     tx.oncomplete = () => {
       clearTimeout(timer);
+      // A commit already in progress can win a race with the timeout.
+      if (applied) committed?.();
       resolve();
     };
     const days = tx.objectStore(daysStore);
@@ -146,6 +151,7 @@ function transaction(
         data.owner = current;
         if (saved) data.saved = saved.result;
         apply();
+        applied = true;
         if (data.cleared) {
           days.clear();
           off.clear();
@@ -191,15 +197,68 @@ async function clearDurableCopy(factory: IDBFactory, owner: string | null) {
   }
 }
 
+type Write = (data: DayData) => void;
+
 class DayStorage {
   readonly changes = new Changes(dailyDbName);
-  readonly #data = new DayData();
+  #data = new DayData();
   #db?: IDBDatabase;
   #queue = Promise.resolve();
+  readonly #pending = new Set<Write>();
+  #recovering = false;
   temporary: boolean;
 
   constructor(private readonly factory: IDBFactory | null) {
     this.temporary = !factory;
+  }
+
+  // Retry outside the page queue. Typing keeps updating the page copy even
+  // while a different tab still holds the transaction lock.
+  #scheduleRecovery(delay = 200) {
+    const factory = this.factory;
+    if (!factory || this.#recovering) return;
+    this.#recovering = true;
+    const timer = setTimeout(() => void this.#recover(factory, delay), delay);
+    timer.unref?.();
+  }
+
+  async #recover(factory: IDBFactory, delay: number) {
+    let db: IDBDatabase | undefined;
+    try {
+      db = await open(factory);
+      const stored = new DayData();
+      let batch: Write[] = [];
+      await transaction(
+        db,
+        stored,
+        null,
+        "readwrite",
+        () => {
+          // Apply only unsaved operations to the latest disk rows. In
+          // particular, never add the page's entire total to an existing day.
+          batch = [...this.#pending];
+          for (const write of batch) write(stored);
+        },
+        () => {
+          for (const write of batch) this.#pending.delete(write);
+        },
+        8000,
+      );
+      // More typing may have arrived between the read and the commit.
+      if (!this.#pending.size) {
+        this.#data = stored;
+        this.temporary = false;
+        this.changes.publish([], false);
+      }
+      delay = 0;
+    } catch {
+      // Keep the page copy and pending operations until a confirmed commit.
+      delay = Math.min(delay * 2 || 200, 15000);
+    } finally {
+      db?.close();
+      this.#recovering = false;
+      if (this.temporary) this.#scheduleRecovery(delay);
+    }
   }
 
   /** Serialize the page copy too, including the transition to memory. */
@@ -241,7 +300,9 @@ class DayStorage {
             this.#db = db;
             dates = null; // Warm the fallback once, then read just the affected rows.
           }
-          await transaction(this.#db, this.#data, dates, mode, apply);
+          await transaction(this.#db, this.#data, dates, mode, apply, () => {
+            this.#pending.delete(change);
+          });
         } catch {
           this.temporary = true;
           this.#db?.close();
@@ -250,6 +311,10 @@ class DayStorage {
       }
       // A late abort (e.g. quota) already applied the increment to the copy.
       if (!applied) apply();
+      if (this.temporary && this.factory) {
+        if (mode === "readwrite") this.#pending.add(change);
+        this.#scheduleRecovery();
+      }
       const erased =
         this.temporary &&
         this.#data.cleared &&

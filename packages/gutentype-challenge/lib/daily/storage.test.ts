@@ -22,6 +22,9 @@ for (const name of [
     const { days, temporary } = await store.read();
     equal(temporary, true);
     deepStrictEqual(days, [{ date: today, minutes: 12, goal: 10, met: true }]);
+    t.mock.restoreAll();
+    await awaitRecovery(store);
+    deepStrictEqual(await rawDays(factory), days);
   });
 }
 
@@ -37,6 +40,9 @@ test(
     const state = await store.read();
     equal(state.temporary, true);
     equal(state.days[0].minutes, 1);
+    t.mock.restoreAll();
+    await awaitRecovery(store);
+    deepStrictEqual(await rawDays(factory), state.days);
   },
 );
 
@@ -59,6 +65,9 @@ test("a failed write keeps earlier days and applies the increment once", async (
     { date: "2027-01-01", minutes: 12, goal: 10, met: true },
     { date: today, minutes: 10, goal: 10, met: true },
   ]);
+  t.mock.restoreAll();
+  await awaitRecovery(store);
+  deepStrictEqual(await rawDays(factory), days);
 });
 
 test(
@@ -77,6 +86,9 @@ test(
     const state = await store.read();
     equal(state.temporary, true);
     equal(state.days[0].minutes, 11);
+    t.mock.restoreAll();
+    await awaitRecovery(store);
+    deepStrictEqual((await store.read()).days, state.days);
   },
 );
 
@@ -102,6 +114,11 @@ for (const kind of ["missing", "refused"]) {
     deepStrictEqual(await learn.read(), expected);
     await read.clear();
     equal((await learn.read()).days.length, 0);
+    if (factory) {
+      t.mock.restoreAll();
+      await awaitRecovery(learn);
+      deepStrictEqual(await rawDays(factory), []);
+    }
   });
 }
 
@@ -279,6 +296,8 @@ test("signing out after a failed write removes the account's last durable copy",
   equal((await rawDays(factory)).length, 1);
   await store.signOut();
   deepStrictEqual(await rawDays(factory), []);
+  await awaitRecovery(store);
+  deepStrictEqual(await rawDays(factory), []);
 });
 
 for (const kind of ["IndexedDB", "memory"]) {
@@ -385,4 +404,109 @@ test("a failed transition to guest leaves the saved account on disk", async (t) 
   equal(guest.temporary, true);
   deepStrictEqual(guest.days, []);
   deepStrictEqual(await rawDays(factory), initial);
+  t.mock.restoreAll();
+  await awaitRecovery(store);
+  deepStrictEqual((await store.setOwner("first")).days, initial);
+});
+
+// No user gesture or extra read should be needed to flush the page copy.
+async function awaitRecovery(store: IdbDays) {
+  const ready = Promise.withResolvers<void>();
+  const stop = store.subscribe(async () => {
+    if (!(await store.read()).temporary) ready.resolve();
+  });
+  const timer = setTimeout(
+    () => ready.reject(new Error("No durable state notice")),
+    2500,
+  );
+  try {
+    await ready.promise;
+  } finally {
+    clearTimeout(timer);
+    stop();
+  }
+}
+
+test("a transaction stall recovers in the background and persists each increment once", async (t) => {
+  const factory = new IDBFactory();
+  const store = new IdbDays(factory, () => today);
+  await store.setGoal(15);
+  await store.add(10 * minute);
+  const stall = t.mock.method(IDBDatabase.prototype, "transaction", () => ({
+    objectStore: () => ({ get: () => ({}), getAll: () => ({}) }),
+    abort: () => {},
+  }));
+  await store.add(3 * minute);
+  const temporary = await store.read();
+  equal(temporary.temporary, true);
+  equal(temporary.days[0].minutes, 13);
+  await store.add(2 * minute);
+  equal((await store.read()).days[0].minutes, 15);
+  stall.mock.restore();
+  await awaitRecovery(store);
+  const win = { date: today, goal: 15, minutes: 15, met: true };
+  deepStrictEqual(await rawDays(factory), [win]);
+  equal((await store.read()).temporary, false);
+  await store.add(minute);
+  deepStrictEqual(await rawDays(factory), [{ ...win, minutes: 16 }]);
+});
+
+test("a cold open recovers the saved goal and adds to minutes it could not read", async (t) => {
+  const factory = new IDBFactory();
+  const original = new IdbDays(factory, () => today);
+  await original.setGoal(15);
+  await original.add(10 * minute);
+  const cold = { open: factory.open.bind(factory) } as IDBFactory;
+  const stall = t.mock.method(cold, "open", () => ({}));
+  const store = new IdbDays(cold, () => today);
+  await store.add(5 * minute);
+  equal((await store.read()).temporary, true);
+  stall.mock.restore();
+  await awaitRecovery(store);
+  deepStrictEqual(await rawDays(factory), [
+    { date: today, goal: 15, minutes: 15, met: true },
+  ]);
+  equal((await store.read()).goal, 15);
+});
+
+test("recovery keeps a second tab's increment and never repeats a failed write", async (t) => {
+  const factory = new IDBFactory();
+  const store = new IdbDays(factory, () => today);
+  await store.setGoal(20);
+  await store.add(10 * minute);
+  const full = t.mock.method(IDBObjectStore.prototype, "put", () => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  await store.add(3 * minute);
+  await store.add(2 * minute);
+  full.mock.restore();
+  await rawDays(factory, [{ date: today, minutes: 12, goal: 20, met: false }]);
+  await awaitRecovery(store);
+  deepStrictEqual(await rawDays(factory), [
+    { date: today, minutes: 17, goal: 20, met: false },
+  ]);
+  equal((await store.read()).days[0].minutes, 17);
+});
+
+test("recovering a stale tab cannot credit a different account", async (t) => {
+  const factory = new IDBFactory();
+  const first = new IdbDays(factory, () => today);
+  await first.setOwner("first", 15);
+  await first.add(10 * minute);
+  const full = t.mock.method(IDBObjectStore.prototype, "put", () => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  await first.add(5 * minute);
+  full.mock.restore();
+  const second = new IdbDays(
+    { open: factory.open.bind(factory) } as IDBFactory,
+    () => today,
+  );
+  await second.setOwner("second", 10);
+  await second.add(minute);
+  await awaitRecovery(first);
+  deepStrictEqual((await first.read()).days, []);
+  deepStrictEqual((await second.read()).days, [
+    { date: today, minutes: 1, goal: 10, met: false },
+  ]);
 });
