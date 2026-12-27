@@ -1,0 +1,88 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { equal } from "rich-assert";
+
+/*
+ * The check scripts that search the tree must fail on what they claim to catch. Each case is planted in a scratch
+ * repository. The keys are made here, so that no tracked file holds one.
+ */
+
+const scripts = join(import.meta.dirname, "../scripts");
+// A git hook sets GIT_DIR and more, which would point git at the real repository.
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+);
+
+/** The exit code of a check in a repository that holds these files. */
+async function check(
+  script: string,
+  files: Readonly<Record<string, string>>,
+): Promise<number | null> {
+  const root = await mkdtemp(join(tmpdir(), "gt-check-"));
+  try {
+    execFileSync("git", ["init", "-q", root], { env });
+    for (const [name, text] of Object.entries(files)) {
+      await mkdir(dirname(join(root, name)), { recursive: true });
+      await writeFile(join(root, name), text);
+    }
+    execFileSync("git", ["-C", root, "add", "."], { env });
+    return spawnSync("bash", [join(scripts, script), root], { env }).status;
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+const hex = "0a1b2c3d".repeat(4);
+const oldKey = `key-${hex}`;
+const newKey = `${hex}-0a1b2c3d-4e5f6a7b`;
+
+for (const [name, text] of [
+  ["an old key alone", oldKey],
+  ["an old key in quotes", `const key = "${oldKey}";\n`],
+  ["an old key after a colon", `api:${oldKey}@host\n`],
+  ["a new key alone", newKey],
+  ["a new key in quotes", `const key = '${newKey}';\n`],
+  ["a new key at the end of a line", `the key is ${newKey}\nmore\n`],
+  ["a value in a settings file", "APP=1\nMAIL_KEY=x\n"],
+  ["an exported value", "export MAIL_KEY='x'\n"],
+]) {
+  test(`mail-key-check fails on ${name}`, async () => {
+    equal(await check("mail-key-check.sh", { "a/file.txt": text }), 1);
+  });
+}
+
+test("mail-key-check passes on a tree with no key", async () => {
+  const text = `MAIL_KEY=\n# MAIL_KEY= goes here\n${hex}\nkey-${hex}0\nx${newKey}\n`;
+  equal(await check("mail-key-check.sh", { "a/file.txt": text }), 0);
+});
+
+const controller = "packages/server/lib/app/auth/controller.ts";
+const call = "await mailer.sendMail(gt.signInMessage({ email }));\n";
+
+test("one-mail-check passes on the one call", async () => {
+  equal(await check("one-mail-check.sh", { [controller]: call }), 0);
+});
+
+for (const [name, files] of Object.entries({
+  "no call": { [controller]: "\n" },
+  "a second call": { [controller]: call + call },
+  "a call elsewhere": {
+    [controller]: call,
+    "packages/server/lib/other.ts": "x.sendMail(message);\n",
+  },
+  "another holder of the mailer": {
+    [controller]: call,
+    "packages/server/lib/other.ts": "container.get(Mailer);\n",
+  },
+  "another file that names the mail service": {
+    [controller]: call,
+    "packages/server/lib/other.ts": 'fetch("https://api.mailgun.net/v3");\n',
+  },
+})) {
+  test(`one-mail-check fails on ${name}`, async () => {
+    equal(await check("one-mail-check.sh", files), 1);
+  });
+}
