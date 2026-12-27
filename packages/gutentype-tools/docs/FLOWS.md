@@ -534,3 +534,19 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Tell the wrong key, cursor, upcoming, typed and corrected letters apart without hue.
 - **Proof:** The wrong key has a double box. The ordinary cursor is filled, the correction has one line and the captured words differ in brightness.
 - **Capture:** `typing-line-gray-1440.png`, `typing-line-gray-390.png`
+
+### profile-bible
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in the nav, with 67 verses typed.
+- **A person can:** See how much of the whole Bible is typed, by testament and by book, and show the books not started yet.
+- **Proof:** 67 of 31,086; the started books are John, half-marked, and 3 John, ticked; Show all lists 66 books in Bible order whose verses sum to the testaments and to the whole.
+- **Capture:** `profile-bible-1440.png`, `profile-bible-390.png`
+
+### profile-bible-new (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in a browser that has never typed.
+- **A person can:** See the whole Bible still to type.
+- **Proof:** 0 of 31,086, and no book started in either testament.
+- **Capture:** `profile-bible-new-1440.png`, `profile-bible-new-390.png`
