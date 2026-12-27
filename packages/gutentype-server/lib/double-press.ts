@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Context } from "@fastr/core";
 import {
@@ -42,6 +42,13 @@ async function pageProof(
   return createHmac("sha256", await hashSalt(dataDir))
     .update(`sign-in-page:${sessionId}:${token}`)
     .digest("hex");
+}
+
+/** Compares a proof from a request with ours in a time that does not tell how much of it was right. */
+function same(given: string, ours: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(ours);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** Says whose link the page was opened for. Once the link is used, nothing on the server does. */
@@ -102,7 +109,7 @@ export async function pressSignIn(
   const { id } = session;
   const dataDir = ctx.container.get(DataDir);
   const [page = "", owner = ""] = proof?.split(".") ?? [];
-  const ownPage = id != null && page === (await pageProof(dataDir, id, token));
+  const ownPage = id != null && same(page, await pageProof(dataDir, id, token));
   const user = await consumeLoginToken(token);
   if (user != null) {
     if (!ownPage) {
@@ -114,7 +121,7 @@ export async function pressSignIn(
   }
   if (ownPage) {
     const userId = await signedInByOtherPress(ctx, async (email) => {
-      return owner === (await ownerProof(dataDir, id, token, email));
+      return same(owner, await ownerProof(dataDir, id, token, email));
     });
     if (userId != null) {
       signIn(session, userId);

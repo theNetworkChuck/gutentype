@@ -295,3 +295,24 @@ for (const [name, kill] of Object.entries({
     equal(await who(page.session), "user1@keybr.com");
   });
 }
+
+test("a proof that is cut short, changed or not a proof at all is refused, never an error", async () => {
+  const page = await open(await createLoginToken("reader@example.com"));
+  signedIn(await press(page));
+  const [path, proof] = page.action.split("?page=");
+  const [first, second] = proof.split(".");
+  for (const bad of [
+    "",
+    ".",
+    first.slice(1),
+    `${first}.`,
+    `${first}.${second.slice(1)}`,
+    `${second}.${first}`,
+    `${first}.${"0".repeat(64)}`,
+    "%C3%A9".repeat(64),
+  ]) {
+    const { status } = await press({ ...page, action: `${path}?page=${bad}` });
+    equal(status, 403, bad);
+  }
+  signedIn(await press(page));
+});
