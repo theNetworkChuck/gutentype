@@ -1,5 +1,5 @@
 import { type DailyState, type DayRecord, type LocalDays } from "./contract.ts";
-import { defaultGoal, isGoal, updateDay } from "./daily-goal.ts";
+import { isGoal, updateDay } from "./daily-goal.ts";
 import { isLocalDate, localDate } from "./dates.ts";
 import { isStoredDay, mergeDayRecords } from "./day-records.ts";
 
@@ -50,15 +50,15 @@ function transaction<T>(
   });
 }
 
-function goalOrDefault(value: unknown): number {
-  return isGoal(value) ? value : defaultGoal;
+function knownGoal(value: unknown): number | null {
+  return isGoal(value) ? value : null;
 }
 
 /** One browser, one row per date. No result history, verse data or network access. */
 export class IdbDays implements LocalDays {
   #connection?: Promise<IDBDatabase | null>;
-  #memory: Pick<DailyState, "goal" | "days"> & { goal: number } = {
-    goal: defaultGoal,
+  #memory: Pick<DailyState, "goal" | "days"> = {
+    goal: null,
     days: [],
   };
 
@@ -116,7 +116,7 @@ export class IdbDays implements LocalDays {
     return {
       owner: null,
       temporary: false,
-      goal: goalOrDefault(setting.result),
+      goal: knownGoal(setting.result),
       days: records.result.filter(isStoredDay),
     };
   }
@@ -149,7 +149,7 @@ export class IdbDays implements LocalDays {
       const next = updateDay(
         days.find((d) => d.date === date),
         date,
-        goal,
+        goal ?? 0,
         elapsedMs,
       );
       this.#memory = {
@@ -170,9 +170,9 @@ export class IdbDays implements LocalDays {
       const setting = settings.get("goal");
       const record = days.get(date);
       record.onsuccess = () => {
-        const goal = newGoal ?? goalOrDefault(setting.result);
+        const goal = newGoal ?? knownGoal(setting.result);
         const previous = isStoredDay(record.result) ? record.result : undefined;
-        next = updateDay(previous, date, goal, elapsedMs);
+        next = updateDay(previous, date, goal ?? 0, elapsedMs);
         if (newGoal !== undefined) settings.put(goal, "goal");
         if (next) days.put(next);
       };
@@ -193,8 +193,10 @@ export class IdbDays implements LocalDays {
     const date = this.today();
     // The bar uses the active goal today. Commit the same result before
     // tomorrow's streak depends on the stored flag alone.
-    const recheck = (day: DayRecord, goal: number) =>
-      day.date === date ? (updateDay(day, date, goal, 0) ?? day) : day;
+    const recheck = (day: DayRecord, goal: number | null) =>
+      goal != null && day.date === date
+        ? (updateDay(day, date, goal, 0) ?? day)
+        : day;
     const db = await this.#db();
     if (!db) {
       const { days, goal } = this.#memory;
@@ -213,7 +215,7 @@ export class IdbDays implements LocalDays {
           const merged = isStoredDay(have)
             ? mergeDayRecords([have], [row])[0]
             : row;
-          days.put(recheck(merged, goalOrDefault(setting.result)));
+          days.put(recheck(merged, knownGoal(setting.result)));
         };
       }
     });
@@ -222,7 +224,7 @@ export class IdbDays implements LocalDays {
   async clear(): Promise<void> {
     const db = await this.#db();
     if (!db) {
-      this.#memory = { goal: defaultGoal, days: [] };
+      this.#memory = { goal: null, days: [] };
       return;
     }
     await transaction(db, "readwrite", (days, settings) => {
