@@ -271,7 +271,7 @@ test("ISC-126: /privacy says what opening a sign-in link stores, and for how lon
   const text = (await page("/privacy")).$("[data-gt=page]").text();
   match(text, /Opening a sign-in link that still works starts a session/);
   match(text, /adds nothing to it about the link or you/);
-  match(text, /stops working after 14 days.* not on a timer/);
+  match(text, /stops working after 14 days.* by a daily clean-up/);
 });
 
 test("ISC-130:/privacy says where a Google picture loads from and when unused links go", async () => {

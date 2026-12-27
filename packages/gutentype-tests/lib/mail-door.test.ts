@@ -19,7 +19,13 @@ import {
   takeDailyMail,
 } from "@gutentype/server";
 import { UserLoginRequest } from "@keybr/database";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+} from "@testing-library/react";
 import { Model } from "objection";
 import { createElement } from "react";
 import {
@@ -64,10 +70,13 @@ const sentToday = async () =>
 
 /** The account page past the birth year and the consent, asking this server. */
 async function openDoors() {
+  const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
   const service: AccountService = {
     emailDoor: async () => {
       const response = await app().GET(signInDoorsPath).send();
-      return (await response.body.json<{ email: boolean }>()).email;
+      const { email } = await response.body.json<{ email: boolean }>();
+      setTimeout(answer); // Once the page has it.
+      return email;
     },
     registerEmail: async (body) => {
       const response = await app()
@@ -92,8 +101,7 @@ async function openDoors() {
       children: createElement(AccountView, { service }),
     }),
   );
-  // The page asks the server while the person types a birth year.
-  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
+  await act(() => answered); // The page asks the server while the person types a birth year.
   fireEvent.change(r.getByRole("textbox", { name: "Birth year" }), {
     target: { value: String(bornYearsAgo(30)) },
   });
@@ -106,10 +114,16 @@ async function askOnPage(r: Awaited<ReturnType<typeof openDoors>>) {
   fireEvent.change(r.getByRole("textbox", { name: "Email" }), {
     target: { value: "reader@example.com" },
   });
-  await act(async () => {
-    fireEvent.click(r.getByRole("button", { name: /sign-in link/ }));
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  });
+  fireEvent.click(r.getByRole("button", { name: /sign-in link/ }));
+  await waitFor(
+    () => {
+      ok(
+        r.queryByRole("alert") != null ||
+          /We sent/.test(r.container.textContent!),
+      );
+    },
+    { timeout: 10_000 },
+  );
 }
 
 test("with the mail settings empty there is no email form, and Google stays", async () => {
@@ -203,4 +217,24 @@ test("nobody can use the cap up through the public counter", async () => {
 test("a request refused by the hourly limits does not count toward the cap", async () => {
   for (let i = 0; i < 5; i++) await ask();
   deepEqual(await sentToday(), [3]);
+});
+
+test("a link that is no good points to the door that is there: the email form, or Google with mail off", async () => {
+  const press = async () => {
+    const response = await app()
+      .POST(`/login/${"a".repeat(43)}`)
+      .header("Sec-Fetch-Site", "same-origin")
+      .header("Accept", "text/html")
+      .send();
+    equal(response.status, 403);
+    return await response.body.text();
+  };
+  const withMail = await press();
+  match(withMail, /already used or is more than 15 minutes old/);
+  match(withMail, /Enter your email again to get a new link/);
+  process.env.MAIL_KEY = "";
+  const without = await press();
+  match(without, /already used or is more than 15 minutes old/);
+  match(without, /Continue with Google/);
+  ok(!/Enter your email/.test(without));
 });
