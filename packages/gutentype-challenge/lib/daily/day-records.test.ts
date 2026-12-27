@@ -229,6 +229,31 @@ test("a stale incoming copy cannot undo more typing or a win", async () => {
   ]);
 });
 
+for (const storage of ["IndexedDB", "memory"]) {
+  test(`${storage}: a win from incoming minutes survives midnight under the active goal`, async () => {
+    let date: string = today;
+    const store = new IdbDays(
+      storage === "memory" ? null : new IDBFactory(),
+      () => date,
+    );
+    await store.setGoal(5);
+    await store.put([earlier, { ...earlier, date: today }]);
+    const active = await store.read();
+    equal(dailyGoal(active.days, active.goal, date).met, true);
+    date = "2024-03-02";
+    const { days, goal } = await store.read();
+    deepStrictEqual(streak(days, goal, date), {
+      current: 1,
+      longest: 1,
+      total: 1,
+    });
+    deepStrictEqual(days, [
+      earlier,
+      { ...earlier, date: today, goal: 5, met: true },
+    ]);
+  });
+}
+
 test("a bad write leaves both stores intact and clear removes both", async () => {
   const factory = new IDBFactory();
   const store = new IdbDays(factory, () => today);
