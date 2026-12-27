@@ -84,7 +84,8 @@ export function ReadBookPage(): ReactNode {
             verses typed
           </span>
           <br />
-          <b>{count.chaptersDone}</b> of {count.chaptersTotal} chapters done
+          <b>{count.chaptersDone}</b> of {count.chaptersTotal}{" "}
+          {count.chaptersTotal === 1 ? "chapter" : "chapters"} done
           <br />
           <BibleStanding view={view} />
         </p>

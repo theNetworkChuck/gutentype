@@ -20,8 +20,6 @@ export const readCopy = {
   continueAt: (book: string, chapter: number, verse: number) =>
     `Continue at ${book} ${chapter}:${verse}`,
   startAt: (book: string) => `Start ${book}`,
-  chaptersDone: (done: number, total: number) =>
-    `${done} of ${total} chapters done`,
   versesTyped: (typed: number, total: number) =>
     `${typed} of ${total} verses typed`,
   /** On a book page, when some of the book was typed in the other translation. */

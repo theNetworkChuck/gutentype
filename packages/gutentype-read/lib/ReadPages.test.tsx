@@ -86,6 +86,11 @@ test("/read shows Old and New Testament shelves in Bible order with John in the 
   includes(otItems[0].textContent!, "Genesis");
   includes(otItems[0].textContent!, "0 of 50");
   includes(ntItems[0].textContent!, "Matthew");
+  // A book of one chapter has a chapter, not chapters.
+  equal(
+    r.container.querySelector('[data-gt-book="jude"] small')!.textContent,
+    "0 of 1 chapter done0 of 25 verses typed",
+  );
   const keep = r.container.querySelector(".gt-keep")!;
   isNotNull(keep);
   includes(keep.textContent!, "John");

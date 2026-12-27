@@ -132,7 +132,7 @@ function NextBook({
   );
   const { typed, total } = count.chapters[chapter - 1];
   const frames = count.chapters.map(({ mark }) => mark);
-  const chaptersDone = readCopy.chaptersDone(
+  const chaptersDone = challengeCopy.chaptersDone(
     count.chaptersDone,
     count.chaptersTotal,
   );
@@ -185,12 +185,10 @@ function BookItem({
           {book.id === featuredBookId && (
             <span className={styles.srOnly}>{readCopy.featured} </span>
           )}
-          {challengeCopy.chapters(chaptersDone, chaptersTotal)}
-          <span className={styles.srOnly}>
-            {" "}
-            done
-            {state === "partial" && ", in progress"}
-          </span>
+          {challengeCopy.chaptersDone(chaptersDone, chaptersTotal)}
+          {state === "partial" && (
+            <span className={styles.srOnly}>, {challengeCopy.mark.work}</span>
+          )}
           <br />
           <span data-gt="book-verses">
             {challengeCopy.verses(typed, total)}
