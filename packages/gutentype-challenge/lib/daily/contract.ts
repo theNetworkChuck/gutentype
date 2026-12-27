@@ -31,7 +31,7 @@ export type DailyState = {
   readonly days: readonly DayRecord[];
   /** Public account id, or null for signed-out typing. Never part of a wire row. */
   readonly owner: string | null;
-  /** Storage unavailable. This page's shared copy will be lost on reload. */
+  /** Changes are at risk on reload until the store recovers and saves them. */
   readonly temporary: boolean;
 };
 
@@ -42,14 +42,18 @@ export type DailyState = {
  */
 export type LocalDays = {
   /**
-   * Claim guest days once. The account's known goal wins on first sync,
-   * otherwise keep the guest's choice. Switching accounts or signing out
-   * (null) removes the previous account's data. Await before using the store.
+   * Bind on page load or session change. Null means no account on this page:
+   * use guest progress and keep any saved account hidden for its return.
+   * A login claims guest days once, discarding a different account's days.
+   * The account's known goal wins, otherwise keep the guest's choice.
+   * Await before reading, typing or syncing.
    */
   setOwner(
     owner: string | null,
     accountGoal?: number | null,
   ): Promise<DailyState>;
+  /** Explicit Sign out only. Erase the bound account and enter guest mode. */
+  signOut(): Promise<DailyState>;
   read(): Promise<DailyState>;
   /**
    * Learn: add(result.time, result.timeStamp). Read: add(gapMs).
