@@ -25,10 +25,10 @@ const day = (ahead: 0 | 1, minutes: number): Day => ({
   met: minutes >= goal,
 });
 
-/** Runs `use(store of days, store of settings)` in the page's day database, made as the app makes it. */
+/** Runs `use(store of days, store of settings)` in the page's day database: whatever version it has, or a new one of the first. */
 const inDatabase = (mode: "readonly" | "readwrite", use: string) =>
   `new Promise((resolve, reject) => {
-    const open = indexedDB.open("gutentype-daily", 1);
+    const open = indexedDB.open("gutentype-daily");
     open.onupgradeneeded = () => {
       open.result.createObjectStore("days", { keyPath: "date" });
       open.result.createObjectStore("settings");
@@ -74,12 +74,28 @@ async function signIn(visit: Visit, token: string): Promise<void> {
   });
 }
 
+const deleteAccount = `fetch("/_/account", { method: "DELETE" }).then((r) => r.status)`;
+
+/** Every flow signs in with one address, and an earlier one leaves finished books in its account: start without. */
+async function removeOldAccount(visit: Visit): Promise<void> {
+  const { width } = visit;
+  const page = await openPage(visit.page.connection, { width, height: 900 });
+  try {
+    const old = new Visit(page, visit.origin, width, visit.token);
+    await signIn(old, visit.token!);
+    await page.evaluate(deleteAccount);
+  } finally {
+    await page.close();
+  }
+}
+
 async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
   const { page, width } = visit;
+  await removeOldAccount(visit);
   await visit.goTo("/robots.txt");
   const [short, long, next] = [day(0, 12), day(0, 22.5), day(1, 25)];
   await page.evaluate(typed([short, next]));
-  await signIn(visit, visit.token!);
+  await signIn(visit, await visit.newToken!());
   await visit.check(
     "the goal is saved with the account's settings",
     `fetch("/_/sync/settings", {
@@ -182,11 +198,7 @@ export const syncFlows: readonly Flow[] = [
         return await run(visit, out);
       } catch (err) {
         // An account left behind has its days already, and the next width would not be asked.
-        await visit.page
-          .evaluate(
-            `fetch("/_/account", { method: "DELETE" }).then((r) => r.status)`,
-          )
-          .catch(() => {});
+        await visit.page.evaluate(deleteAccount).catch(() => {});
         throw err;
       }
     },
