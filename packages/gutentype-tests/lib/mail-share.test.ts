@@ -13,8 +13,8 @@ import { adultSignIn, kMain, startApp, TestContext } from "./server-harness.ts";
 const context = new TestContext();
 let n = 0;
 
-async function ask(ip: string) {
-  const response = await startApp(context.get(Application, kMain))
+async function ask(ip: string, request: ReturnType<typeof startApp>) {
+  const response = await request
     .POST("/auth/login/register-email")
     .header("CF-Connecting-IP", ip)
     .send(adultSignIn(`person${n++}@example.com`));
@@ -23,9 +23,10 @@ async function ask(ip: string) {
 
 test("90 requests from one /64 leave the door open for a person on another network", async () => {
   context.mailer.dump();
+  const request = startApp(context.get(Application, kMain));
   const statuses = [];
   for (let i = 1; i <= gt.mailPerDay; i++) {
-    statuses.push(await ask(`2001:db8:1:2:${i.toString(16)}::${i}`));
+    statuses.push(await ask(`2001:db8:1:2:${i.toString(16)}::${i}`, request));
   }
   // Five emails, then the plain "could not be sent", and past 20 in the hour "too many".
   deepEqual(statuses, [
@@ -34,8 +35,8 @@ test("90 requests from one /64 leave the door open for a person on another netwo
     ...Array(gt.mailPerDay - 20).fill(429),
   ]);
   equal(context.mailer.dump().length, 5);
-  equal(await ask("2001:db8:1:3::1"), 200);
-  equal(await ask("192.0.2.1"), 200);
+  equal(await ask("2001:db8:1:3::1", request), 200);
+  equal(await ask("192.0.2.1", request), 200);
 });
 
 test("an IPv4 address has the same share, however it is written, and it comes back the next day", async () => {
