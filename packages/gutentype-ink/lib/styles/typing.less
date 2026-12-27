@@ -4,8 +4,8 @@
  * above and below the text; inside it the text area goes bare.
  *
  * The marks read the inline styles Keybr's textinput-ui/lib/styles.ts puts on each character, so they survive its hashed
- * class names. Each one is a shape first (ISC-5): typed is underlined, typed after a miss is underlined twice, a stray
- * character is struck through, a wrong key draws a double box round the place you are.
+ * class names. While typing, a hit dims, a correction adds one underline, a stray character is struck through,
+ * and a wrong key draws a double box around the cursor.
  */
 
 .gt-type {
@@ -80,22 +80,21 @@
   text-transform: none;
 }
 
-.gt-swatch--typed {
-  color: var(--screen-dim);
-  text-decoration: underline 2px;
-  text-underline-offset: 0.24em;
+.gt-swatch--typed,
+.gt-swatch--missed {
+  color: var(--syntax-comment);
 }
 
 .gt-swatch--missed {
-  color: var(--screen-dim);
-  text-decoration: underline double 2px var(--screen-text);
+  text-decoration: underline solid 2px var(--screen-text);
+  text-decoration-skip-ink: none;
   text-underline-offset: 0.24em;
 }
 
 .gt-swatch--here {
   border-radius: 2px;
   color: var(--on-accent);
-  background: var(--accent);
+  background: var(--screen-hi);
 }
 
 .gt-swatch--wrong {
@@ -106,25 +105,37 @@
   outline-offset: 1px;
 }
 
-/* Keybr's own characters. */
+/* Static text and replays use the fallback single and double underlines. */
 
 span[style*="--textinput--hit__color"] {
-  text-decoration: underline 2px;
+  text-decoration: var(--gt-hit-decoration, underline 2px);
   text-decoration-skip-ink: none;
   text-underline-offset: 0.24em;
 }
 
 span[style*="--textinput--miss__color"]:not([style*="background"]) {
-  text-decoration: underline double 2px;
+  text-decoration: var(--gt-miss-decoration, underline double 2px);
   text-decoration-color: var(--textinput--miss__line, currentColor);
   text-decoration-skip-ink: none;
-  text-underline-offset: 0.2em;
+  text-underline-offset: var(--gt-miss-offset, 0.2em);
 }
 
 span[style*="--textinput--miss__color"][style*="background"] {
   color: var(--on-dark) !important;
   background-color: var(--hot) !important;
   text-decoration: line-through 2px;
+}
+
+/* TextEvents stays in place when a pause removes the cursor wrapper.
+ * Inherit these values. Matching descendant spans here made Chrome
+ * recalculate styles for the whole on-screen keyboard on every key. */
+div:has(> textarea) ~ div {
+  --textinput--hit__color: var(--syntax-comment);
+  --textinput--miss__color: var(--syntax-comment);
+  --textinput-cursor__background-color: var(--screen-hi);
+  --gt-hit-decoration: none;
+  --gt-miss-decoration: underline solid 2px;
+  --gt-miss-offset: 0.24em;
 }
 
 /*

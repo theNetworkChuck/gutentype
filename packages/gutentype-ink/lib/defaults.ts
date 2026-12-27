@@ -1,5 +1,6 @@
 import { Settings } from "@keybr/settings";
 import {
+  CaretMovementStyle,
   CaretShapeStyle,
   Font,
   textDisplayProps,
@@ -7,12 +8,13 @@ import {
 } from "@keybr/textinput";
 
 /*
- * What a person who never opened the settings types with: IBM Plex Mono (the swapped face list's default), a block where
- * they are, and a dot for each space. Anything they saved still wins.
+ * A jumping block, plain spaces and the swapped face list's IBM Plex Mono.
+ * Settings reads these only for choices the person has not saved.
  */
 Settings.addDefaults(
   new Settings()
     .set(textDisplayProps.font, Font.default)
     .set(textDisplayProps.caretShapeStyle, CaretShapeStyle.Block)
-    .set(textDisplayProps.whitespaceStyle, WhitespaceStyle.Bullet),
+    .set(textDisplayProps.caretMovementStyle, CaretMovementStyle.Jumping)
+    .set(textDisplayProps.whitespaceStyle, WhitespaceStyle.Space),
 );

@@ -13,8 +13,7 @@ import {
 } from "react";
 
 /*
- * Swapped in for Keybr's textinput-ui/lib/Cursor.tsx. It looks and moves the same, and costs less on every key
- * (ISC-89):
+ * Swapped in for Keybr's textinput-ui/lib/Cursor.tsx to keep the work per key small (ISC-89):
  *
  * - The caret takes its letter before anything is measured, not after. A block caret (our default) shows the letter
  *   under it, and writing that between two measurements made the browser lay the page out one more time.
@@ -60,9 +59,12 @@ export class Cursor extends Component<{
 
   override componentWillUnmount() {
     this.#resize?.disconnect();
-    if (this.#animation != null) {
-      this.#animation.cancel();
-    }
+    this.#stopSlide();
+  }
+
+  #stopSlide() {
+    this.#animation?.cancel();
+    this.#animation = null;
   }
 
   #hold(height: number) {
@@ -123,8 +125,12 @@ export class Cursor extends Component<{
     cursor.textContent =
       caretShapeStyle === CaretShapeStyle.Block ? char.textContent : "";
 
-    const fromLeft = cursor.offsetLeft;
-    const fromTop = cursor.offsetTop;
+    // For a key mid-slide, measure the visible position before cancelling.
+    // Jumping needs only the destination.
+    const smooth =
+      !this.#initial && caretMovementStyle === CaretMovementStyle.Smooth;
+    const fromLeft = smooth ? cursor.offsetLeft : 0;
+    const fromTop = smooth ? cursor.offsetTop : 0;
 
     // A word too long for a line is in several rows, as high as each other.
     const word = char.parentElement!;
@@ -193,51 +199,30 @@ export class Cursor extends Component<{
         break;
     }
 
-    style.left = `${left}px`;
-    style.top = `${top}px`;
-
-    if (this.#initial || caretMovementStyle !== CaretMovementStyle.Smooth) {
-      if (this.#animation != null) {
-        this.#animation.cancel();
-        this.#animation = null;
-      }
-    } else {
-      if (this.#animation != null) {
-        this.#animation.cancel();
-        this.#animation = null;
-      } else {
-        this.#animation = cursor.animate(
-          [
-            {
-              left: `${fromLeft}px`,
-              top: `${fromTop}px`,
-            },
-            {
-              left: `${left}px`,
-              top: `${top}px`,
-            },
-          ],
-          {
-            duration: wpmToDuration(120),
-            iterations: 1,
-            easing: "linear",
-          },
-        );
-        const clear = () => {
-          this.#animation = null;
-        };
-        this.#animation.onfinish = clear;
-        this.#animation.oncancel = clear;
-        this.#animation.onremove = clear;
-      }
+    // A resize or a wrong key can leave the destination unchanged.
+    if (smooth && style.left === `${left}px` && style.top === `${top}px`) {
+      return;
     }
 
+    this.#stopSlide();
+    style.left = `${left}px`;
+    style.top = `${top}px`;
+    if (smooth && (fromLeft !== left || fromTop !== top)) {
+      this.#animation = cursor.animate(
+        [
+          { left: `${fromLeft}px`, top: `${fromTop}px` },
+          { left: style.left, top: style.top },
+        ],
+        { duration: wpmToDuration(120), easing: "linear" },
+      );
+    }
     this.#initial = false;
   }
 
   #hide(cursor: HTMLElement) {
     const { style } = cursor;
 
+    this.#stopSlide();
     cursor.textContent = "";
 
     style.display = "none";

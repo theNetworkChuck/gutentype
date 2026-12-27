@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Browser, type Page } from "./browser.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
+import { typingFlows } from "./typing-line.ts";
 import { currentText, keysFor } from "./typing-speed.ts";
 
 /*
@@ -33,7 +34,7 @@ export type Flow = {
   /** Needs a sign-in token. */
   readonly signsIn?: true;
   /** Gives what is left to check once the picture is taken, for a check that leaves what the picture shows. */
-  readonly run: (visit: Visit) => Promise<Check | void>;
+  readonly run: (visit: Visit, out: string) => Promise<Check | void>;
 };
 
 type Check = () => Promise<void>;
@@ -1328,6 +1329,7 @@ export const flows: readonly Flow[] = [
       );
     },
   },
+  ...typingFlows,
 ];
 
 export type Outcome = {
@@ -1487,7 +1489,7 @@ async function runFlow(
       width,
       flow.signsIn && token != null ? await token() : null,
     );
-    more = await flow.run(visit);
+    more = await flow.run(visit, out);
     if (flow.id === "book-finished") {
       await download(page, join(out, `${flow.id}-${width}-download.png`));
     }
