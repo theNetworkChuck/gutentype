@@ -510,3 +510,19 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Use Keybr's pages in that language; Gutentype's own words stay English.
 - **Proof:** The page opens, the nav's Keybr pages are in German, and its links stay under `/de`.
 - **Capture:** `locale-1440.png`, `locale-390.png`
+
+### typing-line (new browser)
+
+- **Address:** `/, /read/john/1, /typing-test`
+- **Reached by:** Type through a mistake on Learn, Read and the Typing Test in Night and Kraft.
+- **A person can:** Follow a light block that jumps, with no dots between words.
+- **Proof:** All three lines dim typed letters, underline only the correction once and add no motion. The legend matches.
+- **Capture:** `typing-line-1440.png`, `typing-line-390.png`
+
+### typing-line-gray (new browser)
+
+- **Address:** `/, /read/john/1`
+- **Reached by:** In grayscale, mistype one letter of John 1:1 and correct it in both skins.
+- **A person can:** Tell the wrong key, cursor, upcoming, typed and corrected letters apart without hue.
+- **Proof:** The wrong key has a double box. The ordinary cursor is filled, the correction has one line and the captured words differ in brightness.
+- **Capture:** `typing-line-gray-1440.png`, `typing-line-gray-390.png`

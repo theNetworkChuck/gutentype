@@ -150,22 +150,36 @@ export function TypingScreen({
 /** What the marks mean, for the foot of a typing screen. */
 export function TypingLegend(): ReactNode {
   return (
-    <ul className="gt-type__foot">
+    <ul className="gt-type__foot" aria-label="Typing marks">
       <li>
-        <span className="gt-swatch">abc</span>to type
+        <span className="gt-swatch" aria-hidden="true">
+          abc
+        </span>
+        to type
       </li>
       <li>
-        <span className="gt-swatch gt-swatch--typed">abc</span>typed
+        <span className="gt-swatch gt-swatch--typed" aria-hidden="true">
+          abc
+        </span>
+        typed
       </li>
       <li>
-        <span className="gt-swatch gt-swatch--missed">abc</span>typed after a
-        miss
+        <span className="gt-swatch gt-swatch--missed" aria-hidden="true">
+          abc
+        </span>
+        typed after a miss
       </li>
       <li>
-        <span className="gt-swatch gt-swatch--here">a</span>you are here
+        <span className="gt-swatch gt-swatch--here" aria-hidden="true">
+          a
+        </span>
+        cursor
       </li>
       <li>
-        <span className="gt-swatch gt-swatch--wrong">a</span>wrong key
+        <span className="gt-swatch gt-swatch--wrong" aria-hidden="true">
+          a
+        </span>
+        wrong key
       </li>
     </ul>
   );
