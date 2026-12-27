@@ -12,6 +12,7 @@ export * from "./privacy.ts";
 export * from "./purge.ts";
 export * from "./read.ts";
 export * from "./schema.ts";
+export * from "./session-save.ts";
 export * from "./share.ts";
 export * from "./signin.ts";
 export * from "./sweep.ts";

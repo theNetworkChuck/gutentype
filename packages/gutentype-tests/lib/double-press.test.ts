@@ -262,3 +262,14 @@ test("a made-up link of the right shape sets no cookie and writes no session fil
   }
   deepEqual((await sessionFiles()).sort(), before);
 });
+
+test("40 presses at the same moment all end signed in", async () => {
+  for (let round = 0; round < 3; round++) {
+    const page = await open(await createLoginToken("reader@example.com"));
+    const answers = await Promise.all(
+      Array.from({ length: 40 }, () => press(page)),
+    );
+    deepEqual(new Set(answers.map(({ status }) => status)), new Set([303]));
+    equal(await who(page.session), "reader@example.com");
+  }
+});

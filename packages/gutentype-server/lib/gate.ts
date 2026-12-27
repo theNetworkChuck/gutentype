@@ -1,5 +1,6 @@
 import { type Context, type Middleware, type Next } from "@fastr/core";
 import { NotFoundError } from "@fastr/errors";
+import { type SessionOptions } from "@fastr/middleware-session";
 import { flaggedRoutes } from "@gutentype/content";
 import { DataDir } from "@keybr/config";
 import { Logger } from "@keybr/logger";
@@ -8,6 +9,7 @@ import { staticTheme, ThemeContext, ThemePrefs } from "@keybr/themes";
 import { createElement } from "react";
 import { ErrorPage } from "./ErrorPage.tsx";
 import { ensureDatabase } from "./schema.ts";
+import { skipSameSaves } from "./session-save.ts";
 import { sweepSessionsDaily } from "./sweep.ts";
 
 /** Keybr's keybr.com privacy policy and terms of service: Gutentype's `/privacy` replaces them, always. */
@@ -90,6 +92,7 @@ function keepSignInLinkPrivate(ctx: Context): void {
 export function gutentypeGate(): Middleware<any> {
   return async (ctx: Context, next: Next): Promise<void> => {
     sweepSessionsDaily(ctx.container.get(DataDir).dataPath("sessions"));
+    skipSameSaves(ctx.container.get<SessionOptions>("sessionOptions"));
     try {
       if (isSwitchedOff(ctx.request.path)) {
         throw new NotFoundError();
