@@ -11,6 +11,7 @@ import {
   streak,
 } from "./index.ts";
 
+const empty = { goal: null, days: [], owner: null, temporary: false };
 const today = "2024-03-01";
 const earlier = Object.freeze({
   date: "2024-02-28",
@@ -122,10 +123,10 @@ test("a duplicate date or one invalid row rejects the entire submission", () => 
 test("a fresh browser starts empty and goal changes do not invent typing", async () => {
   const factory = new IDBFactory();
   const store = new IdbDays(factory, () => today);
-  deepStrictEqual(await store.read(), { goal: 30, days: [] });
+  deepStrictEqual(await store.read(), empty);
   equal(await store.setGoal(10), null);
   equal(await store.add(0), null);
-  deepStrictEqual(await new IdbDays(factory).read(), { goal: 10, days: [] });
+  deepStrictEqual(await new IdbDays(factory).read(), { ...empty, goal: 10 });
 });
 
 test("retyping a verse on another day never replaces its first day's typing", async (t) => {
@@ -187,6 +188,7 @@ test("typing with the goal off is local and never earns a zero-minute goal", asy
   await store.add(60_000);
   const state = await new IdbDays(factory).read();
   deepStrictEqual(state, {
+    ...empty,
     goal: 0,
     days: [{ date: today, minutes: 1, goal: 0, met: false }],
   });
@@ -211,6 +213,7 @@ test("queued writes use the date at input, even before the database has opened",
   const factory = new IDBFactory();
   let date: string = earlier.date;
   const store = new IdbDays(factory, () => date);
+  await store.setGoal(30);
   const first = store.add(earlier.minutes * 60_000);
   date = today;
   await Promise.all([first, store.add(later.minutes * 60_000)]);
@@ -220,6 +223,7 @@ test("queued writes use the date at input, even before the database has opened",
 
 test("a stale incoming copy cannot undo more typing or a win", async () => {
   const store = new IdbDays(new IDBFactory(), () => today);
+  await store.setGoal(30);
   await store.add(12 * 60_000);
   await store.put([earned, { ...later, minutes: 5, goal: 5, met: true }]);
   await store.put([later]);
@@ -262,21 +266,85 @@ test("a bad write leaves both stores intact and clear removes both", async () =>
   await rejects(store.setGoal(121), RangeError);
   await rejects(store.add(NaN), RangeError);
   await rejects(store.put([earlier, { ...later, minutes: 1441 }]), RangeError);
-  deepStrictEqual(await store.read(), { goal: 5, days: [earned] });
+  deepStrictEqual(await store.read(), { ...empty, goal: 5, days: [earned] });
   await store.clear();
-  deepStrictEqual(await new IdbDays(factory).read(), { goal: 30, days: [] });
+  deepStrictEqual(await new IdbDays(factory).read(), empty);
 });
 
 test("blocked storage still permits typing in memory", async () => {
   const store = new IdbDays(null, () => today);
+  await store.clear();
   await store.setGoal(5);
   await store.put([earlier]);
   await store.add(60_000);
   await store.add(4 * 60_000);
   deepStrictEqual(await store.read(), {
+    ...empty,
+    temporary: true,
     goal: 5,
     days: [earlier, { ...earned, date: today }],
   });
   await store.clear();
-  deepStrictEqual(await store.read(), { goal: 30, days: [] });
+  deepStrictEqual(await store.read(), { ...empty, temporary: true });
+});
+
+test("a fresh pull waits for the setting instead of awarding a permanent win at 30", async () => {
+  const store = new IdbDays(new IDBFactory(), () => today);
+  const incoming = { date: today, minutes: 40, goal: 60, met: false };
+  await store.put([incoming]);
+  deepStrictEqual((await store.read()).days, [incoming]);
+  deepStrictEqual(await store.setGoal(60), incoming);
+  equal(streak((await store.read()).days, 60, today).total, 0);
+});
+
+test("typing before settings arrive does not earn a guessed goal", async () => {
+  const store = new IdbDays(new IDBFactory(), () => today);
+  equal((await store.add(31 * 60_000))!.met, false);
+  equal((await store.setGoal(60))!.met, false);
+  equal(dailyGoal((await store.read()).days, null, today).met, false);
+});
+
+test("never chosen differs from an explicit 30 even after reopening", async () => {
+  const factory = new IDBFactory();
+  const store = new IdbDays(factory, () => today);
+  equal((await store.read()).goal, null);
+  await store.setGoal(30);
+  equal((await new IdbDays(factory).read()).goal, 30);
+});
+
+test("a lesson straddling local midnight earns yesterday and starts today", async () => {
+  const store = new IdbDays(new IDBFactory(), () => today);
+  await store.setGoal(30);
+  const end = new Date(2024, 2, 1, 0, 0, 5).getTime();
+  await store.add(29.5 * 60_000, end - 50_000);
+  const last = await store.add(50_000, end);
+  const after = { date: today, minutes: 5 / 60, goal: 30, met: false };
+  deepStrictEqual(last, after);
+  const { days, goal } = await store.read();
+  deepStrictEqual(days, [
+    { date: "2024-02-29", minutes: 30.25, goal: 30, met: true },
+    after,
+  ]);
+  equal(streak(days, goal, today).current, 1);
+});
+
+test("an exact midnight end credits only the previous local date", async () => {
+  const store = new IdbDays(new IDBFactory(), () => today);
+  await store.setGoal(10);
+  const midnight = new Date(2024, 2, 1).getTime();
+  equal((await store.add(600_000, midnight))!.date, "2024-02-29");
+  equal((await store.read()).days.length, 1);
+  await rejects(store.add(1, NaN), RangeError);
+});
+
+test("raising the goal after a win saves tomorrow's target separately", async () => {
+  const store = new IdbDays(new IDBFactory(), () => today);
+  await store.setGoal(7);
+  const win = await store.add(420_000);
+  await store.setGoal(60);
+  const { days, goal } = await store.read();
+  deepStrictEqual(days, [win]);
+  equal(goal, 60);
+  equal(dailyGoal(days, goal, today).goal, 7);
+  equal(streak(days, goal, today).total, 1);
 });

@@ -53,8 +53,8 @@ export const updateDay: DailyFunctions["updateDay"] = (
   return {
     date: today,
     minutes,
-    // Switching off hides the streak but never removes an earned day.
-    goal: goal === 0 && day?.met ? day.goal : goal,
+    // The setting can change again. A win keeps its original target.
+    goal: day?.met ? day.goal : goal,
     met: day?.met === true || (goal > 0 && minutes >= goal),
   };
 };
@@ -64,11 +64,12 @@ export const dailyGoal: DailyFunctions["dailyGoal"] = (
   goal,
   today = localDate(),
 ) => {
+  if (goal == null) return { goal: 0, minutes: 0, value: 0, met: false };
   const day = days.find((row) => row.date === today);
   const minutes = day?.minutes ?? 0;
   const met = goal > 0 && (day?.met === true || minutes >= goal);
   return {
-    goal,
+    goal: goal > 0 && day?.met ? day.goal : goal,
     minutes,
     met,
     value: goal === 0 ? 0 : met ? 1 : minutes / goal,
