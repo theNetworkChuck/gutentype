@@ -88,10 +88,9 @@ export type DailyFunctions = {
     goal: number | null,
     today?: LocalDate,
   ): Streak;
-  mergeDayRecords(
-    a: readonly DayRecord[],
-    b: readonly DayRecord[],
-  ): DayRecord[];
+  /** Drop invalid rows. Keep max minutes and the smallest earned goal.
+   * With no win, use the longer row's goal, breaking ties by larger goal. */
+  mergeDayRecords(a: readonly unknown[], b: readonly unknown[]): DayRecord[];
   /** Server bounds. Supply today's date explicitly. Zero-goal days stay local. */
   isDayRecord(
     value: unknown,
