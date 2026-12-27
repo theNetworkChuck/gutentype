@@ -9,7 +9,9 @@ import { Pack } from "@gutentype/content";
 import { deepEqual, equal, isNull, isTrue } from "rich-assert";
 import { read, type VerseRow } from "./read-lane.ts";
 
-const { countBible, findNextVerse } = await import("@gutentype/challenge");
+const { countBible, findNextVerse, useBibleView } =
+  await import("@gutentype/challenge");
+const { act, renderHook } = await import("@testing-library/react");
 const { fortyDaysRows, newPersonRows } =
   await import("@gutentype/challenge/lib/fixtures.ts");
 
@@ -88,6 +90,27 @@ test("ISC-99: a new verse adds exactly 1 and a retyped verse adds 0, through Rea
   store.record(row("john", 1, 2, KJV, 4));
   equal(typed(now(), BSB), 2);
   equal(typed(now(), KJV), 2);
+});
+
+test("ISC-99: the pages' hook reads Read's own store, every pack of it, and follows it", async () => {
+  const kept = [row("john", 1, 1, BSB), row("ruth", 1, 1, KJV)];
+  const store = new read.ReadProgressStore({
+    local: {
+      read: async (pack) => kept.filter((r) => r.pack === pack),
+      put: async () => {},
+    },
+    signedIn: () => false,
+  });
+  const { result, unmount } = renderHook(() => useBibleView(store, BSB));
+  equal(result.current.pending, true);
+  await act(() => store.settled());
+  equal(result.current.pending, false);
+  equal(result.current.count.typed, 2);
+  act(() => store.record(row("john", 1, 2, KJV, 2)));
+  equal(result.current.count.typed, 3);
+  act(() => store.record(row("john", 1, 2, BSB, 3)));
+  equal(result.current.count.typed, 3);
+  unmount();
 });
 
 test("ISC-100: the same reference in two packs is one verse; two references are two", () => {
