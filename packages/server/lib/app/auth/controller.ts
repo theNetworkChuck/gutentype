@@ -103,17 +103,16 @@ export class Controller {
     // Gutentype: old links and hashes go whatever the answer is (ISC-130).
     await gt.deleteOldSignIns();
     // Gutentype: birth year and consent first (ISC-57), then whether mail is set up (ISC-124), the hourly limits
-    // (ISC-58), the network's share of the day and the site's daily cap (ISC-132), then a fresh random token. Every email that does not go out gets
-    // the same answer (ISC-125).
+    // (ISC-58), the day's emails for this address, its network and the site (ISC-132), then a fresh random token.
     const { email } = gt.parseSignIn(value);
     if (!gt.canSendMail()) throw gt.mailNotSent();
     const ip = gt.clientAddress(ctx);
     await gt.checkSignInRate(this.dataDir, email, ip);
-    if (!(await gt.takeNetworkMail(this.dataDir, ip))) throw gt.mailNotSent();
-    if (!(await gt.takeDailyMail())) {
+    const limit = await gt.takeMail(this.dataDir, email, ip);
+    if (limit === "site") {
       Logger.warn("The daily cap on sign-in emails is reached");
-      throw gt.mailNotSent();
     }
+    if (limit != null) throw gt.mailNotSent();
     const token = await gt.createLoginToken(email);
     const link = String(
       new URL(ctx.state.router.makePath("login", { token }), this.canonicalUrl),

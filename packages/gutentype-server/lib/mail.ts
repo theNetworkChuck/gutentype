@@ -1,9 +1,11 @@
 import { ApplicationError } from "@fastr/errors";
 import { type DataDir, Env } from "@keybr/config";
+import { User } from "@keybr/database";
 import { type Knex } from "knex";
 import { Model } from "objection";
-import { dayOf, hashedCountName, takeOne } from "./counter.ts";
-import { hashSalt, networkOf, saltedHash } from "./signin.ts";
+import { dayOf, hashedCount, hashedCountName, takeOne } from "./counter.ts";
+import { counterTable } from "./schema.ts";
+import { hashSalt, networkOf, normalizeEmail, saltedHash } from "./signin.ts";
 
 /*
  * When the sign-in email can be sent, and what is said when it cannot (GitHub #3). The email is the only mail this
@@ -62,26 +64,91 @@ export async function takeDailyMail({
 }
 
 /**
- * One network's share of the day, so that no single stranger can use the day up and lock everyone else out. Five is
- * enough for a household (a sign-in lasts 14 days, and Google is always there), and it takes 18 networks to reach the cap.
+ * How many of the day's emails may go to addresses with no account. Anyone can make those up, from as many networks as
+ * they like, so the other 30 are out of their reach: people who already have an account keep their door.
  */
-export const networkMailPerDay = 5;
+export const newAddressMailPerDay = 60;
 
-/**
- * Takes one of this network's sends for the day. Asked before `takeDailyMail`, so a network past its share takes
- * nothing from anyone else. The network is kept only as a hash that is different every day.
- */
+/** Its row in the counter table, a number and nothing else, like `mailCounter`. */
+export const newAddressMailCounter = "sign-in-email-new";
+
+/** One network's share of those: a big family can sign up on one evening, one stranger alone cannot use the 60 up. */
+export const networkMailPerDay = 10;
+
+/** What an address with an account gets a day, beside its 3 an hour. It draws on no network's share. */
+export const memberMailPerDay = 5;
+
+/** Whose emails for today are used up. */
+export type MailLimit = "address" | "network" | "site";
+
+/** Takes one of a day's emails counted under this, which is kept only as a hash that is different every day. */
+async function takeHashed(
+  dataDir: DataDir,
+  what: string,
+  max: number,
+  now: number,
+  knex: Knex,
+): Promise<boolean> {
+  const day = dayOf(now);
+  return await takeOne(await countName(dataDir, day, what), day, max, knex);
+}
+
+const countName = async (dataDir: DataDir, day: string, what: string) =>
+  hashedCountName(saltedHash(await hashSalt(dataDir), `mail:${day}:${what}`));
+
+const toMember = (email: string) => `to:${normalizeEmail(email)}`;
+
+/** Deletes the counts of the emails sent to this address, when its account is deleted. */
+export async function forgetMemberMail(
+  dataDir: DataDir,
+  email: string,
+  knex: Knex,
+): Promise<void> {
+  const rows: { day: string }[] = await knex(counterTable)
+    .where("name", "like", `${hashedCount}%`)
+    .distinct("day");
+  for (const { day } of rows) {
+    const name = await countName(dataDir, day, toMember(email));
+    await knex(counterTable).where({ name, day }).delete();
+  }
+}
+
 export async function takeNetworkMail(
   dataDir: DataDir,
   ip: string,
   { now = Date.now(), knex = Model.knex() }: { now?: number; knex?: Knex } = {},
 ): Promise<boolean> {
-  const day = dayOf(now);
-  const hash = saltedHash(
-    await hashSalt(dataDir),
-    `mail:${day}:${networkOf(ip)}`,
-  );
-  return await takeOne(hashedCountName(hash), day, networkMailPerDay, knex);
+  return await takeHashed(dataDir, networkOf(ip), networkMailPerDay, now, knex);
+}
+
+/**
+ * Takes one of today's emails for this address, or answers whose are used up. The smallest limit is asked first, so
+ * someone past their own takes nothing from anyone else.
+ */
+export async function takeMail(
+  dataDir: DataDir,
+  email: string,
+  ip: string,
+  { now = Date.now(), knex = Model.knex() }: { now?: number; knex?: Knex } = {},
+): Promise<MailLimit | null> {
+  const address = normalizeEmail(email);
+  if ((await User.findByEmail(address)) != null) {
+    const own = toMember(address);
+    if (!(await takeHashed(dataDir, own, memberMailPerDay, now, knex))) {
+      return "address";
+    }
+  } else {
+    if (!(await takeNetworkMail(dataDir, ip, { now, knex }))) {
+      return "network";
+    }
+    const day = dayOf(now);
+    if (
+      !(await takeOne(newAddressMailCounter, day, newAddressMailPerDay, knex))
+    ) {
+      return "site";
+    }
+  }
+  return (await takeDailyMail({ now, knex })) ? null : "site";
 }
 
 const sendTimeoutMs = 15_000;
