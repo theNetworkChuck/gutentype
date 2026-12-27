@@ -4,14 +4,20 @@
  * both presses here carry the page's own cookie. The link itself stays single-use (ISC-67): a press from any other
  * browser is refused, and so is one that did not come from the page (ISC-78, in signin-link.test.ts).
  */
-import { deepEqual, equal, match, notEqual } from "node:assert/strict";
+import { deepEqual, equal, match, notEqual, ok } from "node:assert/strict";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { type HttpResponse } from "@fastr/client";
 import { Application } from "@fastr/core";
-import { createLoginToken } from "@gutentype/server";
+import { type SessionOptions, type Store } from "@fastr/middleware-session";
+import {
+  consumeLoginToken,
+  createLoginToken,
+  liveLink,
+  putLoginTokenBack,
+} from "@gutentype/server";
 import { DataDir } from "@keybr/config";
 import { User, UserLoginRequest } from "@keybr/database";
 import { Model } from "objection";
@@ -348,14 +354,63 @@ test("a session already signed in needs no lock: a later press goes on to the ac
   }
 });
 
-test("a lock that never opens ends in plain words, not in a 500", async () => {
+test("a lock that never opens does not use the link up for nothing: the press signs in under a new session", async () => {
   const page = await open(await createLoginToken("reader@example.com"));
   const unlock = await lockSession(page.session);
   try {
     const answer = await press(page);
-    equal(answer.status, 503);
-    match(await answer.body.text(), /could not be finished/);
+    signedIn(answer);
+    notEqual(sessionOf(answer), page.session);
+    equal(await who(sessionOf(answer)), "reader@example.com");
   } finally {
     await unlock();
   }
+});
+
+test("when no session can be saved the page says the link still works, and it does", async () => {
+  const token = await createLoginToken("reader@example.com");
+  const page = await open(token);
+  const store = context.get<SessionOptions>("sessionOptions").store as Store;
+  const { store: save } = store;
+  store.store = async () => {
+    await delay(200);
+    throw Object.assign(new Error("No space left on device"), {
+      code: "ENOSPC",
+    });
+  };
+  try {
+    // The second waits for the first, and must not call the link used when the first has put it back.
+    for (const answer of await Promise.all([press(page), press(page)])) {
+      equal(answer.status, 503);
+      const text = await answer.body.text();
+      match(text, /Your link still works/);
+      ok(!text.includes("ENOSPC") && !text.includes("No space"));
+      equal(sessionOf(answer), null);
+    }
+  } finally {
+    store.store = save;
+  }
+  equal(await who(page.session), null);
+  signedIn(await press(page));
+  equal(await who(page.session), "reader@example.com");
+  equal((await press(await open(token))).status, 403, "and works once");
+});
+
+test("a link put back is as old as it was, and never beside a newer one", async () => {
+  const madeAt = Date.now() - 14 * 60 * 1000;
+  const token = await createLoginToken("reader@example.com", madeAt);
+  await consumeLoginToken(token);
+  await putLoginTokenBack({ email: "reader@example.com", token, madeAt });
+  equal((await liveLink(token))?.madeAt, madeAt);
+  equal(await liveLink(token, madeAt + 15 * 60 * 1000), null);
+  await consumeLoginToken(token);
+  const newer = await createLoginToken("reader@example.com");
+  equal(
+    await putLoginTokenBack({ email: "reader@example.com", token, madeAt }),
+    false,
+  );
+  deepEqual(
+    (await UserLoginRequest.query()).map(({ accessToken }) => accessToken),
+    [newer],
+  );
 });

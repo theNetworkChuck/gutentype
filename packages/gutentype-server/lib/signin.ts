@@ -317,6 +317,30 @@ export async function consumeLoginToken(
   return await User.login(request.email!);
 }
 
+/**
+ * Undoes `consumeLoginToken` for a press that then could not be finished: the same link, as old as it was. Answers
+ * false, and leaves everything alone, when the address was sent a newer link in between.
+ */
+export async function putLoginTokenBack({
+  email,
+  token,
+  madeAt,
+}: {
+  readonly email: string;
+  readonly token: string;
+  readonly madeAt: number;
+}): Promise<boolean> {
+  if ((await UserLoginRequest.query().where({ email })).length > 0) {
+    return false;
+  }
+  await UserLoginRequest.query().insert({
+    email,
+    accessToken: token,
+    createdAt: new Date(madeAt),
+  });
+  return true;
+}
+
 /** The sign-in email: it names Gutentype and says how long the link works. Plain product copy. */
 export function signInMessage({
   email,
