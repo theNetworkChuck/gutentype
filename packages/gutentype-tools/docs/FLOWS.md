@@ -471,6 +471,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Two presses within 100 ms both reach the server, and the account page opens signed in with no error text.
 - **Capture:** `sign-in-double-press-1440.png`, `sign-in-double-press-390.png`
 
+### sign-in-slow-network (new browser, signed in)
+
+- **Address:** `/login/{token}`
+- **Reached by:** Press Sign in twice on a good link, on a slow network.
+- **A person can:** Read words the whole time, and end signed in.
+- **Proof:** With 1.5 s to the server and presses 700 ms apart, the account page is never blank for half a second, and ends signed in.
+- **Capture:** `sign-in-slow-network-1440.png`, `sign-in-slow-network-390.png`
+
 ### account-signed-in (signed in)
 
 - **Address:** `/account`
