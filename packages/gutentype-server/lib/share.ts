@@ -97,15 +97,18 @@ export function parseShareCard(params: URLSearchParams): ShareCard | null {
 }
 
 /** The card's lines, shared by the page and the image so they always say the same thing. */
-export function shareLines(
-  card: Pick<ShareCard, "pack" | "book" | "wpm" | "acc" | "date">,
-) {
+export function shareLines(card: CardPicture) {
   return {
     book: card.book.name,
     translation: translationLabel(card.pack),
     speed: `${Math.round(card.wpm)} WPM`,
     accuracy: `${Math.round(card.acc * 100)}% accuracy`,
     date: card.date,
+    /** The whole-Bible standing (ISC-109); null on an older link's card. */
+    standing:
+      card.bible != null
+        ? challengeCopy.standing(card.bible.typed, card.bible.total)
+        : null,
   };
 }
 
@@ -219,9 +222,9 @@ export function shareSvg(card: CardPicture): string {
     `<text x="64" y="82" font-family="${monoFontFamily}" font-weight="500" font-size="19" letter-spacing="2.4" fill="#F3C77A">&gt; FINISHED · ${escapeXml(lines.translation.toUpperCase())}</text>`,
     `<text x="1136" y="86" text-anchor="end" font-family="${handFontFamily}" font-size="35" font-weight="700" fill="#FFE2A8">gutentype.app</text>`,
     `<text x="64" y="${titleY}" font-family="${handFontFamily}" font-size="${titleSize}" font-weight="700" letter-spacing="4" fill="#F0A119" filter="url(#gt-title-glow)">${escapeXml(lines.book)}</text>`,
-    card.bible == null
+    lines.standing == null
       ? ""
-      : `<text x="64" y="430" font-family="${handFontFamily}" font-size="34" font-weight="700" fill="#FFE2A8">${escapeXml(challengeCopy.standing(card.bible.typed, card.bible.total))}</text>`,
+      : `<text x="64" y="430" font-family="${handFontFamily}" font-size="34" font-weight="700" fill="#FFE2A8">${escapeXml(lines.standing)}</text>`,
     readoutMarkup,
     `</svg>`,
   ].join("");

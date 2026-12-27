@@ -91,6 +91,14 @@ test("the whole-Bible standing is in the picture and in the links", async () => 
     const url = new URL($(`meta[property="${property}"]`).attr("content")!);
     equal(url.search, `?${query}${more}`);
   }
+  // On the card and in the words under it, before any script runs.
+  const words = "1,872 of 31,086 verses of the Bible typed";
+  equal($("[data-gt=share] .gt-share [data-gt=share-standing]").text(), words);
+  ok($("[data-gt=share] .gt-hint").text().includes(words));
+  ok($("[data-gt=share] img").attr("alt")!.includes(words));
+  const older = load(await (await get(`/share?${card}`)).body.text());
+  ok(!older("[data-gt=share]").html()!.includes("of the Bible"));
+
   const picture = async (q: string) => {
     const response = await get(`/share.png?${q}`);
     equal(response.status, 200);

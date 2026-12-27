@@ -637,6 +637,13 @@ function shareCard(ctx: Ctx): ShareCard {
   return card;
 }
 
+/** As the app draws it (Read.module.less, `.standing`): part of the card, so it shrinks with it. */
+const standingStyle = {
+  margin: 0,
+  color: "var(--screen-hi)",
+  font: "700 2.9cqi / 1 var(--hand)",
+} as const;
+
 const share: Page = {
   path: "/share",
   render: (ctx) => {
@@ -679,6 +686,11 @@ const share: Page = {
                 </div>
                 <p className="gt-share__title">{lines.book}</p>
               </div>
+              {lines.standing != null && (
+                <p style={standingStyle} data-gt="share-standing">
+                  {lines.standing}
+                </p>
+              )}
               <div className="gt-share__foot">
                 <ul className="gt-readouts">
                   {shareCardReadouts(card).map((item) => (
@@ -692,10 +704,15 @@ const share: Page = {
             </div>
             <p className="gt-hint">
               {lines.book} · {lines.speed} · {lines.accuracy} · {lines.date}
+              {lines.standing != null && ` · ${lines.standing}`}
             </p>
             <img
               src={image}
-              alt={`${lines.book}, finished: ${lines.speed}, ${lines.accuracy}`}
+              alt={[
+                `${lines.book}, finished: ${lines.speed}`,
+                lines.accuracy,
+                ...(lines.standing != null ? [lines.standing] : []),
+              ].join(", ")}
               width={600}
               height={315}
             />
