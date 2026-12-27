@@ -1,244 +1,141 @@
 /*
- * The homepage: one plain line naming the Bible and the translation (ISC-30), one button to typing (ISC-29), the
- * tour cleared before practice mounts (ISC-69), phones sent to Read on landing (ISC-43), and the lesson-ten counter.
+ * The front page is the challenge (ISC-98, ISC-102, ISC-135): the first heading, the counter, Start or Continue, the 66
+ * books and the way to Learn, for a new person and for one 40 days in, on a phone and on a desktop.
  */
 import { afterEach, test } from "node:test";
-import { counterPath, homeLine, Pack } from "@gutentype/content";
-import { LessonState, Progress } from "@gutentype/ink/lib/practice-kit.ts";
-import { KeyboardProvider, Layout, loadKeyboard } from "@keybr/keyboard";
-import { CustomTextLesson, lessonProps } from "@keybr/lesson";
-import { FakeResultContext, type Result, ResultContext } from "@keybr/result";
-import { Settings, useSettings } from "@keybr/settings";
-import { act, fireEvent, render } from "@testing-library/react";
-import { Route, Routes } from "react-router";
 import {
-  deepEqual,
-  equal,
-  isFalse,
-  isNotNull,
-  isNull,
-  isTrue,
-} from "rich-assert";
-import { HomeView, LessonTenCounter } from "./index.ts";
-import { Presenter } from "./practice/Presenter.tsx";
+  type BibleView,
+  countBible,
+  findNextVerse,
+  type TypedVerse,
+} from "@gutentype/challenge";
+import {
+  fortyDaysRows,
+  newPersonRows,
+} from "@gutentype/challenge/lib/fixtures.ts";
+import { Pack } from "@gutentype/content";
+import { cleanup, render } from "@testing-library/react";
+import { Route, Routes, useLocation } from "react-router";
+import { deepEqual, equal, isFalse, isNull, isTrue } from "rich-assert";
+import { GutentypeHome, GutentypeLayout, HomeView } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
 
-const seen: boolean[] = [];
+afterEach(cleanup);
 
-function PracticeProbe() {
-  const { settings } = useSettings();
-  seen.push(settings.isNew);
-  return <textarea aria-label="practice text" />;
+const viewOf = (
+  rows: readonly TypedVerse[],
+  pack = Pack.BSB,
+  pending = false,
+): BibleView => ({
+  count: countBible(rows, pack),
+  next: findNextVerse(rows, pack),
+  pending,
+});
+
+function show(view: BibleView) {
+  const { container } = render(
+    <TestProviders>
+      <GutentypeLayout path="/">
+        <HomeView view={view} />
+      </GutentypeLayout>
+    </TestProviders>,
+  );
+  const main = container.querySelector("main")!;
+  return {
+    container,
+    main,
+    one: (selector: string) => main.querySelector<HTMLElement>(selector)!,
+    text: main.textContent!.replace(/\s+/g, " "),
+  };
 }
 
-function setWidth(width: number) {
+test("a new person reads the challenge, its size and Start at John 1:1", () => {
+  const { container, main, one, text } = show(viewOf(newPersonRows()));
+  equal(container.querySelectorAll("h1").length, 1);
+  equal(
+    main.querySelector("h1, h2, h3")!.textContent,
+    "Type the whole Bible",
+    "the first heading is the challenge",
+  );
+  isTrue(text.includes("31,086"));
+  equal(one('[data-gt="continue"]').textContent, "Start at John 1:1");
+  equal(one('[data-gt="continue"]').getAttribute("href"), "/read/john/1");
+  const learn = one('[data-gt="learn-link"]');
+  isTrue(
+    learn.textContent!.includes(
+      "Can’t touch-type yet? Learn teaches the keys a few at a time, with words from the Bible.",
+    ),
+  );
+  equal(learn.querySelector("a")!.getAttribute("href"), "/learn");
+});
+
+test("a person 40 days in reads the count and goes on where they stopped", () => {
+  const { one, text } = show(viewOf(fortyDaysRows()));
+  equal(one('[data-gt="bible-counter"]').dataset.typed, "1872");
+  isTrue(text.includes("1,872"));
+  isTrue(text.includes("31,086"));
+  equal(one('[data-gt="continue"]').textContent, "Continue at Genesis 13:11");
+  isFalse(text.includes("Can’t touch-type yet?"));
+  equal(
+    one('[data-gt="learn-link"] a').getAttribute("href"),
+    "/learn",
+    "Learn stays one press away",
+  );
+});
+
+test("the total is the active translation's own", () => {
+  isTrue(show(viewOf([], Pack.KJV)).text.includes("31,102"));
+});
+
+test("all 66 books stand on the page in Bible order, and each opens", () => {
+  const { main } = show(viewOf(newPersonRows()));
+  deepEqual(
+    [...main.querySelectorAll('[data-gt="bible-shelf"] a')].map((a) =>
+      a.getAttribute("href"),
+    ),
+    Pack.BSB.info.books.map(({ id }) => `/read/${id}`),
+  );
+});
+
+test("nothing on the page asks for a book first, ranks anybody or shows what is not built", () => {
+  for (const rows of [newPersonRows(), fortyDaysRows()]) {
+    const { text } = show(viewOf(rows));
+    isNull(
+      /\b(must|unlock|locked|rank|level|points|leaderboard|streak|goal)\b/i.exec(
+        text,
+      ),
+    );
+    cleanup();
+  }
+});
+
+test("while the verses are read, the page makes no claim about the person", () => {
+  const { text } = show(viewOf([], Pack.BSB, true));
+  isFalse(text.includes("Can’t touch-type yet?"));
+  isFalse(text.includes("Start at"));
+});
+
+test("a phone stays on the front page", async () => {
+  const width = window.innerWidth;
   Object.defineProperty(window, "innerWidth", {
     configurable: true,
     writable: true,
-    value: width,
+    value: 390,
   });
-}
-
-function setScreenWidth(width: number | undefined) {
-  Object.defineProperty(window, "screen", {
-    configurable: true,
-    writable: true,
-    value: width == null ? undefined : { width },
-  });
-}
-
-afterEach(() => {
-  setWidth(1024);
-  setScreenWidth(undefined);
-  document.getElementById("root")?.remove();
-});
-
-test("the homepage line names the Bible and the active translation, then one button to typing", async () => {
-  const r = render(
-    <TestProviders settings={new Settings(undefined, true)}>
-      <HomeView practice={<PracticeProbe />} />
-    </TestProviders>,
-  );
-  await act(async () => {});
-  isNotNull(r.queryByText(homeLine(Pack.BSB)));
-  const start = r.getByRole("button", { name: "Start typing" });
-  fireEvent.click(start);
-  equal(document.activeElement, r.getByLabelText("practice text"));
-  r.unmount();
-});
-
-test("first visit clears isNew and does not auto-open PracticeTour, while manual tour trigger opens it", async () => {
-  if (document.getElementById("root") == null) {
-    const root = document.createElement("div");
-    root.id = "root";
-    document.body.appendChild(root);
-  }
-  seen.length = 0;
-  function RealPresenterProbe() {
-    const { settings } = useSettings();
-    seen.push(settings.isNew);
-    const keyboard = loadKeyboard(Layout.EN_US);
-    const withText = settings.set(
-      lessonProps.customText.content,
-      "the light shines",
-    );
-    const letters = [..."etaoinshrdlcumwfgypbvkjxqz"].map((ch, i) => ({
-      codePoint: ch.codePointAt(0)!,
-      value: ch,
-      label: ch.toUpperCase(),
-      f: (26 - i) / 26,
-      toString: () => ch,
-    }));
-    const lesson = new CustomTextLesson(withText, keyboard, {
-      language: keyboard.layout.language,
-      letters,
-      nextWord: () => "the",
-    } as any);
-    const state = new LessonState(new Progress(withText, lesson), () => {});
-    return (
-      <FakeResultContext initialResults={[]}>
-        <KeyboardProvider>
-          <Presenter
-            state={state}
-            lines={state.lines}
-            depressedKeys={[]}
-            onResetLesson={() => {}}
-            onSkipLesson={() => {}}
-            onKeyDown={() => {}}
-            onKeyUp={() => {}}
-            onInput={() => {}}
-          />
-        </KeyboardProvider>
-      </FakeResultContext>
-    );
-  }
-
-  const r = render(
-    <TestProviders settings={new Settings(undefined, true)}>
-      <HomeView practice={<RealPresenterProbe />} />
-    </TestProviders>,
-  );
-  await act(async () => {});
-  // First visit clears isNew before Presenter mounts and does NOT render PracticeTour.
-  deepEqual([...new Set(seen)], [false]);
-  isFalse(document.body.textContent!.includes("Learn to Type Faster"));
-
-  // Clicking "Show a guided tour with help slides." manually renders PracticeTour.
-  await act(async () => {
-    fireEvent.click(r.getByTitle("Show a guided tour with help slides."));
-  });
-  isTrue(document.body.textContent!.includes("Learn to Type Faster"));
-  r.unmount();
-});
-
-test("a phone landing on / goes to Read", async () => {
-  setWidth(390);
-  const r = render(
-    <TestProviders>
-      <Routes>
-        <Route path="/" element={<HomeView practice={<PracticeProbe />} />} />
-        <Route path="/read" element={<p>Read index</p>} />
-      </Routes>
-    </TestProviders>,
-  );
-  await act(async () => {});
-  isNotNull(r.queryByText("Read index"));
-  r.unmount();
-});
-
-test("a desktop landing on / stays on Learn", async () => {
-  setWidth(1440);
-  const r = render(
-    <TestProviders>
-      <Routes>
-        <Route path="/" element={<HomeView practice={<PracticeProbe />} />} />
-        <Route path="/read" element={<p>Read index</p>} />
-      </Routes>
-    </TestProviders>,
-  );
-  await act(async () => {});
-  isNull(r.queryByText("Read index"));
-  isNotNull(r.queryByLabelText("practice text"));
-  r.unmount();
-});
-
-test("the tenth result sends one anonymous lesson-ten count", () => {
-  localStorage.clear();
-  const requests: { url: string; init: RequestInit | undefined }[] = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    requests.push({ url, init });
-    return new Response(null, { status: 204 });
-  }) as typeof fetch;
   try {
-    const results = (n: number) => Array.from({ length: n }) as Result[];
-    const view = (n: number) => (
-      <ResultContext.Provider
-        value={{
-          results: results(n),
-          appendResults: () => {},
-          clearResults: () => {},
-        }}
-      >
-        <LessonTenCounter />
-      </ResultContext.Provider>
-    );
-    const r = render(view(9));
-    equal(requests.length, 0);
-    r.rerender(view(10));
-    r.rerender(view(11));
-    equal(requests.length, 1);
-    equal(requests[0].url, counterPath("lesson-ten"));
-    equal(requests[0].init?.credentials, "omit");
-    equal(requests[0].init?.body, undefined);
-    r.unmount();
-  } finally {
-    globalThis.fetch = realFetch;
-  }
-});
-
-test("an account that already has many results does not count again", () => {
-  localStorage.clear();
-  let count = 0;
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async () => {
-    count++;
-    return new Response(null, { status: 204 });
-  }) as typeof fetch;
-  try {
+    const Address = () => <output>{useLocation().pathname}</output>;
     const r = render(
-      <ResultContext.Provider
-        value={{
-          results: Array.from({ length: 40 }) as Result[],
-          appendResults: () => {},
-          clearResults: () => {},
-        }}
-      >
-        <LessonTenCounter />
-      </ResultContext.Provider>,
+      <TestProviders>
+        <Routes>
+          <Route path="/" element={<GutentypeHome />} />
+        </Routes>
+        <Address />
+      </TestProviders>,
     );
-    equal(count, 0);
-    r.unmount();
+    await r.findByRole("heading", { level: 1, name: "Type the whole Bible" });
+    equal(r.getByRole("status").textContent, "/");
+    equal(document.title, "Type the whole Bible · Gutentype");
   } finally {
-    globalThis.fetch = realFetch;
+    window.innerWidth = width;
   }
-});
-
-// Browser check (2026-11-02): before the viewport meta applies, a phone reports the 980px default layout width
-// (traced in Chrome: innerWidth 980 at document start, 390 by DOMContentLoaded), so an innerWidth check alone can
-// keep a phone on Learn. The screen width settles it.
-test("a phone that still reports the 980px default layout width goes to Read", async () => {
-  setWidth(980);
-  setScreenWidth(390);
-  const r = render(
-    <TestProviders>
-      <Routes>
-        <Route path="/" element={<HomeView practice={<PracticeProbe />} />} />
-        <Route path="/read" element={<p>Read index</p>} />
-      </Routes>
-    </TestProviders>,
-  );
-  await act(async () => {});
-  isNotNull(r.queryByText("Read index"));
-  r.unmount();
 });

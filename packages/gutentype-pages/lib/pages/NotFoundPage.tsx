@@ -16,7 +16,7 @@ export function NotFoundPage() {
         <section className={clsx("gt-card", styles.section)}>
           <p className="gt-lead">The page you are looking for is not here.</p>
           <div className={styles.actions}>
-            <Link className="gt-btn gt-btn--main" to={GutentypePaths.home}>
+            <Link className="gt-btn gt-btn--main" to={GutentypePaths.learn}>
               Go to typing practice
             </Link>
           </div>
