@@ -130,22 +130,21 @@ export class Controller {
     ctx: Context<RouterState & SessionState & AuthState>,
     @pathParam("token", zod(z.string().min(1))) token: string,
   ) {
+    const proof = await gt.openSignInPage(ctx, token);
     ctx.response.type = "text/html";
     ctx.response.headers.set("Cache-Control", "no-store");
-    ctx.response.body = gt.renderSignInConfirm(token);
+    ctx.response.body = gt.renderSignInConfirm(token, proof);
   }
 
   @http.POST({ name: "login-confirm", path: "/login/{token}" })
   async confirmLogin(
     ctx: Context<RouterState & SessionState & AuthState>,
     @pathParam("token", zod(z.string().min(1))) token: string,
+    @queryParam("page") proof: string | null, // Gutentype (ISC-126)
   ) {
     gt.assertSameOrigin(ctx, this.canonicalUrl); // Gutentype: login CSRF guard.
-    ctx.state.session.destroy();
-    const user = await gt.consumeLoginToken(token);
-    if (user != null) {
-      ctx.state.session.start();
-      ctx.state.session.set("userId", user.id!);
+    // Gutentype: uses the link up once; a double press from the page itself still ends signed in (ISC-126).
+    if (await gt.pressSignIn(ctx, token, proof)) {
       ctx.response.redirect("/account", 303);
     } else {
       throw new ForbiddenError("Invalid sign-in link", {

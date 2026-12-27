@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Browser, type Page } from "./browser.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
+import { signInFlows } from "./sign-in-flows.ts";
 import { currentText, keysFor } from "./typing-speed.ts";
 
 /*
@@ -1220,6 +1221,7 @@ export const flows: readonly Flow[] = [
       await visit.sees("403", "more than 15 minutes old", "Start over");
     },
   },
+  ...signInFlows,
   {
     id: "account-signed-in",
     address: "/account",
