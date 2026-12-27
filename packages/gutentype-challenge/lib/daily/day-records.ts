@@ -61,24 +61,28 @@ export const isDayRecordBatch: DailyFunctions["isDayRecordBatch"] = (
   return true;
 };
 
-/** Never sum overlapping totals. Break ties by goal so either merge order agrees. */
+/** Win evidence is independent of the maximum time. Among winning rows the
+ * smaller target wins. Without a win, take the maximum (minutes, goal) pair. */
 export const mergeDayRecords: DailyFunctions["mergeDayRecords"] = (a, b) => {
   const days = new Map<string, DayRecord>();
-  for (const { date, minutes, goal, met } of [...a, ...b]) {
+  for (const row of [...a, ...b]) {
+    if (!isStoredDay(row)) continue;
+    const { date, minutes, goal, met } = row;
     const have = days.get(date);
     if (have == null) {
       days.set(date, { date, minutes, goal, met });
       continue;
     }
-    const win =
-      minutes > have.minutes || (minutes === have.minutes && goal > have.goal);
-    const selected = win ? goal : have.goal;
-    const earned = met || have.met;
+    let selected: number;
+    if (met && have.met) selected = Math.min(goal, have.goal);
+    else if (met || have.met) selected = met ? goal : have.goal;
+    else if (minutes === have.minutes) selected = Math.max(goal, have.goal);
+    else selected = minutes > have.minutes ? goal : have.goal;
     days.set(date, {
       date,
       minutes: Math.max(minutes, have.minutes),
-      goal: selected === 0 && earned ? Math.max(goal, have.goal) : selected,
-      met: earned,
+      goal: selected,
+      met: met || have.met,
     });
   }
   return [...days.values()].sort((x, y) => x.date.localeCompare(y.date));

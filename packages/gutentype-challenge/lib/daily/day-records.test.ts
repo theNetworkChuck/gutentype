@@ -31,7 +31,7 @@ test("first sign-in takes the larger minutes once and retains a smaller day's wi
   const local = Object.freeze([earned, earlier]);
   const other = { ...earlier, date: earned.date };
   const account = Object.freeze([later, other]);
-  const merged = [earlier, { ...other, met: true }, later];
+  const merged = [earlier, { ...other, goal: earned.goal, met: true }, later];
   deepStrictEqual(mergeDayRecords(local, account), merged);
   deepStrictEqual(mergeDayRecords(account, local), merged);
   deepStrictEqual(mergeDayRecords(merged, account), merged);
@@ -229,7 +229,7 @@ test("a stale incoming copy cannot undo more typing or a win", async () => {
   await store.put([later]);
   deepStrictEqual((await store.read()).days, [
     earned,
-    { ...later, minutes: 12, met: true },
+    { ...later, goal: 5, minutes: 12, met: true },
   ]);
 });
 
@@ -377,5 +377,54 @@ test("an oversized batch is refused before inspecting even its first row", () =>
       },
     });
     equal(isDayRecordBatch(tooMany, "2038-01-01"), false);
+  }
+});
+
+test("invalid rows never poison either side of a merge", () => {
+  for (const bad of [
+    ...[NaN, "900", 99999, -1, Infinity].map((minutes) => ({
+      ...earlier,
+      minutes,
+    })),
+    { ...earlier, goal: 0, met: true },
+    { ...earlier, date: "2028-02-30" },
+    null,
+  ]) {
+    deepStrictEqual(mergeDayRecords([bad], [earlier]), [earlier]);
+    deepStrictEqual(mergeDayRecords([earlier], [bad]), [earlier]);
+  }
+});
+
+test("merging multiple wins uses the smaller earned target regardless of minutes", () => {
+  const a = { ...earned, goal: 10, minutes: 10 };
+  const b = { ...earned, goal: 60, minutes: 20, met: false };
+  deepStrictEqual(mergeDayRecords([a], [b]), [{ ...a, minutes: 20 }]);
+  deepStrictEqual(mergeDayRecords([a, b], [earned]), [
+    { ...earned, minutes: 20 },
+  ]);
+});
+
+test("every grouping agrees, including zero goals and conflicting met flags", () => {
+  const rows: DayRecord[] = [];
+  for (const minutes of [0, 1, 15, 1440]) {
+    for (const goal of [0, 1, 15, 120]) {
+      rows.push({ date: today, minutes, goal, met: false });
+      if (goal) rows.push({ date: today, minutes, goal, met: true });
+    }
+  }
+  for (const x of rows) {
+    deepStrictEqual(mergeDayRecords([x], [x]), [x]);
+    for (const y of rows) {
+      const xy = mergeDayRecords([x], [y]);
+      deepStrictEqual(xy, mergeDayRecords([y], [x]));
+      equal(xy[0].minutes, Math.max(x.minutes, y.minutes));
+      equal(xy[0].met, x.met || y.met);
+      for (const z of rows) {
+        deepStrictEqual(
+          mergeDayRecords(xy, [z]),
+          mergeDayRecords([x], mergeDayRecords([y], [z])),
+        );
+      }
+    }
   }
 });
