@@ -236,7 +236,11 @@ export class Cursor extends Component<{
 
   override render(): ReactNode {
     return (
-      <div ref={this.#containerRef} style={containerStyle}>
+      <div
+        ref={this.#containerRef}
+        className="gt-typing-line"
+        style={containerStyle}
+      >
         <span
           ref={this.#cursorRef}
           style={{

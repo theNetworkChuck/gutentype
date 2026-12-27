@@ -41,7 +41,7 @@ test("the flows asked for", () => {
       .map(({ id }) => id),
   );
   deepEqual(ids({ only: ["locale"], after: true, signIn: false }), ["locale"]);
-  const typing = ["typing-line", "typing-line-gray"];
+  const typing = ["typing-line", "typing-line-gray", "typing-line-previews"];
   deepEqual(ids({ only: typing, after: true, signIn: false }), typing);
   deepEqual(ids({ only: ["theme-menu"], after: false, signIn: false }), [
     "theme-menu",

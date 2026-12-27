@@ -526,3 +526,11 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Tell the wrong key, cursor, upcoming, typed and corrected letters apart without hue.
 - **Proof:** The wrong key has a double box. The ordinary cursor is filled, the correction has one line and the captured words differ in brightness.
 - **Capture:** `typing-line-gray-1440.png`, `typing-line-gray-390.png`
+
+### typing-line-previews (new browser)
+
+- **Address:** `/, /typing-test`
+- **Reached by:** Open both Text appearance examples, change the cursor, then finish a 100-character test with a correction.
+- **A person can:** See the same marks in settings, during typing and in Replay.
+- **Proof:** Both skins show quiet marks and plain spaces. The examples switch between a jumping block and a sliding line. Replay underlines the correction once.
+- **Capture:** `typing-line-previews-1440.png`, `typing-line-previews-390.png`

@@ -1,12 +1,25 @@
 /*
- * The typing screen. Keybr's text area is itself the dark screen (swaps/TextArea.module.less), so Learn, Read, the
- * Typing Test and every preview get it with no markup of their own. `.gt-type` is the same screen with a line of words
+ * The typing screen. Keybr's text area is itself the dark screen (swaps/TextArea.module.less) on Learn, Read and the
+ * Typing Test. `.gt-type` is the same screen with a line of words
  * above and below the text; inside it the text area goes bare.
  *
  * The marks read the inline styles Keybr's textinput-ui/lib/styles.ts puts on each character, so they survive its hashed
  * class names. While typing, a hit dims, a correction adds one underline, a stray character is struck through,
  * and a wrong key draws a double box around the cursor.
  */
+
+/* The moving example and Replay stand alone. In a live TextArea the
+ * line has a sibling taking input and the parent supplies these colors. */
+.gt-typing-line:only-child {
+  .gt-screen();
+  .ink-typing-colors();
+
+  border-radius: var(--r-sm);
+
+  > div {
+    padding: 6px 12px;
+  }
+}
 
 .gt-type {
   position: relative;
