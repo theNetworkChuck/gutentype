@@ -116,3 +116,13 @@ test("the accumulator stays within one day and refuses invalid inputs", () => {
     throws(() => updateDay(full, today, goal, 0), RangeError);
   }
 });
+
+test("a seven-minute win cannot become a sixty-minute win", () => {
+  const day = updateDay(undefined, today, 7, 7 * minute)!;
+  const expected = { goal: 7, minutes: 7, value: 1, met: true };
+  deepStrictEqual(dailyGoal([day], 60, today), expected);
+  deepStrictEqual(dailyGoal([day], 5, today), expected);
+  deepStrictEqual(updateDay(day, today, 60, 0), day);
+  deepStrictEqual(updateDay(day, today, 60, minute), { ...day, minutes: 8 });
+  equal(dailyGoal([day], 0, today).met, false);
+});

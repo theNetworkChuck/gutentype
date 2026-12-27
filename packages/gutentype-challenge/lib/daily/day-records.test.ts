@@ -336,3 +336,15 @@ test("an exact midnight end credits only the previous local date", async () => {
   equal((await store.read()).days.length, 1);
   await rejects(store.add(1, NaN), RangeError);
 });
+
+test("raising the goal after a win saves tomorrow's target separately", async () => {
+  const store = new IdbDays(new IDBFactory(), () => today);
+  await store.setGoal(7);
+  const win = await store.add(420_000);
+  await store.setGoal(60);
+  const { days, goal } = await store.read();
+  deepStrictEqual(days, [win]);
+  equal(goal, 60);
+  equal(dailyGoal(days, goal, today).goal, 7);
+  equal(streak(days, goal, today).total, 1);
+});
