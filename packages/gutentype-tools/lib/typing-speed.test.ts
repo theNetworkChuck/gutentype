@@ -114,7 +114,7 @@ test("ten percent slower than the slowest baseline run still passes", () => {
     browser: "",
     machine: "",
     runs: medians.flatMap((median) =>
-      ["/", "/read/john/1"].map((page) => {
+      ["/learn", "/read/john/1"].map((page) => {
         const summary = { keys: 200, median, p95: median * 2 };
         return { page, cpu: summary, busy: summary, load: [0, 0] };
       }),
@@ -138,7 +138,7 @@ test("a run is compared with what the file held before it, not with itself", asy
         date: "",
         browser: "",
         machine: "",
-        runs: ["/", "/read/john/1"].map((page) => ({
+        runs: ["/learn", "/read/john/1"].map((page) => ({
           page,
           cpu: summary,
           busy: summary,
@@ -154,6 +154,41 @@ test("a run is compared with what the file held before it, not with itself", asy
     );
     isFalse(verdicts.some(({ pass }) => pass));
     deepEqual(JSON.parse(await readFile(file, "utf8")), report(2));
+  } finally {
+    await rm(folder, { recursive: true });
+  }
+});
+
+test("a report from when Learn was the front page still holds Learn to its numbers", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "typing-speed-"));
+  try {
+    const compare = join(folder, "before.json");
+    const bench = { browser: "", machine: "" };
+    const report = (learn: string, median: number): Report => ({
+      ...bench,
+      date: "",
+      runs: [learn, "/read/john/1"].map((page) => {
+        const summary = { keys: 200, median, p95: median };
+        return { page, cpu: summary, busy: summary, load: [0, 0] };
+      }),
+    });
+    await writeFile(compare, JSON.stringify(report("/", 1)));
+    const verdicts = (now: number) =>
+      saveAndCompare(
+        { compare },
+        async () => bench,
+        async () => report("/learn", now),
+      );
+    deepEqual(
+      (await verdicts(1.1)).map(({ page, pass }) => [page, pass]),
+      [
+        ["/learn", true],
+        ["/learn", true],
+        ["/read/john/1", true],
+        ["/read/john/1", true],
+      ],
+    );
+    isFalse((await verdicts(1.2)).some(({ pass }) => pass));
   } finally {
     await rm(folder, { recursive: true });
   }
@@ -250,7 +285,7 @@ test("what is not a report is nothing to compare with", async () => {
       { ...bench, runs: null },
       { ...bench, runs: [] },
       { ...bench, runs: [null] },
-      { ...bench, runs: [run("/", good)] },
+      { ...bench, runs: [run("/learn", good)] },
       { ...bench, runs: pages.map((page) => run(page, null)) },
       { ...bench, runs: pages.map((page) => run(page, { median: 1 })) },
       {

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Browser, type Page } from "./browser.ts";
+import { frontFlows } from "./front-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
 import { typingFlows } from "./typing-line.ts";
@@ -94,13 +95,13 @@ export class Visit {
     await this.page.click(byText("a", text));
   }
 
-  /** Learn. A narrow screen that opens `/` is sent to Read, so there it is reached through the nav. */
+  /** Learn, by its address; on a narrow screen through the nav. */
   async learn(): Promise<void> {
     if (this.width < 640) {
       await this.goTo("/read");
       await this.page.evaluate(`${byText("a", "Learn")}.click()`);
     } else {
-      await this.goTo("/");
+      await this.goTo("/learn");
     }
     await this.check("a lesson is on the screen", currentText);
     await delay(700);
@@ -170,9 +171,10 @@ const verseState = (verse: number, state: string) =>
   `document.querySelector('[data-gt-verse="${verse}"]')?.dataset.gtState === "${state}"`;
 
 export const flows: readonly Flow[] = [
+  ...frontFlows,
   {
     id: "learn-first-frame",
-    address: "/",
+    address: "/learn",
     reach: "Open the address with scripts off: what the server sends.",
     can: "Read what the site is and follow the links in the page and the footer.",
     proof:
@@ -182,7 +184,7 @@ export const flows: readonly Flow[] = [
       await visit.page.call("Emulation.setScriptExecutionDisabled", {
         value: true,
       });
-      await visit.goTo("/");
+      await visit.goTo("/learn");
       await visit.check(
         "the server wrote the page",
         `(${one('main [data-gt="label"], main[data-gt="page"]')}) != null && ${pageText}.length > 100`,
@@ -206,7 +208,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "learn-new",
-    address: "/",
+    address: "/learn",
     reach:
       "Open the address in a browser that has never been here. At 390 px, through the nav's Learn.",
     can: "Read the one line about the site, press Start typing, see the six starting letters and the keyboard.",
@@ -229,22 +231,25 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "learn-phone",
-    address: "/",
+    address: "/learn",
     reach: "Open the address on a screen narrower than 640 px.",
-    can: "Land on Read instead: Learn needs a real keyboard.",
-    proof: "At 390 px the address becomes `/read`; at 1440 px it stays `/`.",
+    can: "Stay on Learn, with a note that it is made for a real keyboard and a link to Read.",
+    proof:
+      "The address stays `/learn` at both widths. The note and its link to Read show at 390 px and not at 1440 px.",
     fresh: true,
     run: async (visit) => {
-      await visit.goTo("/");
+      await visit.goTo("/learn");
+      await visit.check("a lesson is on the screen", currentText);
+      await visit.check("the address stays", at("/learn"));
       await visit.check(
-        "the right page opens",
-        at(visit.width < 640 ? "/read" : "/"),
+        "the note shows on a phone only",
+        `(${one('[data-gt="phone-note"] a[href="/read"]')}.offsetWidth > 0) === ${visit.width < 640}`,
       );
     },
   },
   {
     id: "learn-typed",
-    address: "/",
+    address: "/learn",
     reach:
       "With thirty lessons behind you, press Start typing and type: eight letters right, one wrong key, then the right one, then four more.",
     can: "Type the lesson. Letters right and letters typed after a miss look different; the keyboard shows the next key. Ten seconds without a key, Escape, or leaving the window starts the lesson over.",
@@ -261,7 +266,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "learn-readouts",
-    address: "/",
+    address: "/learn",
     reach: "With thirty lessons behind you, open Learn.",
     can: "Read speed, accuracy and score with the change since the last lesson, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.",
     proof: "Every one of those rows has its numbers.",
@@ -279,7 +284,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "learn-finished-lesson",
-    address: "/",
+    address: "/learn",
     reach: "Type a lesson to its end.",
     can: "Go straight on: the next lesson appears and the numbers move. A top speed or a top score shows a trophy for a moment.",
     proof:
@@ -298,7 +303,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "learn-paused",
-    address: "/",
+    address: "/learn",
     reach: "Type three letters, then click beside the lesson.",
     can: "Click the lesson or press Enter to take it up again from its start.",
     proof:
@@ -325,7 +330,7 @@ export const flows: readonly Flow[] = [
   {
     id: "learn-key-details",
     windowOnly: true,
-    address: "/",
+    address: "/learn",
     reach: "Point at a letter in the row of all letters and wait.",
     can: "See that letter's speed, its history and how soon it will be learned.",
     proof:
@@ -339,7 +344,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "learn-view-compact",
-    address: "/",
+    address: "/learn",
     reach: "Press the Switch layout button once.",
     can: "Type on a bigger line with the numbers above it and no keyboard.",
     proof: "The practice text grows, and the choice survives a reload.",
@@ -359,7 +364,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "learn-view-bare",
-    address: "/",
+    address: "/learn",
     reach:
       "Press the Switch layout button twice. A third press comes back to the first view.",
     can: "Type on the biggest line with nothing else around it.",
@@ -382,7 +387,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "learn-move-and-zoom",
-    address: "/",
+    address: "/learn",
     reach:
       "On a wide window, turn the mouse wheel over the keyboard, then drag it.",
     can: "Make the keyboard, or the text, bigger or smaller and put it anywhere; it stays so until the page is loaded again. Alt + click puts it back.",
@@ -431,7 +436,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "learn-controls",
-    address: "/",
+    address: "/learn",
     reach: "Type a few letters, then press Reset lesson; press Skip lesson.",
     can: "Start the lesson over (also Ctrl + Left Arrow) or take another one (also Ctrl + Right Arrow).",
     proof: "Reset clears the typed letters; skip changes the text.",
@@ -453,7 +458,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "learn-tour",
-    address: "/",
+    address: "/learn",
     reach: "Press the guided tour button.",
     can: "Read what each part of the practice screen is, slide by slide.",
     proof: "The first slide opens, and Next goes to another.",
@@ -474,7 +479,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "practice-settings",
-    address: "/",
+    address: "/learn",
     reach: "Press the Settings button on Learn.",
     can: "Pick guided lessons or your own text, the speed goal, the daily goal, typing help, the typing font, the space mark, the caret's shape and movement, sounds, the keyboard layout and its picture; Reset or Done.",
     proof:
@@ -504,7 +509,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "practice-settings-custom-text",
-    address: "/",
+    address: "/learn",
     reach: "In the practice settings, press Custom text.",
     can: "Paste your own text to type, or take one of the samples.",
     proof: "The sample sentence is the lesson after Done and after a reload.",
@@ -534,7 +539,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "practice-settings-fonts",
-    address: "/",
+    address: "/learn",
     reach: "In the practice settings, open the Font menu.",
     can: "Pick the font the lesson is typed in, each shown in itself.",
     proof:
@@ -568,7 +573,7 @@ export const flows: readonly Flow[] = [
   {
     id: "fullscreen",
     windowOnly: true,
-    address: "/",
+    address: "/learn",
     reach: "Press the full-screen button in the nav. It is on every page.",
     can: "Fill the screen with the page's main part; press again to come back.",
     proof:
@@ -585,7 +590,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "theme-menu",
-    address: "/",
+    address: "/learn",
     reach: "Press the light and dark button in the nav.",
     can: "Pick one of Keybr's colour themes, or design one.",
     proof: "The menu lists the themes.",
@@ -601,7 +606,7 @@ export const flows: readonly Flow[] = [
   },
   {
     id: "site-font-menu",
-    address: "/",
+    address: "/learn",
     reach: "Press the font button in the nav.",
     can: "Pick the font of the whole site.",
     proof: "The menu lists the fonts.",

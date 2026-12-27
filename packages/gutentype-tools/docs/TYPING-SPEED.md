@@ -2,7 +2,8 @@
 
 The baseline was taken before the ink look, on commit `d8bcb09a`. After the redesign, the same script on the same
 machine must stay within **the slowest of the three baseline runs plus 10 percent**, for the median and for the
-95th percentile, on both pages.
+95th percentile, on both pages. Learn was the front page then; it is measured at `/learn` now, and the script reads `/` in
+an older report as Learn.
 
 | Page           | Run | Median  | 95th percentile | Load average, before to after |
 | -------------- | --- | ------- | --------------- | ----------------------------- |
