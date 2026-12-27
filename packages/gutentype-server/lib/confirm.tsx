@@ -8,9 +8,15 @@ import { renderToStaticMarkup } from "react-dom/server";
  *
  * Its referrer policy names the site and never this address, so the token is in no referrer (ISC-96). `no-referrer`
  * would hide it too, but then the browser posts the form with `Origin: null`, and `assertSameOrigin` refuses it.
+ *
+ * The button's own address adds the proof that this browser opened this page, for a double press (double-press.ts).
  */
-export function renderSignInConfirm(token: string): string {
+export function renderSignInConfirm(
+  token: string,
+  proof: string | null = null,
+): string {
   const action = `/login/${encodeURIComponent(token)}`;
+  const press = proof != null ? `${action}?page=${proof}` : undefined;
   return (
     "<!DOCTYPE html>" +
     renderToStaticMarkup(
@@ -53,7 +59,9 @@ export function renderSignInConfirm(token: string): string {
               <h1>{`Sign in to ${siteName}`}</h1>
               <p>Press the button to finish signing in on this device.</p>
               <form method="post" action={action}>
-                <button type="submit">Sign in</button>
+                <button type="submit" formAction={press}>
+                  Sign in
+                </button>
               </form>
             </div>
           </main>

@@ -1,7 +1,7 @@
 import { GutentypePaths } from "@gutentype/content";
 import { Heading } from "@gutentype/ink";
 import { clsx } from "clsx";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link } from "react-router";
 import * as styles from "./account.module.less";
 import {
@@ -20,7 +20,8 @@ type Step =
 
 /**
  * Signing in, in the order the ISA asks for: birth year first (ISC-57), under 13 continues without an account, then
- * the consent sentence (ISC-56) and exactly two doors (ISC-21), both shut until the sentence is accepted (ISC-63).
+ * the consent sentence (ISC-56) and exactly two doors (ISC-21), both shut until the sentence is accepted (ISC-63). The
+ * email door is drawn only when the server can send mail (ISC-124).
  */
 export function SignInForm({
   service,
@@ -30,6 +31,7 @@ export function SignInForm({
   readonly thisYear: number;
 }) {
   const [step, setStep] = useState<Step>({ type: "age", error: false });
+  const emailDoor = useEmailDoor(service);
   switch (step.type) {
     case "age":
       return (
@@ -67,9 +69,30 @@ export function SignInForm({
           service={service}
           birthYear={step.birthYear}
           thisYear={thisYear}
+          emailDoor={emailDoor}
         />
       );
   }
+}
+
+/** Asked while the person types a birth year. Until the server says it can send mail, and if it never does: false. */
+function useEmailDoor(service: AccountService): boolean {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    service
+      .emailDoor()
+      .then((value) => {
+        if (mounted) setOpen(value);
+      })
+      .catch(() => {
+        // No answer: the email door stays undrawn and Google is there.
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [service]);
+  return open;
 }
 
 function BirthYearStep({
@@ -131,10 +154,12 @@ function Doors({
   service,
   birthYear,
   thisYear,
+  emailDoor,
 }: {
   readonly service: AccountService;
   readonly birthYear: number;
   readonly thisYear: number;
+  readonly emailDoor: boolean;
 }) {
   const consentId = useId();
   const emailId = useId();
@@ -177,75 +202,80 @@ function Doors({
         </div>
       </section>
 
-      <section className={clsx("gt-card gt-card--plain", styles.card)}>
-        {send.type === "sent" ? (
-          <>
-            <p className={styles.copy}>
-              We sent a sign-in link to <strong>{email.trim()}</strong>. It
-              works once and expires in 15 minutes.
-            </p>
-            <div className={styles.actions}>
-              <button
-                className="gt-btn"
-                type="button"
-                onClick={() => {
-                  setSend({ type: "normal" });
-                }}
-              >
-                Send another link
-              </button>
-            </div>
-          </>
-        ) : (
-          <form
-            className={styles.form}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!canSend || send.type === "sending") return;
-              setSend({ type: "sending" });
-              service
-                .registerEmail(signInBody(email, birthYear, thisYear))
-                .then(() => {
-                  setSend({ type: "sent" });
-                })
-                .catch((error: unknown) => {
-                  setSend({ type: "error", message: signInErrorText(error) });
-                });
-            }}
-          >
-            <label className={clsx("gt-label", styles.label)} htmlFor={emailId}>
-              Email
-            </label>
-            <input
-              id={emailId}
-              className={styles.input}
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => {
-                setEmail(event.target.value);
-              }}
-            />
-            <button
-              className="gt-btn gt-btn--main"
-              type="submit"
-              disabled={!canSend || send.type === "sending"}
-            >
-              {send.type === "sending"
-                ? "Sending the sign-in link…"
-                : "Email me a sign-in link"}
-            </button>
-            {send.type === "error" && (
-              <p className={clsx("gt-notice", styles.error)} role="alert">
-                {send.message}
+      {emailDoor && (
+        <section className={clsx("gt-card gt-card--plain", styles.card)}>
+          {send.type === "sent" ? (
+            <>
+              <p className={styles.copy}>
+                We sent a sign-in link to <strong>{email.trim()}</strong>. It
+                works once and expires in 15 minutes.
               </p>
-            )}
-            <p className={clsx("gt-hint", styles.note)}>
-              The link works once and expires in 15 minutes.
-            </p>
-          </form>
-        )}
-      </section>
+              <div className={styles.actions}>
+                <button
+                  className="gt-btn"
+                  type="button"
+                  onClick={() => {
+                    setSend({ type: "normal" });
+                  }}
+                >
+                  Send another link
+                </button>
+              </div>
+            </>
+          ) : (
+            <form
+              className={styles.form}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!canSend || send.type === "sending") return;
+                setSend({ type: "sending" });
+                service
+                  .registerEmail(signInBody(email, birthYear, thisYear))
+                  .then(() => {
+                    setSend({ type: "sent" });
+                  })
+                  .catch((error: unknown) => {
+                    setSend({ type: "error", message: signInErrorText(error) });
+                  });
+              }}
+            >
+              <label
+                className={clsx("gt-label", styles.label)}
+                htmlFor={emailId}
+              >
+                Email
+              </label>
+              <input
+                id={emailId}
+                className={styles.input}
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                }}
+              />
+              <button
+                className="gt-btn gt-btn--main"
+                type="submit"
+                disabled={!canSend || send.type === "sending"}
+              >
+                {send.type === "sending"
+                  ? "Sending the sign-in link…"
+                  : "Email me a sign-in link"}
+              </button>
+              {send.type === "error" && (
+                <p className={clsx("gt-notice", styles.error)} role="alert">
+                  {send.message}
+                </p>
+              )}
+              <p className={clsx("gt-hint", styles.note)}>
+                The link works once and expires in 15 minutes.
+              </p>
+            </form>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -7,11 +7,13 @@ import { SignedIn } from "./SignedIn.tsx";
 import {
   type AccountService,
   deleteAccountRequest,
+  getEmailDoor,
   postSignInBody,
 } from "./signin.ts";
 import { SignInForm } from "./SignInForm.tsx";
 
 export const accountService: AccountService = {
+  emailDoor: getEmailDoor,
   registerEmail: postSignInBody,
   goTo: (url) => {
     window.location.assign(url);

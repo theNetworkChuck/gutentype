@@ -463,6 +463,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The server's error page says the link was used or is more than 15 minutes old.
 - **Capture:** `sign-in-used-link-1440.png`, `sign-in-used-link-390.png`
 
+### sign-in-double-press (new browser, signed in)
+
+- **Address:** `/login/{token}`
+- **Reached by:** Press Sign in twice, fast, on a good link.
+- **A person can:** End signed in, as after one press.
+- **Proof:** Two presses within 100 ms both reach the server, and the account page opens signed in with no error text.
+- **Capture:** `sign-in-double-press-1440.png`, `sign-in-double-press-390.png`
+
 ### account-signed-in (signed in)
 
 - **Address:** `/account`
