@@ -1,9 +1,9 @@
 import { ApplicationError } from "@fastr/errors";
-import { Env } from "@keybr/config";
+import { type DataDir, Env } from "@keybr/config";
 import { type Knex } from "knex";
 import { Model } from "objection";
-import { dayOf } from "./counter.ts";
-import { counterTable, ensureDatabase } from "./schema.ts";
+import { dayOf, hashedCountName, takeOne } from "./counter.ts";
+import { hashSalt, networkOf, saltedHash } from "./signin.ts";
 
 /*
  * When the sign-in email can be sent, and what is said when it cannot (GitHub #3). The email is the only mail this
@@ -41,24 +41,37 @@ export const mailPerDay = 90;
 export const mailCounter = "sign-in-email";
 
 /**
- * Takes one of today's sends, or answers false when none is left. One UPDATE both checks and adds, so four workers
- * racing can never take more than the cap. A send that then fails stays counted: the mail service may have counted it.
+ * Takes one of today's sends, or answers false when none is left. A send that then fails stays counted: the mail
+ * service may have counted it.
  */
 export async function takeDailyMail({
   now = Date.now(),
   knex = Model.knex(),
 }: { now?: number; knex?: Knex } = {}): Promise<boolean> {
-  await ensureDatabase(knex);
-  const today = { name: mailCounter, day: dayOf(now) };
-  await knex(counterTable)
-    .insert({ ...today, count: 0 })
-    .onConflict(["name", "day"])
-    .ignore();
-  const updated = await knex(counterTable)
-    .where(today)
-    .where("count", "<", mailPerDay)
-    .increment("count", 1);
-  return updated === 1;
+  return await takeOne(mailCounter, dayOf(now), mailPerDay, knex);
+}
+
+/**
+ * One network's share of the day, so that no single stranger can use the day up and lock everyone else out. Five is
+ * enough for a household (a sign-in lasts 14 days, and Google is always there), and it takes 18 networks to reach the cap.
+ */
+export const networkMailPerDay = 5;
+
+/**
+ * Takes one of this network's sends for the day. Asked before `takeDailyMail`, so a network past its share takes
+ * nothing from anyone else. The network is kept only as a hash that is different every day.
+ */
+export async function takeNetworkMail(
+  dataDir: DataDir,
+  ip: string,
+  { now = Date.now(), knex = Model.knex() }: { now?: number; knex?: Knex } = {},
+): Promise<boolean> {
+  const day = dayOf(now);
+  const hash = saltedHash(
+    await hashSalt(dataDir),
+    `mail:${day}:${networkOf(ip)}`,
+  );
+  return await takeOne(hashedCountName(hash), day, networkMailPerDay, knex);
 }
 
 const sendTimeoutMs = 15_000;
