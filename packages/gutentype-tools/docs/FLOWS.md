@@ -532,5 +532,5 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read`
 - **Reached by:** Nothing to press: the check puts the front page's counter in the band, at 1440 and at four phone widths (390, 375, 360, 320), in both skins.
 - **A person can:** Read the whole number of verses and the two lines under it.
-- **Proof:** The letters of all three lines end inside the band's padding, for a new person, 40 days in, all of KJV and the widest number there is. At 1440 the number is 176 px tall.
+- **Proof:** The letters of all three lines end inside the band's padding, for a new person, 40 days in, all of KJV and the widest count from 1 to 31,102, found by measuring each one. At 1440 the number is 176 px tall.
 - **Capture:** `lead-counter-fits-1440.png`, `lead-counter-fits-390.png`

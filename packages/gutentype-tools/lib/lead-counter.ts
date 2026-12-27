@@ -33,12 +33,6 @@ export const leadCounters = {
     "of 31,102 verses typed",
     "66 of 66 books · 1,189 of 1,189 chapters",
   ),
-  // The widest digits of the font: no count is wider.
-  "the widest number": leadCounter(
-    "20,000",
-    "of 31,086 verses typed",
-    "66 of 66 books · 1,189 of 1,189 chapters",
-  ),
 };
 
 export type Fit = {
@@ -71,6 +65,24 @@ export const measureLead = (html: string, skin: string) => `(async () => {
   };
 })()`;
 
+/** The most verses a pack can be typed in: KJV's. */
+const most = 31_102;
+
+/** Finds the widest count there can be, by measuring every one of them as the number on the page. */
+export const widestCount = `(() => {
+  const number = document.querySelector(".gt-bible--lead b");
+  const counts = Array.from({ length: ${most} }, (_, i) => {
+    const count = document.createElement("div");
+    count.style.width = "max-content";
+    count.textContent = (i + 1).toLocaleString("en-US");
+    return count;
+  });
+  number.replaceChildren(...counts);
+  const widths = counts.map((count) => count.getBoundingClientRect().width);
+  const widest = widths.reduce((a, width, i) => (width > widths[a] ? i : a), 0);
+  return counts[widest].textContent;
+})()`;
+
 export const leadCounterFlows: readonly Flow[] = [
   {
     id: "lead-counter-fits",
@@ -79,7 +91,7 @@ export const leadCounterFlows: readonly Flow[] = [
       "Nothing to press: the check puts the front page's counter in the band, at 1440 and at four phone widths (390, 375, 360, 320), in both skins.",
     can: "Read the whole number of verses and the two lines under it.",
     proof:
-      "The letters of all three lines end inside the band's padding, for a new person, 40 days in, all of KJV and the widest number there is. At 1440 the number is 176 px tall.",
+      "The letters of all three lines end inside the band's padding, for a new person, 40 days in, all of KJV and the widest count from 1 to 31,102, found by measuring each one. At 1440 the number is 176 px tall.",
     fresh: true,
     windowOnly: true,
     run: async (visit, out) => {
@@ -89,7 +101,17 @@ export const leadCounterFlows: readonly Flow[] = [
       for (const width of visit.width === 1440 ? [1440] : phones) {
         await page.resize({ width, height: 844 });
         for (const skin of ["night", "kraft"]) {
-          for (const [who, html] of Object.entries(leadCounters)) {
+          await page.evaluate(measureLead(leadCounters["all of KJV"], skin));
+          const widest = await page.evaluate<string>(widestCount);
+          const counters = {
+            ...leadCounters,
+            [`the widest number (${widest})`]: leadCounter(
+              widest,
+              "of 31,102 verses typed",
+              "66 of 66 books · 1,189 of 1,189 chapters",
+            ),
+          };
+          for (const [who, html] of Object.entries(counters)) {
             const fit = await page.evaluate<Fit>(measureLead(html, skin));
             const name = `${who}, ${skin}, ${width}`;
             const end = Math.max(...fit.ends);
