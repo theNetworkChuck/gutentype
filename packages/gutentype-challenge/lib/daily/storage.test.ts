@@ -1,6 +1,6 @@
 import { deepStrictEqual, equal, rejects } from "node:assert/strict";
 import { test } from "node:test";
-import { IdbDays, streak } from "./index.ts";
+import { dailyDbName, IdbDays, isDayRecord, streak } from "./index.ts";
 
 const today = "2027-01-02";
 const minute = 60_000;
@@ -178,4 +178,45 @@ test("a resolved account goal earns today's minutes before tomorrow, including a
   await rejects(store.setOwner("", 5), RangeError);
   await rejects(store.setOwner("third", 200), RangeError);
   equal((await store.read()).owner, "second");
+});
+
+async function rawDays(factory: IDBFactory, rows: unknown[] = []) {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = factory.open(dailyDbName);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    return await new Promise<unknown[]>((resolve, reject) => {
+      const tx = db.transaction("days", "readwrite");
+      const days = tx.objectStore("days");
+      for (const row of rows) days.put(row);
+      const all = days.getAll();
+      tx.oncomplete = () => resolve(all.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+test("a newer field survives reading, more typing and a pull without entering wire rows", async () => {
+  const factory = new IDBFactory();
+  const store = new IdbDays(factory, () => today);
+  await store.setGoal(10);
+  const known = { date: today, goal: 10, minutes: 7, met: false };
+  const extra = { ...known, future: { sequence: 42 } };
+  await rawDays(factory, [extra]);
+  equal(isDayRecord(extra, today), false);
+  deepStrictEqual((await store.read()).days, [known]);
+  deepStrictEqual(await rawDays(factory), [extra]);
+  await store.add(minute);
+  deepStrictEqual(await rawDays(factory), [{ ...extra, minutes: 8 }]);
+  await store.put([{ ...known, minutes: 12 }]);
+  deepStrictEqual(await rawDays(factory), [
+    { ...extra, minutes: 12, met: true },
+  ]);
+  deepStrictEqual((await store.read()).days, [
+    { ...known, minutes: 12, met: true },
+  ]);
 });

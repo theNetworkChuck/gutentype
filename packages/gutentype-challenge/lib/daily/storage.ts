@@ -57,7 +57,9 @@ export class DayData {
       old.met === day.met
     )
       return;
-    this.days.set(day.date, day);
+    // Keep fields written by newer clients on disk. Snapshots and merges
+    // project just the four fields this version understands.
+    this.days.set(day.date, { ...old, ...day });
     this.changed.add(day.date);
   }
 
