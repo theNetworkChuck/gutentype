@@ -31,7 +31,7 @@
   --separator-color: var(--edge);
   --separator-border: 1.5px solid var(--edge);
 
-  /* Text shown but not typed: previews, replays, help. The typing screen sets its own (typing.less). */
+  /* Static text without a cursor, such as Help and the lesson preview. */
   --textinput__color: var(--ink);
   --textinput--special__color: var(--ink-3);
   --textinput--hit__color: var(--ink-2);
@@ -136,10 +136,8 @@
   scrollbar-color: var(--ink-3) transparent;
 }
 
-/*
- * Inside the typing screen. To type is bright; typed is dimmer and underlined; typed after a miss is underlined twice;
- * the place you are is a lit block (the shapes are in typing.less).
- */
+/* Live text, the moving example and Replay share bright upcoming letters,
+ * dim typed letters, one underline for a correction and a light cursor. */
 .ink-typing-colors() {
   --textinput__color: var(--screen-hi);
   --textinput--special__color: var(--screen-dim);
