@@ -6,6 +6,18 @@ import { type DayData, pageStorage, storage } from "./storage.ts";
 
 export { dailyDbName } from "./storage.ts";
 
+function credit(data: DayData, date: string, elapsedMs: number) {
+  const off = data.goal === 0;
+  const previous = (off ? data.offDays : data.days).get(date);
+  // An unjudged row in days was typed before settings arrived. Explicitly
+  // disabled time lives only in offDays and can never be reclassified.
+  const goal = data.goal ?? (previous?.met ? previous.goal : 0);
+  const day =
+    previous?.goal === 0 && goal > 0 ? { ...previous, goal } : previous;
+  const next = updateDay(day, date, goal, elapsedMs);
+  if (next) data.set(next, off);
+}
+
 // Only a local zero-goal row may include disabled time. The earned row always
 // takes precedence. When enabled, the bar sees only eligible minutes.
 function visibleDay(data: DayData, date: string, today: string) {
@@ -62,10 +74,7 @@ export class IdbDays implements LocalDays {
       data.owner = owner;
       if (owner != null && accountGoal != null) {
         data.goal = accountGoal;
-        const checked =
-          accountGoal > 0 &&
-          updateDay(data.days.get(date), date, accountGoal, 0);
-        if (checked) data.set(checked);
+        if (accountGoal > 0) credit(data, date, 0);
       }
       return snapshot(data, owner, date);
     });
@@ -115,16 +124,7 @@ export class IdbDays implements LocalDays {
       (data) => {
         if (data.owner !== owner) return null;
         if (newGoal !== undefined) data.goal = newGoal;
-        const off = data.goal === 0;
-        for (const { date, elapsedMs } of parts) {
-          const next = updateDay(
-            (off ? data.offDays : data.days).get(date),
-            date,
-            data.goal ?? 0,
-            elapsedMs,
-          );
-          if (next) data.set(next, off);
-        }
+        for (const { date, elapsedMs } of parts) credit(data, date, elapsedMs);
         const last = visibleDay(data, parts[parts.length - 1].date, today);
         if (!last) return null;
         const { date, minutes, goal, met } = last;
