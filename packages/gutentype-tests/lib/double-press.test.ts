@@ -5,10 +5,13 @@
  * browser is refused, and so is one that did not come from the page (ISC-78, in signin-link.test.ts).
  */
 import { deepEqual, equal, match, notEqual } from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import { type HttpResponse } from "@fastr/client";
 import { Application } from "@fastr/core";
 import { createLoginToken } from "@gutentype/server";
+import { DataDir } from "@keybr/config";
 import { User, UserLoginRequest } from "@keybr/database";
 import { Model } from "objection";
 import { findUser, kMain, startApp, TestContext } from "./server-harness.ts";
@@ -61,7 +64,10 @@ const signedIn = (response: HttpResponse) => {
 test("two presses at the same moment both end signed in, with one account and no link left", async () => {
   const page = await open(await createLoginToken("reader@example.com"));
   equal(await who(page.session), null, "opening the link signs nobody in");
-  const answers = await Promise.all([press(page), press(page), press(page)]);
+  // More than two: every press but the first waits, and those must not trip over each other either.
+  const answers = await Promise.all(
+    Array.from({ length: 6 }, () => press(page)),
+  );
   for (const answer of answers) {
     signedIn(answer);
     equal(await who(sessionOf(answer)), "reader@example.com");
@@ -108,7 +114,7 @@ test("the used link still fails in every other browser, its page opened before o
   }
   // The page's own address with another browser's session is another browser too.
   equal(
-    (await press({ session: late.session, action: page.action })).status,
+    (await press({ session: early.session, action: page.action })).status,
     403,
   );
 });
@@ -151,4 +157,58 @@ test("an address that cannot be a link starts no session", async () => {
   const response = await app().GET("/login/xyz").send();
   equal(response.status, 200);
   equal(sessionOf(response), null);
+});
+
+test("a session id planted before the link was opened is never the signed-in one", async () => {
+  const { id } = await findUser("user1@keybr.com");
+  const theirs = await app().POST("/__tests_only_become__").send({ id });
+  // One id the server never gave out, and one that is a live session of the person who planted it.
+  for (const planted of ["PlantedByAttacker123", sessionOf(theirs)!]) {
+    const page = await open(
+      await createLoginToken("reader@example.com"),
+      planted,
+    );
+    notEqual(page.session, planted);
+    for (const answer of await Promise.all([press(page), press(page)])) {
+      signedIn(answer);
+      equal(sessionOf(answer), page.session);
+    }
+    equal(await who(page.session), "reader@example.com");
+    equal(await who(planted), null);
+  }
+});
+
+const sessionFiles = async () => {
+  const dir = context.get(DataDir).dataPath("sessions");
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+};
+
+test("opening a link leaves one session file that holds nothing and expires in 14 days", async () => {
+  const token = await createLoginToken("reader@example.com");
+  await open(token);
+  const before = await sessionFiles();
+  await open(token);
+  const added = (await sessionFiles()).filter((path) => !before.includes(path));
+  equal(added.length, 1);
+  const { expires, ...rest } = JSON.parse(await readFile(added[0], "utf8"));
+  deepEqual(rest, { data: {} });
+  const days = (expires - Date.now() / 1000) / (24 * 60 * 60);
+  equal(Math.round(days), 14);
+});
+
+test("a link that is made up, used or expired leaves no session file", async () => {
+  const used = await createLoginToken("reader@example.com");
+  signedIn(await press(await open(used)));
+  const expired = await createLoginToken("other@example.com");
+  await Model.knex()("user_login_request").update({
+    created_at: new Date(Date.now() - 16 * 60 * 1000),
+  });
+  const before = (await sessionFiles()).sort();
+  for (const token of ["a".repeat(43), used, expired]) {
+    equal((await open(token)).session, null);
+  }
+  deepEqual((await sessionFiles()).sort(), before);
 });
