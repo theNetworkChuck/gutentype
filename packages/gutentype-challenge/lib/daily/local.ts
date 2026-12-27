@@ -1,0 +1,202 @@
+import { type DailyState, type DayRecord, type LocalDays } from "./contract.ts";
+import { defaultGoal, isGoal, updateDay } from "./daily-goal.ts";
+import { isLocalDate, localDate } from "./dates.ts";
+import { isStoredDay, mergeDayRecords } from "./day-records.ts";
+
+export const dailyDbName = "gutentype-daily";
+const daysStore = "days";
+const settingsStore = "settings";
+
+function storage(): IDBFactory | null {
+  try {
+    return globalThis.indexedDB ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function open(factory: IDBFactory): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = factory.open(dailyDbName, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      db.createObjectStore(daysStore, { keyPath: "date" });
+      db.createObjectStore(settingsStore);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/** Resolve only after commit, including writes scheduled by the read callbacks. */
+function transaction<T>(
+  db: IDBDatabase,
+  mode: IDBTransactionMode,
+  start: (days: IDBObjectStore, settings: IDBObjectStore) => T,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([daysStore, settingsStore], mode);
+    tx.onabort = () => reject(tx.error ?? new Error());
+    try {
+      const result = start(
+        tx.objectStore(daysStore),
+        tx.objectStore(settingsStore),
+      );
+      tx.oncomplete = () => resolve(result);
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
+function goalOrDefault(value: unknown): number {
+  return isGoal(value) ? value : defaultGoal;
+}
+
+/** One browser, one row per date. No result history, verse data or network access. */
+export class IdbDays implements LocalDays {
+  #connection?: Promise<IDBDatabase | null>;
+  #memory: DailyState = { goal: defaultGoal, days: [] };
+
+  constructor(
+    private readonly factory: IDBFactory | null = storage(),
+    private readonly today: () => string = localDate,
+  ) {}
+
+  // Keep one connection for the keystroke path. Only fall back to memory when
+  // storage is unavailable, never treat a failed transaction as a saved day.
+  #db(): Promise<IDBDatabase | null> {
+    if (!this.factory) return Promise.resolve(null);
+    return (this.#connection ??= open(this.factory)
+      .then((db) => {
+        db.onversionchange = db.onclose = () => {
+          this.#connection = undefined;
+          db.close();
+        };
+        return db;
+      })
+      .catch((error) => {
+        if (
+          error?.name === "SecurityError" ||
+          error?.name === "InvalidStateError"
+        )
+          return null;
+        this.#connection = undefined;
+        throw error;
+      }));
+  }
+
+  async read(): Promise<DailyState> {
+    const db = await this.#db();
+    if (!db) return structuredClone(this.#memory);
+    const { records, setting } = await transaction(
+      db,
+      "readonly",
+      (days, settings) => ({
+        records: days.getAll(),
+        setting: settings.get("goal"),
+      }),
+    );
+    return {
+      goal: goalOrDefault(setting.result),
+      days: records.result.filter(isStoredDay),
+    };
+  }
+
+  add(elapsedMs: number): Promise<DayRecord | null> {
+    return this.#update(elapsedMs);
+  }
+
+  setGoal(goal: number): Promise<DayRecord | null> {
+    return this.#update(0, goal);
+  }
+
+  async #update(
+    elapsedMs: number,
+    newGoal?: number,
+  ): Promise<DayRecord | null> {
+    // Stamp the input now. A queued transaction might run tomorrow.
+    const date = this.today();
+    if (
+      !isLocalDate(date) ||
+      !Number.isFinite(elapsedMs) ||
+      elapsedMs < 0 ||
+      (newGoal !== undefined && !isGoal(newGoal))
+    )
+      throw new RangeError();
+    const db = await this.#db();
+    if (!db) {
+      const goal = newGoal ?? this.#memory.goal;
+      const days = this.#memory.days;
+      const next = updateDay(
+        days.find((d) => d.date === date),
+        date,
+        goal,
+        elapsedMs,
+      );
+      this.#memory = {
+        goal,
+        days: next
+          ? mergeDayRecords(
+              days.filter((d) => d.date !== date),
+              [next],
+            )
+          : days,
+      };
+      return next;
+    }
+
+    let next: DayRecord | null = null;
+    await transaction(db, "readwrite", (days, settings) => {
+      // Requests within one transaction run in order. Only read today's row.
+      const setting = settings.get("goal");
+      const record = days.get(date);
+      record.onsuccess = () => {
+        const goal = newGoal ?? goalOrDefault(setting.result);
+        const previous = isStoredDay(record.result) ? record.result : undefined;
+        next = updateDay(previous, date, goal, elapsedMs);
+        if (newGoal !== undefined) settings.put(goal, "goal");
+        if (next) days.put(next);
+      };
+    });
+    return next;
+  }
+
+  async put(rows: readonly DayRecord[]): Promise<void> {
+    if (!rows.length) return;
+    for (const row of rows) {
+      if (!isStoredDay(row)) throw new RangeError();
+    }
+    const incoming = mergeDayRecords([], rows);
+    const db = await this.#db();
+    if (!db) {
+      this.#memory = {
+        ...this.#memory,
+        days: mergeDayRecords(this.#memory.days, incoming),
+      };
+      return;
+    }
+    await transaction(db, "readwrite", (days) => {
+      for (const row of incoming) {
+        const record = days.get(row.date);
+        record.onsuccess = () => {
+          const have = record.result;
+          days.put(isStoredDay(have) ? mergeDayRecords([have], [row])[0] : row);
+        };
+      }
+    });
+  }
+
+  async clear(): Promise<void> {
+    const db = await this.#db();
+    if (!db) {
+      this.#memory = { goal: defaultGoal, days: [] };
+      return;
+    }
+    await transaction(db, "readwrite", (days, settings) => {
+      days.clear();
+      settings.clear();
+    });
+  }
+}
