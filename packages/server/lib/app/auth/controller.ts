@@ -40,7 +40,8 @@ const PPatchAccount = zod(TPatchAccount, () => {
 export class Controller {
   constructor(
     @inject("canonicalUrl") readonly canonicalUrl: string,
-    readonly mailer: Mailer,
+    // Gutentype: the mailer is made only to send, because it throws when a MAIL_ setting is absent, and Google
+    // sign-in must work without mail.
     readonly dataDir: DataDir, // Gutentype
   ) {}
 
@@ -99,18 +100,26 @@ export class Controller {
     ctx: Context<RouterState & SessionState & AuthState>,
     @body.json(null, jsonOpts) value: unknown,
   ) {
-    // Gutentype: birth year and consent first (ISC-57), then the rate limits (ISC-58), then a fresh random token.
+    // Gutentype: birth year and consent first (ISC-57), then whether mail is set up (ISC-124), the hourly limits
+    // (ISC-58) and the site's daily cap (ISC-132), then a fresh random token. Every email that does not go out gets
+    // the same answer (ISC-125).
     const { email } = gt.parseSignIn(value);
+    if (!gt.canSendMail()) throw gt.mailNotSent();
     await gt.checkSignInRate(this.dataDir, email, gt.clientAddress(ctx));
+    if (!(await gt.takeDailyMail())) {
+      Logger.warn("The daily cap on sign-in emails is reached");
+      throw gt.mailNotSent();
+    }
     const token = await gt.createLoginToken(email);
     const link = String(
       new URL(ctx.state.router.makePath("login", { token }), this.canonicalUrl),
     );
     try {
-      await this.mailer.sendMail(gt.signInMessage({ email, link }));
+      const mailer = ctx.container.get(Mailer);
+      await gt.sendInTime(mailer.sendMail(gt.signInMessage({ email, link })));
     } catch (err: any) {
       Logger.warn(err, "Error sending e-mail message to '%s'", email);
-      throw new ApplicationError("Error sending e-mail message");
+      throw gt.mailNotSent();
     }
     ctx.response.body = { email };
   }
@@ -121,22 +130,21 @@ export class Controller {
     ctx: Context<RouterState & SessionState & AuthState>,
     @pathParam("token", zod(z.string().min(1))) token: string,
   ) {
+    const proof = await gt.openSignInPage(ctx, token);
     ctx.response.type = "text/html";
     ctx.response.headers.set("Cache-Control", "no-store");
-    ctx.response.body = gt.renderSignInConfirm(token);
+    ctx.response.body = gt.renderSignInConfirm(token, proof);
   }
 
   @http.POST({ name: "login-confirm", path: "/login/{token}" })
   async confirmLogin(
     ctx: Context<RouterState & SessionState & AuthState>,
     @pathParam("token", zod(z.string().min(1))) token: string,
+    @queryParam("page") proof: string | null, // Gutentype (ISC-126)
   ) {
     gt.assertSameOrigin(ctx, this.canonicalUrl); // Gutentype: login CSRF guard.
-    ctx.state.session.destroy();
-    const user = await gt.consumeLoginToken(token);
-    if (user != null) {
-      ctx.state.session.start();
-      ctx.state.session.set("userId", user.id!);
+    // Gutentype: uses the link up once; a double press from the page itself still ends signed in (ISC-126).
+    if (await gt.pressSignIn(ctx, token, proof)) {
       ctx.response.redirect("/account", 303);
     } else {
       throw new ForbiddenError("Invalid sign-in link", {

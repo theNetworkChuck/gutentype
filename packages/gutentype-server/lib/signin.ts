@@ -219,12 +219,16 @@ export async function createLoginToken(
   return accessToken;
 }
 
+/** Whether this has the shape of a token at all; most addresses under `/login/` that nobody was sent do not. */
+export const isLoginToken = (token: string): boolean =>
+  /^[A-Za-z0-9_-]{32,64}$/.test(token);
+
 /** Signs in with a token once: the row is deleted whatever happens next, and a link older than 15 minutes fails. */
 export async function consumeLoginToken(
   token: string,
   now = Date.now(),
 ): Promise<User | null> {
-  if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) {
+  if (!isLoginToken(token)) {
     return null;
   }
   const request = await UserLoginRequest.findByAccessToken(token);

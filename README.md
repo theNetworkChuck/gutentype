@@ -7,7 +7,7 @@ Gutentype is a free typing trainer built on [Keybr](https://github.com/aradzie/k
 * **Learn.** Keybr's lessons, unchanged in what makes them work: they start with six letters, add the next key once the current ones are fast and accurate, and focus on your weakest key. Every word in every lesson is a real word from the Bible in the translation you picked, and the order the letters unlock in comes from that translation's own text.
 * **Read.** A chapter is the page. You type through a book verse by verse, with no timer, and pick up at the verse you stopped on. Finish a book and you get a card you can download and share.
 
-No account is needed; your progress stays in your browser. Signing in (an emailed link or Google) only carries it to your other devices. No ads, no trackers, nothing to buy.
+No account is needed; your progress stays in your browser. Signing in (an emailed link or Google) only carries it to your other devices. No ads, nothing to buy. Cloudflare, which serves the site, counts visits with a small script, Cloudflare Web Analytics, that by its account uses no cookies and does not identify you; `/privacy` says what it counts and what else is stored.
 
 ## Translations
 

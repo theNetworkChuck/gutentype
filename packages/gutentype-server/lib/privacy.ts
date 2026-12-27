@@ -26,13 +26,13 @@ export const storedFields: Readonly<Record<string, string>> = {
   "order.email": "(orders) exists but is always empty",
   "order.created_at": "(orders) exists but is always empty",
   "user_login_request.id":
-    "pending sign-in links (deleted after 15 minutes or on use)",
+    "pending sign-in links, with the address each was sent to",
   "user_login_request.email":
-    "pending sign-in links (deleted after 15 minutes or on use)",
+    "pending sign-in links, with the address each was sent to",
   "user_login_request.access_token":
-    "pending sign-in links (deleted after 15 minutes or on use)",
+    "pending sign-in links, with the address each was sent to",
   "user_login_request.created_at":
-    "pending sign-in links (deleted after 15 minutes or on use)",
+    "pending sign-in links, with the address each was sent to",
   // Gutentype's tables.
   "gutentype_read_progress.user_id":
     "your reading progress per verse (speed and accuracy)",

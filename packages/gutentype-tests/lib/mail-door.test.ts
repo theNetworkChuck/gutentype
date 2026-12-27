@@ -1,0 +1,206 @@
+/*
+ * The email door (GitHub #3). ISC-124: it is drawn only when the server can send mail, and Google stays either way.
+ * ISC-125: a send that fails is told in plain words that offer Google, and the server's answer never reaches the
+ * page. ISC-132: the whole site sends a set number of sign-in emails a day, counted in the counter table.
+ * The account page here asks the real server; only the mailer is pretended.
+ */
+import "@keybr/test-env-browser";
+import { deepEqual, equal, match, ok } from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import { Application } from "@fastr/core";
+import { signInDoorsPath } from "@gutentype/content";
+import { type AccountService, AccountView } from "@gutentype/pages";
+import { TestProviders } from "@gutentype/pages/lib/providers.test-helper.tsx";
+import {
+  bumpCounter,
+  dayOf,
+  mailCounter,
+  mailPerDay,
+  takeDailyMail,
+} from "@gutentype/server";
+import { UserLoginRequest } from "@keybr/database";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { Model } from "objection";
+import { createElement } from "react";
+import {
+  adultSignIn,
+  bornYearsAgo,
+  kMain,
+  startApp,
+  TestContext,
+} from "./server-harness.ts";
+
+const settings = {
+  MAIL_DOMAIN: "mail.example.com",
+  MAIL_KEY: "test",
+  MAIL_FROM_ADDRESS: "signin@example.com",
+  MAIL_FROM_NAME: "Gutentype",
+};
+const context = new TestContext();
+const sendMail = context.mailer.sendMail;
+
+beforeEach(() => {
+  Object.assign(process.env, settings);
+  context.mailer.sendMail = sendMail;
+  context.mailer.dump();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+const app = () => startApp(context.get(Application, kMain));
+
+const ask = (email = "reader@example.com") =>
+  app().POST("/auth/login/register-email").send(adultSignIn(email));
+
+const sentToday = async () =>
+  (
+    await Model.knex()("gutentype_counter").where({
+      name: mailCounter,
+      day: dayOf(Date.now()),
+    })
+  ).map(({ count }: { count: number }) => Number(count));
+
+/** The account page past the birth year and the consent, asking this server. */
+async function openDoors() {
+  const service: AccountService = {
+    emailDoor: async () => {
+      const response = await app().GET(signInDoorsPath).send();
+      return (await response.body.json<{ email: boolean }>()).email;
+    },
+    registerEmail: async (body) => {
+      const response = await app()
+        .POST("/auth/login/register-email")
+        .send(body);
+      if (response.status !== 200) {
+        const { error } = await response.body.json<any>();
+        throw Object.assign(new Error(error.message), {
+          status: response.status,
+        });
+      }
+    },
+    goTo: () => {},
+    deleteAccount: async () => {},
+    confirm: () => false,
+    syncReadProgress: async () => {},
+  };
+  const r = render(
+    // eslint-disable-next-line react/no-children-prop -- the helper's type asks for it as a prop
+    createElement(TestProviders, {
+      path: "/account",
+      children: createElement(AccountView, { service }),
+    }),
+  );
+  // The page asks the server while the person types a birth year.
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
+  fireEvent.change(r.getByRole("textbox", { name: "Birth year" }), {
+    target: { value: String(bornYearsAgo(30)) },
+  });
+  fireEvent.click(r.getByRole("button", { name: "Continue" }));
+  fireEvent.click(r.getByRole("checkbox", { name: /I agree/ }));
+  return r;
+}
+
+async function askOnPage(r: Awaited<ReturnType<typeof openDoors>>) {
+  fireEvent.change(r.getByRole("textbox", { name: "Email" }), {
+    target: { value: "reader@example.com" },
+  });
+  await act(async () => {
+    fireEvent.click(r.getByRole("button", { name: /sign-in link/ }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+}
+
+test("with the mail settings empty there is no email form, and Google stays", async () => {
+  for (const name of Object.keys(settings)) process.env[name] = "";
+  const r = await openDoors();
+  // Not `equal(…, null)`: a failure would print the element, and with it the whole DOM.
+  ok(r.queryByRole("textbox", { name: "Email" }) == null);
+  ok(r.queryByRole("button", { name: /sign-in link/ }) == null);
+  ok(r.getByRole("button", { name: "Continue with Google" }));
+});
+
+test("with the mail settings present there are both doors", async () => {
+  const r = await openDoors();
+  ok(r.getByRole("textbox", { name: "Email" }));
+  ok(r.getByRole("button", { name: "Continue with Google" }));
+  await askOnPage(r);
+  match(r.container.textContent!, /We sent a sign-in link to/);
+  equal(context.mailer.dump().length, 1);
+});
+
+for (const name of Object.keys(settings)) {
+  test(`without ${name} the server says it sends no mail, and sends none`, async () => {
+    for (const value of ["", " ", undefined]) {
+      if (value == null) delete process.env[name];
+      else process.env[name] = value;
+      const doors = await app().GET(signInDoorsPath).send();
+      deepEqual(await doors.body.json(), { email: false });
+      equal((await ask()).status, 503);
+    }
+    equal(context.mailer.dump().length, 0);
+    deepEqual(await UserLoginRequest.query(), []);
+    deepEqual(await sentToday(), []);
+  });
+}
+
+test("a failed send says so in plain words, offers Google and shows nothing of the error", async () => {
+  context.mailer.sendMail = async () => {
+    throw new Error("Unable to send email: 401 Unauthorized");
+  };
+  const r = await openDoors();
+  await askOnPage(r);
+  const text = r.getByRole("alert").textContent!;
+  match(text, /The email could not be sent/);
+  match(text, /Google/);
+  ok(r.getByRole("button", { name: "Continue with Google" }));
+  ok(!/[{}]|401|503|Unauthorized/.test(r.container.textContent!));
+
+  const response = await ask("other@example.com");
+  equal(response.status, 503);
+  ok(!/401|Unauthorized/.test(await response.body.text()));
+});
+
+test("the send after the daily cap is refused in the same plain words", async () => {
+  await Model.knex()("gutentype_counter").insert({
+    name: mailCounter,
+    day: dayOf(Date.now()),
+    count: mailPerDay - 1,
+  });
+  equal((await ask("last@example.com")).status, 200);
+  deepEqual(await sentToday(), [mailPerDay]);
+  equal(context.mailer.dump().length, 1);
+
+  const r = await openDoors();
+  await askOnPage(r);
+  match(
+    r.getByRole("alert").textContent!,
+    /The email could not be sent.*Google/,
+  );
+  equal(context.mailer.dump().length, 0);
+  deepEqual(await sentToday(), [mailPerDay]);
+  equal((await UserLoginRequest.query()).length, 1); // Only the one that was sent.
+});
+
+test("the cap is under the mail plan's 100 a day, holds under a race, and starts again the next day", async () => {
+  ok(mailPerDay < 100);
+  const now = Date.UTC(2026, 0, 1, 23, 59);
+  const taken = await Promise.all(
+    Array.from({ length: mailPerDay + 10 }, () => takeDailyMail({ now })),
+  );
+  equal(taken.filter(Boolean).length, mailPerDay);
+  equal(await takeDailyMail({ now }), false);
+  equal(await takeDailyMail({ now: now + 60_000 }), true);
+});
+
+test("nobody can use the cap up through the public counter", async () => {
+  await bumpCounter(mailCounter);
+  equal((await app().POST(`/_/count/${mailCounter}`).send()).status, 204);
+  deepEqual(await sentToday(), []);
+});
+
+test("a request refused by the hourly limits does not count toward the cap", async () => {
+  for (let i = 0; i < 5; i++) await ask();
+  deepEqual(await sentToday(), [3]);
+});
