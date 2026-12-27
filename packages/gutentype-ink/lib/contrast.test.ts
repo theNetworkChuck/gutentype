@@ -1,6 +1,6 @@
 import { test } from "node:test";
-import { isTrue } from "rich-assert";
-import { contrast, inForce, type Skin } from "./sheet.ts";
+import { equal, isTrue } from "rich-assert";
+import { contrast, inForce, resolve, type Skin } from "./sheet.ts";
 
 /*
  * ISC-85: WCAG AA on every pair of text and ground the kit, the typing screen and Keybr's own parts put together, as
@@ -111,6 +111,17 @@ const screen: readonly Pair[] = [
 ];
 
 for (const skin of ["night", "kraft"] as const) {
+  test(`${skin}: the typing line uses the quiet ink and light cursor`, () => {
+    const scope = inForce(skin, true);
+    const color = (name: string) => resolve(`var(${name})`, scope);
+    equal(color("--textinput__color"), color("--screen-hi"));
+    equal(color("--textinput--hit__color"), color("--syntax-comment"));
+    equal(color("--textinput--miss__color"), color("--syntax-comment"));
+    equal(color("--textinput--miss__line"), color("--screen-text"));
+    equal(color("--textinput-cursor__background-color"), color("--screen-hi"));
+    equal(color("--textinput-cursor__color"), color("--on-accent"));
+  });
+
   test(`${skin}: text and lines read against their ground (ISC-85)`, () => {
     check(skin, page, false);
     check(skin, screen, true);

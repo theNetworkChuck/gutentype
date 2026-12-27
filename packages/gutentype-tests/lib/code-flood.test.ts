@@ -1,6 +1,7 @@
 /*
  * ISC-58: the sign-in-link endpoint refuses more than 3 links per address per hour and more than 20 per network
- * address per hour (429), sends no email once refused, and keeps only salted hashes, pruned after an hour.
+ * address per hour (429), sends no email once refused, and keeps only salted hashes, pruned after an hour. Of a
+ * network's 20 only its share of the day is sent (mail-share.test.ts); the rest are told the email could not be sent.
  * Run by `packages/gutentype-tools/scripts/code-flood-check.sh`.
  */
 import { deepEqual, equal, ok } from "node:assert/strict";
@@ -31,13 +32,18 @@ test("the 4th link for one address in an hour is refused, from any network addre
   equal(await ask("Flood@Example.com", "198.51.100.99"), 429);
 });
 
-test("the 21st link from one network address in an hour is refused", async () => {
+test("the 21st request from one network address in an hour is refused, and 10 emails were sent", async () => {
   const statuses = [];
   for (let i = 0; i < 22; i++) {
     statuses.push(await ask(`person${i}@example.com`, "192.0.2.50"));
   }
-  deepEqual(statuses, [...Array(20).fill(200), 429, 429]);
-  equal(context.mailer.dump().length, 20);
+  deepEqual(statuses, [
+    ...Array(10).fill(200),
+    ...Array(10).fill(503),
+    429,
+    429,
+  ]);
+  equal(context.mailer.dump().length, 10);
   equal(await ask("someone-else@example.com", "192.0.2.51"), 200);
 });
 
@@ -52,8 +58,7 @@ test("Cloudflare's client address header counts as the network address", async (
       .send(adultSignIn(`cf${i}@example.com`));
     statuses.push(response.status);
   }
-  equal(statuses[19], 200);
-  equal(statuses[20], 429);
+  deepEqual(statuses, [...Array(10).fill(200), ...Array(10).fill(503), 429]);
 });
 
 test("attempts are stored only as salted hashes and pruned after an hour", async () => {

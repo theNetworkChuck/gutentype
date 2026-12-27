@@ -71,4 +71,4 @@ run the script on both builds within the same quarter hour before calling it a r
   here. ISC-89 rules those out by reading the styles.
 - The wrong-key mark: every key typed is the right one.
 - The script finds the text through the hidden `textarea` that takes the keys and the nearest `div[dir]` beside it
-  (Keybr's `TextLines`). If the redesign replaces either, change `currentText` in `lib/typing-speed.ts` and nothing else.
+  (Keybr's `TextLines`). If the redesign replaces either, change `currentLine` in `lib/typing-speed.ts` and nothing else.

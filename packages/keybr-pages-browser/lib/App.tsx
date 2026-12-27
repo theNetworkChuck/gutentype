@@ -4,6 +4,7 @@ import {
   gutentypeRoutes,
 } from "@gutentype/pages";
 import { ErrorHandler } from "@keybr/debug";
+import { loadIntl } from "@keybr/intl";
 import {
   getPageData,
   LoadingProgress,
@@ -22,8 +23,13 @@ import { Template } from "./Template.tsx";
 import { ThemeProvider } from "./themes/ThemeProvider.tsx";
 import { Title } from "./Title.tsx";
 
+// Gutentype: the server's page stays until the language file is here. The app draws no words without it, so on a slow
+// network it would leave the page blank for seconds. If the file cannot be loaded the app starts anyway and says so.
 export function main() {
-  createRoot(querySelector(Root.selector)).render(<App />);
+  const start = () => {
+    createRoot(querySelector(Root.selector)).render(<App />);
+  };
+  loadIntl(getPageData().locale).then(start, start);
 }
 
 const AccountPage = GutentypeAccountPage; // Gutentype: no Keybr checkout in the bundle.

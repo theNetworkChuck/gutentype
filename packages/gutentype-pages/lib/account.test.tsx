@@ -4,6 +4,7 @@
  * control exists), and the one first-sign-in Read sync.
  */
 import { test } from "node:test";
+import { mailLimitText } from "@gutentype/content";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
   act,
@@ -154,6 +155,25 @@ test("ISC-125: every failed request is told in plain words that offer Google", (
       ),
     );
   }
+});
+
+test("ISC-125: a limit's words show the person's own time; words the page does not know are never shown", () => {
+  const now = Date.UTC(2026, 0, 1, 12);
+  const time = new Date(Date.UTC(2026, 0, 2)).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  equal(
+    signInErrorText(
+      { status: 503, message: mailLimitText("network", true) },
+      now,
+    ),
+    `Too many sign-in emails were asked for from this network today. You can ask for one again after midnight UTC, which is ${time} for you. Continue with Google works now.`,
+  );
+  equal(
+    signInErrorText({ status: 503, message: "Too many <b>things</b>" }, now),
+    signInErrorText({ status: 503 }, now),
+  );
 });
 
 test("after consent the email door sends the birth year and the consent", async () => {

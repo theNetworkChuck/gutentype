@@ -4,11 +4,22 @@
  * both presses here carry the page's own cookie. The link itself stays single-use (ISC-67): a press from any other
  * browser is refused, and so is one that did not come from the page (ISC-78, in signin-link.test.ts).
  */
-import { deepEqual, equal, match, notEqual } from "node:assert/strict";
+import { deepEqual, equal, match, notEqual, ok } from "node:assert/strict";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { type HttpResponse } from "@fastr/client";
 import { Application } from "@fastr/core";
-import { createLoginToken } from "@gutentype/server";
+import { type SessionOptions, type Store } from "@fastr/middleware-session";
+import {
+  consumeLoginToken,
+  createLoginToken,
+  liveLink,
+  putLoginTokenBack,
+  sessionsPerLink,
+} from "@gutentype/server";
+import { DataDir } from "@keybr/config";
 import { User, UserLoginRequest } from "@keybr/database";
 import { Model } from "objection";
 import { findUser, kMain, startApp, TestContext } from "./server-harness.ts";
@@ -61,7 +72,10 @@ const signedIn = (response: HttpResponse) => {
 test("two presses at the same moment both end signed in, with one account and no link left", async () => {
   const page = await open(await createLoginToken("reader@example.com"));
   equal(await who(page.session), null, "opening the link signs nobody in");
-  const answers = await Promise.all([press(page), press(page), press(page)]);
+  // More than two: every press but the first waits, and those must not trip over each other either.
+  const answers = await Promise.all(
+    Array.from({ length: 6 }, () => press(page)),
+  );
   for (const answer of answers) {
     signedIn(answer);
     equal(await who(sessionOf(answer)), "reader@example.com");
@@ -108,7 +122,7 @@ test("the used link still fails in every other browser, its page opened before o
   }
   // The page's own address with another browser's session is another browser too.
   equal(
-    (await press({ session: late.session, action: page.action })).status,
+    (await press({ session: early.session, action: page.action })).status,
     403,
   );
 });
@@ -151,4 +165,272 @@ test("an address that cannot be a link starts no session", async () => {
   const response = await app().GET("/login/xyz").send();
   equal(response.status, 200);
   equal(sessionOf(response), null);
+});
+
+test("a session id planted before the link was opened is never the signed-in one", async () => {
+  const { id } = await findUser("user1@keybr.com");
+  const theirs = await app().POST("/__tests_only_become__").send({ id });
+  // One id the server never gave out, and one that is a live session of the person who planted it.
+  for (const planted of ["PlantedByAttacker123", sessionOf(theirs)!]) {
+    const page = await open(
+      await createLoginToken("reader@example.com"),
+      planted,
+    );
+    notEqual(page.session, planted);
+    for (const answer of await Promise.all([press(page), press(page)])) {
+      signedIn(answer);
+      equal(sessionOf(answer), page.session);
+    }
+    equal(await who(page.session), "reader@example.com");
+    equal(await who(planted), null);
+  }
+});
+
+const sessionFiles = async () => {
+  const dir = context.get(DataDir).dataPath("sessions");
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+};
+
+test("opening a link leaves one session file that holds nothing and expires in 14 days", async () => {
+  const token = await createLoginToken("reader@example.com");
+  await open(token);
+  const before = await sessionFiles();
+  await open(token);
+  const added = (await sessionFiles()).filter((path) => !before.includes(path));
+  equal(added.length, 1);
+  const { expires, ...rest } = JSON.parse(await readFile(added[0], "utf8"));
+  deepEqual(rest, { data: {} });
+  const days = (expires - Date.now() / 1000) / (24 * 60 * 60);
+  equal(Math.round(days), 14);
+});
+
+test("a link that is made up, used or expired leaves no session file", async () => {
+  const used = await createLoginToken("reader@example.com");
+  signedIn(await press(await open(used)));
+  const expired = await createLoginToken("other@example.com");
+  await Model.knex()("user_login_request").update({
+    created_at: new Date(Date.now() - 16 * 60 * 1000),
+  });
+  const before = (await sessionFiles()).sort();
+  for (const token of ["a".repeat(43), used, expired]) {
+    equal((await open(token)).session, null);
+  }
+  deepEqual((await sessionFiles()).sort(), before);
+});
+
+test("one link starts at most 5 sessions; after that its page still opens, and a press still signs in", async () => {
+  const token = await createLoginToken("reader@example.com");
+  const page = await open(token);
+  const rest = await Promise.all(Array.from({ length: 8 }, () => open(token)));
+  equal([page, ...rest].filter(({ session }) => session != null).length, 5);
+  const before = (await sessionFiles()).sort();
+  const later = await open(token);
+  equal(later.session, null);
+  equal(later.action, `/login/${token}`);
+  deepEqual((await sessionFiles()).sort(), before);
+  // The browser that opened it first, pressing twice.
+  for (const answer of await Promise.all([press(page), press(page)])) {
+    signedIn(answer);
+  }
+  equal(await who(page.session), "reader@example.com");
+
+  // A browser that never got a session: its press starts one.
+  const other = await createLoginToken("other@example.com");
+  for (let i = 0; i < 5; i++) await open(other);
+  const answer = await app()
+    .POST((await open(other)).action)
+    .header("Sec-Fetch-Site", "same-origin")
+    .send();
+  signedIn(answer);
+  equal(await who(sessionOf(answer)), "other@example.com");
+});
+
+test("past the 5, a planted session is still never the signed-in one", async () => {
+  const token = await createLoginToken("reader@example.com");
+  const planted = (await open(await createLoginToken("evil@example.com")))
+    .session;
+  for (let i = 0; i < 5; i++) await open(token);
+  const { action } = await open(token, planted);
+  const answer = await press({ session: planted, action });
+  signedIn(answer);
+  notEqual(sessionOf(answer), planted);
+  equal(await who(planted), null);
+});
+
+test("a made-up link of the right shape sets no cookie and writes no session file", async () => {
+  await open(await createLoginToken("reader@example.com")); // So the directory is there.
+  const before = (await sessionFiles()).sort();
+  for (const token of ["a".repeat(32), "Zz9_-".repeat(9), "b".repeat(64)]) {
+    const response = await app().GET(`/login/${token}`).send();
+    equal(response.status, 200);
+    equal(response.headers.get("Set-Cookie"), null);
+  }
+  deepEqual((await sessionFiles()).sort(), before);
+});
+
+test("40 presses at the same moment all end signed in", async () => {
+  for (let round = 0; round < 3; round++) {
+    const page = await open(await createLoginToken("reader@example.com"));
+    const answers = await Promise.all(
+      Array.from({ length: 40 }, () => press(page)),
+    );
+    deepEqual(new Set(answers.map(({ status }) => status)), new Set([303]));
+    equal(await who(page.session), "reader@example.com");
+  }
+});
+
+for (const [name, kill] of Object.entries({
+  "was used in another browser": async (token: string) => {
+    signedIn(await press(await open(token)));
+  },
+  "passed 15 minutes": async (token: string) => {
+    await UserLoginRequest.query()
+      .where({ accessToken: token })
+      .patch({ createdAt: new Date(Date.now() - 16 * 60 * 1000) });
+  },
+})) {
+  test(`someone signed in is told when a link for another address ${name} after its page opened`, async () => {
+    const token = await createLoginToken("reader@example.com");
+    const { id } = await findUser("user1@keybr.com");
+    const old = await app().POST("/__tests_only_become__").send({ id });
+    const page = await open(token, sessionOf(old));
+    await kill(token);
+    equal((await press(page)).status, 403);
+    equal((await press(page)).status, 403);
+    equal(await who(page.session), "user1@keybr.com");
+  });
+}
+
+test("a proof that is cut short, changed or not a proof at all is refused, never an error", async () => {
+  const page = await open(await createLoginToken("reader@example.com"));
+  signedIn(await press(page));
+  const [path, proof] = page.action.split("?page=");
+  const [first, second] = proof.split(".");
+  for (const bad of [
+    "",
+    ".",
+    first.slice(1),
+    `${first}.`,
+    `${first}.${second.slice(1)}`,
+    `${second}.${first}`,
+    `${first}.${"0".repeat(64)}`,
+    "%C3%A9".repeat(64),
+  ]) {
+    const { status } = await press({ ...page, action: `${path}?page=${bad}` });
+    equal(status, 403, bad);
+  }
+  signedIn(await press(page));
+});
+
+/** Holds the lock on this session's file, as a save that is under way in another worker does. */
+async function lockSession(session: string) {
+  const file = context
+    .get(DataDir)
+    .dataPath("sessions", session.slice(0, 2), `${session.slice(2)}.lock`);
+  await writeFile(file, "");
+  return () => rm(file);
+}
+
+test("a press that finds the session locked waits for it and signs in", async () => {
+  const page = await open(await createLoginToken("reader@example.com"));
+  const unlock = await lockSession(page.session);
+  const answers = [press(page), press(page)];
+  await delay(500);
+  await unlock();
+  for (const answer of await Promise.all(answers)) signedIn(answer);
+  equal(await who(page.session), "reader@example.com");
+});
+
+test("a session already signed in needs no lock: a later press goes on to the account", async () => {
+  const page = await open(await createLoginToken("reader@example.com"));
+  signedIn(await press(page));
+  const unlock = await lockSession(page.session);
+  try {
+    signedIn(await press(page));
+  } finally {
+    await unlock();
+  }
+});
+
+test("a lock that never opens does not use the link up for nothing: the press signs in under a new session", async () => {
+  const page = await open(await createLoginToken("reader@example.com"));
+  const unlock = await lockSession(page.session);
+  try {
+    const answer = await press(page);
+    signedIn(answer);
+    notEqual(sessionOf(answer), page.session);
+    equal(await who(sessionOf(answer)), "reader@example.com");
+  } finally {
+    await unlock();
+  }
+});
+
+test("when no session can be saved the page says the link still works, and it does", async () => {
+  const token = await createLoginToken("reader@example.com");
+  const page = await open(token);
+  const store = context.get<SessionOptions>("sessionOptions").store as Store;
+  const { store: save } = store;
+  store.store = async () => {
+    await delay(200);
+    throw Object.assign(new Error("No space left on device"), {
+      code: "ENOSPC",
+    });
+  };
+  try {
+    // The second waits for the first, and must not call the link used when the first has put it back.
+    for (const answer of await Promise.all([press(page), press(page)])) {
+      equal(answer.status, 503);
+      const text = await answer.body.text();
+      match(text, /Your link still works/);
+      ok(!text.includes("ENOSPC") && !text.includes("No space"));
+      equal(sessionOf(answer), null);
+    }
+  } finally {
+    store.store = save;
+  }
+  equal(await who(page.session), null);
+  signedIn(await press(page));
+  equal(await who(page.session), "reader@example.com");
+  equal((await press(await open(token))).status, 403, "and works once");
+});
+
+test("a link put back is as old as it was, and never beside a newer one", async () => {
+  const madeAt = Date.now() - 14 * 60 * 1000;
+  const token = await createLoginToken("reader@example.com", madeAt);
+  await consumeLoginToken(token);
+  await putLoginTokenBack({ email: "reader@example.com", token, madeAt });
+  equal((await liveLink(token))?.madeAt, madeAt);
+  equal(await liveLink(token, madeAt + 15 * 60 * 1000), null);
+  await consumeLoginToken(token);
+  const newer = await createLoginToken("reader@example.com");
+  equal(
+    await putLoginTokenBack({ email: "reader@example.com", token, madeAt }),
+    false,
+  );
+  deepEqual(
+    (await UserLoginRequest.query()).map(({ accessToken }) => accessToken),
+    [newer],
+  );
+});
+
+test("past the 5 opens a second press says they may be signed in, and what to do if not", async () => {
+  const token = await createLoginToken("reader@example.com");
+  for (let i = 0; i < sessionsPerLink; i++) await open(token);
+  const page = await open(token);
+  equal(page.action, `/login/${token}`);
+  const unsigned = { ...page, session: "none" };
+  const first = await press(unsigned);
+  signedIn(first);
+  equal(await who(sessionOf(first)), "reader@example.com");
+  const second = await press(unsigned);
+  equal(second.status, 403);
+  const text = await second.body.text();
+  match(
+    text,
+    /If you pressed the button twice just now, you may already be signed in: look at the account page/,
+  );
+  match(text, /If not, enter your email again to get a new link/);
 });

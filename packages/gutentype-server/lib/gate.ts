@@ -1,12 +1,16 @@
 import { type Context, type Middleware, type Next } from "@fastr/core";
 import { NotFoundError } from "@fastr/errors";
+import { type SessionOptions } from "@fastr/middleware-session";
 import { flaggedRoutes } from "@gutentype/content";
+import { DataDir } from "@keybr/config";
 import { Logger } from "@keybr/logger";
 import { View } from "@keybr/pages-server";
 import { staticTheme, ThemeContext, ThemePrefs } from "@keybr/themes";
 import { createElement } from "react";
 import { ErrorPage } from "./ErrorPage.tsx";
 import { ensureDatabase } from "./schema.ts";
+import { skipSameSaves } from "./session-save.ts";
+import { sweepSessionsDaily } from "./sweep.ts";
 
 /** Keybr's keybr.com privacy policy and terms of service: Gutentype's `/privacy` replaces them, always. */
 export const alwaysOffRoutes: readonly RegExp[] = [
@@ -53,9 +57,9 @@ function readThemePrefs(ctx: Context): ThemePrefs {
 
 /** A string in quotes, which may hold commas; one that is never closed goes on to the end. */
 const quoted = /"(?:\\.?|[^"\\])*(?:"|$)/g;
-/** Plain `text/html`, with no weight or with one above 0. */
+/** Plain `text/html`, with no weight or with one above 0: up to 1, with three decimals at most (RFC 9110, 12.4.2). */
 const plainHtml =
-  /^\s*text\/html\s*(;\s*q\s*=\s*(?!0*(\.0*)?\s*$)\d[\d.]*\s*)?$/i;
+  /^\s*text\/html\s*(;\s*q\s*=\s*(0\.(?!0+\s*$)\d{1,3}|1(\.0{0,3})?)\s*)?$/i;
 
 /** Whether the caller names the page we have as something it takes. */
 function acceptsHtml(ctx: Context): boolean {
@@ -82,10 +86,13 @@ function keepSignInLinkPrivate(ctx: Context): void {
 
 /**
  * Runs before Keybr's routes: switched-off routes answer 404 (multiplayer and highscores by env flag, default off;
- * Keybr's legal pages always), and the Gutentype tables and sqlite pragmas are in place before the first request.
+ * Keybr's legal pages always), and the Gutentype tables and sqlite pragmas are in place before the first request. That
+ * request also starts the daily sweep of expired session files.
  */
 export function gutentypeGate(): Middleware<any> {
   return async (ctx: Context, next: Next): Promise<void> => {
+    sweepSessionsDaily(ctx.container.get(DataDir).dataPath("sessions"));
+    skipSameSaves(ctx.container.get<SessionOptions>("sessionOptions"));
     try {
       if (isSwitchedOff(ctx.request.path)) {
         throw new NotFoundError();

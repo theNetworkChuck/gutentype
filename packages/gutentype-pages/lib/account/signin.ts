@@ -1,4 +1,9 @@
-import { type SignInDoors, signInDoorsPath } from "@gutentype/content";
+import {
+  mailLimits,
+  mailLimitText,
+  type SignInDoors,
+  signInDoorsPath,
+} from "@gutentype/content";
 import { request } from "@keybr/request";
 
 /** CONTRACTS § 5: shown before anything is sent (ISC-56); the doors stay shut until it is accepted (ISC-63). */
@@ -61,12 +66,24 @@ export type AccountService = {
 };
 
 /**
- * A sign-in request error, worded for the person (ISC-125). Only the status is read: 429 past the hourly limits
- * (ISC-58), 400 for an address the server does not take. Everything else is an email that did not go out, whatever
- * the reason, no answer included.
+ * A sign-in request error, worded for the person (ISC-125). The status is read: 429 past the hourly limits (ISC-58),
+ * 400 for an address the server does not take. The server's words are only compared with the ones for a day's limit
+ * (ISC-132), and never shown when they are any others. Everything else is an email that did not go out, whatever the
+ * reason, no answer included.
  */
-export function signInErrorText(error: unknown): string {
-  switch ((error as { status?: number } | null)?.status) {
+export function signInErrorText(error: unknown, now = Date.now()): string {
+  const { status, message } = (error ?? {}) as {
+    status?: number;
+    message?: string;
+  };
+  for (const limit of mailLimits) {
+    for (const google of [true, false]) {
+      if (message === mailLimitText(limit, google)) {
+        return mailLimitText(limit, google, nextMidnightUtc(now));
+      }
+    }
+  }
+  switch (status) {
     case 429:
       return "Too many sign-in links were asked for. Try again in an hour, or continue with Google.";
     case 400:
@@ -74,6 +91,15 @@ export function signInErrorText(error: unknown): string {
     default:
       return "The email could not be sent. Continue with Google, or try again later.";
   }
+}
+
+/** The next midnight UTC, when a new day's emails begin, on this person's clock. */
+function nextMidnightUtc(now: number): string {
+  const day = 24 * 60 * 60 * 1000;
+  return new Date((Math.floor(now / day) + 1) * day).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 export async function getEmailDoor(): Promise<boolean> {
