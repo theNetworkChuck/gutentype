@@ -1,0 +1,76 @@
+import { type DailyFunctions } from "./contract.ts";
+import { isLocalDate, localDate } from "./dates.ts";
+
+export const defaultGoal = 30;
+export const maxMinutes = 1440;
+
+export function isGoal(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 120
+  );
+}
+
+export const createReadTimer: DailyFunctions["createReadTimer"] = () => {
+  let last: number | undefined;
+  return (timeStamp) => {
+    if (
+      !Number.isFinite(timeStamp) ||
+      timeStamp < 0 ||
+      (last != null && timeStamp <= last)
+    ) {
+      return 0;
+    }
+    const gap = last == null ? 0 : timeStamp - last;
+    last = timeStamp;
+    return Math.min(gap, 10_000);
+  };
+};
+
+export const updateDay: DailyFunctions["updateDay"] = (
+  previous,
+  today,
+  goal,
+  elapsedMs,
+) => {
+  if (
+    !isLocalDate(today) ||
+    !isGoal(goal) ||
+    !Number.isFinite(elapsedMs) ||
+    elapsedMs < 0
+  ) {
+    throw new RangeError();
+  }
+  const day = previous?.date === today ? previous : undefined;
+  // Sum integer microseconds so repeated fractional gaps land exactly on the goal.
+  const perMinute = 60_000_000;
+  const total =
+    Math.round((day?.minutes ?? 0) * perMinute) + Math.round(elapsedMs * 1000);
+  if (total === 0) return null;
+  const minutes = Math.min(total / perMinute, maxMinutes);
+  return {
+    date: today,
+    minutes,
+    // Switching off hides the streak but never removes an earned day.
+    goal: goal === 0 && day?.met ? day.goal : goal,
+    met: day?.met === true || (goal > 0 && minutes >= goal),
+  };
+};
+
+export const dailyGoal: DailyFunctions["dailyGoal"] = (
+  days,
+  goal,
+  today = localDate(),
+) => {
+  const day = days.find((row) => row.date === today);
+  const minutes = day?.minutes ?? 0;
+  const met = goal > 0 && (day?.met === true || minutes >= goal);
+  return {
+    goal,
+    minutes,
+    met,
+    value: goal === 0 ? 0 : met ? 1 : minutes / goal,
+  };
+};
