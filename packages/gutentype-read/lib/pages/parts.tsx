@@ -9,7 +9,6 @@ import { type Frame, Sym, type SymName } from "@gutentype/ink";
 import { useSettings } from "@keybr/settings";
 import { clsx } from "clsx";
 import { type ReactNode, useEffect, useState } from "react";
-import { type BookProgress } from "../progress/rows.ts";
 import * as styles from "../Read.module.less";
 
 export function usePack(): Pack {
@@ -29,12 +28,6 @@ export function kitState(state: MarkState): Frame {
 
 export function stateSym(state: MarkState): SymName {
   return state === "done" ? "tick" : state === "partial" ? "half" : "ring";
-}
-
-export function bookFrames(progress: BookProgress): Frame[] {
-  return progress.chapters.map((c) =>
-    c.done ? "done" : c.typed > 0 ? "work" : "new",
-  );
 }
 
 export function StateLegend(): ReactNode {

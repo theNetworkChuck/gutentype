@@ -29,10 +29,10 @@ import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link } from "react-router";
 import { readCopy } from "../copy.ts";
-import { bookProgress, summarize, type VerseRow } from "../progress/rows.ts";
+import { rowsOf, summarize } from "../progress/rows.ts";
 import { readProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
-import { bookFrames, markState, Page, stateSym, usePack } from "./parts.tsx";
+import { markState, Page, stateSym, usePack } from "./parts.tsx";
 
 /** Every book of the pack in canonical Bible order. */
 export function readIndexBooks(pack: Pack): BookInfo[] {
@@ -114,41 +114,32 @@ function OfferCard({
       </article>
     );
   }
-  return <NextBook pack={pack} view={view} next={next} />;
-}
-
-/** A book's rows in every translation, as rows of the active one: what the counter goes by. */
-function rowsInAny(pack: Pack, bookId: string): VerseRow[] {
-  return [...Pack.ALL]
-    .flatMap(({ id }) => readProgress.view(id).rows)
-    .filter(({ book }) => book === bookId)
-    .map((row) => ({ ...row, pack: pack.id }));
+  return <NextBook view={view} next={next} />;
 }
 
 function NextBook({
-  pack,
   view,
   next: { book, chapter },
 }: {
-  readonly pack: Pack;
   readonly view: BibleView;
   readonly next: NextVerse;
 }): ReactNode {
-  const rows = rowsInAny(pack, book.id);
-  const progress = bookProgress(rows, pack, book);
-  const summary = summarize(rows);
-  const { typed, total } = progress.chapters[chapter - 1];
-  const frames = bookFrames(progress);
+  const count = view.count.books.find((count) => count.book.id === book.id)!;
+  const summary = summarize(
+    [...Pack.ALL].flatMap((pack) =>
+      rowsOf(readProgress.view(pack.id).rows, pack, book.id),
+    ),
+  );
+  const { typed, total } = count.chapters[chapter - 1];
+  const frames = count.chapters.map(({ mark }) => mark);
   const chaptersDone = readCopy.chaptersDone(
-    progress.chaptersDone,
-    book.chapters.length,
+    count.chaptersDone,
+    count.chaptersTotal,
   );
   return (
     <article className="gt-card gt-keep">
       <div>
-        <span className="gt-label">
-          {offerCopy.label(book, progress.typed)}
-        </span>
+        <span className="gt-label">{offerCopy.label(book, count.typed)}</span>
         <h2 className="gt-keep__name">{book.name}</h2>
         <p className="gt-hint">
           {readCopy.versesTyped(typed, total)} in chapter {chapter} ·{" "}
