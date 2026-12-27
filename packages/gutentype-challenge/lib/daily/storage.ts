@@ -204,7 +204,9 @@ class DayStorage {
   #data = new DayData();
   #db?: IDBDatabase;
   #queue = Promise.resolve();
-  readonly #pending = new Set<Write>();
+  // Undefined means the initial open failed before we could see the owner.
+  readonly #pending = new Map<Write, string | null | undefined>();
+  #loaded = false;
   #recovering = false;
   temporary: boolean;
 
@@ -236,8 +238,13 @@ class DayStorage {
         () => {
           // Apply only unsaved operations to the latest disk rows. In
           // particular, never add the page's entire total to an existing day.
-          batch = [...this.#pending];
-          for (const write of batch) write(stored);
+          batch = [...this.#pending.keys()];
+          for (const write of batch) {
+            // A delayed guest transition must not displace a newer login.
+            const expected = this.#pending.get(write);
+            if (expected === undefined || expected === stored.owner)
+              write(stored);
+          }
         },
         () => {
           for (const write of batch) this.#pending.delete(write);
@@ -247,6 +254,7 @@ class DayStorage {
       // More typing may have arrived between the read and the commit.
       if (!this.#pending.size) {
         this.#data = stored;
+        this.#loaded = true;
         this.temporary = false;
         this.changes.publish([], false);
       }
@@ -275,6 +283,7 @@ class DayStorage {
       const wasTemporary = this.temporary;
       const apply = () => {
         const { goal, owner, saved } = this.#data;
+        if (!this.temporary) this.#loaded = true;
         previousOwner = owner;
         this.#data.changed.clear();
         this.#data.cleared = false;
@@ -312,7 +321,8 @@ class DayStorage {
       // A late abort (e.g. quota) already applied the increment to the copy.
       if (!applied) apply();
       if (this.temporary && this.factory) {
-        if (mode === "readwrite") this.#pending.add(change);
+        if (mode === "readwrite")
+          this.#pending.set(change, this.#loaded ? previousOwner : undefined);
         this.#scheduleRecovery();
       }
       const erased =
@@ -321,6 +331,10 @@ class DayStorage {
         this.#data.saved?.owner !== previousOwner &&
         this.factory &&
         (await clearDurableCopy(this.factory, previousOwner));
+      // If a switch already erased its predecessor, the bind now expects
+      // an empty guest slot. Never replay the erase against a later login.
+      if (erased && this.#data.owner != null && this.#pending.has(change))
+        this.#pending.set(change, null);
       if (notice || wasTemporary !== this.temporary)
         this.changes.publish(notice ?? [], this.temporary && !erased);
       return value!;

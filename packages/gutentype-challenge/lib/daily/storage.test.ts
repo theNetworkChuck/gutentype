@@ -510,3 +510,26 @@ test("recovering a stale tab cannot credit a different account", async (t) => {
     { date: today, minutes: 1, goal: 10, met: false },
   ]);
 });
+
+test("recovering an expired session cannot hide a later login in another tab", async (t) => {
+  const factory = new IDBFactory();
+  const first = new IdbDays(factory, () => today);
+  await first.setOwner("first", 15);
+  await first.add(10 * minute);
+  const full = t.mock.method(IDBObjectStore.prototype, "put", () => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  await first.setOwner(null);
+  await first.add(2 * minute);
+  full.mock.restore();
+  const other = new IdbDays(
+    { open: factory.open.bind(factory) } as IDBFactory,
+    () => today,
+  );
+  await other.setOwner("second", 10);
+  await other.add(minute);
+  const signedIn = await other.read();
+  await awaitRecovery(first);
+  deepStrictEqual(await other.read(), signedIn);
+  deepStrictEqual((await first.read()).days, []);
+});
