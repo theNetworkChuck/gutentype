@@ -1,12 +1,14 @@
 import { type Context, type Middleware, type Next } from "@fastr/core";
 import { NotFoundError } from "@fastr/errors";
 import { flaggedRoutes } from "@gutentype/content";
+import { DataDir } from "@keybr/config";
 import { Logger } from "@keybr/logger";
 import { View } from "@keybr/pages-server";
 import { staticTheme, ThemeContext, ThemePrefs } from "@keybr/themes";
 import { createElement } from "react";
 import { ErrorPage } from "./ErrorPage.tsx";
 import { ensureDatabase } from "./schema.ts";
+import { sweepSessionsDaily } from "./sweep.ts";
 
 /** Keybr's keybr.com privacy policy and terms of service: Gutentype's `/privacy` replaces them, always. */
 export const alwaysOffRoutes: readonly RegExp[] = [
@@ -82,10 +84,12 @@ function keepSignInLinkPrivate(ctx: Context): void {
 
 /**
  * Runs before Keybr's routes: switched-off routes answer 404 (multiplayer and highscores by env flag, default off;
- * Keybr's legal pages always), and the Gutentype tables and sqlite pragmas are in place before the first request.
+ * Keybr's legal pages always), and the Gutentype tables and sqlite pragmas are in place before the first request. That
+ * request also starts the daily sweep of expired session files.
  */
 export function gutentypeGate(): Middleware<any> {
   return async (ctx: Context, next: Next): Promise<void> => {
+    sweepSessionsDaily(ctx.container.get(DataDir).dataPath("sessions"));
     try {
       if (isSwitchedOff(ctx.request.path)) {
         throw new NotFoundError();

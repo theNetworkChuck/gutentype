@@ -78,7 +78,8 @@ async function removeSessions(dir: string, id: number): Promise<void> {
   }
 }
 
-async function listFiles(dir: string): Promise<string[]> {
+/** Every file under the directory; none when it does not exist. */
+export async function listFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
   let entries;
   try {

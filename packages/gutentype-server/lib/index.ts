@@ -13,6 +13,7 @@ export * from "./read.ts";
 export * from "./schema.ts";
 export * from "./share.ts";
 export * from "./signin.ts";
+export * from "./sweep.ts";
 
 /**
  * Every Gutentype route, registered in Keybr's `server/lib/app/routes.ts` after Keybr's own, so Gutentype's `/` and
