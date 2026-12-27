@@ -30,9 +30,11 @@ export const privacyCopy: {
       heading: "If you sign in",
       paragraphs: [
         "Signing in stores your email and your reading progress (which books and chapters you typed) so they follow you to other devices.",
-        "On our server we keep: your account (email, a display name, the date you joined, and whether you chose to stay anonymous); if you use Google, the Google account id, name, profile link and picture link Google sends us; pending sign-in links (deleted after 15 minutes or on use); your settings and lesson statistics; your best lesson results in a high-score list (kept for the high-score table, which is switched off); your reading progress per verse (speed and accuracy); and a session file that keeps you signed in for 14 days.",
-        "To stop abuse of sign-in emails we keep a salted hash of the email address and of the network address for one hour after each sign-in request. A table left from Keybr's paid tier (orders) exists but is always empty: there is nothing to buy.",
-        "Sign-in emails are sent by our email provider, which sees your address to deliver the message.",
+        "On our server we keep: your account (email, a display name, the date you joined, and whether you chose to stay anonymous); if you use Google, the Google account id, name, profile link and picture link Google sends us; pending sign-in links, with the address each was sent to; your settings and lesson statistics; your best lesson results in a high-score list (kept for the high-score table, which is switched off); your reading progress per verse (speed and accuracy); and a session file that keeps you signed in for 14 days.",
+        "A sign-in link stops working after 15 minutes. It is deleted when you use it. One that is not used is deleted the next time anyone asks for a sign-in email, not on a timer.",
+        "To stop abuse of sign-in emails we keep a salted hash of the email address and of the network address for one hour after each sign-in request; they too are deleted at the next request after that. We also keep a daily total of the sign-in emails the whole site sends, as a number and nothing else. A table left from Keybr's paid tier (orders) exists but is always empty: there is nothing to buy.",
+        "Sign-in emails are carried by Mailgun, a mail service. We give it your email address and the sign-in link, in the message it delivers, and it keeps a delivery log that holds your address. The key that lets us send through it is kept only in a settings file on our server, never in the site's public source code.",
+        "If you sign in with Google, your Google profile picture is shown on the site, and it loads from Google.",
       ],
     },
     {
@@ -57,7 +59,7 @@ export const privacyCopy: {
       heading: "Ads and analytics",
       paragraphs: [
         "There are no ads on this site. Cloudflare, which serves it, counts visits for us with a small script called Cloudflare Web Analytics. It tells us which pages are opened and how fast they load, what site you came from, your country, and your kind of browser, device and operating system. Cloudflare says it uses no cookies and does not identify you.",
-        "That script does not run on the page a sign-in link opens. Everything else on a page loads only from this site.",
+        "That script does not run on the page a sign-in link opens. Everything else on a page loads only from this site, apart from the picture of someone signed in with Google.",
       ],
     },
   ],
