@@ -44,6 +44,46 @@ function snapshot(data: DayData, owner: string | null, today: string) {
   };
 }
 
+/** Keep one hidden account while guests use the regular, separate day rows. */
+function bind(
+  data: DayData,
+  owner: string | null,
+  date: string,
+  accountGoal?: number | null,
+) {
+  if (owner == null) {
+    if (data.owner != null) {
+      data.saved = {
+        owner: data.owner,
+        goal: data.goal,
+        days: [...data.days.values()],
+        offDays: [...data.offDays.values()],
+      };
+      data.clear();
+    }
+    return;
+  }
+  if (data.owner != null && data.owner !== owner) data.clear();
+  const saved = data.saved;
+  data.saved = undefined;
+  if (saved?.owner === owner) {
+    // Guest and account totals may overlap. Use the usual first-login merge.
+    for (const off of [false, true]) {
+      const records = off ? data.offDays : data.days;
+      for (const day of off ? saved.offDays : saved.days) {
+        if (!isStoredDay(day)) continue;
+        const guest = records.get(day.date);
+        const merged = guest ? mergeDayRecords([day], [guest])[0] : day;
+        data.set({ ...day, ...merged }, off);
+      }
+    }
+    data.goal = saved.goal ?? data.goal;
+  }
+  data.owner = owner;
+  data.goal = accountGoal ?? data.goal;
+  if (data.goal) credit(data, date, 0);
+}
+
 /** One browser, one row per date. No result history, verse data or network access. */
 export class IdbDays implements LocalDays {
   readonly #store: ReturnType<typeof pageStorage>;
@@ -64,19 +104,23 @@ export class IdbDays implements LocalDays {
       throw new RangeError();
     if (accountGoal != null && !isGoal(accountGoal)) throw new RangeError();
     const date = this.today();
-    const previous = this.#owner;
     this.#owner = owner;
     const state = await this.#store.run("readwrite", null, (data) => {
-      // A stale sign-out must not erase a different account in another tab.
-      if (owner == null && previous != null && previous !== data.owner)
-        return snapshot(data, owner, date);
-      if (data.owner != null && data.owner !== owner) data.clear();
-      data.owner = owner;
-      if (owner != null && accountGoal != null) {
-        data.goal = accountGoal;
-        if (accountGoal > 0) credit(data, date, 0);
-      }
+      bind(data, owner, date, accountGoal);
       return snapshot(data, owner, date);
+    });
+    return { ...state, temporary: this.#store.temporary };
+  }
+
+  async signOut(): Promise<DailyState> {
+    const owner = this.#owner;
+    if (owner == null) return this.read();
+    this.#owner = null;
+    const state = await this.#store.run("readwrite", null, (data) => {
+      // Another tab may have changed sessions since the button was pressed.
+      if (data.owner === owner) data.clear();
+      if (data.saved?.owner === owner) data.saved = undefined;
+      return snapshot(data, null, this.today());
     });
     return { ...state, temporary: this.#store.temporary };
   }

@@ -44,8 +44,16 @@ function open(factory: IDBFactory): Promise<IDBDatabase> {
   });
 }
 
+type SavedAccount = {
+  owner: string;
+  goal: number | null;
+  days: DayRecord[];
+  offDays: DayRecord[];
+};
+
 /** A page copy survives a failed transaction. Only touched rows are flushed. */
 export class DayData {
+  saved?: SavedAccount;
   owner: string | null = null;
   goal: number | null = null;
   readonly days = new Map<string, DayRecord>();
@@ -124,6 +132,8 @@ function transaction(
     // transaction is active and other tabs cannot interleave their writes.
     const loadDays = readRows(days, dates);
     const loadOff = readRows(off, dates);
+    // The hidden account is only needed for a full session change or reload.
+    const saved = dates == null ? settings.get("savedAccount") : null;
     const owner = settings.get("owner");
     const goal = settings.get("goal");
     goal.onsuccess = () => {
@@ -134,11 +144,17 @@ function transaction(
         loadDays(data.days, current !== data.owner);
         loadOff(data.offDays, current !== data.owner);
         data.owner = current;
+        if (saved) data.saved = saved.result;
         apply();
         if (data.cleared) {
           days.clear();
           off.clear();
-          settings.clear();
+          settings.delete("owner");
+          settings.delete("goal");
+        }
+        if (saved && data.saved !== saved.result) {
+          if (data.saved) settings.put(data.saved, "savedAccount");
+          else settings.delete("savedAccount");
         }
         if (data.owner != null && (data.cleared || data.owner !== current))
           settings.put(data.owner, "owner");
@@ -162,8 +178,9 @@ async function clearDurableCopy(factory: IDBFactory, owner: string | null) {
   try {
     db = await open(factory);
     const stored = new DayData();
-    await transaction(db, stored, [], "readwrite", () => {
+    await transaction(db, stored, null, "readwrite", () => {
       if (stored.owner === owner) stored.clear();
+      if (stored.saved?.owner === owner) stored.saved = undefined;
     });
     return stored.cleared;
   } catch {
@@ -198,13 +215,18 @@ class DayStorage {
       let previousOwner: string | null = null;
       const wasTemporary = this.temporary;
       const apply = () => {
-        const { goal, owner } = this.#data;
+        const { goal, owner, saved } = this.#data;
         previousOwner = owner;
         this.#data.changed.clear();
         this.#data.cleared = false;
         value = change(this.#data);
         applied = true;
-        if (this.#data.cleared || owner !== this.#data.owner) notice = [];
+        if (
+          this.#data.cleared ||
+          owner !== this.#data.owner ||
+          saved !== this.#data.saved
+        )
+          notice = [];
         else if (goal !== this.#data.goal || this.#data.changed.size)
           notice = [...this.#data.changed];
       };
@@ -231,6 +253,7 @@ class DayStorage {
       const erased =
         this.temporary &&
         this.#data.cleared &&
+        this.#data.saved?.owner !== previousOwner &&
         this.factory &&
         (await clearDurableCopy(this.factory, previousOwner));
       if (notice || wasTemporary !== this.temporary)

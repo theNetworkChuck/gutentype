@@ -145,7 +145,7 @@ for (const kind of ["IndexedDB", "memory"]) {
     deepStrictEqual(state.days, [
       { date: today, minutes: 1, goal: 60, met: false },
     ]);
-    const out = await b.setOwner(null);
+    const out = await b.signOut();
     deepStrictEqual(out, {
       owner: null,
       goal: null,
@@ -159,7 +159,7 @@ for (const kind of ["IndexedDB", "memory"]) {
     const back = await a.setOwner("a", null);
     equal(back.goal, 30);
     equal(back.days[0].minutes, 2);
-    await a.setOwner(null);
+    await a.signOut();
   });
 }
 
@@ -277,6 +277,112 @@ test("signing out after a failed write removes the account's last durable copy",
   equal((await store.read()).temporary, true);
   equal((await store.read()).days[0].minutes, 9);
   equal((await rawDays(factory)).length, 1);
-  await store.setOwner(null);
+  await store.signOut();
   deepStrictEqual(await rawDays(factory), []);
+});
+
+for (const kind of ["IndexedDB", "memory"]) {
+  test(`${kind} session expiry hides unsynced days until the same account returns`, async () => {
+    const factory = kind === "memory" ? null : new IDBFactory();
+    let date = "2027-01-01";
+    const open = () => new IdbDays(factory, () => date);
+    const account = open();
+    await account.clear();
+    await account.setOwner("first", 10);
+    await account.add(12 * minute);
+    const saved = await account.read();
+    const guest = open();
+    const empty = await guest.setOwner(null);
+    deepStrictEqual(empty, {
+      owner: null,
+      goal: null,
+      days: [],
+      temporary: kind === "memory",
+    });
+    equal(await account.add(minute), null);
+    await guest.setGoal(5);
+    equal(streak((await guest.read()).days, 5, date).total, 0);
+    date = today;
+    await guest.add(3 * minute);
+    const next = open();
+    const later = await next.setOwner(null);
+    deepStrictEqual(later.days, [{ date, goal: 5, minutes: 3, met: false }]);
+    equal(later.goal, 5);
+    const returned = await next.setOwner("first");
+    equal(returned.goal, 10);
+    deepStrictEqual(returned.days, [
+      ...saved.days,
+      { date, goal: 10, minutes: 3, met: false },
+    ]);
+    await next.put(
+      [
+        { ...saved.days[0], minutes: 8, met: false },
+        { date, goal: 10, minutes: 5, met: false },
+      ],
+      "first",
+    );
+    deepStrictEqual((await next.read()).days, [
+      ...saved.days,
+      { date, goal: 10, minutes: 5, met: false },
+    ]);
+    await next.signOut();
+    const returning = open();
+    deepStrictEqual((await returning.setOwner("first")).days, []);
+    await returning.signOut();
+  });
+}
+
+test("a different login receives only the guest days and permanently drops the expired account", async () => {
+  const factory = new IDBFactory();
+  const store = new IdbDays(factory, () => today);
+  await store.setOwner("first", 10);
+  await store.add(12 * minute);
+  await store.setGoal(0);
+  await store.add(50 * minute);
+  const guest = new IdbDays(factory, () => today);
+  await guest.setOwner(null);
+  await guest.setGoal(20);
+  await guest.add(4 * minute);
+  const second = await guest.setOwner("second", 7);
+  deepStrictEqual(second.days, [
+    { date: today, goal: 7, minutes: 4, met: false },
+  ]);
+  await store.signOut();
+  deepStrictEqual(await guest.read(), second);
+  await guest.setOwner(null);
+  deepStrictEqual((await guest.setOwner("first")).days, []);
+  deepStrictEqual((await guest.setOwner("second")).days, []);
+});
+
+test("clearing guest progress preserves a hidden account and its disabled minutes", async () => {
+  const factory = new IDBFactory();
+  const account = new IdbDays(factory, () => today);
+  await account.setOwner("first", 0);
+  await account.add(12 * minute);
+  const guest = new IdbDays(factory, () => today);
+  await guest.setOwner(null);
+  await guest.add(minute);
+  await guest.clear();
+  const back = await guest.setOwner("first");
+  equal(back.goal, 0);
+  deepStrictEqual(back.days, [
+    { date: today, minutes: 12, met: false, goal: 0 },
+  ]);
+  await guest.signOut();
+  deepStrictEqual((await guest.setOwner("first")).days, []);
+});
+
+test("a failed transition to guest leaves the saved account on disk", async (t) => {
+  const factory = new IDBFactory();
+  const store = new IdbDays(factory, () => today);
+  await store.setOwner("first", 10);
+  await store.add(5 * minute);
+  const initial = await rawDays(factory);
+  t.mock.method(IDBObjectStore.prototype, "put", () => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  const guest = await store.setOwner(null);
+  equal(guest.temporary, true);
+  deepStrictEqual(guest.days, []);
+  deepStrictEqual(await rawDays(factory), initial);
 });
