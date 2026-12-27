@@ -134,6 +134,13 @@ async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
       "the first browser has the same",
       `${shown}.then((text) => text === ${JSON.stringify(same)})`,
     );
+    await other.goTo("/account");
+    await other.pressButton("Sign out");
+    await other.sees("You do not need an account to type");
+    await other.check(
+      "signing out leaves no day in that browser",
+      `${shown}.then((text) => JSON.parse(text).days.length === 0)`,
+    );
     done = true;
   } finally {
     if (!done) await other.page.close();
@@ -167,7 +174,7 @@ export const syncFlows: readonly Flow[] = [
       "Sign in on two browsers with one account that agreed to the sentence before it named days, with days typed on both.",
     can: "Read the sentence, agree, and find the same days and the same daily goal on the other browser.",
     proof:
-      "No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. Deleting the account signs both out.",
+      "No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. Signing out of one leaves none of the days in it, and deleting the account removes them from the server.",
     fresh: true,
     signsIn: true,
     run: async (visit, out) => {
