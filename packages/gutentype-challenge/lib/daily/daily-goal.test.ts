@@ -103,7 +103,15 @@ test("zero disables the goal while keeping actual typing time", () => {
     value: 0,
     met: false,
   });
-  equal(updateDay(off, today, 15, 0)!.met, true);
+  deepStrictEqual(updateDay(off, today, 15, 0), off);
+  deepStrictEqual(updateDay(off, today, 15, minute), {
+    date: today,
+    goal: 15,
+    minutes: 1,
+    met: false,
+  });
+  const win = updateDay(undefined, today, 15, 15 * minute)!;
+  deepStrictEqual(updateDay(win, today, 0, minute), win);
 });
 
 test("the accumulator stays within one day and refuses invalid inputs", () => {

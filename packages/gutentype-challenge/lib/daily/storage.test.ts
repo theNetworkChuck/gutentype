@@ -220,3 +220,63 @@ test("a newer field survives reading, more typing and a pull without entering wi
     { ...known, minutes: 12, met: true },
   ]);
 });
+
+test("corrupt rows cannot enter a snapshot or contribute to subsequent typing", async () => {
+  const factory = new IDBFactory();
+  const store = new IdbDays(factory, () => today);
+  await store.setGoal(10);
+  const good = { date: "2027-01-01", goal: 10, minutes: 11, met: true };
+  await rawDays(factory, [
+    good,
+    { ...good, date: today, minutes: 99999 },
+    { ...good, date: "2027-01-03", goal: 0 },
+    { ...good, date: "2027-02-30" },
+    { ...good, date: "2027-01-04", minutes: "900" },
+  ]);
+  deepStrictEqual((await store.read()).days, [good]);
+  deepStrictEqual(await store.add(minute), {
+    date: today,
+    goal: 10,
+    minutes: 1,
+    met: false,
+  });
+});
+
+for (const event of ["close", "versionchange"] as const) {
+  test(`a database ${event} reopens storage without discarding minutes`, async (t) => {
+    const factory = new IDBFactory();
+    const open = t.mock.method(factory, "open");
+    const store = new IdbDays(factory, () => today);
+    await store.setGoal(10);
+    await store.add(9 * minute);
+    const db = open.mock.calls[0].result!.result;
+    if (event === "close") {
+      db.close();
+      db.onclose?.(new Event("close"));
+    } else {
+      db.onversionchange?.(new IDBVersionChangeEvent("versionchange"));
+    }
+    await store.add(minute);
+    equal(open.mock.callCount(), 2);
+    const { days, temporary } = await store.read();
+    equal(temporary, false);
+    deepStrictEqual(days, [{ date: today, goal: 10, minutes: 10, met: true }]);
+  });
+}
+
+test("signing out after a failed write removes the account's last durable copy", async (t) => {
+  const factory = new IDBFactory();
+  const store = new IdbDays(factory, () => today);
+  await store.setOwner("first", 10);
+  await store.add(7 * minute);
+  const quota = t.mock.method(IDBObjectStore.prototype, "put", () => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  await store.add(2 * minute);
+  quota.mock.restore();
+  equal((await store.read()).temporary, true);
+  equal((await store.read()).days[0].minutes, 9);
+  equal((await rawDays(factory)).length, 1);
+  await store.setOwner(null);
+  deepStrictEqual(await rawDays(factory), []);
+});

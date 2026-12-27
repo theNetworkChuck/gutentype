@@ -149,3 +149,12 @@ test("flying west retains one day ahead and ignores later dates", () => {
     total: 3,
   });
 });
+
+test("a malformed zero-goal win never extends a streak", () => {
+  const invalid = { ...day("2027-01-01"), goal: 0 };
+  deepStrictEqual(streak([invalid], 30, "2027-01-02"), {
+    current: 0,
+    longest: 0,
+    total: 0,
+  });
+});

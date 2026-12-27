@@ -193,7 +193,11 @@ test("typing with the goal off is local and never earns a zero-minute goal", asy
     days: [{ date: today, minutes: 1, goal: 0, met: false }],
   });
   equal(isDayRecordBatch(state.days, today), false);
-  equal((await store.setGoal(1))!.met, true);
+  deepStrictEqual(await store.setGoal(1), state.days[0]);
+  equal(dailyGoal((await store.read()).days, 1, today).met, false);
+  equal(streak((await store.read()).days, 1, today).total, 0);
+  const active = await store.add(60_000);
+  deepStrictEqual(active, { date: today, minutes: 1, goal: 1, met: true });
 });
 
 test("overlapping increments from two tabs cannot lose time", async () => {
@@ -427,4 +431,51 @@ test("every grouping agrees, including zero goals and conflicting met flags", ()
       }
     }
   }
+});
+
+test("off minutes cannot sync or win, including when the goal is switched on again", async () => {
+  const store = new IdbDays(new IDBFactory(), () => today);
+  await store.setGoal(30);
+  await store.add(20 * 60_000);
+  await store.setGoal(0);
+  await store.add(30 * 60_000);
+  const off = await store.read();
+  deepStrictEqual(off.days, [
+    { date: today, minutes: 50, goal: 0, met: false },
+  ]);
+  equal(isDayRecord(off.days[0], today), false);
+  equal(streak(off.days, off.goal, today).total, 0);
+  await store.setGoal(30);
+  const back = await store.read();
+  deepStrictEqual(back.days, [
+    { date: today, minutes: 20, goal: 30, met: false },
+  ]);
+  equal(streak(back.days, back.goal, today).total, 0);
+});
+
+test("switching off after a win never adds off minutes to the earned row", async () => {
+  const factory = new IDBFactory();
+  const store = new IdbDays(factory, () => today);
+  await store.setGoal(7);
+  const win = await store.add(7 * 60_000);
+  await store.setGoal(0);
+  await store.add(50 * 60_000);
+  const next = new IdbDays(factory, () => today);
+  deepStrictEqual((await next.read()).days, [win]);
+  await next.setOwner("first", 60);
+  deepStrictEqual((await next.read()).days, [win]);
+});
+
+test("switching off cannot rewrite a prior day's active minutes", async () => {
+  let date: string = today;
+  const store = new IdbDays(new IDBFactory(), () => date);
+  await store.setGoal(10);
+  await store.add(2 * 60_000);
+  await store.setGoal(0);
+  await store.add(30 * 60_000);
+  await store.setGoal(10);
+  const before = await store.read();
+  date = "2028-03-02";
+  await store.setGoal(0);
+  deepStrictEqual((await store.read()).days, before.days);
 });
