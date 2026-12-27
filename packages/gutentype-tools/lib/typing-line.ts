@@ -178,7 +178,7 @@ async function preview(
 ) {
   await start(visit, path, skin);
   const { page } = visit;
-  if (path === "/") {
+  if (path === "/learn") {
     await visit.pressIcon("Change lesson settings");
   } else {
     await page.click('[...document.querySelectorAll("main button")].at(-1)');
@@ -338,7 +338,7 @@ export const typingFlows: readonly Flow[] = [
   },
   {
     id: "typing-line-previews",
-    address: "/, /typing-test",
+    address: "/learn, /typing-test",
     reach:
       "Open both Text appearance examples, change the cursor, then finish a 100-character test with a correction.",
     can: "See the same marks in settings, during typing and in Replay.",
@@ -349,7 +349,7 @@ export const typingFlows: readonly Flow[] = [
     run: async (visit, out) => {
       const failures: string[] = [];
       for (const skin of ["night", "kraft"]) {
-        failures.push(...(await preview(visit, out, skin, "learn", "/")));
+        failures.push(...(await preview(visit, out, skin, "learn", "/learn")));
         failures.push(
           ...(await preview(visit, out, skin, "test", "/typing-test")),
         );

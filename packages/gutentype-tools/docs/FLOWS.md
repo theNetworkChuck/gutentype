@@ -593,7 +593,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### typing-line-previews (new browser)
 
-- **Address:** `/, /typing-test`
+- **Address:** `/learn, /typing-test`
 - **Reached by:** Open both Text appearance examples, change the cursor, then finish a 100-character test with a correction.
 - **A person can:** See the same marks in settings, during typing and in Replay.
 - **Proof:** Both skins show quiet marks and plain spaces. The examples switch between a jumping block and a sliding line. Replay underlines the correction once.
