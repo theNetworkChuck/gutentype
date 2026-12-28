@@ -116,6 +116,21 @@ async function signedOutByAddress(visit: Visit) {
     "signed in again, it is back",
     `${holds}.then((held) => held === "true,0,1")`,
   );
+  // Another site to a browser, whatever answers there.
+  const elsewhere = new URL("/robots.txt", visit.origin);
+  elsewhere.hostname =
+    elsewhere.hostname === "127.0.0.1" ? "localhost" : "127.0.0.1";
+  await visit.goTo(elsewhere.href);
+  await page.evaluate(
+    `document.body.innerHTML = '<a href="${visit.origin}/auth/logout">A link</a>'`,
+  );
+  await visit.followLink("A link");
+  await visit.check("the link leads here", `location.pathname === "/account"`);
+  await visit.sees("Signed in as");
+  await visit.check(
+    "a link on another site signs nobody out and takes no day",
+    `${holds}.then((held) => held === "true,0,1")`,
+  );
   await visit.goTo("/auth/logout");
   await visit.sees("You do not need an account to type");
   await visit.check(
@@ -147,7 +162,7 @@ export const accountFlows: readonly Flow[] = [
     reach: "Signed in with a day typed, type the sign-out address by hand.",
     can: "End signed out, with none of the account's days left in the browser.",
     proof:
-      "After it the browser's database has no day of the account, on show or put away. A session that only runs out leaves the day there, and it is back after signing in.",
+      "After it the browser's database has no day of the account, on show or put away. A link to it on another site signs nobody out and takes no day. A session that only runs out leaves the day there, and it is back after signing in.",
     fresh: true,
     signsIn: true,
     run: signedOutByAddress,
