@@ -38,16 +38,15 @@ import {
 } from "./server-harness.ts";
 
 const settings = {
-  MAIL_DOMAIN: "mail.example.com",
+  MAIL_ACCOUNT: "test-account",
   MAIL_KEY: "test",
   MAIL_FROM_ADDRESS: "signin@example.com",
-  MAIL_FROM_NAME: "Gutentype",
 };
 const context = new TestContext();
 const sendMail = context.mailer.sendMail;
 
 beforeEach(() => {
-  Object.assign(process.env, settings);
+  Object.assign(process.env, settings, { MAIL_FROM_NAME: "Gutentype" });
   context.mailer.sendMail = sendMail;
   context.mailer.dump();
 });
@@ -138,7 +137,8 @@ test("with the mail settings empty there is no email form, and Google stays", as
   ok(r.getByRole("button", { name: "Continue with Google" }));
 });
 
-test("with the mail settings present there are both doors", async () => {
+test("the three required settings open both doors even without a sender name", async () => {
+  delete process.env.MAIL_FROM_NAME;
   const r = await openDoors();
   ok(r.getByRole("textbox", { name: "Email" }));
   ok(r.getByRole("button", { name: "Continue with Google" }));
@@ -263,8 +263,8 @@ test("the send after the daily cap says why, and when it opens again", async () 
   equal((await UserLoginRequest.query()).length, 1); // Only the one that was sent.
 });
 
-test("the cap is under the mail plan's 100 a day, holds under a race, and starts again the next day", async () => {
-  ok(mailPerDay < 100);
+test("the cap is 90 a day, holds under a race, and starts again the next day", async () => {
+  equal(mailPerDay, 90);
   const now = Date.UTC(2026, 0, 1, 23, 59);
   const taken = await Promise.all(
     Array.from({ length: mailPerDay + 10 }, () => takeDailyMail({ now })),

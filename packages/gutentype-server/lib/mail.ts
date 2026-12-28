@@ -13,13 +13,8 @@ import { hashSalt, networkOf, normalizeEmail, saltedHash } from "./signin.ts";
  * server ever sends (ISC-114, one-mail-check.sh); its one call site is `createToken` in Keybr's auth/controller.ts.
  */
 
-/** All four: without a from-address or a from-name, Keybr's mailer would send as keybr.com. */
-const mailSettings = [
-  "MAIL_DOMAIN",
-  "MAIL_KEY",
-  "MAIL_FROM_ADDRESS",
-  "MAIL_FROM_NAME",
-] as const;
+/** Cloudflare needs an account, a sending key and a sender address. The display name is optional. */
+const mailSettings = ["MAIL_ACCOUNT", "MAIL_KEY", "MAIL_FROM_ADDRESS"] as const;
 
 /** Whether this server is set up to send mail (ISC-124). Without it the email door is not drawn. */
 export function canSendMail(): boolean {
@@ -67,10 +62,7 @@ export function mailLimitReached(limit: MailLimit): ApplicationError {
   });
 }
 
-/**
- * Sign-in emails the whole site sends in one UTC day (ISC-132). Mailgun's free plan takes 100 a day; ten are left for
- * the operator's own tests.
- */
+/** Maximum sign-in emails the whole site sends in one UTC day (ISC-132). */
 export const mailPerDay = 90;
 
 /** The cap's row in the counter table. `isCountedName` does not know it, so no browser can add to it. */
