@@ -25,6 +25,28 @@ async function openAccount() {
   return view;
 }
 
+test("ISC-139: the sent answer explains what to do if no email arrives", async () => {
+  const email = "someone@example.com";
+  fakeAdapter.on.GET(signInDoorsPath).replyWith({ email: true });
+  fakeAdapter.on.POST("/auth/login/register-email").replyWith({ email });
+  const view = await openAccount();
+  fireEvent.click(view.getByRole("checkbox", { name: "I agree" }));
+  fireEvent.change(view.getByRole("textbox", { name: "Email" }), {
+    target: { value: email },
+  });
+  await act(async () => {
+    fireEvent.click(
+      view.getByRole("button", { name: "Email me a sign-in link" }),
+    );
+  });
+  equal(
+    view.getByText(email).closest("p")?.textContent,
+    `We sent a sign-in link to ${email}. It works once and expires in 15 minutes. If the email does not arrive, try again later.`,
+  );
+  fireEvent.click(view.getByRole("button", { name: "Send another link" }));
+  ok(view.getByRole("textbox", { name: "Email" }));
+});
+
 test("ISC-143: a failed mail check recovers on the same form with consent intact", async ({
   mock,
 }) => {
