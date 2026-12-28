@@ -25,14 +25,11 @@ export const storedFields: Readonly<Record<string, string>> = {
   "order.name": "(orders) exists but is always empty",
   "order.email": "(orders) exists but is always empty",
   "order.created_at": "(orders) exists but is always empty",
-  "user_login_request.id":
-    "pending sign-in links, with the address each was sent to",
+  "user_login_request.id": "pending sign-in links",
   "user_login_request.email":
-    "pending sign-in links, with the address each was sent to",
-  "user_login_request.access_token":
-    "pending sign-in links, with the address each was sent to",
-  "user_login_request.created_at":
-    "pending sign-in links, with the address each was sent to",
+    "Before we try to send a sign-in email, we store your email address",
+  "user_login_request.access_token": "your email address, the link code",
+  "user_login_request.created_at": "the time we created the link",
   // Gutentype's tables.
   "gutentype_read_progress.user_id":
     "your reading progress per verse (speed and accuracy)",
@@ -59,9 +56,9 @@ export const storedFields: Readonly<Record<string, string>> = {
   "gutentype_counter.day": "We keep a daily total per counter",
   "gutentype_counter.count": "We keep a daily total per counter",
   "gutentype_sign_in_attempt.email_hash":
-    "a separate salted SHA-256 hash of your email address (trimmed and lowercased). If either hourly limit blocks the request, we leave the email hash empty",
+    "If the request passes every limit, we try to send the email and add a separate salted SHA-256 hash of your email address (trimmed and lowercased) to the hourly record. If any limit blocks the request, we leave the email hash empty",
   "gutentype_sign_in_attempt.ip_hash":
-    "a salted SHA-256 hash of your network for one hour",
+    "a salted SHA-256 hash of your network for at least one hour",
   "gutentype_sign_in_attempt.created_at":
     "we keep the time of each valid request",
 };
