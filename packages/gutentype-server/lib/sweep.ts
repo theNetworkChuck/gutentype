@@ -1,5 +1,7 @@
 import { readFile, rm } from "node:fs/promises";
 import { Logger } from "@keybr/logger";
+import { File } from "@sosimple/fsx-file";
+import { LockFile } from "@sosimple/fsx-lockfile";
 import { listFiles } from "./purge.ts";
 
 /*
@@ -12,6 +14,33 @@ const dayMs = 24 * 60 * 60 * 1000;
 /** A request that loaded its session just before the end may still be renewing it, so a file is left this much longer. */
 const graceSeconds = 60;
 
+async function isExpired(path: string, now: number): Promise<boolean> {
+  const expires = JSON.parse(await readFile(path, "utf8"))?.expires;
+  return (
+    typeof expires === "number" &&
+    expires + graceSeconds < Math.floor(now / 1000)
+  );
+}
+
+/**
+ * Reads the file again and deletes it under the lock that every save of a session takes, so that no save can land
+ * between the two. A file that is locked is being saved: it stays.
+ */
+async function removeIfExpired(path: string, now: number): Promise<boolean> {
+  return await LockFile.withLock(
+    new File(path),
+    { retryLimit: 1 },
+    async (lock) => {
+      const expired = await isExpired(path, now);
+      if (expired) {
+        await rm(path);
+      }
+      await lock.rollback(); // A commit would put the lock's empty file in the session's place.
+      return expired;
+    },
+  );
+}
+
 /** Deletes the session files whose own expiry has passed, and answers how many. Every other file stays. */
 export async function sweepSessions(
   dir: string,
@@ -20,12 +49,7 @@ export async function sweepSessions(
   let swept = 0;
   for (const path of await listFiles(dir)) {
     try {
-      const expires = JSON.parse(await readFile(path, "utf8"))?.expires;
-      if (
-        typeof expires === "number" &&
-        expires + graceSeconds < Math.floor(now / 1000)
-      ) {
-        await rm(path, { force: true });
+      if ((await isExpired(path, now)) && (await removeIfExpired(path, now))) {
         swept += 1;
       }
     } catch {
