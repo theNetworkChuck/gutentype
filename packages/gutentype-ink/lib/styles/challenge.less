@@ -373,10 +373,13 @@
   .gt-ribbon {
     gap: 0.22cqi;
     block-size: 4.6cqi;
+
+    @media (max-width: 319px) {
+      gap: 0.1cqi;
+    }
   }
 
   i {
-    min-inline-size: 0;
     border-color: color-mix(in srgb, var(--screen-dim) 65%, transparent);
   }
 
