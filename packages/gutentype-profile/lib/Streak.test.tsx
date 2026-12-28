@@ -307,7 +307,9 @@ test("a browser that stores nothing: the page says that today's typing may not b
 const user = { id: "u1", email: "person@example.com" };
 
 /** Signed in, in a browser that has none of the account's days; the person has agreed before, as on the form. */
-const signedIn = (get: () => Promise<readonly DayRecord[] | null>) => ({
+const signedIn = (
+  get: () => Promise<readonly DayRecord[] | "signed out" | null>,
+) => ({
   user,
   account: () => ({ ...user, goal: 30 }),
   agreement: { ...browserAgreement(() => null), has: () => true },
@@ -358,6 +360,24 @@ test("signed in, and the server does not answer: the page says so, counts nothin
   });
   equal(numbers(page).total, "5 in total");
   isNull(page.querySelector('[role="status"]'));
+});
+
+test("a page whose session has ended says that, and offers no question the server cannot answer", async () => {
+  /** A page the browser kept, and no other since the session ended: the days here are still the account's. */
+  class Theirs extends IdbDays {
+    override binding = async () => "nothing" as const;
+  }
+  const { page } = await show({
+    ...signedIn(async () => "signed out"),
+    local: new Theirs(new IDBFactory()),
+  });
+  nothingCounted(page);
+  const notice = page.querySelector('[role="status"]')!;
+  equal(notice.querySelector("p")!.textContent, streakCopy.signedOut);
+  deepEqual(
+    [...notice.querySelectorAll("button")].map((b) => b.textContent),
+    [goalCopy.reload],
+  );
 });
 
 test("signed in, the days of the account and those of this browser are counted together", async () => {
