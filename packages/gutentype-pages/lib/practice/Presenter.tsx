@@ -164,6 +164,13 @@ export class Presenter extends PureComponent<Props, State> {
     }
   }
 
+  override componentDidUpdate(before: Props) {
+    // The next lesson can be a line longer than the last, and push the foot off the screen again.
+    if (this.shown && before.state !== this.props.state) {
+      showTypingScreen(document.getElementById(names.textInput));
+    }
+  }
+
   override componentWillUnmount() {
     window.removeEventListener("keydown", this.syncCapsLock);
     window.removeEventListener("keyup", this.syncCapsLock);
