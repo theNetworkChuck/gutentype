@@ -208,6 +208,90 @@ test("a finished chapter goes on where the front page does", async ({
   deepEqual(control(r), there);
 });
 
+test("a book's page names the verse the front page names whenever it is in that book", ({
+  mock,
+}) => {
+  const verse = (book: string, chapter: number, v: number, ts: number) =>
+    row(BSB, book, chapter, v, ts);
+  const states: readonly (readonly [string, readonly VerseRow[], string])[] = [
+    ["john", [], "Start at John 1:1"],
+    [
+      "john",
+      [verse("john", 1, 1, 1), verse("john", 5, 1, 2)],
+      "Continue at John 5:2",
+    ],
+    [
+      "john",
+      [
+        verse("john", 1, 1, 1),
+        verse("john", 5, 1, 2),
+        ...whole(BSB, "jude", 3),
+      ],
+      "Continue at John 5:2",
+    ],
+    // Two verses typed at one time, in both orders.
+    [
+      "john",
+      [verse("john", 1, 1, 1), verse("john", 5, 1, 1)],
+      "Continue at John 5:2",
+    ],
+    [
+      "john",
+      [verse("john", 5, 1, 1), verse("john", 1, 1, 1)],
+      "Continue at John 5:2",
+    ],
+    // A book not started, offered after a finished one.
+    ["john", whole(BSB, "jude", 1), "Continue at John 1:1"],
+    ["acts", whole(BSB, "john", 1), "Continue at Acts 1:1"],
+  ];
+  for (const [book, rows, words] of states) {
+    holds(mock, rows);
+    const front = control(app("/read"));
+    cleanup();
+    equal(front![0], words);
+    deepEqual(control(app(`/read/${book}`)), front);
+    cleanup();
+    mock.restoreAll();
+  }
+});
+
+test("a book finished across translations says so, says what the card takes, and goes on", ({
+  mock,
+}) => {
+  const [first, ...rest] = whole(BSB, "jude", 2);
+  holds(mock, [
+    row(BSB, "john", 1, 1, 1),
+    { ...first, pack: KJV.id, ts: 1 },
+    ...rest,
+  ]);
+  const r = app("/read/jude");
+  const words = r.getByRole("status").textContent!;
+  includes(words, "Jude is finished, across translations.");
+  includes(words, "The share card is for a book typed in one translation");
+  includes(r.container.textContent!, "24 of 25 verses typed in the BSB");
+  deepEqual(control(r), ["Continue at John 1:2", "/read/john/1?verse=2"]);
+  isNull(r.container.querySelector('[data-gt="share-card"]'));
+  cleanup();
+
+  // All of it in the other translation: the card is there, one switch away.
+  mock.restoreAll();
+  holds(mock, whole(KJV, "jude", 1));
+  const other = app("/read/jude");
+  includes(
+    other.getByRole("status").textContent!,
+    "Jude is finished in the King James Version (KJV). The share card shows when you read in that translation.",
+  );
+  deepEqual(control(other), ["Continue at John 1:1", "/read/john/1?verse=1"]);
+  cleanup();
+
+  // In this translation: the card itself.
+  mock.restoreAll();
+  holds(mock, whole(BSB, "jude", Date.UTC(2026, 11, 27, 12)));
+  const card = app("/read/jude");
+  isNotNull(card.container.querySelector('[data-gt="share-card"]'));
+  isNull(card.queryByRole("status"));
+});
+
 test("Learn's offer names the verse of John its link opens", ({ mock }) => {
   holds(mock, [row(KJV, "john", 1, 1, 1)]);
   const link = app("/learn").getByRole("link");
