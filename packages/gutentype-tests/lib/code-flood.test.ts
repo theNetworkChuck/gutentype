@@ -90,9 +90,9 @@ test("attempts are stored only as salted hashes and pruned after an hour", async
   equal((await knex("gutentype_sign_in_attempt")).length, 4);
 });
 
-// Review finding (2026-11-02): counting before recording let requests racing across the four worker processes all
-// pass the count; signin.ts now records first and counts after. One process runs its sqlite queries one at a time, so
-// this test cannot reproduce the cross-process race (the old code passed it too); it guards the limit under load.
+// The hourly check locks, counts and records in one transaction.
+// SQLite runs queries one at a time in this process, so this test checks the limit under load
+// but cannot reproduce a race between worker processes.
 test("eight concurrent requests for one address send at most 3 links", async () => {
   context.mailer.dump(); // dump() empties the outbox
   const statuses = await Promise.all(

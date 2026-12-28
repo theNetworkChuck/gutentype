@@ -59,9 +59,9 @@ export const storedFields: Readonly<Record<string, string>> = {
   "gutentype_counter.day": "We keep a daily total per counter",
   "gutentype_counter.count": "We keep a daily total per counter",
   "gutentype_sign_in_attempt.email_hash":
-    "separate salted SHA-256 hashes of your email address (trimmed and lowercased)",
+    "a separate salted SHA-256 hash of your email address (trimmed and lowercased). If either hourly limit blocks the request, we leave the email hash empty",
   "gutentype_sign_in_attempt.ip_hash":
-    "your network (IPv4 address or the first 56 bits of IPv6)",
+    "a salted SHA-256 hash of your network for one hour",
   "gutentype_sign_in_attempt.created_at":
-    "For each request we accept, we store the time",
+    "we keep the time of each valid request",
 };
