@@ -32,9 +32,9 @@ export const goalCopy = {
       "The server did not answer, so we cannot tell whether your typing from this browser has reached your account.",
   },
   ifYouSignOut:
-    "If you sign out now, it is removed from this browser and cannot be brought back. If you stay signed in, this browser keeps it and sends it when it can.",
+    "If you sign out now, it is removed from this browser and cannot be brought back. If you stay signed in, this browser keeps it and sends it when it can. Time typed with the daily goal switched off is never sent.",
   ifYouSignOutUnasked:
-    "If you sign out now, it is removed from this browser and cannot be brought back. If you stay signed in, this browser keeps it, and sends it once you agree below.",
+    "If you sign out now, it is removed from this browser and cannot be brought back. If you stay signed in, this browser keeps it, and sends it once you agree below. Time typed with the daily goal switched off is never sent.",
   stay: "Stay signed in",
   signOutAnyway: "Sign out anyway",
   /** After signing out or deleting the account, when the browser would not remove its copy. */

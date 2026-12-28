@@ -9,12 +9,15 @@ import { latestDay } from "./bounds.ts";
  */
 export type RemoteAnswer = readonly DayRecord[] | "refused" | null;
 
+/** "signed out": nobody is signed in in this browser any more, or the account is deleted. */
+export type RemoteRead = RemoteAnswer | "signed out";
+
 /**
  * The account's copy of the day records (CONTRACTS § 8), used only while signed in. Each request names the account it
  * is for, because the session can change in another tab.
  */
 export type RemoteDays = {
-  get(accountId: string): Promise<RemoteAnswer>;
+  get(accountId: string): Promise<RemoteRead>;
   /** Sends records to be merged, and answers with what the account now holds for their dates. */
   put(accountId: string, days: readonly DayRecord[]): Promise<RemoteAnswer>;
 };
@@ -27,7 +30,7 @@ async function ask(
   accountId: string,
   headers: Record<string, string>,
   init: RequestInit,
-): Promise<RemoteAnswer> {
+): Promise<RemoteRead> {
   // Not `AbortSignal.timeout`: Safari has it from 16 on.
   const abort = new AbortController();
   const timer = setTimeout(() => {
@@ -42,6 +45,7 @@ async function ask(
       headers: { ...headers, [accountHeader]: accountId },
     });
     if (response.status === 409) return "refused";
+    if (response.status === 403) return "signed out";
     if (!response.ok) return null;
     const body = (await response.json()) as { days?: unknown } | null;
     if (body == null || !Array.isArray(body.days)) return null;
@@ -55,13 +59,16 @@ async function ask(
 }
 
 export class HttpDays implements RemoteDays {
-  get(accountId: string): Promise<RemoteAnswer> {
+  get(accountId: string): Promise<RemoteRead> {
     return ask(accountId, { accept: "application/json" }, { method: "GET" });
   }
 
-  put(accountId: string, days: readonly DayRecord[]): Promise<RemoteAnswer> {
+  async put(
+    accountId: string,
+    days: readonly DayRecord[],
+  ): Promise<RemoteAnswer> {
     const body = JSON.stringify({ days });
-    return ask(
+    const answer = await ask(
       accountId,
       { "accept": "application/json", "content-type": "application/json" },
       {
@@ -71,5 +78,6 @@ export class HttpDays implements RemoteDays {
         keepalive: body.length < 32_000,
       },
     );
+    return answer === "signed out" ? null : answer;
   }
 }

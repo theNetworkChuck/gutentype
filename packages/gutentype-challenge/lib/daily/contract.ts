@@ -75,11 +75,31 @@ export type LocalDays = {
   erase(owner: string, wanted?: () => boolean): Promise<boolean>;
   read(): Promise<DailyState>;
   /**
+   * What `setOwner(owner)` would change here. "nothing": they are the owner's
+   * already. "claims": days typed signed out or hidden, or none at all, become
+   * the owner's. "erases": another account's days go.
+   */
+  binding(owner: string): Promise<"nothing" | "claims" | "erases">;
+  /**
+   * The rows as they are kept, not as the bar shows them: time typed with the
+   * goal on, which can be sent, apart from time typed with it switched off.
+   */
+  apart(): Promise<{
+    readonly on: readonly DayRecord[];
+    readonly off: readonly DayRecord[];
+  }>;
+  /**
    * Learn: add(result.time, result.timeStamp). Read: add(gapMs).
    * End is epoch ms, default now. Split at local midnight and return the
    * last credited day. The change listener receives every affected date.
+   * `reached` is called when this time, and nothing before it in any tab, takes
+   * a day to its goal.
    */
-  add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null>;
+  add(
+    elapsedMs: number,
+    endedAtMs?: number,
+    reached?: (day: DayRecord) => void,
+  ): Promise<DayRecord | null>;
   /** Resolved setting 0..120. Recheck today only, without inventing a day. */
   setGoal(goal: number): Promise<DayRecord | null>;
   /**
