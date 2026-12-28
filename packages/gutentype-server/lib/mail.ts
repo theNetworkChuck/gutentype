@@ -136,17 +136,24 @@ export async function takeSignInMail(
   dataDir: DataDir,
   email: string,
   ip: string,
-) {
+): Promise<MailLimit | null> {
   const now = Date.now();
+  let limit: MailLimit | null = null;
   try {
-    await checkSignInRate(dataDir, email, ip, { now });
+    await checkSignInRate(dataDir, email, ip, {
+      now,
+      takeDaily: async (knex) => {
+        limit = await takeMail(dataDir, email, ip, { now, knex });
+        return limit == null;
+      },
+    });
   } catch (error) {
     if (error instanceof TooManyRequestsError) {
       await takeNetworkMail(dataDir, ip, { now });
     }
     throw error;
   }
-  return await takeMail(dataDir, email, ip, { now });
+  return limit;
 }
 
 /** Charge the network, the address and then the site, without looking up an account (ISC-139). */
