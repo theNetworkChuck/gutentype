@@ -189,13 +189,16 @@ async function appTakesOver(visit: Visit, before: Places): Promise<void> {
       downloadThroughput: -1,
       uploadThroughput: -1,
     });
-  await latency(300); // The server's page is on the screen for a while before the app is.
+  // The server's page is on the screen for a while before the app is. Scripts the browser has kept would not wait.
+  await page.call("Network.setCacheDisabled", { cacheDisabled: true });
+  await latency(300);
   try {
     await visit.goTo("/");
     await visit.check("the verses are counted", `${continueLink} != null`);
     await delay(500);
   } finally {
     await latency(0);
+    await page.call("Network.setCacheDisabled", { cacheDisabled: false });
     await page.call("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
   const seen =
