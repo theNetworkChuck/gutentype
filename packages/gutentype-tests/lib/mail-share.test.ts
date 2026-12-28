@@ -1,7 +1,6 @@
 /*
- * ISC-58, ISC-132: strangers can never use up the emails of people who already have an account. New addresses may take
- * 60 of the day's 90, and one network (an IPv4 address, or an IPv6 /56, which is what one home is given) only 10
- * of those. An address with an account draws on neither; it has 5 a day of its own.
+ * ISC-58, ISC-132, ISC-139: every network gets 10 requests per day and every address gets 5.
+ * Of the site's 90 daily sends, at most 60 go to addresses with no account.
  */
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
@@ -36,7 +35,7 @@ test("90 requests from one /56 leave the door open for a person on another netwo
       await ask(`2001:db8:1:${(i % 256).toString(16)}:${i}::1`, request),
     );
   }
-  // Ten emails, then the plain "could not be sent", and past 20 in the hour "too many".
+  // Ten emails, then the network limit, then the hourly limit.
   deepEqual(statuses, [
     ...Array(10).fill(200),
     ...Array(10).fill(503),
@@ -131,14 +130,44 @@ test("made-up addresses from many networks use up only their 60; someone with an
   );
 });
 
-test("eight people in one home can make an account on one evening, and a ninth; those with one do not count", async () => {
+test("requests for existing and new addresses share one network limit", async () => {
+  context.mailer.dump();
   await User.login("parent@example.com");
+  await User.login("member@example.com");
   const request = startApp(context.get(Application, kMain));
   const home = "192.0.2.1";
   for (let i = 0; i < 3; i++) {
     equal(await ask(home, request, "parent@example.com"), 200);
   }
-  for (let i = 0; i < 9; i++) equal(await ask(home, request), 200);
+  for (let i = 0; i < 7; i++) equal(await ask(home, request), 200);
+  equal(await ask(home, request), 503);
+  equal(await ask(home, request, "member@example.com"), 503);
+  equal(context.mailer.dump().length, 10);
+  equal(await ask("192.0.2.2", request, "member@example.com"), 200);
+});
+
+test("deleting one account keeps the shared network counts and the other address's counts", async () => {
+  const dataDir = context.get(DataDir);
+  const home = "192.0.2.1";
+  const user = await User.login("leaving@example.com");
+  await User.login("staying@example.com");
+  for (const day of [1, 2]) {
+    const now = Date.UTC(2026, 0, day, 12);
+    for (const email of ["leaving@example.com", "staying@example.com"]) {
+      equal(await gt.takeMail(dataDir, email, home, { now }), null);
+    }
+  }
+  const counts = async () =>
+    (
+      await Model.knex()(gt.counterTable)
+        .where("name", "like", `${gt.hashedCount}%`)
+        .pluck("count")
+    )
+      .map(Number)
+      .sort();
+  deepEqual(await counts(), [1, 1, 1, 1, 2, 2]);
+  await gt.purgeUser(dataDir, user);
+  deepEqual(await counts(), [1, 1, 2, 2]);
 });
 
 test("an address with an account gets 5 a day, from any network, and its count is a hash", async () => {

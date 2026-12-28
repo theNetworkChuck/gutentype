@@ -88,7 +88,7 @@ export const newAddressMailPerDay = 60;
 /** Its row in the counter table, a number and nothing else, like `mailCounter`. */
 export const newAddressMailCounter = "sign-in-email-new";
 
-/** One network's share of those: a big family can sign up on one evening, one stranger alone cannot use the 60 up. */
+/** One network's share of requests, whether or not their addresses have accounts. */
 export const networkMailPerDay = 10;
 
 /** The same daily limit for every address, besides its 3 an hour (ISC-139). */
@@ -111,7 +111,7 @@ const countName = async (dataDir: DataDir, day: string, what: string) =>
 
 const toAddress = (email: string) => `to:${normalizeEmail(email)}`;
 
-/** Deletes the counts of the emails sent to this address, when its account is deleted. */
+/** Deletes the counts of requests for this address when its account is deleted. */
 export async function forgetMemberMail(
   dataDir: DataDir,
   email: string,
@@ -135,8 +135,8 @@ export async function takeNetworkMail(
 }
 
 /**
- * Takes one of today's emails for this address, or answers whose are used up. The smallest limit is asked first, so
- * someone past their own takes nothing from anyone else.
+ * Count every request against its network before testing the address or looking up an account.
+ * Otherwise a later network refusal can reveal which requests were for existing accounts.
  */
 export async function takeMail(
   dataDir: DataDir,
@@ -144,22 +144,15 @@ export async function takeMail(
   ip: string,
   { now = Date.now(), knex = Model.knex() }: { now?: number; knex?: Knex } = {},
 ): Promise<MailLimit | null> {
+  if (!(await takeNetworkMail(dataDir, ip, { now, knex }))) {
+    return "network";
+  }
   const address = normalizeEmail(email);
-  if (
-    !(await takeHashed(
-      dataDir,
-      toAddress(address),
-      addressMailPerDay,
-      now,
-      knex,
-    ))
-  ) {
+  const own = toAddress(address);
+  if (!(await takeHashed(dataDir, own, addressMailPerDay, now, knex))) {
     return "address";
   }
   if ((await User.findByEmail(address)) == null) {
-    if (!(await takeNetworkMail(dataDir, ip, { now, knex }))) {
-      return "network";
-    }
     const day = dayOf(now);
     if (
       !(await takeOne(newAddressMailCounter, day, newAddressMailPerDay, knex))

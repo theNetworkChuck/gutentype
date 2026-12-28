@@ -359,10 +359,13 @@ test("a link that is no good names only a door this server has: the email form, 
 for (const on of [true, false]) {
   test(`past a limit the page says whose, when it opens again, and Google ${on ? "when it is on" : "not when it is off"}`, async () => {
     await withGoogle(on, async () => {
-      // The network's share: what the tenth new address used up.
+      // The network's share is the same for every address.
       for (let i = 0; i < 10; i++) {
         equal((await ask(`new${i}@example.com`)).status, 200);
       }
+      const refusal = await sameAnswer("reader@example.com");
+      equal(refusal.status, 503);
+      match(refusal.body, /from this network today/);
       const r = await openDoors();
       await askOnPage(r);
       const network = r.getByRole("alert").textContent!;
