@@ -3,15 +3,28 @@ import { type Context, type Middleware } from "@fastr/core";
 import { NotFoundError } from "@fastr/errors";
 import { type RouteOptions, type RouterState } from "@fastr/middleware-router";
 import {
+  countBible,
+  findNextVerse,
+} from "@gutentype/challenge/lib/bible-count.ts";
+import { BookStrip } from "@gutentype/challenge/lib/BookStrip.tsx";
+import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
+import {
+  servedAttribute,
+  writeServed,
+} from "@gutentype/challenge/lib/served.ts";
+import { stripFrom, titleLetters } from "@gutentype/challenge/lib/strip.ts";
+import {
   activePackFromJson,
   type BookInfo,
+  challengeLine,
   donateCopy,
+  GutentypePaths,
   helpCopy,
-  homeLine,
+  learnLine,
   loadBook,
   offerCopy,
   offeredBook,
-  type Pack,
+  Pack,
   privacyCopy,
   readBookPath,
   readChapterPath,
@@ -47,7 +60,9 @@ import {
   type IntlShape,
   RawIntlProvider,
 } from "react-intl";
+import { FrontBand, FrontShelf, LearnLink } from "./front.tsx";
 import { loadReadProgress, type VerseRow } from "./read.ts";
+import { markOf, ReadIndexBody, symOf } from "./read-index.tsx";
 import {
   parseShareCard,
   type ShareCard,
@@ -96,6 +111,12 @@ function preferredLocale(ctx: Ctx): LocaleId {
   );
 }
 
+/** `/de` on a page under a language, otherwise nothing: what a link of the page starts with to stay in it. */
+function localeBase(ctx: Ctx): string {
+  const { locale } = ctx.state.params;
+  return locale == null ? "" : `/${locale}`;
+}
+
 function themePrefs(ctx: Ctx): ThemePrefs {
   let cookie = ctx.cookies.get(ThemePrefs.cookieKey) || null;
   if (cookie) {
@@ -126,9 +147,13 @@ async function userSettings(ctx: Ctx): Promise<unknown> {
 
 type Rendered = {
   readonly title: string;
+  /** What the dark band holds, when it is not the translation and the page's name. */
+  readonly band?: ReactNode;
   readonly body: ReactNode;
   readonly meta?: readonly Meta[];
   readonly noindex?: boolean;
+  /** A signed-in person's rows from every translation: the app shows their count until it has read them itself. */
+  readonly rows?: readonly VerseRow[] | null;
 };
 
 type Page = {
@@ -146,8 +171,7 @@ async function renderPage(
   const settings = await userSettings(ctx);
   const pack = activePackFromJson(settings);
   const rendered = await page.render(ctx, pack);
-  const title =
-    rendered.title === siteName ? siteName : `${rendered.title} · ${siteName}`;
+  const title = `${rendered.title} · ${siteName}`;
   const titleId = `gutentype.title.${page.path}`;
   const intl = await pageIntl(locale, titleId, title);
   const url = String(new URL(ctx.request.path, canonicalUrl));
@@ -196,18 +220,18 @@ async function renderPage(
               page={info}
               headers={ctx.request.headers}
               body={
-                <main data-gt="page">
+                <main data-gt="page" {...servedProgress(rendered.rows, pack)}>
                   <div className="gt-band gt-screen">
-                    <div className="gt-wrap">
-                      <div>
-                        <p className="gt-kicker" data-gt="label">
-                          {translationLabel(pack)}
-                        </p>
-                        <p className="gt-band__title">
-                          {page.path === "/" ? "Learn" : rendered.title}
-                        </p>
+                    {rendered.band ?? (
+                      <div className="gt-wrap">
+                        <div>
+                          <p className="gt-kicker" data-gt="label">
+                            {translationLabel(pack)}
+                          </p>
+                          <p className="gt-band__title">{rendered.title}</p>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                   <div className="gt-wrap gt-main gt-firstpaint gt-stack">
                     {rendered.body}
@@ -224,32 +248,6 @@ async function renderPage(
 
 // Progress, for the signed-in person's own counts on `/read` and the book page.
 
-type MarkState = "done" | "partial" | "none";
-
-const markState = (done: boolean, typed: number): MarkState =>
-  done ? "done" : typed > 0 ? "partial" : "none";
-
-const kitState = (state: MarkState) =>
-  state === "done" ? "done" : state === "partial" ? "work" : "new";
-
-const stateSym = (state: MarkState) =>
-  state === "done" ? "tick" : state === "partial" ? "half" : "ring";
-
-type ChapterProgress = {
-  readonly chapter: number;
-  readonly typed: number;
-  readonly total: number;
-  readonly done: boolean;
-};
-
-type BookProgress = {
-  readonly chapters: readonly ChapterProgress[];
-  readonly chaptersDone: number;
-  readonly typed: number;
-  readonly total: number;
-  readonly done: boolean;
-};
-
 async function loadProgressRows(
   ctx: Ctx,
   pack: Pack,
@@ -259,245 +257,91 @@ async function loadProgressRows(
   return await loadReadProgress(user.id!, pack);
 }
 
-function bookProgress(
-  rows: readonly VerseRow[],
-  pack: Pack,
-  book: BookInfo,
-): BookProgress {
-  const typed = new Set<string>();
-  for (const r of rows) {
-    if (r.book === book.id) {
-      typed.add(`${r.chapter}:${r.verse}`);
+function servedProgress(rows: readonly VerseRow[] | null = null, pack: Pack) {
+  return (
+    rows && {
+      [servedAttribute]: writeServed(
+        countBible(rows, pack),
+        findNextVerse(rows, pack),
+      ),
     }
-  }
-  const chapters: ChapterProgress[] = [];
-  let chaptersDone = 0;
-  let typedAll = 0;
-  let totalAll = 0;
-  book.chapters.forEach((count, index) => {
-    const chapter = index + 1;
-    let n = 0;
-    let total = 0;
-    for (let v = 1; v <= count; v++) {
-      if (pack.isOmitted(book.id, chapter, v)) continue;
-      total += 1;
-      if (typed.has(`${chapter}:${v}`)) n += 1;
-    }
-    const done = n === total && total > 0;
-    if (done) chaptersDone += 1;
-    typedAll += n;
-    totalAll += total;
-    chapters.push({ chapter, typed: n, total, done });
-  });
-  return {
-    chapters,
-    chaptersDone,
-    typed: typedAll,
-    total: totalAll,
-    done: chaptersDone === book.chapters.length,
-  };
+  );
 }
 
-function nextUntypedVerse(
-  rows: readonly VerseRow[],
-  pack: Pack,
-  book: BookInfo,
-): { readonly chapter: number; readonly verse: number } | null {
-  const typed = new Set<string>();
-  for (const r of rows) {
-    if (r.book === book.id) {
-      typed.add(`${r.chapter}:${r.verse}`);
-    }
-  }
-  for (let chapter = 1; chapter <= book.chapters.length; chapter++) {
-    const count = book.chapters[chapter - 1] ?? 0;
-    for (let verse = 1; verse <= count; verse++) {
-      if (
-        !pack.isOmitted(book.id, chapter, verse) &&
-        !typed.has(`${chapter}:${verse}`)
-      ) {
-        return { chapter, verse };
-      }
-    }
-  }
-  return null;
+/** The signed-in person's rows from every translation, as the whole-Bible counter takes them; null when signed out. */
+async function loadAllRows(ctx: Ctx): Promise<readonly VerseRow[] | null> {
+  if (ctx.state.user == null) return null;
+  const packs = [...Pack.ALL].map((pack) => loadProgressRows(ctx, pack));
+  return (await Promise.all(packs)).flat();
 }
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
-/** "Done" is a word, not a color (ISC-5). */
-const DoneMark = ({ done }: { readonly done: boolean }) =>
-  done ? <span data-gt="done"> · done</span> : null;
-
 // The pages.
 
+/**
+ * The front page (ISC-98). Signed out, the server knows nothing of what a person typed: it says how much there is to
+ * type and links to every book, and the browser puts the person's own count and Continue in its place.
+ */
 const home: Page = {
   path: "/",
-  render: (ctx, pack) => ({
-    title: siteName,
+  render: async (ctx, pack) => {
+    const rows = await loadAllRows(ctx);
+    const count = countBible(rows ?? [], pack);
+    const known = rows != null;
+    const description = challengeLine(pack, formatCount(count.total));
+    return {
+      title: challengeCopy.title,
+      rows,
+      meta: [
+        { name: "description", content: description },
+        { property: "og:description", content: description },
+        { name: "twitter:card", content: "summary_large_image" },
+      ],
+      band: (
+        <FrontBand
+          count={count}
+          next={findNextVerse(rows ?? [], pack)}
+          known={known}
+        />
+      ),
+      body: (
+        <>
+          <FrontShelf count={count} known={known} />
+          <LearnLink
+            isNew={known && count.typed === 0}
+            href={localeBase(ctx) + learn.path}
+          />
+        </>
+      ),
+    };
+  },
+};
+
+const learn: Page = {
+  path: "/learn",
+  render: (_, pack) => ({
+    title: "Learn",
     body: (
       <>
-        <h1>{siteName}</h1>
+        <h1>Learn</h1>
         <p className="gt-lead" data-gt="intro">
-          {homeLine(pack)}
+          {learnLine(pack)}
         </p>
-        <div className="gt-row">
-          <a className="gt-btn gt-btn--main gt-btn--lg" href="/read">
-            Read
-          </a>
-        </div>
       </>
     ),
   }),
 };
 
-const oldTestamentCount = 39;
-
-/** The book to type next, at the top of `/read`. */
-function offerCard(rows: readonly VerseRow[], pack: Pack): ReactNode {
-  const book = offeredBook(
-    pack,
-    rows,
-    (book) => nextUntypedVerse(rows, pack, book) == null,
-  );
-  if (book == null) {
-    return (
-      <article className="gt-card gt-keep" data-gt="keep">
-        <div>
-          <span className="gt-label">{offerCopy.finished}</span>
-          <h2 className="gt-keep__name">{offerCopy.everyBook}</h2>
-          <p className="gt-hint">
-            {offerCopy.everyBookDone(pack.info.books.length)}
-          </p>
-        </div>
-      </article>
-    );
-  }
-  const progress = bookProgress(rows, pack, book);
-  const next = nextUntypedVerse(rows, pack, book)!;
-  const chapter = progress.chapters[next.chapter - 1];
-  return (
-    <article className="gt-card gt-keep" data-gt="keep">
-      <div>
-        <span className="gt-label">
-          {offerCopy.label(book, progress.typed)}
-        </span>
-        <h2 className="gt-keep__name">{book.name}</h2>
-        <p className="gt-hint">
-          {chapter.typed} of {chapter.total} verses typed in chapter{" "}
-          {next.chapter} · {progress.chaptersDone} of {book.chapters.length}{" "}
-          chapters done
-        </p>
-      </div>
-      <div className="gt-keep__side">
-        <a
-          className="gt-btn gt-btn--main gt-btn--lg"
-          href={readChapterPath(book.id, next.chapter)}
-        >
-          {progress.typed > 0
-            ? `Continue at ${book.name} ${next.chapter}:${next.verse}`
-            : `Start ${book.name}`}
-        </a>
-      </div>
-    </article>
-  );
-}
-
 const readIndex: Page = {
   path: "/read",
   render: async (ctx, pack) => {
-    const rows = await loadProgressRows(ctx, pack);
-    const books = pack.info.books;
-    const oldTestament = books.slice(0, oldTestamentCount);
-    const newTestament = books.slice(oldTestamentCount);
-    const renderBook = (book: BookInfo) => {
-      const bp = bookProgress(rows, pack, book);
-      const total = book.chapters.length;
-      const state = markState(bp.done, bp.typed);
-      return (
-        <li
-          key={book.id}
-          data-gt="book"
-          data-gt-book={book.id}
-          data-book={book.id}
-          data-done={String(bp.done)}
-        >
-          <a
-            className="gt-book"
-            data-state={kitState(state)}
-            href={readBookPath(book.id)}
-          >
-            <span data-gt-mark={state}>
-              <span
-                className="gt-sym"
-                data-sym={stateSym(state)}
-                aria-hidden="true"
-              />
-            </span>
-            <b>{book.name}</b>
-            <small>
-              {bp.chaptersDone} of {total}
-              <DoneMark done={bp.done} />
-              {state === "partial" && (
-                <span className="gt-sr">, in progress</span>
-              )}
-            </small>
-          </a>
-        </li>
-      );
-    };
-
+    const rows = await loadAllRows(ctx);
     return {
       title: "Read",
-      body: (
-        <>
-          <h1>Read</h1>
-          {offerCard(rows, pack)}
-          <div className="gt-stack">
-            <div className="gt-row">
-              <div className="gt-head">
-                <h2 className="gt-h2">Old Testament</h2>
-                <span className="gt-label">
-                  {oldTestament.length} books · the count is chapters done
-                </span>
-              </div>
-              <ul className="gt-legend">
-                <li>
-                  <span className="gt-sym" data-sym="tick" aria-hidden="true" />
-                  finished
-                </li>
-                <li>
-                  <span className="gt-sym" data-sym="half" aria-hidden="true" />
-                  in progress
-                </li>
-                <li>
-                  <span className="gt-sym" data-sym="ring" aria-hidden="true" />
-                  not started
-                </li>
-              </ul>
-            </div>
-            <ul className="gt-books" data-gt="books" aria-label="Old Testament">
-              {oldTestament.map(renderBook)}
-            </ul>
-          </div>
-          {newTestament.length > 0 && (
-            <div className="gt-stack">
-              <div className="gt-head">
-                <h2 className="gt-h2">New Testament</h2>
-                <span className="gt-label">{newTestament.length} books</span>
-              </div>
-              <ul
-                className="gt-books"
-                data-gt="books"
-                aria-label="New Testament"
-              >
-                {newTestament.map(renderBook)}
-              </ul>
-            </div>
-          )}
-        </>
-      ),
+      rows,
+      body: <ReadIndexBody rows={rows} pack={pack} />,
     };
   },
 };
@@ -519,15 +363,17 @@ const readBook: Page = {
   path: "/read/{book}",
   render: async (ctx, pack) => {
     const book = bookParam(ctx, pack);
-    const rows = await loadProgressRows(ctx, pack);
-    const bp = bookProgress(rows, pack, book);
+    const rows = await loadAllRows(ctx);
+    const count = countBible(rows ?? [], pack);
+    const { chapters } = count.books.find((b) => b.book.id === book.id)!;
     return {
       title: book.name,
+      rows,
       body: (
         <>
           <h1>{book.name}</h1>
           <nav className="gt-crumbs" aria-label="Breadcrumb">
-            <a href="/read">
+            <a href={localeBase(ctx) + GutentypePaths.read}>
               <span className="gt-sym" data-sym="left" aria-hidden="true" />
               All books
             </a>
@@ -539,8 +385,32 @@ const readBook: Page = {
             </span>
           </div>
           <ol className="gt-chaps" data-gt="chapters">
-            {bp.chapters.map(({ chapter, typed, total, done }) => {
-              const state = markState(done, typed);
+            {chapters.map(({ chapter, typed, total, mark }) => {
+              if (rows == null) {
+                return (
+                  <li
+                    key={chapter}
+                    data-gt="chapter"
+                    data-gt-chapter={chapter}
+                    data-chapter={chapter}
+                  >
+                    <a
+                      className="gt-chap"
+                      data-state="wait"
+                      href={localeBase(ctx) + readChapterPath(book.id, chapter)}
+                    >
+                      <span className="gt-chap__top">
+                        <b>{chapter}</b>
+                      </span>
+                      <small>
+                        <span className="gt-sr">{challengeCopy.loading}</span>
+                        {"\u00a0"}
+                      </small>
+                    </a>
+                  </li>
+                );
+              }
+              const done = mark === "done";
               return (
                 <li
                   key={chapter}
@@ -552,15 +422,15 @@ const readBook: Page = {
                 >
                   <a
                     className="gt-chap"
-                    data-state={kitState(state)}
-                    href={readChapterPath(book.id, chapter)}
+                    data-state={mark}
+                    href={localeBase(ctx) + readChapterPath(book.id, chapter)}
                   >
                     <span className="gt-chap__top">
                       <b>{chapter}</b>
-                      <span data-gt-mark={state}>
+                      <span data-gt-mark={markOf[mark]}>
                         <span
                           className="gt-sym"
-                          data-sym={stateSym(state)}
+                          data-sym={symOf[mark]}
                           aria-hidden="true"
                         />
                       </span>
@@ -599,12 +469,12 @@ const readChapter: Page = {
           </h1>
           <div className="gt-chapter gt-stack">
             <nav className="gt-crumbs" aria-label="Breadcrumb">
-              <a href="/read">
+              <a href={localeBase(ctx) + GutentypePaths.read}>
                 <span className="gt-sym" data-sym="left" aria-hidden="true" />
                 All books
               </a>
               <span>/</span>
-              <a href={readBookPath(info.id)}>{info.name}</a>
+              <a href={localeBase(ctx) + readBookPath(info.id)}>{info.name}</a>
             </nav>
             <div data-gt="verses">
               {verses.map((verse, i) =>
@@ -637,11 +507,19 @@ function shareCard(ctx: Ctx): ShareCard {
   return card;
 }
 
+/** As the app draws it (Read.module.less, `.standing`): part of the card, so it shrinks with it. */
+const standingStyle = {
+  margin: 0,
+  color: "var(--screen-hi)",
+  font: "700 2.9cqi / 1 var(--hand)",
+} as const;
+
 const share: Page = {
   path: "/share",
   render: (ctx) => {
     const card = shareCard(ctx);
     const lines = shareLines(card);
+    const strip = card.bible?.books;
     const canonicalUrl = ctx.container.get<string>("canonicalUrl");
     const image = `${String(new URL("/share.png", canonicalUrl))}?${card.query}&v=${sharePictureVersion}`;
     return {
@@ -671,14 +549,31 @@ const share: Page = {
               <h2 className="gt-h2">You finished {lines.book}</h2>
               <span className="gt-label">The card you can share</span>
             </div>
-            <div className="gt-share gt-screen gt-screen--box">
+            <div
+              className={`gt-share gt-screen gt-screen--box${strip != null ? " gt-share--bible" : ""}`}
+            >
               <div>
                 <div className="gt-share__top">
                   <p className="gt-kicker">Finished · {lines.translation}</p>
                   <span className="gt-share__site">gutentype.app</span>
                 </div>
-                <p className="gt-share__title">{lines.book}</p>
+                <p className="gt-share__title" style={titleLetters(lines.book)}>
+                  {lines.book}
+                </p>
               </div>
+              {lines.standing != null && (
+                <div className="gt-share__bible">
+                  <p style={standingStyle} data-gt="share-standing">
+                    {lines.standing}
+                  </p>
+                  {strip != null && (
+                    <BookStrip
+                      books={stripFrom(strip, card.pack)}
+                      here={card.book.id}
+                    />
+                  )}
+                </div>
+              )}
               <div className="gt-share__foot">
                 <ul className="gt-readouts">
                   {shareCardReadouts(card).map((item) => (
@@ -692,10 +587,15 @@ const share: Page = {
             </div>
             <p className="gt-hint">
               {lines.book} · {lines.speed} · {lines.accuracy} · {lines.date}
+              {lines.standing != null && ` · ${lines.standing}`}
             </p>
             <img
               src={image}
-              alt={`${lines.book}, finished: ${lines.speed}, ${lines.accuracy}`}
+              alt={[
+                `${lines.book}, finished: ${lines.speed}`,
+                lines.accuracy,
+                ...(lines.standing != null ? [lines.standing] : []),
+              ].join(", ")}
               width={600}
               height={315}
             />
@@ -823,6 +723,7 @@ const account: Page = {
 
 export const gutentypePages: readonly Page[] = [
   home,
+  learn,
   readIndex,
   readBook,
   readChapter,
@@ -848,7 +749,16 @@ const sharePngRoute: Middleware<RouterState & AuthState> = async (ctx) => {
   ctx.response.body = png;
 };
 
-/** GET routes for every Gutentype page, each also under `/{locale}`, plus `/share.png`. */
+/** Learn's address before the front page became the challenge (ISC-98): it goes to Learn, in the same language. */
+const oldLearnRoute: Middleware<RouterState & AuthState> = (ctx) => {
+  const { querystring } = ctx.request;
+  ctx.response.redirect(
+    localeBase(ctx as Ctx) + learn.path + (querystring && `?${querystring}`),
+    301,
+  );
+};
+
+/** GET routes for every Gutentype page, each also under `/{locale}`, plus `/share.png` and Learn's old address. */
 export function pageRoutes(): RouteOptions[] {
   const routes: RouteOptions[] = [];
   for (const page of gutentypePages) {
@@ -867,14 +777,6 @@ export function pageRoutes(): RouteOptions[] {
       },
     });
   }
-  // Learn lives at /; a visitor who guesses /learn lands there (acceptance, 2026-11-02).
-  routes.push({
-    path: "/learn",
-    method: "GET",
-    middleware: (ctx: any) => {
-      ctx.response.redirect("/");
-    },
-  });
   routes.push({
     path: "/share.png",
     method: "GET",
@@ -885,5 +787,8 @@ export function pageRoutes(): RouteOptions[] {
     method: "GET",
     middleware: sharePngRoute as any,
   });
+  for (const path of ["/index", localized("/index")]) {
+    routes.push({ path, method: "GET", middleware: oldLearnRoute as any });
+  }
   return routes;
 }

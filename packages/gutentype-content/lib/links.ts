@@ -11,7 +11,6 @@ export const GutentypePaths = {
   donate: "/donate",
   account: "/account",
   help: "/help",
-  /** Not a page: redirects to `/`, where Learn lives (acceptance, 2026-11-02). */
   learn: "/learn",
 } as const;
 

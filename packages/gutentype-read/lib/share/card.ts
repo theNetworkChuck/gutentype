@@ -1,4 +1,20 @@
 import {
+  type BibleCount,
+  type BookCount,
+  countBible,
+  readStrip,
+  type ShareStanding,
+  standingText,
+  type VerseTally,
+  writeStrip,
+} from "@gutentype/challenge";
+import {
+  isShareDate,
+  maxShareWpm,
+  parseShareLink,
+  shareCardFields,
+} from "@gutentype/challenge/lib/share-link.ts";
+import {
   countOnce,
   GutentypePaths,
   Pack,
@@ -15,9 +31,11 @@ import {
 } from "../progress/rows.ts";
 import { type ReadProgressStore } from "../progress/store.ts";
 
+export { shareCardFields };
+
 /**
- * The finished-book card (ISC-18). Exactly these five fields, all public: no name, email or id ever (ISC-55). The
- * share URL carries them itself, so nothing is stored for anyone.
+ * The finished-book card (ISC-18). Exactly these fields, all public: no name, email or id ever (ISC-55). The share URL
+ * carries them itself, so nothing is stored for anyone.
  */
 export type ShareCard = {
   /** Pack id, e.g. `bsb`. */
@@ -30,13 +48,9 @@ export type ShareCard = {
   readonly acc: number;
   /** The day the last verse was typed, `YYYY-MM-DD` in the reader's time zone. */
   readonly date: string;
+  /** Verses typed out of the whole Bible's total, and the strip (ISC-109); null on a link made before the card had them. */
+  readonly bible: ShareStanding | null;
 };
-
-/** The query fields of `/share` and `/share.png`, in order (CONTRACTS § 3). */
-export const shareCardFields = ["pack", "book", "wpm", "acc", "date"] as const;
-
-/** Card speed bounds; anything outside is not a real card. */
-const maxWpm = 400;
 
 function localDate(ts: number): string {
   const d = new Date(ts);
@@ -44,35 +58,48 @@ function localDate(ts: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** The card for a finished book, or null while any verse is left. */
+/** The card for a finished book, with the whole-Bible counter as it stands, or null while any verse is left. */
 export function shareCardFor(
   rows: readonly VerseRow[],
   pack: Pack,
   bookId: string,
+  {
+    typed,
+    total,
+    books,
+  }: VerseTally & { readonly books?: readonly BookCount[] },
 ): ShareCard | null {
   const info = pack.book(bookId);
   if (info == null || !isBookDone(rows, pack, bookId, info)) return null;
   const bookRows = rowsOf(rows, pack, bookId);
   const summary = summarize(bookRows)!;
   const last = Math.max(...bookRows.map((r) => r.ts));
+  // The server's count can be older than this book's last verse: a strip without the book finished is left out.
+  const strip = books && readStrip(writeStrip(books), pack, bookId);
   return {
     pack: pack.id,
     book: bookId,
-    wpm: Math.min(maxWpm, Math.round(summary.speed / 5)),
+    wpm: Math.min(maxShareWpm, Math.round(summary.speed / 5)),
     acc: Math.max(0, Math.min(100, Math.floor(summary.accuracy * 100 + 1e-9))),
     date: localDate(last),
+    // A book is finished, so none typed is a count not known yet: the card then does without.
+    bible: typed > 0 ? { typed, total, ...(strip && { books: strip }) } : null,
   };
 }
 
 export function shareQuery(card: ShareCard): string {
+  const values = { ...card, ...card.bible };
   const query = new URLSearchParams();
   for (const field of shareCardFields) {
-    query.set(field, String(card[field]));
+    const value = values[field];
+    if (value != null) {
+      query.set(field, String(value));
+    }
   }
   return query.toString();
 }
 
-/** `/share?pack=…&book=…&wpm=…&acc=…&date=…` */
+/** `/share?pack=…&book=…&wpm=…&acc=…&date=…&typed=…&total=…&books=…` */
 export function sharePath(card: ShareCard): string {
   return `${GutentypePaths.share}?${shareQuery(card)}`;
 }
@@ -89,44 +116,15 @@ export function shareUrl(
   return `${origin.replace(/\/+$/, "")}${sharePath(card)}`;
 }
 
-function validDate(value: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (m == null) return false;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  if (y < 2000 || y > 2999) return false;
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  return (
-    date.getUTCFullYear() === y &&
-    date.getUTCMonth() === mo - 1 &&
-    date.getUTCDate() === d
-  );
-}
-
-function wholeNumber(value: string | null, max: number): number | null {
-  if (value == null || !/^\d{1,4}$/.test(value)) return null;
-  const n = Number(value);
-  return n <= max ? n : null;
-}
-
-/** Reads a card from a share URL's query; null unless every field is present and real. Extra fields are dropped. */
+/**
+ * Reads a card from a share URL's query, as the server does; null unless its first five fields are present and real.
+ * Extra fields are dropped, and so is a standing that is not one: the card then shows without it, as an older link's does.
+ */
 export function parseShareCard(
   search: string | URLSearchParams,
 ): ShareCard | null {
-  const query =
-    typeof search === "string"
-      ? new URLSearchParams(search.startsWith("?") ? search.slice(1) : search)
-      : search;
-  const pack = Pack.ALL.find((p) => p.id === query.get("pack"));
-  if (pack == null) return null;
-  const book = query.get("book");
-  if (book == null || pack.book(book) == null) return null;
-  const wpm = wholeNumber(query.get("wpm"), maxWpm);
-  const acc = wholeNumber(query.get("acc"), 100);
-  const date = query.get("date");
-  if (wpm == null || acc == null || date == null || !validDate(date)) {
-    return null;
-  }
-  return { pack: pack.id, book, wpm, acc, date };
+  const card = parseShareLink(new URLSearchParams(search));
+  return card && { ...card, pack: card.pack.id, book: card.book.id };
 }
 
 const months = [
@@ -152,13 +150,15 @@ export type ShareCardText = {
   readonly speed: string;
   readonly accuracy: string;
   readonly date: string;
+  /** Null on an older link's card. */
+  readonly standing: string | null;
 };
 
 /** The words on the card. Plain facts; the book and the translation are the only scripture framing. */
 export function shareCardText(card: ShareCard): ShareCardText | null {
   const pack = Pack.ALL.find((p) => p.id === card.pack);
   const book = pack?.book(card.book);
-  if (pack == null || book == null || !validDate(card.date)) return null;
+  if (pack == null || book == null || !isShareDate(card.date)) return null;
   const [y, m, d] = card.date.split("-").map(Number);
   return {
     site: siteName,
@@ -168,6 +168,7 @@ export function shareCardText(card: ShareCard): ShareCardText | null {
     speed: `${card.wpm} wpm`,
     accuracy: `${card.acc}% accuracy`,
     date: `${months[m - 1]} ${d}, ${y}`,
+    standing: card.bible && standingText(card.bible),
   };
 }
 
@@ -201,6 +202,14 @@ export function finishVerse(
   return {
     chapterDone,
     bookFinished,
-    card: bookDone ? shareCardFor(rows, pack, row.book) : null,
+    card: bookDone
+      ? shareCardFor(rows, pack, row.book, standingIn(store, pack))
+      : null,
   };
+}
+
+/** The whole-Bible counter over the rows of every translation. */
+function standingIn(store: ReadProgressStore, pack: Pack): BibleCount {
+  const rows = [...Pack.ALL].flatMap(({ id }) => store.rows(id));
+  return countBible(rows, pack);
 }

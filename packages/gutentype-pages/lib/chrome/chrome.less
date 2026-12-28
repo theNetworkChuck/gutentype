@@ -416,6 +416,111 @@
   }
 }
 
+/* Front page: the counter at full size, Start or Continue beside it, and the way to Learn under the shelves. */
+
+.gt-band .gt-front {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 28px 48px;
+  align-items: end;
+  padding-block: 30px 32px;
+
+  @media (max-width: 980px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @media (max-width: 760px) {
+    gap: 20px;
+    align-items: stretch;
+    padding-block: 18px 22px;
+  }
+}
+
+.gt-front__count {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+
+  @media (max-width: 760px) {
+    gap: 9px;
+  }
+
+  .gt-bible__parts {
+    color: var(--screen-text);
+  }
+}
+
+/* Whose verses the total counts. */
+.gt-front__pack {
+  color: var(--screen-text);
+  font: 500 14px / 1.6 var(--mono);
+}
+
+:root .gt-front .gt-kicker,
+:root .gt-front .gt-front__pack {
+  margin: 0;
+}
+
+.gt-front__go {
+  display: grid;
+  gap: 22px;
+}
+
+/*
+ * The server's page, signed out: what was typed, and in which translation, is known only in the browser. The number and
+ * the translation's name keep their place unseen until the app is here; without scripts they show, as the size of the
+ * challenge.
+ */
+.gt-front--held :is(.gt-bible__n, .gt-front__pack) {
+  visibility: hidden;
+
+  @media (scripting: none) {
+    visibility: visible;
+  }
+}
+
+/*
+ * While the app reads the verses, the words under the number keep their place too: the place a new person's words take,
+ * which on a phone is two lines each.
+ */
+.gt-front .gt-bible--lead[aria-busy] .gt-bible__n::after {
+  content: "\a0";
+
+  @media (max-width: 487px) {
+    content: "\a0\a\a0";
+    white-space: pre;
+  }
+}
+
+.gt-front--held .gt-bible__parts,
+.gt-front .gt-bible--lead[aria-busy] .gt-bible__parts {
+  @media (max-width: 409px) {
+    min-block-size: 3.2em;
+  }
+}
+
+/* A testament's count, before it is known, is as wide as "0 of 23,145 verses", so it wraps where the count will. */
+[data-gt="bible-shelf"] .gt-head .gt-label {
+  min-inline-size: 12.6em;
+}
+
+.gt-front__learn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-start: 6px;
+  padding-block-start: 22px;
+  border-block-start: 1.5px dashed var(--dash);
+
+  p {
+    flex: 1 1 260px;
+    margin: 0;
+    font: 400 17px / 1.45 var(--sans);
+  }
+}
+
 /* Footer */
 
 .gt-foot {

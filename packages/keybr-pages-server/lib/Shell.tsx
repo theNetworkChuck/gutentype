@@ -3,7 +3,6 @@ import {
   activePackFromJson,
   footerLinks,
   gitSha,
-  homeLine,
   siteName,
   tagline,
   translationLabel,
@@ -87,7 +86,6 @@ function GutentypeIntro({ page }: { readonly page: PageInfo }) {
   const { formatMessage } = useIntl();
   const { settings } = usePageData();
   const pack = activePackFromJson(settings);
-  const home = page.path === "/";
   return (
     <div className="gt-band gt-screen">
       <div className="gt-wrap">
@@ -95,15 +93,8 @@ function GutentypeIntro({ page }: { readonly page: PageInfo }) {
           <p className="gt-kicker" data-gt="label">
             {translationLabel(pack)}
           </p>
-          <p className="gt-band__title">
-            {home ? "Learn" : formatMessage(page.link.label)}
-          </p>
+          <p className="gt-band__title">{formatMessage(page.link.label)}</p>
         </div>
-        {home && (
-          <div className="gt-band__aside">
-            <p data-gt="intro">{homeLine(pack)}</p>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -136,7 +127,8 @@ const ownMeta: Record<string, string> = {
   "og:description": tagline,
 };
 
-// The icon and the cover live in packages/gutentype-ink/assets and are found by name in the build's manifest.
+// The icon lives in packages/gutentype-ink/assets, the cover in packages/gutentype-pages/assets; the build's manifest
+// finds both by name.
 const inkIcons: readonly FavIconLink[] = [16, 32, 96, 180].map((size) => ({
   href: `/assets/ink-icon-${size}.png`,
   rel: size === 180 ? "apple-touch-icon" : "icon",
@@ -199,7 +191,10 @@ function Head({
   const { formatMessage } = useIntl();
   const { base } = usePageData();
   const manifest = useManifest();
-  const cover = new URL(manifest.assetPath("/assets/ink-cover.png"), base);
+  const cover = new URL(
+    manifest.assetPath("/assets/challenge-cover.png"),
+    base,
+  );
   return (
     <head>
       <meta charSet="UTF-8" />

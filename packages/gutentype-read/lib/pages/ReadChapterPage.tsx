@@ -1,4 +1,10 @@
 import {
+  type BibleView,
+  ContinueLink,
+  useBibleView,
+  verseFromQuery,
+} from "@gutentype/challenge";
+import {
   type BookInfo,
   type BookText,
   GutentypePaths,
@@ -40,7 +46,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { readCopy, summaryText } from "../copy.ts";
 import { keepVisible, lastTypedChar, useKeepVisible } from "../keep-visible.ts";
 import {
@@ -58,7 +64,15 @@ import {
   chapterVerses,
   VerseSession,
 } from "../verse-session.ts";
-import { Page, useBookText, usePack } from "./parts.tsx";
+import {
+  BibleStanding,
+  bookRows,
+  Page,
+  rowsLoading,
+  typedElsewhere,
+  useBookText,
+  usePack,
+} from "./parts.tsx";
 
 /**
  * `/read/:book/:chapter`: the chapter is the page (ISC-14). Its verses with their numbers, one verse typed at a time
@@ -67,6 +81,7 @@ import { Page, useBookText, usePack } from "./parts.tsx";
  */
 export function ReadChapterPage(): ReactNode {
   const { book: bookId = "", chapter: chapterParam = "" } = useParams();
+  const named = verseFromQuery(useLocation().search);
   const pack = usePack();
   const info = pack.book(bookId);
   if (info == null) {
@@ -102,10 +117,11 @@ export function ReadChapterPage(): ReactNode {
   }
   return (
     <ChapterLoader
-      key={`${pack.id}/${info.id}/${chapter}`}
+      key={`${pack.id}/${info.id}/${chapter}/${named}`}
       pack={pack}
       info={info}
       chapter={chapter}
+      named={named}
     />
   );
 }
@@ -114,13 +130,15 @@ function ChapterLoader({
   pack,
   info,
   chapter,
+  named,
 }: {
   readonly pack: Pack;
   readonly info: BookInfo;
   readonly chapter: number;
+  readonly named: number | null;
 }): ReactNode {
   const text = useBookText(pack, info.id);
-  const { loading } = useReadProgress(pack);
+  const bible = useBibleView(readProgress, pack);
   if (text.state === "failed") {
     return (
       <Page>
@@ -128,14 +146,24 @@ function ChapterLoader({
       </Page>
     );
   }
-  if (text.state === "loading" || loading) {
+  // The cursor is placed once, so it waits for the verses of every translation.
+  if (text.state === "loading" || rowsLoading()) {
     return (
       <Page>
         <LoadingProgress />
       </Page>
     );
   }
-  return <Chapter pack={pack} info={info} book={text.book} chapter={chapter} />;
+  return (
+    <Chapter
+      pack={pack}
+      info={info}
+      book={text.book}
+      chapter={chapter}
+      named={named}
+      bible={bible}
+    />
+  );
 }
 
 /** The first untyped, non-omitted verse after `from` (wrapping to the chapter's start), or null when all are typed. */
@@ -152,6 +180,14 @@ function typedVerses(rows: readonly VerseRow[]): Map<number, VerseRow> {
   return new Map(rows.map((row) => [row.verse, row]));
 }
 
+/** The verses of a chapter typed in any translation, as the whole-Bible counter takes them: the cursor's own set. */
+const typedAnywhere = (bookId: string, chapter: number): Set<number> =>
+  new Set(
+    bookRows(bookId)
+      .filter((row) => row.chapter === chapter)
+      .map(({ verse }) => verse),
+  );
+
 const finePointer = () => {
   try {
     return globalThis.matchMedia?.("(pointer: fine)").matches ?? false;
@@ -165,11 +201,16 @@ export function Chapter({
   info,
   book,
   chapter,
+  named,
+  bible,
 }: {
   readonly pack: Pack;
   readonly info: BookInfo;
   readonly book: BookText;
   readonly chapter: number;
+  /** The verse the address asks for. */
+  readonly named: number | null;
+  readonly bible: BibleView;
 }): ReactNode {
   const { settings } = useSettings();
   const textDisplay = useMemo(
@@ -178,6 +219,7 @@ export function Chapter({
   );
   const textInput = useMemo(() => toTextInputSettings(settings), [settings]);
   const { rows } = useReadProgress(pack);
+  // The marks, the numbers and the card are the active translation's; only the cursor goes by every translation's verses.
   const chapterRows = useMemo(
     () => rowsOf(rows, pack, info.id, chapter),
     [rows, pack, info.id, chapter],
@@ -188,9 +230,10 @@ export function Chapter({
     [book, pack, chapter],
   );
 
-  // On arrival the cursor sits on the first untyped verse of the chapter (CONTRACTS § 2 cursor rule).
+  // On arrival the cursor sits on the verse the address names, or on the first untyped one of the chapter (CONTRACTS § 2
+  // cursor rule). A reload keeps the address, so a named verse typed since is stepped over.
   const [active, setActive] = useState<number | null>(() =>
-    nextVerse(verses, typed, 0),
+    nextVerse(verses, typedAnywhere(info.id, chapter), (named ?? 1) - 1),
   );
 
   const handleSelect = useCallback((verse: number) => {
@@ -199,11 +242,15 @@ export function Chapter({
 
   const handleFinish = useCallback(
     (row: VerseRow) => {
+      const again = typedAnywhere(info.id, chapter).has(row.verse);
       finishVerse(readProgress, row, pack);
-      const done = typedVerses(
+      const done = typedAnywhere(info.id, chapter);
+      const next = nextVerse(verses, done, row.verse);
+      // With the chapter done, someone who types a verse again goes on with those not typed in this translation.
+      const here = typedVerses(
         rowsOf(readProgress.rows(pack.id), pack, info.id, chapter),
       );
-      setActive(nextVerse(verses, done, row.verse));
+      setActive(next ?? (again ? nextVerse(verses, here, row.verse) : null));
     },
     [pack, info.id, chapter, verses],
   );
@@ -212,11 +259,22 @@ export function Chapter({
     () => chapterProgress(rows, pack, info.id, chapter, info),
     [rows, pack, info, chapter],
   );
+  const counted = bible.count.books.find(({ book }) => book.id === info.id)!
+    .chapters[chapter - 1];
+  // The challenge has more of this chapter than this translation does: the count says whose it is.
+  const versesTypedText =
+    counted.typed === progress.typed
+      ? readCopy.versesTyped(progress.typed, progress.total)
+      : readCopy.typedInPack(progress.typed, progress.total, pack.info.short);
+  const elsewhere = bible.complete
+    ? typedElsewhere(bookRows(info.id), pack, info, counted)
+    : null;
   const summary = useMemo(() => summarize(chapterRows), [chapterRows]);
   const { speed, accuracy } = useMemo(() => summaryText(summary), [summary]);
   const card = useMemo(
-    () => (active == null ? shareCardFor(rows, pack, info.id) : null),
-    [active, rows, pack, info.id],
+    () =>
+      active == null ? shareCardFor(rows, pack, info.id, bible.count) : null,
+    [active, rows, pack, info.id, bible.count],
   );
   const before = useMemo(
     () => (active == null ? verses : verses.slice(0, active - 1)),
@@ -227,17 +285,16 @@ export function Chapter({
     [active, verses],
   );
   const activeVerse = active == null ? null : (verses[active - 1] ?? null);
-  const versesTypedText = useMemo(
-    () => readCopy.versesTyped(progress.typed, progress.total),
-    [progress.typed, progress.total],
-  );
 
   return (
     <Page>
       <PageName>{readCopy.chapterTitle(info.name, chapter)}</PageName>
       <BandAside>
         <p className="gt-band__stats">
-          <b>{progress.typed}</b> of {progress.total} verses typed
+          <b>{progress.typed}</b>
+          {versesTypedText.slice(String(progress.typed).length)}
+          <br />
+          <BibleStanding view={bible} />
           <br />
           No timer
         </p>
@@ -259,16 +316,11 @@ export function Chapter({
             <span data-gt-mark="done">
               <Sym name="tick" /> {readCopy.chapterDone(info.name, chapter)}
             </span>
-            {chapter < info.chapters.length && (
-              <Link
-                className="gt-btn gt-btn--main"
-                to={readChapterPath(info.id, chapter + 1)}
-              >
-                {readCopy.nextChapter}
-              </Link>
-            )}
+            <ContinueLink view={bible} className={styles.resumeBtn} />
           </div>
         )}
+
+        {elsewhere != null && <p className="gt-hint">{elsewhere.line}</p>}
 
         {card != null && <ShareCardView card={card} />}
 

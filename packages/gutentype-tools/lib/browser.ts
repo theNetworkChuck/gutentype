@@ -247,7 +247,7 @@ export class Page {
     });
   }
 
-  /** `screen.width` follows the page's width too: Learn sends a narrow screen to Read. */
+  /** `screen.width` follows the page's width too. */
   async resize({ width, height }: Viewport): Promise<void> {
     await this.call("Emulation.setDeviceMetricsOverride", {
       width,

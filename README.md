@@ -1,4 +1,4 @@
-# Gutentype
+# Gutentype: type the whole Bible
 
 Learn to touch-type. Every word you type is from the Bible.
 

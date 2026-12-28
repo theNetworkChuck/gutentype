@@ -1,10 +1,5 @@
 import { Settings } from "@keybr/settings";
 
-/** Phones (under 40rem at the default 16 px font) land on Read; Learn stays desktop-first (ISC-43). */
-export function isPhoneWidth(width: number): boolean {
-  return width < 640;
-}
-
 /** CONTRACTS § 4: `lesson-ten` is sent when the result count crosses ten, never for an account already past it. */
 export function crossesLessonTen(before: number, after: number): boolean {
   return before < 10 && after >= 10;

@@ -7,7 +7,8 @@ import {
 } from "@gutentype/read";
 import { LoadingProgress, type PageInfo } from "@keybr/pages-shared";
 import { type ComponentType, type ReactNode, Suspense } from "react";
-import { Navigate, Route } from "react-router";
+import { Navigate, Route, useLocation } from "react-router";
+import { LearnPage } from "./learn/LearnPage.tsx";
 import { DonatePage } from "./pages/DonatePage.tsx";
 import { HelpPage } from "./pages/HelpPage.tsx";
 import { NotFoundPage } from "./pages/NotFoundPage.tsx";
@@ -78,6 +79,11 @@ export const gutentypeRouteTable: readonly GutentypeRoute[] = [
     page: page(GutentypePaths.help, "help", "Help"),
     element: () => <HelpPage />,
   },
+  {
+    path: GutentypePaths.learn,
+    page: page(GutentypePaths.learn, "learn", "Learn"),
+    element: () => <LearnPage />,
+  },
 ];
 
 /** Gutentype paths App.tsx serves through its own Keybr routes: `/` is GutentypeHome, `/account` the Gutentype account page. */
@@ -85,9 +91,6 @@ export const appOwnedPaths: readonly string[] = [
   GutentypePaths.home,
   GutentypePaths.account,
 ];
-
-/** Gutentype paths that only redirect: `/learn` goes to `/`, where Learn lives. */
-export const redirectPaths: readonly string[] = [GutentypePaths.learn];
 
 /** Gutentype paths only the server answers (the share card's PNG). */
 export const serverOnlyPaths: readonly string[] = [GutentypePaths.sharePng];
@@ -108,6 +111,19 @@ export const switchedOffPaths: readonly string[] = [
   "/privacy-policy",
   "/terms-of-service",
 ];
+
+/** Where Learn was before the front page became the challenge. The server sends it on too. */
+export const oldLearnPath = "/index";
+
+function ToLearn(): ReactNode {
+  const { search, hash } = useLocation();
+  return (
+    <Navigate
+      to={{ pathname: GutentypePaths.learn, search, hash }}
+      replace={true}
+    />
+  );
+}
 
 const notFound = page("*", "notFound", "Page not found");
 
@@ -134,11 +150,7 @@ export function gutentypeRoutes(
           }
         />
       ))}
-      <Route
-        key={GutentypePaths.learn}
-        path={GutentypePaths.learn}
-        element={<Navigate to={GutentypePaths.home} replace={true} />}
-      />
+      <Route path={oldLearnPath} element={<ToLearn />} />
       {switchedOffPaths.map((path) => (
         <Route
           key={path}

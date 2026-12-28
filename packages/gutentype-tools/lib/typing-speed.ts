@@ -55,7 +55,7 @@ export type Report = Bench & {
 };
 
 /** The pages measured, and the keys typed on each: the first ones warm the page up and are not counted. */
-export const pages = ["/", "/read/john/1"] as const;
+export const pages = ["/learn", "/read/john/1"] as const;
 export const warmUpKeys = 20;
 export const countedKeys = 200;
 export const runsPerPage = 3;
@@ -380,8 +380,19 @@ export async function saveAndCompare(
   return verdicts;
 }
 
-/** The value, if every run in it has the numbers a comparison needs, and every page has a run. */
+/**
+ * The value, if every run in it has the numbers a comparison needs, and every page has a run. Learn was at `/` in the
+ * reports of before it had an address.
+ */
 function asReport(value: any): Report {
+  if (Array.isArray(value?.runs)) {
+    value = {
+      ...value,
+      runs: value.runs.map((run: any) =>
+        run?.page === "/" ? { ...run, page: "/learn" } : run,
+      ),
+    };
+  }
   const isTime = (ms: unknown) => Number.isFinite(ms) && (ms as number) > 0;
   const isRun = (run: any) =>
     typeof run?.page === "string" &&

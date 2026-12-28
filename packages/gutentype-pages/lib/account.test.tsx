@@ -159,6 +159,7 @@ test("under 13 continues without an account: no form, no door, a way back to typ
     r.queryByText(/the verses and days typed here go to their account/),
   );
   equal(doors(r).length, 0);
+  // The front page has both ways on: Continue at the next verse, and Learn.
   equal(r.getByRole("link", { name: "Keep typing" }).getAttribute("href"), "/");
   deepEqual(calls, []);
   r.unmount();

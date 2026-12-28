@@ -14,20 +14,26 @@ import {
   findNextVerse,
   type TypedVerse,
   useBibleView,
-  verseFromState,
+  verseFromQuery,
   type VerseSource,
 } from "./index.ts";
+import { writeServed } from "./served.ts";
 
 afterEach(cleanup);
 
 /** A stand-in for Read's store: every pack loads when told to. */
-function source() {
+function source(served: string | null = null) {
   const views = new Map<string, ReturnType<VerseSource["view"]>>();
   const listeners = new Set<() => void>();
   const asked: string[] = [];
   const none = { rows: [], loading: true };
   return {
     asked,
+    served: () => served,
+    retries: 0,
+    retry() {
+      this.retries++;
+    },
     load: async (pack: string) => {
       asked.push(pack);
     },
@@ -36,8 +42,16 @@ function source() {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    set: (pack: string, rows: readonly TypedVerse[], loading = false) => {
-      views.set(pack, { rows: rows.filter((r) => r.pack === pack), loading });
+    set: (
+      pack: string,
+      rows: readonly TypedVerse[],
+      { loading = false, failed = false } = {},
+    ) => {
+      views.set(pack, {
+        rows: rows.filter((r) => r.pack === pack),
+        loading,
+        failed,
+      });
       for (const listener of listeners) listener();
     },
   };
@@ -57,12 +71,16 @@ function Parts({ from, pack }: { from: VerseSource; pack: Pack }): ReactNode {
 }
 
 function Verse(): ReactNode {
-  const { pathname, state } = useLocation();
-  return <output>{`${pathname} ${verseFromState(state)}`}</output>;
+  const { pathname, search } = useLocation();
+  return <output>{`${pathname} ${verseFromQuery(search)}`}</output>;
 }
 
-function show(rows: readonly TypedVerse[] | null, pack: Pack = Pack.BSB) {
-  const from = source();
+function show(
+  rows: readonly TypedVerse[] | null,
+  pack: Pack = Pack.BSB,
+  served: string | null = null,
+) {
+  const from = source(served);
   const load = (rows: readonly TypedVerse[]) => {
     act(() => {
       for (const { id } of Pack.ALL) from.set(id, rows);
@@ -80,7 +98,13 @@ function show(rows: readonly TypedVerse[] | null, pack: Pack = Pack.BSB) {
   const all = (selector: string) => [
     ...container.querySelectorAll<HTMLElement>(selector),
   ];
-  return { from, load, all, one: (selector: string) => all(selector)[0] };
+  return {
+    container,
+    from,
+    load,
+    all,
+    one: (selector: string) => all(selector)[0],
+  };
 }
 
 const text = (el: Element) => el.textContent!.replace(/\s+/g, " ").trim();
@@ -127,24 +151,116 @@ test("on KJV the total is KJV's", () => {
   equal(one('[data-gt="bible-counter"]').dataset.total, "31102");
 });
 
-test("no number and no verse is claimed before the rows are read", () => {
-  const { load, one } = show(null);
+/** Every part waits: words or a dashed outline, and no number but those in the names of books. */
+function waits(
+  { container, all, one }: ReturnType<typeof show>,
+  words: string,
+) {
+  equal(/\d/.exec(text(container).replace(/[123] (?=[A-Z])/g, "")), null);
+  for (const el of all('[data-gt="bible-counter"]')) {
+    equal(el.dataset.typed, undefined);
+    isTrue(text(el).startsWith(words), text(el));
+  }
+  const go = one('[data-gt="continue"]');
+  equal(text(go), "All books");
+  equal(go.getAttribute("href"), "/read");
+  equal(all('.gt-spine[data-state="wait"]').length, 66);
+  equal(all(".gt-spine [data-sym]").length, 0);
+  equal(
+    one('.gt-shelf [data-gt-book="genesis"] a').getAttribute("aria-label"),
+    `Genesis, ${words}`,
+  );
+  for (const label of all(
+    "[data-gt-testament] .gt-label, .gt-stack .gt-label",
+  )) {
+    equal(text(label), words);
+  }
+  equal(all('[data-gt="by-book"] [data-gt-book]').length, 0);
+  equal(all(".gt-goal__bar").length, 0);
+}
+
+test("no number, no mark and no verse is claimed before every source has answered", () => {
+  const shown = show(null);
+  const { from, load, one } = shown;
+  const rows = fortyDaysRows();
   const counter = one('[data-gt="bible-counter"]');
   equal(counter.getAttribute("aria-busy"), "true");
-  equal(counter.dataset.typed, undefined);
-  equal(text(one('[data-gt="continue"]')), "All 66 books");
-  equal(one('[data-gt="continue"]').getAttribute("href"), "/read");
-  load(fortyDaysRows());
+  waits(shown, "Counting verses");
+  // What this browser holds, while the account is read; then one translation of two.
+  act(() => from.set("bsb", rows, { loading: true }));
+  waits(shown, "Counting verses");
+  act(() => from.set("bsb", rows));
+  waits(shown, "Counting verses");
+  load(rows);
   equal(counter.getAttribute("aria-busy"), null);
   equal(counter.dataset.typed, "1872");
 });
 
-test("rows this browser holds show while the account is still being read", () => {
-  const { from, one } = show(null);
+test("a failed read says so and offers to try again, and never shows zero", () => {
+  const shown = show(null);
+  const { from, load, all, one } = shown;
   act(() => {
-    from.set("bsb", fortyDaysRows(), true);
+    from.set("bsb", []);
+    from.set("kjv", [], { failed: true });
   });
+  waits(shown, "Not loaded");
   equal(one('[data-gt="bible-counter"]').getAttribute("aria-busy"), null);
+  equal(
+    text(one('[data-gt="progress-failed"]')),
+    "Your progress could not be loaded.Try again",
+  );
+  fireEvent.click(one('[data-gt="progress-failed"] button'));
+  equal(from.retries, 1);
+  load(fortyDaysRows());
+  equal(all('[data-gt="progress-failed"]').length, 0);
+  equal(one('[data-gt="bible-counter"]').dataset.typed, "1872");
+});
+
+test("signed in, the server's numbers stay until this browser's are complete, and when they fail", () => {
+  const rows = fortyDaysRows();
+  const served = writeServed(
+    countBible(rows, Pack.BSB),
+    findNextVerse(rows, Pack.BSB),
+  );
+  const { from, load, all, one } = show(null, Pack.BSB, served);
+  const serverNumbers = () => {
+    for (const el of all('[data-gt="bible-counter"]')) {
+      equal(el.dataset.typed, "1872");
+      isTrue(text(el).includes("5 of 66 books"), text(el));
+    }
+    equal(text(one('[data-gt="continue"]')), "Continue at Genesis 13:11");
+    equal(all(".gt-spine[data-state=done]").length, 5);
+    equal(all(".gt-spine[data-state=work]").length, 4);
+  };
+  serverNumbers();
+  act(() => from.set("bsb", rows.slice(0, 3), { loading: true }));
+  serverNumbers();
+  act(() => {
+    from.set("bsb", rows.slice(0, 3), { failed: true });
+    from.set("kjv", []);
+  });
+  serverNumbers();
+  equal(
+    text(one('[data-gt="progress-failed"]')),
+    "Your latest progress could not be loaded.Try again",
+  );
+  load([
+    ...rows,
+    {
+      pack: "kjv",
+      book: "jude",
+      chapter: 1,
+      verse: 1,
+      ts: rows.at(-1)!.ts + 1,
+    },
+  ]);
+  equal(one('[data-gt="bible-counter"]').dataset.typed, "1873");
+  equal(text(one('[data-gt="continue"]')), "Continue at Jude 1:2");
+});
+
+test("the server's numbers for another translation are not this one's", () => {
+  const served = writeServed(countBible([], Pack.KJV), null);
+  waits(show(null, Pack.BSB, served), "Counting verses");
 });
 
 test("a verse finished while the page is open raises the number by one", () => {
@@ -154,18 +270,24 @@ test("a verse finished while the page is open raises the number by one", () => {
   equal(text(one('[data-gt="continue"]')), "Continue at John 1:2");
 });
 
-test("Continue opens the chapter and brings the verse along", () => {
+test("Continue's address names the verse, so it opens however the link is followed", () => {
   const { one } = show(fortyDaysRows());
+  equal(
+    one('[data-gt="continue"]').getAttribute("href"),
+    "/read/genesis/13?verse=11",
+  );
   fireEvent.click(one('[data-gt="continue"]'));
   equal(text(one("output")), "/read/genesis/13 11");
 });
 
-test("a location state from anywhere else names no verse", () => {
-  for (const state of [null, undefined, 3, "x", {}, { gutentypeVerse: "3" }]) {
-    isNull(verseFromState(state));
+test("an address without a verse, or with something else there, names none", () => {
+  for (const query of ["", "?x=3", "?verse=", "?verse=0", "?verse=-3"]) {
+    isNull(verseFromQuery(query));
   }
-  isNull(verseFromState({ gutentypeVerse: 0 }));
-  equal(verseFromState({ gutentypeVerse: 3 }), 3);
+  for (const query of ["?verse=1.5", "?verse=3x", "?verse=1000"]) {
+    isNull(verseFromQuery(query));
+  }
+  equal(verseFromQuery("?verse=176"), 176);
 });
 
 test("the by-book list shows the started books, then all of them, in Bible order", () => {

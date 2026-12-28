@@ -81,6 +81,33 @@
   animation: gt-go-pending 400ms steps(1) both;
 }
 
+/*
+ * The waiting state, before it is known what a person typed: words where a number will be, and a dashed outline for a
+ * book or a chapter in place of its mark. The words come after a moment, so a page that knows at once never shows them,
+ * and not at all where no script will ever count.
+ */
+.gt-wait {
+  animation: gt-go-pending 400ms steps(1) both;
+
+  @media (scripting: none) {
+    display: none;
+  }
+}
+
+:is(.gt-spine, .gt-book, .gt-chap)[data-state="wait"] {
+  border-style: dashed;
+  border-color: var(--ink-3);
+  background: transparent;
+}
+
+.gt-failed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  font: 500 15px / 1.4 var(--sans);
+}
+
 @keyframes gt-go-pending {
   from {
     visibility: hidden;
@@ -254,5 +281,142 @@
     color: var(--ink-2);
     font: 500 13px / 1 var(--mono);
     text-align: end;
+  }
+}
+
+/*
+ * Strip: all 66 books in one line, each as wide as it is long. Finished is solid, in progress is hatched up to where it
+ * stands, not started is an outline; while nothing is known the outlines are dashed.
+ */
+
+.gt-ribbon {
+  display: flex;
+  gap: 2px;
+  align-items: stretch;
+  block-size: 30px;
+
+  @media (max-width: 760px) {
+    gap: 1px;
+
+    i {
+      min-inline-size: 2px;
+      border-width: 0.75px;
+    }
+  }
+
+  i {
+    position: relative;
+    flex: var(--grow, 1) 1 0;
+    box-sizing: border-box;
+    min-inline-size: 3px;
+    border: 1px solid var(--edge);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+
+  [data-apart] {
+    margin-inline-start: 10px;
+  }
+
+  [data-state="wait"] {
+    border-style: dashed;
+    border-color: var(--ink-3);
+  }
+
+  [data-state="done"] {
+    border-color: var(--accent-ink);
+    background: var(--accent-ink);
+  }
+
+  [data-state="work"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: max(5px, calc(var(--c) * 100%));
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--accent-ink) 0 3px,
+      transparent 3px 5px
+    );
+  }
+}
+
+/* The "line" counter with the strip under it: books and chapters end where the strip does. */
+.gt-tally {
+  display: grid;
+  gap: 10px;
+
+  .gt-bible {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 24px;
+    align-items: end;
+
+    @media (max-width: 760px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    > :nth-child(n + 3) {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+/* On the finished-book card the strip is part of the one drawing, always on the dark screen. */
+.gt-share__bible {
+  display: grid;
+  gap: 1.3cqi;
+
+  .gt-ribbon {
+    gap: 0.22cqi;
+    block-size: 4.6cqi;
+  }
+
+  i {
+    min-inline-size: 0;
+    border-color: color-mix(in srgb, var(--screen-dim) 65%, transparent);
+  }
+
+  [data-apart] {
+    margin-inline-start: 0.9cqi;
+  }
+
+  [data-state="done"] {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+
+  [data-state="work"]::after {
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--accent) 0 3px,
+      transparent 3px 5px
+    );
+  }
+
+  [data-here] {
+    outline: 2px solid var(--screen-hi);
+    outline-offset: 1px;
+  }
+}
+
+/* The title gives the strip its room, and a long name stays on one line, as in the picture. */
+.gt-share--bible {
+  grid-template-columns: minmax(0, 1fr);
+
+  .gt-share__title {
+    font-size: min(13.5cqi, calc(155cqi / var(--letters)));
+    letter-spacing: 0.35cqi;
+    white-space: nowrap;
+  }
+}
+
+/* By book: a testament's own number, under its name. */
+.gt-bybook__n {
+  font: 700 20px / 1.1 var(--hand);
+
+  b {
+    font-size: 34px;
+    font-weight: 700;
   }
 }

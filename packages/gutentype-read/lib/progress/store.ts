@@ -1,3 +1,4 @@
+import { servedAttribute } from "@gutentype/challenge/lib/served.ts";
 import { Pack } from "@gutentype/content";
 import { getPageData, PageDataContext } from "@keybr/pages-shared";
 import { useContext, useEffect, useSyncExternalStore } from "react";
@@ -7,7 +8,10 @@ import { rowKey, toVerseRow, type VerseRow } from "./rows.ts";
 
 export type ReadProgressView = {
   readonly rows: readonly VerseRow[];
+  /** Until this browser and, signed in, the account have answered: `rows` may be only some of them. */
   readonly loading: boolean;
+  /** The account did not answer: `rows` are what this browser holds. `retry` asks again. */
+  readonly failed?: boolean;
 };
 
 export type ReadProgressOptions = {
@@ -15,6 +19,8 @@ export type ReadProgressOptions = {
   readonly remote?: RemoteReadRows;
   /** Whether a session exists. Without one nothing is ever sent (ISC-63). */
   readonly signedIn?: () => boolean;
+  /** What the server wrote on the page of a signed-in person. */
+  readonly served?: string | null;
 };
 
 type PackState = {
@@ -33,6 +39,15 @@ export function isSignedIn(): boolean {
   }
 }
 
+/** Read as this module loads, before the app takes the server's page away. */
+function servedOnPage(): string | null {
+  return typeof document === "undefined"
+    ? null
+    : (document
+        .querySelector(`[${servedAttribute}]`)
+        ?.getAttribute(servedAttribute) ?? null);
+}
+
 async function quiet<T>(fn: () => Promise<T>): Promise<T | null> {
   try {
     return await fn();
@@ -44,12 +59,13 @@ async function quiet<T>(fn: () => Promise<T>): Promise<T | null> {
 /**
  * Read progress for every pack: the rows in memory (what the pages render), mirrored to IndexedDB, and, only while
  * signed in, to the account. A finished verse is in memory the moment it is recorded (ISC-15); storage and the
- * network follow without blocking typing and fail quietly.
+ * network follow without blocking typing and fail quietly, except that a view says when the account could not be read.
  */
 export class ReadProgressStore {
   readonly #local: LocalReadRows;
   readonly #remote: RemoteReadRows;
   readonly #signedIn: () => boolean;
+  readonly #served: string | null;
   readonly #packs = new Map<string, PackState>();
   readonly #listeners = new Set<() => void>();
   readonly #pending = new Set<Promise<unknown>>();
@@ -58,10 +74,12 @@ export class ReadProgressStore {
     local = new IdbReadRows(),
     remote = new HttpReadRows(),
     signedIn = isSignedIn,
+    served = servedOnPage(),
   }: ReadProgressOptions = {}) {
     this.#local = local;
     this.#remote = remote;
     this.#signedIn = signedIn;
+    this.#served = served;
   }
 
   #state(pack: string): PackState {
@@ -102,10 +120,10 @@ export class ReadProgressStore {
     }
   }
 
-  #setLoading(pack: string, loading: boolean): void {
+  #answered(pack: string, failed: boolean): void {
     const state = this.#state(pack);
-    if (state.view.loading !== loading) {
-      state.view = { ...state.view, loading };
+    if (state.view.loading || state.view.failed !== failed) {
+      state.view = { ...state.view, loading: false, failed };
       this.#emit();
     }
   }
@@ -130,12 +148,31 @@ export class ReadProgressStore {
     const state = this.#state(pack);
     state.loaded ??= this.#track(
       (async () => {
+        if (state.view.failed) {
+          state.view = { ...state.view, loading: true, failed: false };
+          this.#emit();
+        }
         await this.#loadLocal(pack);
         if (this.#signedIn()) await this.sync(pack);
-        this.#setLoading(pack, false);
+        else this.#answered(pack, false);
       })(),
     );
     return state.loaded;
+  }
+
+  /** Reads again every pack whose account rows could not be read. */
+  retry(): void {
+    for (const [pack, state] of this.#packs) {
+      if (state.view.failed) {
+        state.loaded = null;
+        void this.load(pack);
+      }
+    }
+  }
+
+  /** The server's own count of the signed-in person's verses, for until the account's rows are here. */
+  served(): string | null {
+    return this.#signedIn() ? this.#served : null;
   }
 
   /**
@@ -146,7 +183,11 @@ export class ReadProgressStore {
     if (!this.#signedIn()) return;
     await this.#loadLocal(pack);
     const remote = await quiet(() => this.#remote.get(pack));
-    if (remote == null) return;
+    if (remote == null) {
+      // Rows read before stay what they are.
+      if (this.#state(pack).view.loading) this.#answered(pack, true);
+      return;
+    }
     const state = this.#state(pack);
     const theirs = new Map(remote.map((row) => [rowKey(row), row]));
     const toSend = [...state.rows.values()].filter((row) => {
@@ -158,6 +199,7 @@ export class ReadProgressStore {
       return have == null || have.ts < row.ts;
     });
     this.#merge(pack, toKeep);
+    this.#answered(pack, false); // The rows are all here; keeping and sending them holds nobody up.
     await Promise.all([
       this.#track(quiet(() => this.#local.put(toKeep))),
       toSend.length > 0

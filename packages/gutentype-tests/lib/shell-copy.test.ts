@@ -8,8 +8,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import {
+  challengeLine,
   donateCopy,
-  homeLine,
+  learnLine,
   Pack,
   privacyCopy,
   tagline,
@@ -84,7 +85,10 @@ test("ISC-46: no interface string the Shell lane wrote preaches", () => {
 test("ISC-46: the shared copy the Shell renders does not preach either", () => {
   const rendered = [
     tagline,
-    ...[...Pack.ALL].map((pack) => homeLine(pack)),
+    ...[...Pack.ALL].flatMap((pack) => [
+      challengeLine(pack, "31,086"),
+      learnLine(pack),
+    ]),
     privacyCopy.title,
     ...privacyCopy.sections.flatMap((s) => [s.heading, ...s.paragraphs]),
     donateCopy.title,

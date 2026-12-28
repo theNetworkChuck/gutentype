@@ -55,27 +55,41 @@ const secrets = [
   "google",
 ];
 
-test("the card payload holds only the five public fields", () => {
-  const card = shareCardFor(finished(), Pack.BSB, "3-john");
+const standing = { typed: 1872, total: 31086 };
+
+test("the card payload holds only the public fields", () => {
+  const card = shareCardFor(finished(), Pack.BSB, "3-john", standing);
   isNotNull(card);
-  deepEqual(Object.keys(card!).sort(), ["acc", "book", "date", "pack", "wpm"]);
+  deepEqual(Object.keys(card!).sort(), [
+    "acc",
+    "bible",
+    "book",
+    "date",
+    "pack",
+    "wpm",
+  ]);
+  deepEqual(card!.bible, standing);
   const json = JSON.stringify(card);
   for (const s of secrets) doesNotInclude(json, s);
 });
 
 test("the share URL carries no identifier", () => {
   const url = shareUrl(
-    shareCardFor(finished(), Pack.BSB, "3-john")!,
+    shareCardFor(finished(), Pack.BSB, "3-john", standing)!,
     "https://gutentype.app",
   );
   for (const s of secrets) doesNotInclude(url, s);
+  deepEqual(
+    [...new URL(url).searchParams.keys()],
+    ["pack", "book", "wpm", "acc", "date", "typed", "total"],
+  );
   for (const key of ["name", "email", "id", "user", "uid"]) {
     doesNotInclude(new URL(url).search, `${key}=`);
   }
 });
 
 test("the drawn PNG text carries no identifier", () => {
-  const card = shareCardFor(finished(), Pack.BSB, "3-john")!;
+  const card = shareCardFor(finished(), Pack.BSB, "3-john", standing)!;
   const texts: string[] = [];
   const ctx = new Proxy({} as any, {
     get(obj, prop) {
