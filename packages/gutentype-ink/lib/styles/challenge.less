@@ -420,3 +420,179 @@
     font-weight: 700;
   }
 }
+
+/* Today beside Continue on the front page: the streak, then the goal's bar over its words. */
+.gt-side {
+  display: grid;
+  gap: 12px;
+
+  &[aria-busy] {
+    visibility: hidden;
+  }
+
+  .gt-goal {
+    gap: 8px;
+    min-inline-size: 0;
+  }
+
+  .gt-label {
+    order: 1;
+    color: var(--screen-text);
+    font: 500 14px / 1.4 var(--mono);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}
+
+.gt-side__streak {
+  color: var(--screen-hi);
+  font: 700 26px / 1.1 var(--hand);
+}
+
+:root .gt-side__streak,
+:root .gt-today__note {
+  margin: 0;
+}
+
+/*
+ * Today at the foot of a typing screen. The line is as high before the goal is met as after, so nothing moves under the
+ * hands. The moment it is met the whole line is one band, with a mark and the word.
+ */
+.gt-today {
+  display: flex;
+  gap: 6px 16px;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: 46px;
+  border-block-start: 1.5px dashed var(--screen-rule);
+  color: var(--screen-text);
+  font: 500 14px / 1.2 var(--mono);
+
+  @media (max-width: 760px) {
+    flex-wrap: wrap;
+    align-content: center;
+    min-block-size: 68px;
+  }
+
+  .gt-goal {
+    display: flex;
+    flex: 1 1 0;
+    gap: 6px 16px;
+    align-items: center;
+    min-inline-size: 0;
+
+    @media (max-width: 760px) {
+      display: contents;
+    }
+  }
+
+  .gt-goal__bar {
+    flex: 1 1 60px;
+
+    @media (max-width: 760px) {
+      flex: 1 0 100%;
+      order: 1;
+    }
+  }
+
+  .gt-label {
+    color: inherit;
+    font: inherit;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+}
+
+.gt-today__streak {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+
+.gt-type > .gt-today {
+  margin: 14px -24px -20px;
+  padding: 0 24px;
+  border-radius: 0 0 4px 4px;
+
+  @media (max-width: 760px) {
+    margin: 12px -14px -16px;
+    padding: 0 14px;
+  }
+}
+
+.gt-today__note {
+  color: var(--ink);
+  font: 400 14px / 1.45 var(--sans);
+}
+
+.gt-type > .gt-today ~ .gt-today__note {
+  padding-block-start: 32px;
+}
+
+.gt-type > .gt-today__note {
+  padding-block-start: 12px;
+}
+
+.gt-today--now {
+  --accent-ink: var(--on-accent);
+  --edge: var(--on-accent);
+  --well: transparent;
+
+  border-block-start: 1.5px solid var(--done);
+  color: var(--on-accent);
+  background: var(--done);
+
+  @media (prefers-reduced-motion: no-preference) {
+    .gt-label .gt-sym {
+      animation: gt-stamp 0.45s 0.1s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .gt-label {
+      font-size: 18px;
+    }
+
+    .gt-today__streak {
+      font-size: 14px;
+    }
+  }
+
+  @media (forced-colors: active) {
+    border: 3px double CanvasText;
+  }
+
+  .gt-label {
+    font: 700 21px / 1 var(--hand);
+  }
+
+  .gt-today__streak {
+    font-size: 16px;
+    font-weight: 600;
+  }
+}
+
+@keyframes gt-stamp {
+  from {
+    opacity: 0;
+    transform: scale(2.4) rotate(-14deg);
+  }
+}
+
+/* A chapter that is done has no typing screen: the line stands alone under the notice. */
+.gt-today-alone {
+  border: 1.5px solid var(--outer-edge);
+  border-radius: var(--r-card);
+
+  > .gt-today {
+    padding: 0 24px;
+    border-block-start: 0;
+
+    @media (max-width: 760px) {
+      padding: 0 14px;
+    }
+  }
+
+  > .gt-today__note {
+    padding: 10px 24px;
+  }
+}

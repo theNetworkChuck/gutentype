@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import {
   type DailyState,
   type DayRecord,
+  type LocalDate,
   type LocalDays,
 } from "../daily/contract.ts";
 import { defaultGoal, isGoal } from "../daily/daily-goal.ts";
@@ -92,14 +93,20 @@ export function accountOfPage(): DaysAccount | null {
     return null;
   }
   if (page?.user == null) return null;
-  const settings = page.settings as Record<string, unknown> | null;
-  const goal = settings?.["lesson.dailyGoal"] ?? defaultGoal;
   return {
     id: page.user.id,
     email: page.user.email,
     google: page.user.externalId.some(({ provider }) => provider === "google"),
-    goal: settings != null && isGoal(goal) ? goal : null,
+    goal: page.settings != null ? goalOfSettings(page.settings) : null,
   };
+}
+
+/** From the settings as Keybr keeps them. */
+export function goalOfSettings(settings: unknown): number {
+  const goal = (settings as Record<string, unknown> | null)?.[
+    "lesson.dailyGoal"
+  ];
+  return isGoal(goal) ? goal : defaultGoal;
 }
 
 const same = (a: DayRecord, b: DayRecord | undefined): boolean =>
@@ -141,6 +148,7 @@ export class DaysStore {
   };
   #bound: { readonly id: string | null; readonly done: Promise<void> } | null =
     null;
+  #reached: LocalDate | null = null;
   #left = false;
   /** Whose records this browser holds since another tab signed in or out; undefined while they are the page's own. */
   #followed: DaysAccount | null | undefined;
@@ -180,6 +188,17 @@ export class DaysStore {
   }
 
   view = (): DaysView => this.#view;
+
+  /**
+   * The day whose goal was met by typing on this page, until `seen`: the one goal notice shows for it. Never for a day
+   * that came met from another tab, from the account or from a lower goal, nor after a reload.
+   */
+  reached = (): LocalDate | null => this.#reached;
+
+  /** The page that showed the notice was left. */
+  seen = (): void => {
+    this.#reached = null;
+  };
 
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
@@ -221,15 +240,18 @@ export class DaysStore {
    */
   async add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null> {
     const at = endedAtMs ?? Date.now();
+    const reached = ({ date }: DayRecord) => {
+      this.#reached = date;
+    };
     await this.#bind();
     let owner = this.#bound;
-    let day = await this.#local.add(elapsedMs, at);
+    let day = await this.#local.add(elapsedMs, at, reached);
     while (day == null && elapsedMs > 0) {
       // Nothing was counted: the records are someone else's since another tab signed in or out.
       await this.#read();
       if (this.#bound === owner) break;
       owner = this.#bound;
-      day = await this.#local.add(elapsedMs, at);
+      day = await this.#local.add(elapsedMs, at, reached);
     }
     this.#changed(day);
     return day;

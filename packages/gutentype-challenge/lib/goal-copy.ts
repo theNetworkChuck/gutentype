@@ -14,6 +14,18 @@ export const goalCopy = {
   met: "Goal met",
   minutesTyped: (minutes: number) =>
     `${plural(minutes, "minute", "minutes")} today`,
+  /** Beside the goal bar on the typing screens. */
+  streak: (days: number) => `Streak: ${plural(days, "day", "days")}`,
+  /** Read aloud the moment the goal is met. */
+  reached: (days: number) =>
+    `Goal met. Streak: ${plural(days, "day", "days")}.`,
+  /** On the front page. */
+  daysInARow: (days: number) => `${plural(days, "day", "days")} in a row`,
+  longest: (days: number) => `Longest streak: ${plural(days, "day", "days")}`,
+  noStreak: "No streak yet",
+  /** Under the typing while the browser refuses to store anything. */
+  temporary:
+    "This browser is not saving your typing time, so today's minutes here are lost when you leave or reload the page.",
   /** On the account page, over the sentence, for a person who agreed before it named days. */
   askTitle: "Keep your typing days with your account",
   askNow:
@@ -44,5 +56,7 @@ export const goalCopy = {
   movedTitle: "This page is out of date",
   moved: (email: string) =>
     `This browser is no longer signed in as ${email}: another tab signed in or out. Load the page again to see who is signed in now.`,
+  movedGuest:
+    "Someone has signed in in another tab since this page was loaded. Load the page again to see who is signed in now.",
   reload: "Load the page again",
 } as const;
