@@ -215,20 +215,28 @@ export async function deleteOldSignIns({
 }
 
 /**
- * Allow 3 links per address and 20 requests per network per hour. Only the requesting network
- * is charged for a refusal, so retries cannot keep someone else's address locked out.
+ * Allow 3 send attempts per address and 20 requests per network per hour. Check the daily
+ * limits in the same transaction so no worker counts a refused request against the address.
  */
 export async function checkSignInRate(
   dataDir: DataDir,
   email: string,
   ip: string,
-  { now = Date.now(), knex = Model.knex() }: { now?: number; knex?: Knex } = {},
+  {
+    now = Date.now(),
+    knex = Model.knex(),
+    takeDaily,
+  }: {
+    now?: number;
+    knex?: Knex;
+    takeDaily?: (trx: Knex.Transaction) => Promise<boolean>;
+  } = {},
 ): Promise<void> {
   await ensureDatabase(knex);
   const salt = await hashSalt(dataDir);
   const emailHash = saltedHash(salt, `email:${normalizeEmail(email)}`);
   const ipHash = saltedHash(salt, `ip:${networkOf(ip)}`);
-  const allowed = await knex.transaction(async (trx) => {
+  const hourlyAllowed = await knex.transaction(async (trx) => {
     // SQLite starts a deferred transaction. Reserve its writer before counting so two
     // workers cannot take the same last slot. This statement changes no rows.
     if (isSqlite(knex)) {
@@ -245,18 +253,19 @@ export async function checkSignInRate(
       const [{ n }] = await query;
       return Number(n);
     };
-    const accepted =
+    const withinHour =
       (await count("email_hash", emailHash)) < linksPerAddressPerHour &&
       (await count("ip_hash", ipHash)) < linksPerNetworkPerHour;
+    const accepted = withinHour && (!takeDaily || (await takeDaily(trx)));
     await trx(signInAttemptTable).insert({
       email_hash: accepted ? emailHash : "", // NOT NULL, and no real hash is empty.
       ip_hash: ipHash,
       created_at: now,
     });
-    return accepted;
+    return withinHour;
   });
   // Commit the network attempt before raising the refusal.
-  if (!allowed) {
+  if (!hourlyAllowed) {
     throw new TooManyRequestsError(
       "Too many sign-in links were asked for. Try again in an hour.",
     );
