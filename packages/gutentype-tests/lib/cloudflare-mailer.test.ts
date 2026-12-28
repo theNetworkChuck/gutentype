@@ -101,6 +101,69 @@ function notSent(error: unknown): boolean {
   return true;
 }
 
+// Cloudflare reports each recipient's outcome separately, even on HTTP 200.
+const accepted = {
+  message_id: "sent",
+  delivered: [],
+  queued: [],
+  permanent_bounces: [],
+  suppressed_recipients: [],
+};
+
+for (const field of ["permanent_bounces", "suppressed_recipients"]) {
+  test(`a 200 with the recipient in ${field} gives the fixed refusal`, async (t) => {
+    const { mailer, requests } = sender(t, () =>
+      Response.json({
+        success: true,
+        errors: [],
+        messages: [],
+        result: {
+          ...accepted,
+          [field]: ["other@example.com", message.to.toUpperCase()],
+        },
+      }),
+    );
+    await rejects(mailer.sendMail(message), notSent);
+    equal(requests.length, 1);
+  });
+}
+
+for (const [name, outcome] of Object.entries({
+  delivered: { delivered: [message.to] },
+  queued: { queued: [message.to] },
+  accepted: {},
+})) {
+  test(`a message ${name} for this recipient succeeds despite other refusals`, async (t) => {
+    const { mailer, requests } = sender(t, () =>
+      Response.json({
+        success: true,
+        errors: [],
+        messages: [],
+        result: {
+          ...accepted,
+          ...outcome,
+          permanent_bounces: ["another@example.com"],
+          suppressed_recipients: ["other@example.com"],
+        },
+      }),
+    );
+    await mailer.sendMail(message);
+    equal(requests.length, 1);
+  });
+}
+
+test("a delivered result with success true and the reference's code-zero example succeeds", async (t) => {
+  const { mailer } = sender(t, () =>
+    Response.json({
+      success: true,
+      errors: [{ code: 0, message: "string" }],
+      messages: [{ code: 0, message: "string" }],
+      result: { ...accepted, delivered: [message.to] },
+    }),
+  );
+  await mailer.sendMail(message);
+});
+
 for (const [name, respond] of Object.entries({
   "setup pending (409, 10206)": () =>
     Response.json(

@@ -1,5 +1,6 @@
 import { injectable } from "@fastr/invert";
 import { mailNotSent } from "@gutentype/server/lib/mail.ts";
+import { normalizeEmail } from "@gutentype/server/lib/signin.ts";
 import { Env } from "@keybr/config";
 
 // The server depends on this package. The binding test checks this shape against its mail interface.
@@ -10,6 +11,16 @@ type Message = {
   readonly text?: string;
   readonly html?: string;
 };
+
+function listsRecipient(addresses: unknown, recipient: string): boolean {
+  return (
+    Array.isArray(addresses) &&
+    addresses.some(
+      (address) =>
+        typeof address === "string" && normalizeEmail(address) === recipient,
+    )
+  );
+}
 
 // This swap runs only on the server. The browser must not contain the original sender either.
 // replacementAbsent = "Unable to send email:"
@@ -48,12 +59,16 @@ export class CloudflareMailer {
       );
       if (response.ok) {
         const reply = await response.json();
-        const id = reply.result?.message_id ?? reply.message_id;
+        const result = reply.result ?? reply;
+        const recipient = normalizeEmail(to);
+        // HTTP 200 accepts the request, but a particular address can still be dropped.
+        // A queued message is accepted even if nothing has been delivered yet.
         if (
-          reply.success !== false &&
-          !reply.errors?.length &&
-          typeof id === "string" &&
-          id.trim()
+          (reply.success ?? !reply.errors?.length) === true &&
+          typeof result.message_id === "string" &&
+          result.message_id.trim() &&
+          !listsRecipient(result.permanent_bounces, recipient) &&
+          !listsRecipient(result.suppressed_recipients, recipient)
         ) {
           return;
         }
