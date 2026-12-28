@@ -1,3 +1,4 @@
 {
-  "packages/keybr-pages-server/lib/ErrorPage.tsx": "packages/gutentype-server/lib/ErrorPage.tsx"
+  "packages/keybr-pages-server/lib/ErrorPage.tsx": "packages/gutentype-server/lib/ErrorPage.tsx",
+  "packages/server/lib/app/mail/mailgun.ts": "packages/gutentype-server/lib/cloudflare-mailer.ts"
 }
