@@ -620,7 +620,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/account`
 - **Reached by:** Sign in on two browsers with one account that agreed to the sentence before it named days, with days typed on both.
 - **A person can:** Read the sentence, agree, and find the same days and the same daily goal on the other browser.
-- **Proof:** No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. With no connection, signing out of one says that today's typing has not reached the account and erases nothing; with one, it sends that first, leaves none of the days there, and the other page shows it without a reload. Deleting the account removes them from the server.
+- **Proof:** No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse, and Profile shows the same calendar and the same three numbers in both; the second is not asked. With no connection, signing out of one says that today's typing has not reached the account and erases nothing; with one, it sends that first, leaves none of the days there, and the other page shows it without a reload. Deleting the account removes them from the server.
 - **Capture:** `challenge-sync-1440.png`, `challenge-sync-390.png`
 
 ### lead-counter-fits (new browser)
@@ -646,6 +646,30 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** See the whole Bible still to type.
 - **Proof:** 0 of 31,086, and no book started in either testament.
 - **Capture:** `profile-bible-new-1440.png`, `profile-bible-new-390.png`
+
+### profile-streak (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in the nav, sixty-six days after records began, with days typed on fifty-nine of them.
+- **A person can:** See each day of the last twelve weeks as goal met, typed but short, or no typing, and the current streak, the longest and the days met; go from day to day with the arrow keys and read each one's date and state.
+- **Proof:** 81 days up to today, 53 of them met, 6 short and 22 without typing, the 15 from before records began among those; 12 days in a row, 14 the longest, 53 in total. Tab reaches the calendar, and each arrow key's day is written out under it with its date and its state.
+- **Capture:** `profile-streak-1440.png`, `profile-streak-390.png`
+
+### profile-streak-goal-off (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** The same days, with the daily goal set to zero.
+- **A person can:** See the days typed.
+- **Proof:** The calendar has the same days; no streak and no number is shown, and nothing says a day was short.
+- **Capture:** `profile-streak-goal-off-1440.png`, `profile-streak-goal-off-390.png`
+
+### profile-streak-new (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in a browser that has never typed.
+- **A person can:** See twelve empty weeks.
+- **Proof:** Every day says no typing, the days from before records began too; 0, 0 and 0.
+- **Capture:** `profile-streak-new-1440.png`, `profile-streak-new-390.png`
 
 ### read-start (new browser)
 

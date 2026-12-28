@@ -1,0 +1,169 @@
+.streak {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 28px 48px;
+  align-items: start;
+}
+
+.side {
+  display: grid;
+  gap: 14px;
+}
+
+.calendar,
+.week {
+  display: grid;
+  gap: 6px;
+}
+
+.week {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.weekday {
+  color: var(--ink-2);
+  font: 500 12px / 1.2 var(--mono);
+  text-align: center;
+}
+
+.dash {
+  display: inline-block;
+  vertical-align: 0.25em;
+  inline-size: 0.7em;
+  block-size: 0.14em;
+  background: currentColor;
+}
+
+/* Each state has a mark and a frame of its own: filled, outlined, dashed. */
+.day {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: space-between;
+  box-sizing: border-box;
+  block-size: 48px;
+  padding: 6px 8px;
+  border: 1.5px solid var(--edge);
+  border-radius: 3px;
+  background: var(--card);
+  font: 500 12px / 1 var(--mono);
+
+  > [aria-hidden] {
+    font-size: 18px;
+  }
+
+  > .dash {
+    margin-block-start: 7px;
+  }
+
+  small {
+    grid-column: 1 / -1;
+    font: inherit;
+  }
+
+  &[data-day="met"] {
+    color: var(--on-accent);
+    background: var(--done);
+  }
+
+  &[data-day="none"] {
+    border-style: dashed;
+    color: var(--ink-2);
+    background: transparent;
+  }
+
+  &[data-day="off"] {
+    border-color: transparent;
+    color: var(--ink-3);
+    background: transparent;
+  }
+
+  &[data-today] {
+    box-shadow: 0 0 0 2.5px var(--ink);
+    font-weight: 600;
+  }
+}
+
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  justify-content: space-between;
+  margin: 0;
+  font: 400 15px / 1.4 var(--sans);
+}
+
+.keys {
+  color: var(--ink-2);
+  visibility: hidden;
+
+  .calendar:focus-within + .words & {
+    visibility: visible;
+  }
+}
+
+.numbers {
+  display: grid;
+  margin: 0;
+
+  > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-block: 12px;
+    border-block-end: 1.5px dashed var(--dash);
+  }
+
+  dt {
+    font: 400 17px / 1.3 var(--sans);
+  }
+
+  dd {
+    margin: 0;
+    font: 700 20px / 1 var(--hand);
+
+    b {
+      font-size: 42px;
+    }
+  }
+
+  > div:first-child dd b {
+    font-size: 60px;
+  }
+}
+
+.notice {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+@media (max-width: 760px) {
+  .streak {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .calendar,
+  .week {
+    gap: 4px;
+  }
+
+  .day {
+    grid-template-columns: 1fr;
+    gap: 5px;
+    align-content: center;
+    justify-items: center;
+    padding: 4px 0;
+
+    > .dash {
+      margin-block: 8px;
+    }
+
+    small {
+      display: none;
+    }
+  }
+
+  .keys {
+    display: none;
+  }
+}

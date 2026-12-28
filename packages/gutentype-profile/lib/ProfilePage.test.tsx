@@ -1,4 +1,5 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { daysStore } from "@gutentype/challenge";
 import { FakeIntlProvider } from "@keybr/intl";
 import { KeyboardProvider } from "@keybr/keyboard";
 import { type PageData, PageDataContext } from "@keybr/pages-shared";
@@ -15,6 +16,11 @@ import { ExplainerBoundary } from "@keybr/widget";
 import { render } from "@testing-library/react";
 import { deepEqual, equal, isNotNull, isTrue } from "rich-assert";
 import { ProfileContent } from "./ProfilePage.tsx";
+
+// The page reads the days, and asks for them again as long as it is open.
+after(() => {
+  daysStore.close();
+});
 
 function fakeKeyStatsMap(
   resultCount: number,

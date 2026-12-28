@@ -2,8 +2,8 @@
  * Profile's whole-Bible counter and breakdown (ISC-99, ISC-108), on the page itself and on Read's own store, in the
  * browser of a person 40 days in.
  */
-import { afterEach, mock, test } from "node:test";
-import { countBible } from "@gutentype/challenge";
+import { after, afterEach, mock, test } from "node:test";
+import { countBible, daysStore } from "@gutentype/challenge";
 import { fortyDaysRows } from "@gutentype/challenge/lib/fixtures.ts";
 import { gutentypeProps, Pack } from "@gutentype/content";
 import { IdbReadRows } from "@gutentype/read/lib/progress/local.ts";
@@ -71,6 +71,10 @@ test.before(async () => {
   const saved = new IdbReadRows();
   await saved.clear();
   await saved.put(rows);
+});
+
+after(() => {
+  daysStore.close(); // The page asks for its days again as long as it is open.
 });
 
 afterEach(() => {

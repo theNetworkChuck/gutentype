@@ -9,6 +9,7 @@ import { frontFlows } from "./front-flows.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
 import { nextVerseFlows } from "./next-verse-flows.ts";
 import { profileBibleFlows } from "./profile-bible.ts";
+import { profileStreakFlows } from "./profile-streak.ts";
 import { readCounterFlows } from "./read-counter-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
@@ -1356,6 +1357,7 @@ export const flows: readonly Flow[] = [
   ...syncFlows,
   ...leadCounterFlows,
   ...profileBibleFlows,
+  ...profileStreakFlows,
   ...readCounterFlows,
   ...stripFlows,
   ...nextVerseFlows,
