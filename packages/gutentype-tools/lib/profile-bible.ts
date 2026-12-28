@@ -29,7 +29,7 @@ const standing = `(() => {
     counter: [Number(counter.dataset.typed), Number(counter.dataset.total)],
     testaments: [...document.querySelectorAll("[data-gt-testament]")].map((part) => ({
       id: part.dataset.gtTestament,
-      tally: tally(part.querySelector(".gt-label")),
+      tally: tally(part.querySelector(".gt-bybook__n")),
       books: [...part.querySelectorAll("[data-gt-book]")].map((row) => ({
         id: row.dataset.gtBook,
         mark: row.querySelector(".gt-sym").dataset.sym,

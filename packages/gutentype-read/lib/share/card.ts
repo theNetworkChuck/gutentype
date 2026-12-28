@@ -1,7 +1,12 @@
 import {
-  challengeCopy,
+  type BibleCount,
+  type BookCount,
   countBible,
+  readStrip,
+  type ShareStanding,
+  standingText,
   type VerseTally,
+  writeStrip,
 } from "@gutentype/challenge";
 import {
   isShareDate,
@@ -43,8 +48,8 @@ export type ShareCard = {
   readonly acc: number;
   /** The day the last verse was typed, `YYYY-MM-DD` in the reader's time zone. */
   readonly date: string;
-  /** Verses typed out of the whole Bible's total (ISC-109); null on a link made before the card had them. */
-  readonly bible: VerseTally | null;
+  /** Verses typed out of the whole Bible's total, and the strip (ISC-109); null on a link made before the card had them. */
+  readonly bible: ShareStanding | null;
 };
 
 function localDate(ts: number): string {
@@ -58,13 +63,19 @@ export function shareCardFor(
   rows: readonly VerseRow[],
   pack: Pack,
   bookId: string,
-  { typed, total }: VerseTally,
+  {
+    typed,
+    total,
+    books,
+  }: VerseTally & { readonly books?: readonly BookCount[] },
 ): ShareCard | null {
   const info = pack.book(bookId);
   if (info == null || !isBookDone(rows, pack, bookId, info)) return null;
   const bookRows = rowsOf(rows, pack, bookId);
   const summary = summarize(bookRows)!;
   const last = Math.max(...bookRows.map((r) => r.ts));
+  // The server's count can be older than this book's last verse: a strip without the book finished is left out.
+  const strip = books && readStrip(writeStrip(books), pack, bookId);
   return {
     pack: pack.id,
     book: bookId,
@@ -72,7 +83,7 @@ export function shareCardFor(
     acc: Math.max(0, Math.min(100, Math.floor(summary.accuracy * 100 + 1e-9))),
     date: localDate(last),
     // A book is finished, so none typed is a count not known yet: the card then does without.
-    bible: typed > 0 ? { typed, total } : null,
+    bible: typed > 0 ? { typed, total, ...(strip && { books: strip }) } : null,
   };
 }
 
@@ -88,7 +99,7 @@ export function shareQuery(card: ShareCard): string {
   return query.toString();
 }
 
-/** `/share?pack=…&book=…&wpm=…&acc=…&date=…&typed=…&total=…` */
+/** `/share?pack=…&book=…&wpm=…&acc=…&date=…&typed=…&total=…&books=…` */
 export function sharePath(card: ShareCard): string {
   return `${GutentypePaths.share}?${shareQuery(card)}`;
 }
@@ -157,8 +168,7 @@ export function shareCardText(card: ShareCard): ShareCardText | null {
     speed: `${card.wpm} wpm`,
     accuracy: `${card.acc}% accuracy`,
     date: `${months[m - 1]} ${d}, ${y}`,
-    standing:
-      card.bible && challengeCopy.standing(card.bible.typed, card.bible.total),
+    standing: card.bible && standingText(card.bible),
   };
 }
 
@@ -199,7 +209,7 @@ export function finishVerse(
 }
 
 /** The whole-Bible counter over the rows of every translation. */
-function standingIn(store: ReadProgressStore, pack: Pack): VerseTally {
+function standingIn(store: ReadProgressStore, pack: Pack): BibleCount {
   const rows = [...Pack.ALL].flatMap(({ id }) => store.rows(id));
   return countBible(rows, pack);
 }

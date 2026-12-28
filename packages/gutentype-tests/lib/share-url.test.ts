@@ -1,13 +1,14 @@
 /*
  * ISC-18, browser half: typing the last verse of a book renders a share card (book, translation, average speed,
  * accuracy, date, and the person's whole-Bible standing: ISC-109) that downloads as a PNG drawn in the browser, and a
- * share URL that carries the card's fields itself (`/share?pack&book&wpm&acc&date&typed&total`, nothing else). A URL
+ * share URL that carries the card's fields itself (`/share?pack&book&wpm&acc&date&typed&total&books`, nothing else). A URL
  * made before the card had the standing still gives its card. Finishing a book bumps the anonymous `book-finished`
  * counter once (CONTRACTS § 4). The server half (/share og:image, /share.png) is share-png.test.ts.
  *
  * ISC-55 is checked here too: the URL's query holds exactly the card's fields.
  */
 import { afterEach, beforeEach, test } from "node:test";
+import { countBible, writeStrip } from "@gutentype/challenge";
 import { counterPath, Pack } from "@gutentype/content";
 import { deepEqual, equal, isNotNull, isNull, isTrue } from "rich-assert";
 import { read, type ShareCard, type VerseRow } from "./read-lane.ts";
@@ -187,6 +188,32 @@ test("a share URL made before the standing still gives its card, and draws it as
   equal(texts[3], "21");
 });
 
+test("a new card's link also carries the strip of all 66 books, and the picture draws it", () => {
+  const count = countBible(judeRows(), Pack.BSB);
+  const card = shareCardFor(judeRows(), Pack.BSB, "jude", count)!;
+  const books = `${"0".repeat(64)}90`;
+  equal(writeStrip(count.books), books);
+  deepEqual(card.bible, { typed: 25, total: 31086, books });
+  isTrue(sharePath(card).endsWith(`&typed=25&total=31086&books=${books}`));
+  deepEqual(parseShareCard(sharePath(card).slice("/share".length)), card);
+  const { ctx, texts, calls } = recordingContext();
+  drawShareCard(ctx, card);
+  equal(texts[3], "1 of 66 books · 25 of 31,086 verses");
+  isTrue(calls.filter((call) => call === "closePath").length > 66);
+  // A strip that is not one goes, and the count stays.
+  for (const bad of [books.slice(1), books.replace("9", "x"), "0".repeat(66)]) {
+    const query = sharePath(card).slice("/share".length).replace(books, bad);
+    deepEqual(parseShareCard(query)!.bible, { typed: 25, total: 31086 });
+  }
+});
+
+test("a count older than the finished book gives the card no strip", () => {
+  const { books } = countBible(judeRows().slice(1), Pack.BSB);
+  const count = { typed: 24, total: 31_086, books };
+  const card = shareCardFor(judeRows(), Pack.BSB, "jude", count)!;
+  deepEqual(card.bible, { typed: 24, total: 31_086 });
+});
+
 test("a standing that is not one is dropped, and the card stays", () => {
   const card = "pack=bsb&book=john&wpm=62&acc=97&date=2026-11-02";
   for (const bad of [
@@ -297,7 +324,11 @@ test("typing the last verse of a book records it, shows the card and bumps book-
   isTrue(last.bookFinished);
   isNotNull(last.card);
   equal(last.card!.book, "jude");
-  deepEqual(last.card!.bible, { typed: rows.length + 1, total: 31086 });
+  deepEqual(last.card!.bible, {
+    typed: rows.length + 1,
+    total: 31086,
+    books: `${"0".repeat(7)}1${"0".repeat(56)}90`,
+  });
   equal(posts.length, 1);
   equal(posts[0].url, counterPath("book-finished"));
   equal(posts[0].init!.method, "POST");

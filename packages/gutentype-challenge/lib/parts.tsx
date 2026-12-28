@@ -262,9 +262,10 @@ function TestamentList({
   const { pending } = view;
   return (
     <section className="gt-bybook__part" data-gt-testament={id}>
-      <Heading small={true} level="h3" label={versesText(view, testament)}>
+      <Heading small={true} level="h3">
         {name}
       </Heading>
+      <TestamentTotal view={view} testament={testament} />
       {!pending && <Bar value={typed / total} />}
       {shown.length > 0 ? (
         <ul className="gt-bybook__books" aria-label={name}>
@@ -290,6 +291,27 @@ function TestamentList({
         </button>
       )}
     </section>
+  );
+}
+
+/** A testament's own number, large, on its own line. */
+function TestamentTotal({
+  view,
+  testament: { typed, total },
+}: {
+  readonly view: BibleView;
+  readonly testament: TestamentCount;
+}): ReactNode {
+  return (
+    <div className="gt-bybook__n">
+      {view.pending ? (
+        <Waiting view={view} />
+      ) : (
+        <>
+          <b>{formatCount(typed)}</b> {challengeCopy.ofVerses(total)}
+        </>
+      )}
+    </div>
   );
 }
 

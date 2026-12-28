@@ -1,5 +1,6 @@
 import { type BookInfo, type Pack } from "@gutentype/content";
 import { type Frame } from "@gutentype/ink";
+import { type StripBook } from "./strip.ts";
 
 /*
  * The contract of `@gutentype/challenge`: what the front page, Read and Profile build against. It only grows.
@@ -8,6 +9,7 @@ import { type Frame } from "@gutentype/ink";
  *
  *   const view = useBibleView(readProgress, pack);      // readProgress from @gutentype/read
  *   <BibleCounter view={view} />                         the number, "lead" (front page) or "line" (Read, Profile)
+ *   <BibleStrip view={view} />                           all 66 books in one line, under the counter
  *   <ContinueLink view={view} />                         Continue, or Start for a new person
  *   <BibleShelf view={view} />                           all 66 books standing on two shelves
  *   <ByBookList view={view} />                           by testament and by book, in Bible order
@@ -184,3 +186,24 @@ export type ProgressFailedProps = { readonly view: BibleView };
 
 /** What the three marks mean; "spine" shows the outlined book the shelf uses for not started. */
 export type BookMarkLegendProps = { readonly open?: "ring" | "spine" };
+
+/**
+ * All 66 books in one line; root `data-gt="bible-strip"`, ink class `gt-ribbon`. In a `gt-tally` it stands under a
+ * "line" counter.
+ */
+export type BibleStripProps = { readonly view: BibleView };
+
+/** The same from a share link's own fields. */
+export type BookStripProps = {
+  readonly books: readonly StripBook[];
+  /** The book the card is for. */
+  readonly here?: string;
+  /** Nothing is known yet: no mark, and nothing said. */
+  readonly waiting?: boolean;
+};
+
+/** What a finished book's card says of the whole Bible (ISC-109). */
+export type ShareStanding = VerseTally & {
+  /** The strip, one digit a book (`writeStrip`); a link without it shows the verses alone. */
+  readonly books?: string;
+};

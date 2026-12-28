@@ -11,6 +11,7 @@ import { profileBibleFlows } from "./profile-bible.ts";
 import { readCounterFlows } from "./read-counter-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
+import { stripFlows } from "./strip-flows.ts";
 import { typingFlows } from "./typing-line.ts";
 import { currentText, keysFor } from "./typing-speed.ts";
 
@@ -892,10 +893,11 @@ export const flows: readonly Flow[] = [
         "the link carries the card",
         `(() => {
           const { pathname, searchParams } = new URL(${one('[data-gt="share-card"] input')}.value);
-          const { pack, book, wpm, acc, date, typed, total, ...more } = Object.fromEntries(searchParams);
+          const { pack, book, wpm, acc, date, typed, total, books, ...more } = Object.fromEntries(searchParams);
           return pathname === "/share" && pack === "bsb" && book === "3-john" && /^[1-9]\\d{0,2}$/.test(wpm) &&
             acc === "97" && /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && typed === "67" && total === "31086" &&
-            Object.keys(more).length === 0 && [...searchParams].length === 7;
+            books === "${"0".repeat(42)}1${"0".repeat(20)}900" &&
+            Object.keys(more).length === 0 && [...searchParams].length === 8;
         })()`,
       );
     },
@@ -1351,6 +1353,7 @@ export const flows: readonly Flow[] = [
   ...leadCounterFlows,
   ...profileBibleFlows,
   ...readCounterFlows,
+  ...stripFlows,
   ...nextVerseFlows,
   ...firstPaintFlows,
 ];

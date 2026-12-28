@@ -6,11 +6,13 @@ import {
   countBible,
   findNextVerse,
 } from "@gutentype/challenge/lib/bible-count.ts";
+import { BookStrip } from "@gutentype/challenge/lib/BookStrip.tsx";
 import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
 import {
   servedAttribute,
   writeServed,
 } from "@gutentype/challenge/lib/served.ts";
+import { stripFrom, titleLetters } from "@gutentype/challenge/lib/strip.ts";
 import {
   activePackFromJson,
   type BookInfo,
@@ -517,6 +519,7 @@ const share: Page = {
   render: (ctx) => {
     const card = shareCard(ctx);
     const lines = shareLines(card);
+    const strip = card.bible?.books;
     const canonicalUrl = ctx.container.get<string>("canonicalUrl");
     const image = `${String(new URL("/share.png", canonicalUrl))}?${card.query}&v=${sharePictureVersion}`;
     return {
@@ -546,18 +549,30 @@ const share: Page = {
               <h2 className="gt-h2">You finished {lines.book}</h2>
               <span className="gt-label">The card you can share</span>
             </div>
-            <div className="gt-share gt-screen gt-screen--box">
+            <div
+              className={`gt-share gt-screen gt-screen--box${strip != null ? " gt-share--bible" : ""}`}
+            >
               <div>
                 <div className="gt-share__top">
                   <p className="gt-kicker">Finished · {lines.translation}</p>
                   <span className="gt-share__site">gutentype.app</span>
                 </div>
-                <p className="gt-share__title">{lines.book}</p>
+                <p className="gt-share__title" style={titleLetters(lines.book)}>
+                  {lines.book}
+                </p>
               </div>
               {lines.standing != null && (
-                <p style={standingStyle} data-gt="share-standing">
-                  {lines.standing}
-                </p>
+                <div className="gt-share__bible">
+                  <p style={standingStyle} data-gt="share-standing">
+                    {lines.standing}
+                  </p>
+                  {strip != null && (
+                    <BookStrip
+                      books={stripFrom(strip, card.pack)}
+                      here={card.book.id}
+                    />
+                  )}
+                </div>
               )}
               <div className="gt-share__foot">
                 <ul className="gt-readouts">

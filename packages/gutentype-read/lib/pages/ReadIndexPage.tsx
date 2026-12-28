@@ -1,5 +1,6 @@
 import {
   BibleCounter,
+  BibleStrip,
   type BibleView,
   type BookCount,
   BookMarkLegend,
@@ -57,7 +58,10 @@ export function ReadIndexPage(): ReactNode {
         <p>{readCopy.indexIntro}</p>
       </BandAside>
 
-      <BibleCounter view={view} size="line" />
+      <div className="gt-tally">
+        <BibleCounter view={view} size="line" />
+        <BibleStrip view={view} />
+      </div>
 
       <OfferCard pack={pack} view={view} />
 

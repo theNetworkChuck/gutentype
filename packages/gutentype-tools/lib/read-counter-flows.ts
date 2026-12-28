@@ -55,7 +55,7 @@ async function wear(visit: Visit, skin: string): Promise<void> {
 }
 
 /** Every new screen in both skins, and each again without its hue. */
-async function capture(
+export async function capture(
   visit: Visit,
   out: string,
   name: string,
@@ -257,7 +257,7 @@ export const readCounterFlows: readonly Flow[] = [
       await visit.sees(standing);
       await visit.check(
         "the link carries the standing",
-        `document.querySelector('[data-gt="share-card"] input').value.endsWith("&typed=1872&total=31086")`,
+        `document.querySelector('[data-gt="share-card"] input').value.includes("&typed=1872&total=31086&books=")`,
       );
       await capture(visit, out, "read-finished", "/read/james");
     },

@@ -1,9 +1,12 @@
 import {
   BibleCounter,
+  BibleStrip,
   BookMarkLegend,
   ByBookList,
   challengeCopy,
+  formatCount,
   useBibleView,
+  Waiting,
 } from "@gutentype/challenge";
 import { activePack } from "@gutentype/content";
 import { Heading } from "@gutentype/ink";
@@ -21,11 +24,29 @@ export function WholeBible(): ReactNode {
   return (
     <section className="gt-stack" data-gt="whole-bible">
       <div className="gt-row">
-        <Heading>{challengeCopy.title}</Heading>
+        <Heading>{challengeCopy.wholeBible}</Heading>
         <BookMarkLegend />
       </div>
-      <BibleCounter view={view} size="line" />
+      <div className="gt-tally">
+        <BibleCounter view={view} size="line" />
+        <BibleStrip view={view} />
+      </div>
       <ByBookList view={view} />
     </section>
+  );
+}
+
+/** The whole Bible's number as the band says it, before the Learn numbers. */
+export function VersesTyped(): ReactNode {
+  const { settings } = useSettings();
+  const view = useBibleView(readProgress, activePack(settings));
+  const { count, pending } = view;
+  return pending ? (
+    <Waiting view={view} />
+  ) : (
+    <>
+      <b>{formatCount(count.typed)}</b>{" "}
+      {challengeCopy.ofTotalTyped(count.total)}
+    </>
   );
 }

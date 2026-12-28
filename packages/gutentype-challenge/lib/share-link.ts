@@ -1,6 +1,7 @@
 import { type BookInfo, Pack } from "@gutentype/content";
 import { countBible } from "./bible-count.ts";
-import { type VerseTally } from "./contract.ts";
+import { type ShareStanding } from "./contract.ts";
+import { readStrip } from "./strip.ts";
 
 /*
  * The one reader of a share link (ISC-109): the server's page, its picture and the browser all take the card from here,
@@ -10,7 +11,7 @@ import { type VerseTally } from "./contract.ts";
  * on as text.
  */
 
-/** The fields of a share link, in order (CONTRACTS § 3). Links made before the standing lack `typed` and `total`. */
+/** The fields of a share link, in order (CONTRACTS § 3). Links made before the standing lack the last three. */
 export const shareCardFields = [
   "pack",
   "book",
@@ -19,6 +20,7 @@ export const shareCardFields = [
   "date",
   "typed",
   "total",
+  "books",
 ] as const;
 
 export type SharedCard = {
@@ -30,8 +32,8 @@ export type SharedCard = {
   readonly acc: number;
   /** `YYYY-MM-DD`, a day of the calendar. */
   readonly date: string;
-  /** Verses typed out of the whole Bible's total; null on an older link, and when the two are not a standing. */
-  readonly bible: VerseTally | null;
+  /** Verses typed out of the whole Bible's total, and the strip; null on an older link, and when the two are not a standing. */
+  readonly bible: ShareStanding | null;
 };
 
 /** Card speed bounds; anything outside is not a real card. */
@@ -52,13 +54,18 @@ export function isShareDate(value: string): boolean {
   );
 }
 
-function parseStanding(query: URLSearchParams, pack: Pack): VerseTally | null {
+function parseStanding(
+  query: URLSearchParams,
+  pack: Pack,
+  book: BookInfo,
+): ShareStanding | null {
   const typed = query.get("typed") ?? "";
   const { total } = countBible([], pack);
+  const books = readStrip(query.get("books"), pack, book.id);
   return query.get("total") === String(total) &&
     /^\d{1,5}$/.test(typed) &&
     Number(typed) <= total
-    ? { typed: Number(typed), total }
+    ? { typed: Number(typed), total, ...(books && { books }) }
     : null;
 }
 
@@ -86,6 +93,6 @@ export function parseShareLink(query: URLSearchParams): SharedCard | null {
     // The first links gave a fraction: up to 1 it is one, so 1 is every key right.
     acc: Math.round(acc <= 1 ? acc * 100 : acc),
     date,
-    bible: parseStanding(query, pack),
+    bible: parseStanding(query, pack, book),
   };
 }
