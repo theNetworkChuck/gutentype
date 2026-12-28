@@ -78,6 +78,17 @@ test("Learn's results on such a page are the signed-out person's", async () => {
   await guest.clear();
 });
 
+test("two lessons refused at the same moment are both kept in the browser", async () => {
+  const [one, two] = new ResultFaker().nextResultList(2);
+  const guest = open(null);
+  await guest.clear();
+  fakeAdapter.on.POST("/_/sync/data").replyWith("", { status: 403 });
+  const storage = untilSignedOut(open("someone"), guest);
+  await Promise.all([storage.append([one]), storage.append([two])]);
+  equal((await guest.load()).length, 2);
+  await guest.clear();
+});
+
 test("another failure is still one", async () => {
   fakeAdapter.on.GET("/_/sync/data").replyWith("", { status: 500 });
   await rejects(untilSignedOut(open("someone"), open(null)).load());
