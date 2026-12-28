@@ -20,7 +20,7 @@ export const privacyCopy: {
       heading: "If you never sign in",
       paragraphs: [
         "As long as nobody signs in in this browser, nothing about you is stored on our server, apart from the error log described below. Your lesson results, your settings, the verses you have typed and your day records (how many minutes you typed each day, and your goal) stay in this browser (local storage and IndexedDB) until you clear them.",
-        "When someone does sign in here, the verses and the day records typed in this browser without an account become part of that person's account, whoever typed them. They are sent to our server as described below, and the day records are deleted from this browser when that person signs out.",
+        "When someone does sign in here, the verses and the day records typed in this browser without an account become part of that person's account, whoever typed them. So do verses that someone typed here while signed in before them: this browser keeps the verses typed in it after a sign-out. They are sent to our server as described below, and the day records are deleted from this browser when that person signs out with the Sign out button.",
         "A cookie named prefs remembers your color theme. It holds no identifier.",
         "When you finish a book, and when you pass your tenth Learn lesson, the browser sends one anonymous count to our server.",
         "After each Learn lesson, signed in or not, the browser also sends one anonymous count of that lesson's speed and accuracy, rounded down to the nearest 5 words per minute and the nearest whole percent (for example, 40 wpm and 96%). The Profile page compares your speed and accuracy with these counts from the last 90 days.",
