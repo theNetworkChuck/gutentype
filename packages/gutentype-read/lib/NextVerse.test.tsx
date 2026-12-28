@@ -330,6 +330,41 @@ test("Learn's offer names and opens the verse the front page names, whatever was
   }
 });
 
+test("the average speed and accuracy take a verse once, as the count beside them does", ({
+  mock,
+}) => {
+  const at = (r: VerseRow, wpm: number, accuracy: number): VerseRow => ({
+    ...r,
+    speed: wpm * 5,
+    accuracy,
+  });
+  const own = [1, 2].map((v) => at(row(BSB, "john", 1, v, v), 60, 0.9));
+  const states: readonly (readonly [readonly VerseRow[], string, string])[] = [
+    // John 1:1 again in the other translation, and John 5:4, which this one leaves out.
+    [
+      [
+        ...own,
+        at(row(KJV, "john", 1, 1, 0), 120, 1),
+        at(row(KJV, "john", 5, 4, 1), 120, 1),
+      ],
+      "60.0",
+      "90%",
+    ],
+    // A verse typed only in the other translation counts, and so do its numbers.
+    [[...own, at(row(KJV, "john", 1, 3, 3), 120, 0.96)], "80.0", "92%"],
+  ];
+  for (const [rows, speed, accuracy] of states) {
+    holds(mock, rows);
+    for (const path of ["/read/john", "/read"]) {
+      const words = app(path).container.textContent!;
+      includes(words, `${speed}Words a minute`);
+      includes(words, `${accuracy}Accuracy`);
+      cleanup();
+    }
+    mock.restoreAll();
+  }
+});
+
 /** Jude 1 done for the counter and not in the Berean Standard Bible: what its own page and its book's page say. */
 const elsewhere: readonly (readonly [
   rows: readonly VerseRow[],

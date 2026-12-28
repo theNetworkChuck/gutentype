@@ -1126,13 +1126,18 @@ export const flows: readonly Flow[] = [
     address: "/read/john/5",
     reach: "Switch to the KJV, then open John 5.",
     can: "Type verse 4, which the BSB leaves out.",
-    proof: "Verse 1 is current and no verse is omitted.",
+    proof:
+      "Verse 3 is current, after the two typed in the BSB, and no verse is omitted.",
     run: async (visit) => {
       await visit.goTo("/translations");
       await visit.pressButton("Use the King James Version");
       await visit.sees("Use the Berean Standard Bible");
       await visit.goTo("/read/john/5");
       await visit.sees("King James Version (KJV)");
+      await visit.check(
+        "verse 3 is current",
+        `document.querySelector("[data-gt-active-verse]")?.dataset.gtActiveVerse === "3"`,
+      );
       await visit.check(
         "no verse is omitted",
         `document.querySelector('[data-gt-state="omitted"]') == null`,

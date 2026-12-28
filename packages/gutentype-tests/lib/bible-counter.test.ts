@@ -317,6 +317,16 @@ test("a book taken up again goes on in the chapter typed last there, whatever wa
   equal(next([...john, ...jude]), "continue john 5:2");
 });
 
+test("a verse the active translation leaves out does not say where Continue goes", () => {
+  const rows = [row("john", 1, 1), row("john", 5, 4, KJV, 2)];
+  equal(typed(rows, BSB), 1);
+  equal(next(rows), "continue john 1:2");
+  equal(next(rows, KJV), "continue john 5:1");
+  // Nothing typed that counts: the counter is at 0, and the challenge is not begun.
+  equal(typed(rows.slice(1), BSB), 0);
+  equal(next(rows.slice(1)), "start john 1:1");
+});
+
 test("the order of the rows never changes where Continue goes", () => {
   // The database gives rows in no order, the browser in its key's: three typed at one time must not depend on it.
   const same = [row("john", 1, 1), row("john", 5, 1), row("acts", 2, 1)];
