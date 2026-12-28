@@ -25,14 +25,14 @@ import {
 /*
  * A double press on the sign-in link's button (ISC-126). The page runs no script (gate.ts), so both presses reach the
  * server. The browser drops the first answer, its new session cookie included, and shows the second, which finds the
- * link already used. So the two must share a session from before the first press:
+ * link already used. Both presses must therefore agree on one session:
  *
  *   - Opening the page reserves a fresh session id. A signed-in browser keeps its current session until it presses.
  *     The button carries proofs tying the fresh id to this link and to the link's email address, never the id itself.
- *   - The first press uses the link up and signs that same session in. The link is used up only if that is saved.
- *   - A later press with the proof, whose link is gone, waits for its own session to be signed in as the link's owner
- *     and goes on to the account. It gives the browser nothing the browser's session does not already hold. Someone
- *     signed in as anyone else is told that the link no longer works.
+ *   - If a later tab has replaced the cookie, both presses in the first tab derive a fresh id from the page and
+ *     the cookie they actually send. Neither tab's old id is signed in.
+ *   - One press consumes the link and saves the session. The other waits for that session, checks the owner and
+ *     returns the same cookie, even when it replaces a previously signed-in account.
  *
  * Without the proof nothing changes: a used link is refused, and a good one signs in under a new session id. That is
  * also what keeps out session fixation: an id planted in someone's browser has no proof for their link, so it is
@@ -59,12 +59,12 @@ function same(given: string, ours: string): boolean {
 /** Says whose link the page was opened for. Once the link is used, nothing on the server does. */
 async function ownerProof(
   dataDir: DataDir,
-  sessionId: string,
+  page: string,
   token: string,
   email: string,
 ): Promise<string> {
   return createHmac("sha256", await hashSalt(dataDir))
-    .update(`sign-in-owner:${sessionId}:${token}:${normalizeEmail(email)}`)
+    .update(`sign-in-owner:${page}:${token}:${normalizeEmail(email)}`)
     .digest("hex");
 }
 
@@ -147,9 +147,10 @@ export async function openSignInPage(
     id = randomBytes(20).toString("hex");
     setSessionCookie(ctx, id, null);
   }
+  const page = await pageProof(dataDir, id, token);
   return [
-    await pageProof(dataDir, id, token),
-    await ownerProof(dataDir, id, token, live.email),
+    page,
+    await ownerProof(dataDir, page, token, live.email),
     ...(nonce == null ? [] : [nonce]),
   ].join(".");
 }
@@ -183,22 +184,49 @@ function setSessionCookie(
 }
 
 /**
- * A duplicate can arrive with the old cookie after its file was retired, or with the new cookie already set.
- * Fastr loads only ids with a file. A bare cookie is never adopted without the proof for this exact page.
+ * Another tab replaced the anonymous cookie. Derive a fresh id for this exact pair of page and cookie, so
+ * workers receiving the two presses agree without sharing memory. The tag recognises the resulting cookie
+ * if the first answer reached the browser before the second press. Nothing from the cookie goes in the URL.
  */
-async function provedId(
+async function tabId(
+  dataDir: DataDir,
+  cookie: string,
+  token: string,
+  page: string,
+): Promise<string> {
+  const salt = await hashSalt(dataDir);
+  const tagged = (seed: string) =>
+    seed +
+    createHmac("sha256", salt)
+      .update(`sign-in-tab:${seed}:${token}:${page}`)
+      .digest("hex");
+  if (cookie.length === 128 && same(cookie, tagged(cookie.slice(0, 64)))) {
+    return cookie;
+  }
+  return tagged(await replacementId(dataDir, cookie, token, page));
+}
+
+/** A bare cookie is never adopted without the proof for this exact page. */
+async function pressId(
   dataDir: DataDir,
   cookie: string | null,
   token: string,
   page: string,
   nonce: string,
 ): Promise<string | null> {
-  if (cookie == null || !/^[a-zA-Z0-9]+$/.test(cookie) || !page) return null;
+  if (
+    cookie == null ||
+    !/^[a-zA-Z0-9]+$/.test(cookie) ||
+    !/^[a-f0-9]{64}$/.test(page)
+  )
+    return null;
+  if (same(page, await pageProof(dataDir, cookie, token))) return cookie;
+  if (!nonce) return await tabId(dataDir, cookie, token, page);
   if (/^[a-f0-9]{32}$/.test(nonce)) {
     const next = await replacementId(dataDir, cookie, token, nonce);
     if (same(page, await pageProof(dataDir, next, token))) return next;
   }
-  return same(page, await pageProof(dataDir, cookie, token)) ? cookie : null;
+  return null;
 }
 
 /** The press: signs the browser in and answers true, or answers false when the link is no good. */
@@ -215,7 +243,7 @@ export async function pressSignIn(
   } = ctx.container.get<SessionOptions>("sessionOptions");
   const dataDir = ctx.container.get(DataDir);
   const [page = "", owner = "", nonce = ""] = proof?.split(".") ?? [];
-  const id = await provedId(dataDir, ctx.cookies.get(key), token, page, nonce);
+  const id = await pressId(dataDir, ctx.cookies.get(key), token, page, nonce);
   const pending =
     id != null && id !== session.id && store != null && store !== "cookie";
   const live = await liveLink(token);
@@ -252,7 +280,7 @@ export async function pressSignIn(
       id,
       pending,
       async (email) => {
-        return same(owner, await ownerProof(dataDir, id, token, email));
+        return same(owner, await ownerProof(dataDir, page, token, email));
       },
     );
     if (saved != null) {

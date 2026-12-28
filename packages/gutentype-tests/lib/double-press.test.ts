@@ -1,8 +1,8 @@
 /*
  * ISC-126: a double press on the sign-in link's button signs the person in once and shows no error. The browser drops
- * the first press's answer, its cookies included, and sends the second with the cookies the page was opened with; so
- * both presses here carry the page's own cookie. The link itself stays single-use (ISC-67): a press from any other
- * browser is refused, and so is one that did not come from the page (ISC-78, in signin-link.test.ts).
+ * the first press's answer, its cookies included. Both presses may carry a cookie set by another tab since the page
+ * opened. The link itself stays single-use (ISC-67): a press from any other browser is refused, and so is one that
+ * did not come from the page (ISC-78, in signin-link.test.ts).
  */
 import { deepEqual, equal, match, notEqual, ok } from "node:assert/strict";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -91,6 +91,43 @@ test("a second press after the first is done signs in too", async () => {
   signedIn(await press(page));
   equal(await who(page.session), "reader@example.com");
 });
+
+for (const earlier of [0, sessionsPerLink]) {
+  test(`ISC-126: double pressing in tab A after tab B opened the link, with ${earlier} earlier opens`, async () => {
+    const token = await createLoginToken("reader@example.com");
+    for (let i = 0; i < earlier; i++) await open(token);
+    const a = await open(token);
+    const b = await open(token, a.session);
+    const otherBrowser = await open(token);
+    // The tabs share a cookie jar. Only the second POST response reaches the browser.
+    const click = { action: a.action, session: b.session };
+    const answers = await Promise.all([press(click), press(click)]);
+    deepEqual(answers.map(({ status }) => status).sort(), [303, 303]);
+    const current = sessionOf(answers[1]) ?? b.session;
+    for (const answer of answers) {
+      signedIn(answer);
+      equal(sessionOf(answer) ?? b.session, current);
+    }
+    ok(current !== a.session && current !== b.session);
+    equal(await who(current), "reader@example.com");
+    equal(await who(a.session), null);
+    equal(await who(b.session), null);
+    equal(await liveLink(token), null);
+    equal(
+      (await User.query().where({ email: "reader@example.com" })).length,
+      1,
+    );
+    signedIn(await press({ ...a, session: current }));
+    equal((await press({ ...a, session: otherBrowser.session })).status, 403);
+    equal(await who(otherBrowser.session), null);
+    await app()
+      .GET("/auth/logout")
+      .header("Cookie", `session=${current}`)
+      .send();
+    equal((await press(click)).status, 403);
+    equal(await who(current), null);
+  });
+}
 
 test("closing the confirmation page leaves a signed-in session and its expiry untouched", async () => {
   const { id } = await User.login("before@example.com");
