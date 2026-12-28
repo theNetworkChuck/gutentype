@@ -683,8 +683,8 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 - **Address:** `/auth/logout`
 - **Reached by:** Signed in with a day typed, type the sign-out address by hand.
-- **A person can:** End signed out, with none of the account's days left in the browser.
-- **Proof:** After it the browser's database has no day of the account, on show or put away. A link to it on another site signs nobody out and takes no day. A session that only runs out leaves the day there, also when a link on another site or the person then opens the sign-out address, and it is back after signing in.
+- **A person can:** End signed out, with the account's days still in the browser, unseen, and find them again after signing in.
+- **Proof:** After it the browser's database still has every day of the account, put away, one that was never sent included, and signing in brings them back; the Sign out button then leaves none. A link to it on another site signs nobody out and takes no day. A session that only runs out leaves the day there, also when a link on another site or the person then opens the sign-out address, and it is back after signing in.
 - **Capture:** `account-sign-out-address-1440.png`, `account-sign-out-address-390.png`
 
 ### profile-before-days (new browser, signed in)

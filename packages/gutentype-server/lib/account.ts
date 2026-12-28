@@ -1,8 +1,8 @@
 import { type Context } from "@fastr/core";
-import { accountHeader, signedOutCookie } from "@gutentype/content";
+import { accountHeader } from "@gutentype/content";
 import { type User } from "@keybr/database";
 
-export { accountHeader, signedOutCookie };
+export { accountHeader };
 
 /**
  * Whether the request names the account whose session it carries. When it names another one, or none, the answer is

@@ -159,7 +159,7 @@ export class Controller {
   @http.GET({ name: "logout", path: "/auth/logout" })
   async logout(ctx: Context<RouterState & SessionState & AuthState>) {
     // Gutentype: a link on another site signs nobody out; the account page it leads to has the button.
-    if (gt.endsSession(ctx, ctx.state.user, this.canonicalUrl)) {
+    if (!gt.askedByAnotherSite(ctx, this.canonicalUrl)) {
       ctx.state.session.destroy();
     }
     ctx.response.redirect("/account");

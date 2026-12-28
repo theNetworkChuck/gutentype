@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import { Application } from "@fastr/core";
-import { SetCookie } from "@fastr/headers"; // Gutentype
-import { accountHeader, signedOutCookie } from "@gutentype/server"; // Gutentype
+import { accountHeader } from "@gutentype/server"; // Gutentype
 import { User } from "@keybr/database";
 import { PublicId } from "@keybr/publicid";
 import { ResultFaker } from "@keybr/result";
@@ -55,55 +54,6 @@ test("a link on another site does not sign out, the person's own ways do", async
   isTrue(await signedOutBy({ "Sec-Fetch-Site": "same-origin" }));
   isTrue(await signedOutBy({ "Sec-Fetch-Site": "none" }));
   isTrue(await signedOutBy({}));
-});
-
-// Gutentype
-test("the account page is told whose days go only after a session the person provably ended", async () => {
-  const user = await findUser("user1@keybr.com");
-  const request = startApp(context.get(Application, kMain));
-  const told = async (
-    headers: Record<string, string>,
-    { signedIn = true } = {},
-  ) => {
-    if (signedIn) await request.become(user.id!);
-    const get = request.GET("/auth/logout");
-    for (const [name, value] of Object.entries(headers)) {
-      get.header(name, value);
-    }
-    const cookies = SetCookie.getAll((await get.send()).headers);
-    return cookies.find(({ name }) => name === signedOutCookie) ?? null;
-  };
-  const own: Record<string, string>[] = [
-    { "Sec-Fetch-Site": "none" },
-    { "Sec-Fetch-Site": "same-origin" },
-    { Referer: new URL("/account", context.get("canonicalUrl")).href },
-  ];
-  for (const headers of own) {
-    like(await told(headers), {
-      value: user.toDetails().id,
-      path: "/account",
-      maxAge: 60,
-      sameSite: "Strict",
-      secure: false, // As these tests set it for the session's cookie.
-      httpOnly: false,
-    });
-    isNull(await request.who());
-    // The session had ended already.
-    isNull(await told(headers, { signedIn: false }));
-  }
-  const before = process.env.COOKIE_SECURE;
-  delete process.env.COOKIE_SECURE;
-  try {
-    isTrue((await told(own[0]))!.secure);
-  } finally {
-    process.env.COOKIE_SECURE = before;
-  }
-  isNull(await told({ "Sec-Fetch-Site": "cross-site" }));
-  isNull(await told({ "Sec-Fetch-Site": "same-site" }));
-  isNull(await told({ Referer: "https://elsewhere.example/page" }));
-  // No proof either way: signed out, as ever, and nothing said about days.
-  isNull(await told({}));
-  isNull(await request.who());
 });
 
 test("patch account", async () => {

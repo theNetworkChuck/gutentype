@@ -38,7 +38,7 @@ test("/privacy says what becomes of day records typed signed out, on signing out
       /No day record is sent before you have agreed/,
       /goal switched off is never sent/,
       /If that does not work, the page says so, and you choose/,
-      /does not let us delete the copy, the page says so and how to remove it yourself/,
+      /does not let us delete it, the page says so and how to remove it yourself/,
       /If the browser lets us keep a note of it, we try again when the site is next opened there/,
       /A page that is still open can go on showing it and adding to it, and so can a page the browser brings back/,
       /A page our server sends after that does not show it/,
@@ -46,10 +46,7 @@ test("/privacy says what becomes of day records typed signed out, on signing out
       /your copy is deleted, together with anything in it that had not been sent/,
       /that counts for 15 minutes/,
       /for an emailed link, a short code made from your email address, not the address itself; for Google, the word google/,
-      /open the sign-out address yourself, nothing is sent first/,
-      /only if you were still signed in and your browser tells us that you opened the address yourself/,
-      /a cookie named signed-out; it holds your account's id, and it is gone .* after one minute/,
-      /In every other case the copy stays in that browser, as it does when a session runs out/,
+      /If you open the sign-out address yourself, without the button, nothing is sent and nothing is deleted\. The copy stays in that browser, as it does when a session runs out\./,
     ],
     "Children": [
       /as long as nobody signs in in that browser, nothing about you is stored/,
@@ -61,6 +58,7 @@ test("/privacy says what becomes of day records typed signed out, on signing out
     for (const phrase of phrases) match(section(heading), phrase);
   }
   ok(!/nothing is stored on our server/.test(privacyText));
+  ok(!/cookie named signed-out/.test(privacyText));
 });
 
 test("the schema holds exactly the fields /privacy names", async () => {

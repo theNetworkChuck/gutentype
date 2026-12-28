@@ -42,10 +42,3 @@ export function mailLimitText(
  * answers 409, and does nothing, when the two are not the same person.
  */
 export const accountHeader = "X-Gutentype-Account";
-
-/**
- * The cookie the sign-out address sets when it has ended a session and the person provably opened it: the public id of
- * the account that was signed in. The account page reads it, once, to take that account's days out of the browser. No
- * link or form on another site can make a browser hold it.
- */
-export const signedOutCookie = "signed-out";

@@ -148,10 +148,29 @@ async function signedOutByAddress(visit: Visit) {
     "a link on another site signs nobody out and takes no day",
     `${holds}.then((held) => held === "true,0,1")`,
   );
+  // By hand, with a day the account never had: no page of the account's is open to send it.
+  await visit.goTo("/robots.txt");
+  await page.evaluate(typed([day(1, 25)]));
   await visit.goTo("/auth/logout");
   await visit.sees("You do not need an account to type");
+  await delay(1000);
+  await visit.goTo("/profile");
   await visit.check(
-    "the sign-out address leaves none of the account's days here",
+    "the sign-out address signs out and leaves both days here, unseen",
+    `${holds}.then((held) => held === "false,2,0")`,
+  );
+  await signIn(visit, await visit.newToken!());
+  await visit.goTo("/account");
+  await visit.check(
+    "signed in again, both are back",
+    `${holds}.then((held) => held === "true,0,2")`,
+  );
+  // The button is the sign-out that erases, once the account has what it can take. A day from before the launch is
+  // one it cannot, and not one the page asks about.
+  await visit.pressButton("Sign out");
+  await visit.sees("You do not need an account to type");
+  await visit.check(
+    "the Sign out button leaves none of the account's days here",
     `${holds}.then((held) => held === "false,0,0")`,
   );
   return async () => {
@@ -177,9 +196,9 @@ export const accountFlows: readonly Flow[] = [
     id: "account-sign-out-address",
     address: "/auth/logout",
     reach: "Signed in with a day typed, type the sign-out address by hand.",
-    can: "End signed out, with none of the account's days left in the browser.",
+    can: "End signed out, with the account's days still in the browser, unseen, and find them again after signing in.",
     proof:
-      "After it the browser's database has no day of the account, on show or put away. A link to it on another site signs nobody out and takes no day. A session that only runs out leaves the day there, also when a link on another site or the person then opens the sign-out address, and it is back after signing in.",
+      "After it the browser's database still has every day of the account, put away, one that was never sent included, and signing in brings them back; the Sign out button then leaves none. A link to it on another site signs nobody out and takes no day. A session that only runs out leaves the day there, also when a link on another site or the person then opens the sign-out address, and it is back after signing in.",
     fresh: true,
     signsIn: true,
     run: signedOutByAddress,
