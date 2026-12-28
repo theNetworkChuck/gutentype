@@ -261,7 +261,7 @@ test("the counts of a person's sign-in emails go with the account, whatever thei
   const counts = async () =>
     (await Model.knex()("gutentype_counter").where("name", "like", "hash:%"))
       .length;
-  equal(await counts(), 4);
+  equal(await counts(), 6);
   await purgeUser(dataDir, user);
-  equal(await counts(), 2);
+  equal(await counts(), 4);
 });

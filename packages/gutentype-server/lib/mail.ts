@@ -6,20 +6,22 @@ import { type Knex } from "knex";
 import { Model } from "objection";
 import { dayOf, hashedCount, hashedCountName, takeOne } from "./counter.ts";
 import { counterTable } from "./schema.ts";
-import { hashSalt, networkOf, normalizeEmail, saltedHash } from "./signin.ts";
+import {
+  checkSignInRate,
+  hashSalt,
+  networkOf,
+  normalizeEmail,
+  saltedHash,
+  TooManyRequestsError,
+} from "./signin.ts";
 
 /*
  * When the sign-in email can be sent, and what is said when it cannot (GitHub #3). The email is the only mail this
  * server ever sends (ISC-114, one-mail-check.sh); its one call site is `createToken` in Keybr's auth/controller.ts.
  */
 
-/** All four: without a from-address or a from-name, Keybr's mailer would send as keybr.com. */
-const mailSettings = [
-  "MAIL_DOMAIN",
-  "MAIL_KEY",
-  "MAIL_FROM_ADDRESS",
-  "MAIL_FROM_NAME",
-] as const;
+/** Cloudflare needs an account, a sending key and a sender address. The display name is optional. */
+const mailSettings = ["MAIL_ACCOUNT", "MAIL_KEY", "MAIL_FROM_ADDRESS"] as const;
 
 /** Whether this server is set up to send mail (ISC-124). Without it the email door is not drawn. */
 export function canSendMail(): boolean {
@@ -67,10 +69,7 @@ export function mailLimitReached(limit: MailLimit): ApplicationError {
   });
 }
 
-/**
- * Sign-in emails the whole site sends in one UTC day (ISC-132). Mailgun's free plan takes 100 a day; ten are left for
- * the operator's own tests.
- */
+/** Maximum sign-in emails the whole site sends in one UTC day (ISC-132). */
 export const mailPerDay = 90;
 
 /** The cap's row in the counter table. `isCountedName` does not know it, so no browser can add to it. */
@@ -96,11 +95,11 @@ export const newAddressMailPerDay = 60;
 /** Its row in the counter table, a number and nothing else, like `mailCounter`. */
 export const newAddressMailCounter = "sign-in-email-new";
 
-/** One network's share of those: a big family can sign up on one evening, one stranger alone cannot use the 60 up. */
+/** One network's share of requests, whether or not their addresses have accounts. */
 export const networkMailPerDay = 10;
 
-/** What an address with an account gets a day, beside its 3 an hour. It draws on no network's share. */
-export const memberMailPerDay = 5;
+/** The same daily limit for every address, besides its 3 an hour (ISC-139). */
+export const addressMailPerDay = 5;
 
 /** Takes one of a day's emails counted under this, which is kept only as a hash that is different every day. */
 async function takeHashed(
@@ -117,9 +116,9 @@ async function takeHashed(
 const countName = async (dataDir: DataDir, day: string, what: string) =>
   hashedCountName(saltedHash(await hashSalt(dataDir), `mail:${day}:${what}`));
 
-const toMember = (email: string) => `to:${normalizeEmail(email)}`;
+const toAddress = (email: string) => `to:${normalizeEmail(email)}`;
 
-/** Deletes the counts of the emails sent to this address, when its account is deleted. */
+/** Deletes the counts of requests for this address when its account is deleted. */
 export async function forgetMemberMail(
   dataDir: DataDir,
   email: string,
@@ -129,7 +128,7 @@ export async function forgetMemberMail(
     .where("name", "like", `${hashedCount}%`)
     .distinct("day");
   for (const { day } of rows) {
-    const name = await countName(dataDir, day, toMember(email));
+    const name = await countName(dataDir, day, toAddress(email));
     await knex(counterTable).where({ name, day }).delete();
   }
 }
@@ -142,32 +141,59 @@ export async function takeNetworkMail(
   return await takeHashed(dataDir, networkOf(ip), networkMailPerDay, now, knex);
 }
 
+/** Hourly refusals still use a network request, but never an address's or the site's daily sends. */
+export async function takeSignInMail(
+  dataDir: DataDir,
+  email: string,
+  ip: string,
+) {
+  const now = Date.now();
+  try {
+    await checkSignInRate(dataDir, email, ip, { now });
+  } catch (error) {
+    if (error instanceof TooManyRequestsError) {
+      await takeNetworkMail(dataDir, ip, { now });
+    }
+    throw error;
+  }
+  return await takeMail(dataDir, email, ip, { now });
+}
+
 /**
- * Takes one of today's emails for this address, or answers whose are used up. The smallest limit is asked first, so
- * someone past their own takes nothing from anyone else.
+ * Count every request against its network before testing the address or looking up an account.
+ * Otherwise a later network refusal can reveal which requests were for existing accounts.
+ * Only null permits a send. "suppressed" gets the ordinary success response without creating a link.
  */
 export async function takeMail(
   dataDir: DataDir,
   email: string,
   ip: string,
   { now = Date.now(), knex = Model.knex() }: { now?: number; knex?: Knex } = {},
-): Promise<MailLimit | null> {
+): Promise<MailLimit | "suppressed" | null> {
+  if (!(await takeNetworkMail(dataDir, ip, { now, knex }))) {
+    return "network";
+  }
   const address = normalizeEmail(email);
-  if ((await User.findByEmail(address)) != null) {
-    const own = toMember(address);
-    if (!(await takeHashed(dataDir, own, memberMailPerDay, now, knex))) {
-      return "address";
-    }
-  } else {
-    if (!(await takeNetworkMail(dataDir, ip, { now, knex }))) {
-      return "network";
-    }
-    const day = dayOf(now);
-    if (
-      !(await takeOne(newAddressMailCounter, day, newAddressMailPerDay, knex))
-    ) {
-      return "site";
-    }
+  const own = toAddress(address);
+  if (!(await takeHashed(dataDir, own, addressMailPerDay, now, knex))) {
+    return "address";
+  }
+  const day = dayOf(now);
+  // The public cap wins even when the private share is also spent. The atomic update below still guards races.
+  const full = await knex(counterTable)
+    .where({ name: mailCounter, day })
+    .where("count", ">=", mailPerDay)
+    .first("count");
+  if (full != null) return "site";
+
+  const account = await User.query(knex)
+    .findOne({ email: address })
+    .select("id");
+  if (
+    account == null &&
+    !(await takeOne(newAddressMailCounter, day, newAddressMailPerDay, knex))
+  ) {
+    return "suppressed";
   }
   return (await takeDailyMail({ now, knex })) ? null : "site";
 }
