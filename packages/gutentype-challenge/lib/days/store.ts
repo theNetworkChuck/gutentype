@@ -10,6 +10,7 @@ import {
 import { defaultGoal, isGoal } from "../daily/daily-goal.ts";
 import { localDate } from "../daily/dates.ts";
 import {
+  firstDailyDate,
   isDayRecord,
   maxDayRecords,
   mergeDayRecords,
@@ -345,8 +346,10 @@ export class DaysStore {
     await this.#read();
     if (this.#view.moved) return "moved";
     const { on, off } = await this.#local.apart();
-    // Also what the account will never take: a day before the first one, or one whose goal was never known.
-    const unsent = on.filter((day) => this.#adds(day));
+    // Also a day whose goal was never known, which the account does not take. Not one dated before the launch.
+    const unsent = on.filter(
+      (day) => day.date >= firstDailyDate && this.#adds(day),
+    );
     if (this.#who() == null) return null;
     const today = localDate();
     // Time typed with the goal switched off is never sent, so no answer of the server's is needed to know that.

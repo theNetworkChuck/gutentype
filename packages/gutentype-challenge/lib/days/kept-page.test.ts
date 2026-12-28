@@ -297,7 +297,6 @@ test("minutes typed before the goal was switched off are sent at Sign out, and t
 for (const [what, date, goal] of [
   ["typed with the goal switched off", "2027-02-27", 0],
   ["typed before the goal was known", "2027-02-27", null],
-  ["dated before the first day the account takes", "2026-12-01", 30],
 ] as const) {
   test(`Sign out asks about minutes of an earlier day ${what}`, async () => {
     const remote = new Server();
