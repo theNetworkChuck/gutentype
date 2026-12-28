@@ -40,7 +40,7 @@ async function open(token: string, session: string | null = null) {
   const html = await response.body.text();
   const action = /<button[^>]+formaction="([^"]+)"/i.exec(html)?.[1];
   return {
-    session: sessionOf(response)!,
+    session: (sessionOf(response) ?? session)!,
     action: action?.replaceAll("&amp;", "&") ?? `/login/${token}`,
   };
 }
@@ -92,22 +92,84 @@ test("a second press after the first is done signs in too", async () => {
   equal(await who(page.session), "reader@example.com");
 });
 
+test("closing the confirmation page leaves a signed-in session and its expiry untouched", async () => {
+  const { id } = await User.login("before@example.com");
+  const previous = sessionOf(
+    await app().POST("/__tests_only_become__").send({ id }),
+  )!;
+  const store = context.get<SessionOptions>("sessionOptions").store as Store;
+  // Make the session old enough that the usual rolling store would really write it back.
+  const saved = (await store.load(previous))!;
+  const before = { ...saved, expires: saved.expires! - 3600 };
+  await store.store(previous, before);
+  const files = await sessionFiles();
+  const token = await createLoginToken("reader@example.com");
+  for (const link of [token, "invalid"]) {
+    const response = await app()
+      .GET(`/login/${link}`)
+      .header("Cookie", `session=${previous}`)
+      .send();
+    equal(response.status, 200);
+    ok(response.headers.get("Set-Cookie") == null);
+    deepEqual(await store.load(previous), before);
+    deepEqual(await sessionFiles(), files);
+  }
+  ok(await liveLink(token));
+  equal(await who(previous), "before@example.com");
+  ok(
+    (await store.load(previous))!.expires! > before.expires,
+    "ordinary visits still renew the session",
+  );
+});
+
+test("a sixth open while signed in reserves a fresh session for that page alone", async () => {
+  const token = await createLoginToken("reader@example.com");
+  for (let i = 0; i < 5; i++) await open(token);
+  const { id } = await User.login("before@example.com");
+  const previous = sessionOf(
+    await app().POST("/__tests_only_become__").send({ id }),
+  )!;
+  const page = await open(token, previous);
+  const other = await open(token, previous);
+  equal(page.session, previous);
+  equal(other.session, previous);
+  ok(page.action !== other.action);
+  ok(!page.action.includes(previous));
+  const [first, second] = await Promise.all([press(page), press(page)]);
+  signedIn(first);
+  signedIn(second);
+  const current = sessionOf(second);
+  ok(current && current !== previous);
+  equal(sessionOf(first), current);
+  equal(await who(current), "reader@example.com");
+  equal(await who(previous), null);
+  equal((await press(other)).status, 403);
+});
+
 test("someone already signed in ends as the link's owner after a double press", async () => {
   const token = await createLoginToken("reader@example.com");
   const before = app();
   const { id } = await findUser("user1@keybr.com");
   const old = await before.POST("/__tests_only_become__").send({ id });
   const page = await open(token, sessionOf(old));
-  notEqual(
-    page.session,
-    sessionOf(old),
-    "the page starts a session of its own",
-  );
+  equal(page.session, sessionOf(old));
   equal(await who(page.session), "user1@keybr.com");
-  for (const answer of await Promise.all([press(page), press(page)])) {
+  const answers = await Promise.all([press(page), press(page)]);
+  const current = sessionOf(answers[1]);
+  ok(current);
+  notEqual(current, page.session);
+  for (const answer of answers) {
     signedIn(answer);
+    equal(sessionOf(answer), current);
   }
-  equal(await who(page.session), "reader@example.com");
+  equal(await who(current), "reader@example.com");
+  equal(await who(page.session), null);
+  // The first response may already have delivered its cookie, or neither request received it yet.
+  signedIn(await press({ ...page, session: current }));
+  signedIn(await press(page));
+  await app().GET("/auth/logout").header("Cookie", `session=${current}`).send();
+  equal((await press(page)).status, 403);
+  equal(await who(current), null);
 });
 
 test("the used link still fails in every other browser, its page opened before or after", async () => {
@@ -176,12 +238,15 @@ test("a session id planted before the link was opened is never the signed-in one
       await createLoginToken("reader@example.com"),
       planted,
     );
-    notEqual(page.session, planted);
-    for (const answer of await Promise.all([press(page), press(page)])) {
+    const answers = await Promise.all([press(page), press(page)]);
+    const current = sessionOf(answers[1]);
+    ok(current);
+    notEqual(current, planted);
+    for (const answer of answers) {
       signedIn(answer);
-      equal(sessionOf(answer), page.session);
+      equal(sessionOf(answer), current);
     }
-    equal(await who(page.session), "reader@example.com");
+    equal(await who(current), "reader@example.com");
     equal(await who(planted), null);
   }
 });
