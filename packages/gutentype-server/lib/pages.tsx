@@ -16,6 +16,7 @@ import {
   type BookInfo,
   challengeLine,
   donateCopy,
+  GutentypePaths,
   helpCopy,
   learnLine,
   loadBook,
@@ -370,7 +371,7 @@ const readBook: Page = {
         <>
           <h1>{book.name}</h1>
           <nav className="gt-crumbs" aria-label="Breadcrumb">
-            <a href="/read">
+            <a href={localeBase(ctx) + GutentypePaths.read}>
               <span className="gt-sym" data-sym="left" aria-hidden="true" />
               All books
             </a>
@@ -394,7 +395,7 @@ const readBook: Page = {
                     <a
                       className="gt-chap"
                       data-state="wait"
-                      href={readChapterPath(book.id, chapter)}
+                      href={localeBase(ctx) + readChapterPath(book.id, chapter)}
                     >
                       <span className="gt-chap__top">
                         <b>{chapter}</b>
@@ -420,7 +421,7 @@ const readBook: Page = {
                   <a
                     className="gt-chap"
                     data-state={mark}
-                    href={readChapterPath(book.id, chapter)}
+                    href={localeBase(ctx) + readChapterPath(book.id, chapter)}
                   >
                     <span className="gt-chap__top">
                       <b>{chapter}</b>
@@ -466,12 +467,12 @@ const readChapter: Page = {
           </h1>
           <div className="gt-chapter gt-stack">
             <nav className="gt-crumbs" aria-label="Breadcrumb">
-              <a href="/read">
+              <a href={localeBase(ctx) + GutentypePaths.read}>
                 <span className="gt-sym" data-sym="left" aria-hidden="true" />
                 All books
               </a>
               <span>/</span>
-              <a href={readBookPath(info.id)}>{info.name}</a>
+              <a href={localeBase(ctx) + readBookPath(info.id)}>{info.name}</a>
             </nav>
             <div data-gt="verses">
               {verses.map((verse, i) =>

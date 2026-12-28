@@ -197,7 +197,33 @@ test("the server's links to a verse and to a book stay in the page's language", 
         path,
       );
     }
+    for (const user of [undefined, "user2@keybr.com"]) {
+      const links = async (path: string, selector: string) => {
+        const { $ } = await page(`${base}${path}`, user);
+        return $(selector)
+          .map((_, a) => $(a).attr("href"))
+          .get();
+      };
+      deepEqual(await links("/read/ruth", ".gt-crumbs a, .gt-chap"), [
+        `${base}/read`,
+        ...[1, 2, 3, 4].map((chapter) => `${base}/read/ruth/${chapter}`),
+      ]);
+      deepEqual(await links("/read/ruth/2", ".gt-crumbs a"), [
+        `${base}/read`,
+        `${base}/read/ruth`,
+      ]);
+    }
   }
+  // Signed out too, where the pages wait.
+  const { $ } = await page("/de/read");
+  equal($("[data-gt=keep] a").attr("href"), "/de/read");
+  equal($("[data-gt=books] a").first().attr("href"), "/de/read/genesis");
+  const front = await page("/de");
+  equal(front.$(".gt-front .gt-go").attr("href"), "/de/read");
+  equal(
+    front.$("[data-gt=bible-shelf] a").first().attr("href"),
+    "/de/read/genesis",
+  );
 });
 
 test("Learn has an address of its own, and says what it is", async () => {
