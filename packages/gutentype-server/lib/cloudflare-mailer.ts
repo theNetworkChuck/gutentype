@@ -2,6 +2,7 @@ import { injectable } from "@fastr/invert";
 import { mailNotSent } from "@gutentype/server/lib/mail.ts";
 import { normalizeEmail } from "@gutentype/server/lib/signin.ts";
 import { Env } from "@keybr/config";
+import { Logger } from "@keybr/logger";
 
 // The server depends on this package. The binding test checks this shape against its mail interface.
 type Message = {
@@ -37,6 +38,8 @@ export class CloudflareMailer {
       throw mailNotSent();
     }
 
+    let status: number | undefined;
+    let code: number | undefined;
     try {
       const response = await fetch(
         `https://api.cloudflare.com/client/v4/accounts/${account}/email/sending/send`,
@@ -57,8 +60,9 @@ export class CloudflareMailer {
           }),
         },
       );
+      status = response.status;
+      const reply = await response.json();
       if (response.ok) {
-        const reply = await response.json();
         const result = reply.result ?? reply;
         const recipient = normalizeEmail(to);
         // HTTP 200 accepts the request, but a particular address can still be dropped.
@@ -72,11 +76,24 @@ export class CloudflareMailer {
         ) {
           return;
         }
-      } else {
-        await response.body?.cancel();
+      }
+      const errors: unknown = reply?.errors;
+      if (Array.isArray(errors)) {
+        code = errors.find((error) => Number.isSafeInteger(error?.code))?.code;
       }
     } catch {
       // A transport or parsing error can quote the request. Never log it or attach it as a cause.
+    }
+    if (Number.isInteger(status)) {
+      if (code === undefined) {
+        Logger.warn("Cloudflare email send failed (HTTP %d)", status);
+      } else {
+        Logger.warn(
+          "Cloudflare email send failed (HTTP %d, code %d)",
+          status,
+          code,
+        );
+      }
     }
     throw mailNotSent();
   }
