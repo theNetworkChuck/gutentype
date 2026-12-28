@@ -59,8 +59,15 @@ test("the bar folds into the Menu wherever its links do not fit", ({
 }) => {
   let resize: ResizeObserverCallback = () => {};
   const resized = () => {
-    resize([], {} as any);
+    act(() => {
+      resize([], {} as any);
+    });
   };
+  // As in chrome.less: only a folded bar shows the Menu button.
+  const style = document.createElement("style");
+  style.textContent =
+    ".gt-menu-btn { display: none } .gt-mast[data-fold] .gt-menu-btn { display: inline-flex }";
+  document.head.append(style);
   mock.property(
     globalThis,
     "ResizeObserver",
@@ -115,10 +122,26 @@ test("the bar folds into the Menu wherever its links do not fit", ({
     isNotNull(menu.queryByRole("link", { name }), name);
   }
 
+  // Still folded at another width: the menu stays open.
+  room = 700;
+  resized();
+  isNotNull(document.getElementById("gt-drawer"));
+
+  // Wide enough for the links, the menu closes, and narrow again it is still closed.
   links = 500;
   resized();
   isFalse(bar().hasAttribute("data-fold"));
+  isNull(document.getElementById("gt-drawer"));
+  links = 750;
+  resized();
+  isTrue(bar().hasAttribute("data-fold"));
+  isNull(document.getElementById("gt-drawer"));
+  equal(
+    document.querySelector(".gt-menu-btn")!.getAttribute("aria-expanded"),
+    "false",
+  );
   r.unmount();
+  style.remove();
 });
 
 test("going back and forward never opens the Menu", () => {

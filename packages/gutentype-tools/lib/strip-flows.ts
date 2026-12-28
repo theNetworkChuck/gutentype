@@ -10,7 +10,7 @@ import { seedExpression } from "./seed.ts";
 
 /*
  * The strip of all 66 books on every page that has it, in a real browser: that the three marks differ by shape, that it
- * fits down to 320 pixels, and that a shared card carries it.
+ * fits down to 280 pixels, and that a shared card carries it.
  */
 
 const rows = fortyDaysRows();
@@ -73,15 +73,28 @@ async function keepPicture(
   );
 }
 
-/** The narrowest phone: nothing is wider than the page. */
-async function fitsAt320(visit: Visit): Promise<void> {
+/** Phones: all 66 books are inside the strip and on the screen, and nothing is wider than the page. */
+async function fitsPhones(visit: Visit): Promise<void> {
   const { page, width } = visit;
-  await page.resize({ width: 320, height: 800 });
-  await stripIsThere(visit);
-  await visit.check(
-    "the page fits at 320",
-    `document.documentElement.scrollWidth <= 320`,
-  );
+  for (const phone of [390, 375, 360, 320, 280]) {
+    await page.resize({ width: phone, height: 800 });
+    await visit.check(
+      `all 66 books are in sight at ${phone}`,
+      `(() => {
+        const strip = document.querySelector('[data-gt="bible-strip"]').getBoundingClientRect();
+        const boxes = ${drawn}.map((e) => e.getBoundingClientRect());
+        return strip.left >= 0 && strip.right <= ${phone} && boxes.length === 66 &&
+          boxes.every((b) => b.width >= 1.5 && b.left >= strip.left - 0.5 && b.right <= strip.right + 0.5);
+      })()`,
+    );
+    if (phone >= 320) {
+      await stripIsThere(visit);
+      await visit.check(
+        `the page fits at ${phone}`,
+        `document.documentElement.scrollWidth <= ${phone}`,
+      );
+    }
+  }
   await page.resize({ width, height: 900 });
 }
 
@@ -92,7 +105,7 @@ export const stripFlows: readonly Flow[] = [
     reach: "Open Read forty days in.",
     can: "See all 66 books in one line under the counter: which are finished, which are started and how far, and which are still to come.",
     proof:
-      "The strip says 5 of 66 books finished, 4 in progress; the three marks are filled, hatched and empty; at 1440 the books and chapters stand on the number's line and end where the strip does; it fits at 320.",
+      "The strip says 5 of 66 books finished, 4 in progress; the three marks are filled, hatched and empty; at 1440 the books and chapters stand on the number's line and end where the strip does; all 66 books are in sight on screens 390 to 280 pixels wide.",
     fresh: true,
     run: async (visit, out) => {
       await fortyDaysIn(visit);
@@ -107,7 +120,7 @@ export const stripFlows: readonly Flow[] = [
             : parts.top >= n.bottom;
         })()`,
       );
-      await fitsAt320(visit);
+      await fitsPhones(visit);
       await capture(visit, out, "strip-read", "/read");
     },
   },
@@ -117,7 +130,7 @@ export const stripFlows: readonly Flow[] = [
     reach: "Open Profile forty days in.",
     can: "Read the verses typed first, in the band, and the same strip over each testament's own number.",
     proof:
-      "The band starts with 1,872 of 31,086 verses typed; under The whole Bible stand the strip and the two testaments with 674 and 1,198 printed large; it fits at 320.",
+      "The band starts with 1,872 of 31,086 verses typed; under The whole Bible stand the strip and the two testaments with 674 and 1,198 printed large; all 66 books are in sight on screens 390 to 280 pixels wide.",
     fresh: true,
     run: async (visit, out) => {
       await fortyDaysIn(visit);
@@ -131,7 +144,7 @@ export const stripFlows: readonly Flow[] = [
         "each testament's number is large",
         `[...document.querySelectorAll(".gt-bybook__n b")].map((e) => e.textContent + getComputedStyle(e).fontSize).join() === "67434px,1,19834px"`,
       );
-      await fitsAt320(visit);
+      await fitsPhones(visit);
       await capture(visit, out, "strip-profile", "/profile");
     },
   },
@@ -154,14 +167,14 @@ export const stripFlows: readonly Flow[] = [
         "the link carries the strip",
         `document.querySelector('[data-gt="share-card"] input').value.endsWith("${shared.slice(shared.indexOf("&typed"))}")`,
       );
-      await fitsAt320(visit);
+      await fitsPhones(visit);
       await capture(visit, out, "strip-card", "/read/james");
 
       await visit.goTo(`/share${shared}`);
       await stripIsThere(visit);
       await visit.sees(line);
       await visit.check("James is marked on the shared page", marked);
-      await fitsAt320(visit);
+      await fitsPhones(visit);
       await capture(visit, out, "strip-share", `/share${shared}`);
       for (const [name, query] of [
         ["strip", shared],

@@ -46,10 +46,13 @@ export const stripLabel = (books: readonly StripBook[]): string =>
     marked(books, "work"),
   );
 
-const ninths = ({ mark, typed, total }: BookCount): number =>
-  mark === "done"
+const ninths = ({
+  typed,
+  total,
+}: Pick<BookCount, "typed" | "total">): number =>
+  typed === total
     ? 9
-    : mark === "new"
+    : typed === 0
       ? 0
       : Math.min(8, Math.max(1, Math.round((typed / total) * 9)));
 
@@ -69,6 +72,20 @@ export function readStrip(
     code[books.findIndex(({ id }) => id === finished)] === "9"
     ? code
     : null;
+}
+
+/** Whether so many verses typed in all can be what the strip shows book by book. */
+export function stripAgrees(code: string, typed: number, pack: Pack): boolean {
+  let [least, most] = [0, 0];
+  for (const [i, { total }] of countBible([], pack).books.entries()) {
+    const fits = Array.from({ length: total + 1 }, (_, typed) => typed).filter(
+      (typed) => ninths({ typed, total }) === Number(code[i]),
+    );
+    if (fits.length === 0) return false;
+    least += fits[0];
+    most += fits.at(-1)!;
+  }
+  return least <= typed && typed <= most;
 }
 
 export const stripFrom = (code: string, pack: Pack): readonly StripBook[] =>

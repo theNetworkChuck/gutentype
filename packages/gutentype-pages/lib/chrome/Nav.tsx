@@ -4,6 +4,7 @@ import { type PageInfo, Pages, usePageData } from "@keybr/pages-shared";
 import {
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -35,10 +36,10 @@ export function GutentypeNav({
   const mastRef = useRef<HTMLElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const pack = useActivePack();
-  useFold(mastRef);
-  const close = () => {
+  const close = useCallback(() => {
     setOpen(false);
-  };
+  }, []);
+  useFold(mastRef, close);
   useEffect(() => {
     if (!open) {
       return;
@@ -131,18 +132,26 @@ export function GutentypeNav({
 
 /**
  * Folds the bar into the Menu wherever its links do not fit. How long they are depends on the language, on the fonts and
- * on the account's name, so no window's width says it for all.
+ * on the account's name, so no window's width says it for all. `onOpenBar` is called when the bar shows its links.
  */
-function useFold(mastRef: RefObject<HTMLElement | null>): void {
+function useFold(
+  mastRef: RefObject<HTMLElement | null>,
+  onOpenBar: () => void,
+): void {
   const { locale } = useIntl();
   const { publicUser } = usePageData();
   const pack = useActivePack();
   useLayoutEffect(() => {
     const mast = mastRef.current!;
     const nav = mast.querySelector(".gt-nav")!;
+    const button = mast.querySelector(".gt-menu-btn")!;
     const fold = () => {
       mast.removeAttribute("data-fold"); // Only an open bar can be measured.
       mast.toggleAttribute("data-fold", nav.scrollWidth > nav.clientWidth);
+      // The styles fold it on a narrow screen too, without the attribute. Only a folded bar shows the button.
+      if (getComputedStyle(button).display === "none") {
+        onOpenBar();
+      }
     };
     fold();
     const observer = new ResizeObserver(fold);
@@ -152,7 +161,7 @@ function useFold(mastRef: RefObject<HTMLElement | null>): void {
       observer.disconnect();
       document.fonts?.removeEventListener("loadingdone", fold);
     };
-  }, [mastRef, locale, publicUser.name, pack]);
+  }, [mastRef, onOpenBar, locale, publicUser.name, pack]);
 }
 
 function PageLinks({ onClick }: { readonly onClick?: () => void }): ReactNode {

@@ -148,7 +148,7 @@ function BirthYearStep({
 type Send =
   | { readonly type: "normal" }
   | { readonly type: "sending" }
-  | { readonly type: "sent" }
+  | { readonly type: "sent"; readonly to: string }
   | { readonly type: "error"; readonly message: string };
 
 function Doors({
@@ -208,8 +208,8 @@ function Doors({
           {send.type === "sent" ? (
             <>
               <p className={styles.copy}>
-                We sent a sign-in link to <strong>{email.trim()}</strong>. It
-                works once and expires in 15 minutes.
+                We sent a sign-in link to <strong>{send.to}</strong>. It works
+                once and expires in 15 minutes.
               </p>
               <div className={styles.actions}>
                 <button
@@ -230,10 +230,11 @@ function Doors({
                 event.preventDefault();
                 if (!canSend || send.type === "sending") return;
                 setSend({ type: "sending" });
+                const to = email.trim();
                 service
                   .registerEmail(signInBody(email, birthYear, thisYear))
                   .then(() => {
-                    setSend({ type: "sent" });
+                    setSend({ type: "sent", to });
                   })
                   .catch((error: unknown) => {
                     setSend({ type: "error", message: signInErrorText(error) });

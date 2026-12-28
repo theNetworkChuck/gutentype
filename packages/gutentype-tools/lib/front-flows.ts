@@ -101,20 +101,61 @@ const places = `Object.fromEntries(
     ["button", ".gt-go"],
     ...[...document.querySelectorAll("[data-gt-book]")].map(({ dataset: { gtBook } }) =>
       [gtBook, '[data-gt-book="' + gtBook + '"]']),
-  ].map(([name, selector]) => {
-    const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+  ].flatMap(([name, selector]) => {
+    const part = document.querySelector(selector);
+    if (part == null) return [];
+    const { x, y, width, height } = part.getBoundingClientRect();
     // The number and the counts are text: how wide they are is what they say.
     const box = name === "number" || name === "counts" ? [x, y, height] : [x, y, width, height];
-    return [name, box.map(Math.round).join(" ")];
+    return [[name, box.map(Math.round).join(" ")]];
   })
 )`;
+
+type Places = Readonly<Record<string, string>>;
+
+const appIsHere = `document.querySelector('[data-gt="home"]') != null`;
+
+/** Keeps every place the parts stand in, frame by frame, from the server's page on. */
+const watchPlaces = `(() => {
+  const seen = (window.gtPlaces = []);
+  const look = () => {
+    if (document.readyState !== "loading") {
+      const now = { app: ${appIsHere}, places: ${places} };
+      if (JSON.stringify(seen.at(-1)) !== JSON.stringify(now)) seen.push(now);
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+})()`;
+
+/** What stood somewhere else than before in any of the frames, was gone, or was not there before. */
+export function whatMoved(
+  before: Places,
+  frames: readonly Places[],
+): readonly string[] {
+  const moved = new Map<string, string>();
+  for (const frame of frames) {
+    for (const name of new Set([
+      ...Object.keys(before),
+      ...Object.keys(frame),
+    ])) {
+      if (frame[name] !== before[name] && !moved.has(name)) {
+        moved.set(
+          name,
+          `${name} from ${before[name] ?? "nowhere"} to ${frame[name] ?? "nowhere"}`,
+        );
+      }
+    }
+  }
+  return [...moved.values()];
+}
 
 /** Opens the front page as the server sends it, with the app's scripts not here yet. */
 async function serverFront(
   visit: Visit,
   out: string,
   name: string,
-): Promise<Record<string, string>> {
+): Promise<Places> {
   const { page, width } = visit;
   await page.call("Network.enable");
   await page.call("Network.setBlockedURLs", { urls: ["*.js"] });
@@ -134,21 +175,41 @@ async function serverFront(
   return await page.evaluate(places);
 }
 
-/** Opens the front page as the app draws it, and fails if a part stands anywhere else than on the server's page. */
-async function appTakesOver(
-  visit: Visit,
-  before: Record<string, string>,
-): Promise<void> {
-  await visit.goTo("/");
-  await visit.check("the verses are counted", `${continueLink} != null`);
-  const after = await visit.page.evaluate<Record<string, string>>(places);
-  const moved = Object.keys(after).filter(
-    (name) => after[name] !== before[name],
+/** Opens the front page and fails if, while the app starts in it, a part ever stands anywhere else than before. */
+async function appTakesOver(visit: Visit, before: Places): Promise<void> {
+  const { page } = visit;
+  const { identifier } = await page.call(
+    "Page.addScriptToEvaluateOnNewDocument",
+    { source: watchPlaces },
+  );
+  const latency = (ms: number) =>
+    page.call("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: ms,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+  await latency(300); // The server's page is on the screen for a while before the app is.
+  try {
+    await visit.goTo("/");
+    await visit.check("the verses are counted", `${continueLink} != null`);
+    await delay(500);
+  } finally {
+    await latency(0);
+    await page.call("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  }
+  const seen =
+    await page.evaluate<{ app: boolean; places: Places }[]>("window.gtPlaces");
+  if (seen[0]?.app !== false || seen.at(-1)?.app !== true) {
+    throw new Error("Not so: the app was seen taking over the server's page");
+  }
+  const moved = whatMoved(
+    before,
+    seen.map(({ places }) => places),
   );
   if (moved.length > 0) {
-    const [name] = moved;
     throw new Error(
-      `Not so: nothing moves when the app takes over (${moved.join(", ")}; ${name} from ${before[name]} to ${after[name]})`,
+      `Not so: nothing moves when the app takes over (${moved.length}: ${moved.slice(0, 3).join("; ")})`,
     );
   }
 }
