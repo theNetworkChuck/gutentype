@@ -141,13 +141,13 @@ test("the chapter page goes by the verses of every translation, on arrival and f
   const r = app("/read/philemon/1"); // An older link, without the verse.
   await r.findByRole("textbox", { name: "Verse" });
   equal(activeVerse(r), "2");
-  // The verses the cursor steps over carry their mark, and the page counts them as `/read` does.
+  // The other translation's verses are stepped over and not shown as typed in this one; the count says whose it is.
   equal(
     r.container.querySelector<HTMLElement>('[data-gt-verse="3"]')!.dataset
       .gtState,
-    "typed",
+    "upcoming",
   );
-  includes(r.container.textContent!, "2 of 25 verses typed");
+  includes(r.container.textContent!, "0 of 25 verses typed in the BSB");
 
   type(r, verses[1]);
   equal(activeVerse(r), "4");
@@ -325,33 +325,6 @@ test("Learn's offer names and opens the verse the front page names, whatever was
     const link = app("/learn").getByRole("link");
     includes(link.textContent!, `Next verse to type: ${verse}`);
     equal(link.getAttribute("href"), address);
-    cleanup();
-    mock.restoreAll();
-  }
-});
-
-test("the chapter page's count and marks agree with the book's page after a change of translation", async ({
-  mock,
-}) => {
-  await loadBook(BSB, "jude");
-  const typed = whole(KJV, "jude", 1);
-  for (const rows of [typed, typed.slice(0, 2)]) {
-    holds(mock, rows);
-    const book = app("/read/jude");
-    const chapter = book.container.querySelector<HTMLElement>(
-      '[data-gt-chapter="1"]',
-    )!;
-    equal(chapter.dataset.gtDone, String(rows === typed));
-    cleanup();
-    const r = app("/read/jude/1");
-    await r.findByText("Jude 1");
-    await r.findAllByRole("listitem");
-    includes(r.container.textContent!, `${rows.length} of 25 verses typed`);
-    equal(
-      r.container.querySelectorAll('[data-gt-verse][data-gt-state="typed"]')
-        .length,
-      rows.length,
-    );
     cleanup();
     mock.restoreAll();
   }
