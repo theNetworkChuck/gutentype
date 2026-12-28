@@ -148,8 +148,8 @@ const steps: Readonly<Record<string, number>> = {
 };
 
 /**
- * A grid of days with one Tab stop, today at first; the arrow keys, Home and End go from there. The day under the
- * focus or the pointer is written out below the grid, which is where a phone shows its minutes.
+ * A grid of days with one Tab stop, today at first; the arrow keys, Home and End go from there. The day the focus or
+ * the pointer came to last is written out below the grid, which is where a phone shows its minutes.
  */
 function Calendar({
   known: { days, state },
@@ -159,11 +159,18 @@ function Calendar({
   readonly goal: number;
 }): ReactNode {
   const grid = useRef<HTMLDivElement>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const [shown, setShown] = useState<string | null>(null);
   const weeks = calendar(days, goal);
   const all = weeks.flat().filter(({ state }) => state != null);
   const active =
-    all.find(({ date }) => date === picked) ?? all.find(({ today }) => today)!;
+    all.find(({ date }) => date === focused) ?? all.find(({ today }) => today)!;
+  const written = all.find(({ date }) => date === shown) ?? active;
+
+  const focusOn = ({ date }: CalendarDay) => {
+    setFocused(date);
+    setShown(date);
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -179,7 +186,7 @@ function Calendar({
     event.preventDefault();
     const day = all[to];
     if (day == null) return;
-    setPicked(day.date);
+    focusOn(day);
     grid.current
       ?.querySelector<HTMLElement>(`[data-date="${day.date}"]`)
       ?.focus();
@@ -200,9 +207,6 @@ function Calendar({
         </div>
       );
     }
-    const pick = () => {
-      setPicked(day.date);
-    };
     return (
       <div
         key={day.date}
@@ -215,8 +219,12 @@ function Calendar({
         data-day={day.state}
         data-minutes={day.minutes}
         data-today={day.today || undefined}
-        onFocus={pick}
-        onPointerEnter={pick}
+        onFocus={() => {
+          focusOn(day);
+        }}
+        onPointerEnter={() => {
+          setShown(day.date);
+        }}
       >
         {number}
         {mark[day.state]}
@@ -258,7 +266,7 @@ function Calendar({
             ? streakCopy.loading
             : state === "unknown"
               ? streakCopy.unknown
-              : dayLabel(active, goal)}
+              : dayLabel(written, goal)}
         </span>
         <span className={styles.keys}>{streakCopy.keys}</span>
       </p>

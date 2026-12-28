@@ -262,6 +262,22 @@ test("the keyboard reaches every day from one Tab stop, and the day it is on is 
   equal(document.activeElement, cells(page)[0]);
 });
 
+test("the pointer writes a day out, and the arrow keys still go from the day with the focus", async () => {
+  const { page } = await show();
+  const words = () =>
+    page.querySelector('[data-gt="calendar-day"] span')!.textContent;
+  const label = (date: string) => cellOf(page, date).getAttribute("aria-label");
+  act(() => {
+    cellOf(page, "2027-03-01").focus();
+  });
+  fireEvent.pointerEnter(cellOf(page, "2027-02-10"));
+  equal(words(), label("2027-02-10"));
+  equal(document.activeElement, cellOf(page, "2027-03-01"));
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+  equal(document.activeElement, cellOf(page, "2027-03-02"));
+  equal(words(), label("2027-03-02"));
+});
+
 test("a daily goal of zero: no streak, and the days typed are still there", async () => {
   const { page } = await show({
     goal: 0,
