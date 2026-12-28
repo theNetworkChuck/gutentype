@@ -249,7 +249,9 @@ async function runTwoTabs(
 ): Promise<() => Promise<void>> {
   const { page, width } = visit;
   const { connection, browserContextId } = page;
+  const someoneElse = () => visit.newToken!("someone.else@example.com");
   await removeOldAccount(visit);
+  await removeOldAccount(visit, await someoneElse()); // A run that failed leaves its day there.
   await page.call("Emulation.setTimezoneOverride", { timezoneId });
   await visit.goTo("/robots.txt");
   await page.evaluate(typed([day(0, 14)]));
@@ -272,9 +274,7 @@ async function runTwoTabs(
   await tab.call("Emulation.setTimezoneOverride", { timezoneId });
   await tab.resize({ width, height: 900 });
   const second = new Visit(tab, visit.origin, width, null);
-  await second.goTo(
-    `/login/${await visit.newToken!("someone.else@example.com")}`,
-  );
+  await second.goTo(`/login/${await someoneElse()}`);
   // As on a slow connection: the session is the second person's, and no script of their page has run yet.
   await tab.call("Network.setCacheDisabled", { cacheDisabled: true });
   await tab.call("Network.setBlockedURLs", { urls: ["*.js"] });
