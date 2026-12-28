@@ -402,7 +402,7 @@ test("KeyboardPresenter renders separate hit/miss marks, transitions, finger pat
   r.unmount();
 });
 
-test("TopIndicators shows delta comparison text, floors daily goal before 100%, and hides goal when 0", () => {
+test("TopIndicators shows delta comparison text, and leaves the daily goal to the shared line", () => {
   const withGoal = makeLessonState(
     new Settings().set(lessonProps.dailyGoal, 30),
     5,
@@ -415,21 +415,16 @@ test("TopIndicators shows delta comparison text, floors daily goal before 100%, 
   };
   const r = render(
     <TestProviders settings={withGoal.settings}>
-      <TopIndicators
-        summaryStats={summaryWithDelta}
-        dailyGoal={{ goal: 30, value: 29.6 / 30 }}
-      />
+      <TopIndicators summaryStats={summaryWithDelta} />
     </TestProviders>,
   );
 
   isNotNull(r.container.querySelector(`#${names.speed}`));
   isNotNull(r.container.querySelector(`#${names.accuracy}`));
   isNotNull(r.container.querySelector(`#${names.score}`));
-  isNotNull(r.container.querySelector(`#${names.dailyGoal}`));
+  isNull(r.container.querySelector(`#${names.dailyGoal}`));
+  isFalse(/minute(s)? today|goal/i.test(r.container.textContent!));
   isTrue(r.container.textContent!.includes("Words a minute"));
-  // 29.6 of 30 minutes MUST NOT round up to "30 of 30 minutes" before 100% is reached.
-  isTrue(r.container.textContent!.includes("29 of 30 minutes"));
-  isFalse(r.container.textContent!.includes("30 of 30 minutes"));
   // Deltas explain what they compare against.
   isTrue(
     r.container.textContent!.includes("compared to previous average") ||
@@ -438,31 +433,6 @@ test("TopIndicators shows delta comparison text, floors daily goal before 100%, 
       ) != null,
   );
 
-  // At 100% (value === 1), it reads "30 of 30 minutes".
-  r.rerender(
-    <TestProviders settings={withGoal.settings}>
-      <TopIndicators
-        summaryStats={withGoal.summaryStats}
-        dailyGoal={{ goal: 30, value: 1 }}
-      />
-    </TestProviders>,
-  );
-  isTrue(r.container.textContent!.includes("30 of 30 minutes"));
-
-  const noGoal = makeLessonState(
-    new Settings().set(lessonProps.dailyGoal, 0),
-    0,
-  );
-  r.rerender(
-    <TestProviders settings={noGoal.settings}>
-      <TopIndicators
-        summaryStats={noGoal.summaryStats}
-        dailyGoal={noGoal.dailyGoal}
-      />
-    </TestProviders>,
-  );
-
-  isNull(r.container.querySelector(`#${names.dailyGoal}`));
   r.unmount();
 });
 

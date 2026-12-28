@@ -2,16 +2,21 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { accountFlows } from "./account-flows.ts";
 import { type Browser, type Page } from "./browser.ts";
+import { syncFlows } from "./challenge-sync.ts";
 import { firstPaintFlows } from "./first-paint-flows.ts";
 import { frontFlows } from "./front-flows.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
 import { nextVerseFlows } from "./next-verse-flows.ts";
+import { profileAccountFlows } from "./profile-account.ts";
 import { profileBibleFlows } from "./profile-bible.ts";
+import { profileStreakFlows } from "./profile-streak.ts";
 import { readCounterFlows } from "./read-counter-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
 import { stripFlows } from "./strip-flows.ts";
+import { todayFlows } from "./today-flows.ts";
 import { typingFlows } from "./typing-line.ts";
 import { currentText, keysFor } from "./typing-speed.ts";
 
@@ -65,6 +70,10 @@ export class Visit {
     readonly origin: string,
     readonly width: number,
     readonly token: string | null,
+    /** Gives one more, for a second browser. */
+    readonly newToken: ((email?: string) => Promise<string>) | null = null,
+    /** Starts one more browser. */
+    readonly launch: Launch | null = null,
   ) {}
 
   url(path: string): string {
@@ -284,7 +293,7 @@ export const flows: readonly Flow[] = [
         "Score",
         "Letters",
         "30 lessons",
-        "Daily goal",
+        "minutes today",
       );
     },
   },
@@ -1355,12 +1364,17 @@ export const flows: readonly Flow[] = [
     },
   },
   ...typingFlows,
+  ...syncFlows,
   ...leadCounterFlows,
   ...profileBibleFlows,
+  ...profileStreakFlows,
+  ...accountFlows,
+  ...profileAccountFlows,
   ...readCounterFlows,
   ...stripFlows,
   ...nextVerseFlows,
   ...firstPaintFlows,
+  ...todayFlows,
 ];
 
 export type Outcome = {
@@ -1377,10 +1391,15 @@ export type FlowOptions = {
   /** The flows to run. */
   readonly wanted: readonly Flow[];
   /** Gives a fresh sign-in token. */
-  readonly token: (() => Promise<string>) | null;
+  readonly token: ((email?: string) => Promise<string>) | null;
   /** Starts a browser. */
-  readonly launch: () => Promise<Pick<Browser, "newPage" | "close">>;
+  readonly launch: Launch;
 };
+
+/** `profile` is a folder that outlives the browser, for a person who closes it and comes back. */
+export type Launch = (
+  profile?: string,
+) => Promise<Pick<Browser, "newPage" | "close">>;
 
 /**
  * The flows with these ids, or all of them when there are none. Left out are those the redesign removed, after it, and
@@ -1463,6 +1482,7 @@ export async function runFlows(
             origin,
             out,
             token,
+            launch,
             faults,
           );
           try {
@@ -1501,7 +1521,8 @@ async function runFlow(
   width: number,
   origin: string,
   out: string,
-  token: (() => Promise<string>) | null,
+  token: ((email?: string) => Promise<string>) | null,
+  launch: Launch,
   faults: string[],
 ): Promise<number> {
   let more: Check | void = undefined;
@@ -1519,6 +1540,8 @@ async function runFlow(
       origin,
       width,
       flow.signsIn && token != null ? await token() : null,
+      token,
+      launch,
     );
     more = await flow.run(visit, out);
     if (flow.id === "book-finished") {

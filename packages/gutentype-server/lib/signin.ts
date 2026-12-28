@@ -362,6 +362,25 @@ It works once and expires in 15 minutes. If you did not ask for it, you can igno
 }
 
 /**
+ * Whether a link or a picture on another site provably asked for this address: signing out is a plain GET. The other way
+ * round there is no proof: some browsers send `Sec-Fetch-Site: none`, as for an address typed by hand, for a link that
+ * hides its page or one in a mail program. So the sign-out address may end a session and never costs the person a day.
+ */
+export function askedByAnotherSite(
+  ctx: Context,
+  canonicalUrl: string,
+): boolean {
+  const site = ctx.request.headers.get("Sec-Fetch-Site");
+  if (site != null) return site !== "same-origin" && site !== "none";
+  const page = ctx.request.headers.get("Referer");
+  return (
+    page != null &&
+    (!URL.canParse(page) ||
+      new URL(page).origin !== new URL(canonicalUrl).origin)
+  );
+}
+
+/**
  * Login CSRF guard for `POST /login/{token}` (Fable check, 2026-11-02). Another site auto-posting an attacker's
  * own link would sign a visitor into the attacker's account, and the visitor's reading progress would then sync
  * into it. The POST is accepted only when the browser says it came from this site: `Sec-Fetch-Site: same-origin`,

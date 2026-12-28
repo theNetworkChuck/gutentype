@@ -35,3 +35,10 @@ export function mailLimitText(
     (google ? " Continue with Google works now." : "")
   );
 }
+
+/**
+ * The public id of the account a page believes is signed in, on every request that reads or writes day records and on
+ * the one that deletes the account. The session cookie can change in another tab while the page stays open; the server
+ * answers 409, and does nothing, when the two are not the same person.
+ */
+export const accountHeader = "X-Gutentype-Account";

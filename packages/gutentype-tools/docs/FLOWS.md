@@ -607,6 +607,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Typed letters have dots, corrections a solid underline and upcoming letters no mark. The cursor has a single outline and a wrong key has a double one.
 - **Capture:** `typing-line-forced-1440.png`, `typing-line-forced-390.png`
 
+### account-two-tabs (new browser, signed in)
+
+- **Address:** `/account`
+- **Reached by:** Sign in with a day typed and do not agree yet. In a second tab of the same browser follow another person's sign-in link, on a connection so slow that no script of that page has run.
+- **A person can:** Press I agree in the first tab, read that the page is out of date, and load it again.
+- **Proof:** The first person's day is not stored for the second one, neither then nor after the second page has run and its person has agreed. The first tab says that the browser is no longer signed in as its person; loaded again, it shows the second one.
+- **Capture:** `account-two-tabs-1440.png`, `account-two-tabs-390.png`
+
+### challenge-sync (new browser, signed in)
+
+- **Address:** `/account`
+- **Reached by:** Sign in on two browsers with one account that agreed to the sentence before it named days, with days typed on both.
+- **A person can:** Read the sentence, agree, and find the same days and the same daily goal on the other browser.
+- **Proof:** No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse, and Profile shows the same calendar and the same three numbers in both; the second is not asked. With no connection, signing out of one says that today's typing has not reached the account and erases nothing; with one, it sends that first, leaves none of the days there, and the other page shows it without a reload. Deleting the account removes them from the server.
+- **Capture:** `challenge-sync-1440.png`, `challenge-sync-390.png`
+
 ### lead-counter-fits (new browser)
 
 - **Address:** `/read`
@@ -630,6 +646,54 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** See the whole Bible still to type.
 - **Proof:** 0 of 31,086, and no book started in either testament.
 - **Capture:** `profile-bible-new-1440.png`, `profile-bible-new-390.png`
+
+### profile-streak (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in the nav, sixty-six days after records began, with days typed on fifty-nine of them.
+- **A person can:** See each day of the last twelve weeks as goal met, typed but short, or no typing, and the current streak, the longest and the days met; go from day to day with the arrow keys and read each one's date and state.
+- **Proof:** 81 days up to today, 53 of them met, 6 short and 22 without typing, the 15 from before records began among those; 12 days in a row, 14 the longest, 53 in total. Tab reaches the calendar, and each arrow key's day is written out under it with its date and its state.
+- **Capture:** `profile-streak-1440.png`, `profile-streak-390.png`
+
+### profile-streak-goal-off (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** The same days, with the daily goal set to zero.
+- **A person can:** See the days typed.
+- **Proof:** The calendar has the same days; no streak and no number is shown, and nothing says a day was short.
+- **Capture:** `profile-streak-goal-off-1440.png`, `profile-streak-goal-off-390.png`
+
+### profile-streak-new (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in a browser that has never typed.
+- **A person can:** See twelve empty weeks.
+- **Proof:** Every day says no typing, the days from before records began too; 0, 0 and 0.
+- **Capture:** `profile-streak-new-1440.png`, `profile-streak-new-390.png`
+
+### account-out-of-date (new browser, signed in)
+
+- **Address:** `/account`
+- **Reached by:** Leave the account page open while the site is updated, so that it asks without what the server now wants, and press Delete account.
+- **A person can:** Read that the page is out of date and that nothing was deleted, load it again, and delete the account.
+- **Proof:** The refused request is one without the account's name. The page says it is out of date and that the account was not deleted, and it was not; loaded again, Delete account deletes it.
+- **Capture:** `account-out-of-date-1440.png`, `account-out-of-date-390.png`
+
+### account-sign-out-address (new browser, signed in)
+
+- **Address:** `/auth/logout`
+- **Reached by:** Signed in with a day typed, type the sign-out address by hand.
+- **A person can:** End signed out, with the account's days still in the browser, unseen, and find them again after signing in.
+- **Proof:** After it the browser's database still has every day of the account, put away, one that was never sent included, and signing in brings them back; the Sign out button then leaves none. A link to it on another site signs nobody out and takes no day. A session that only runs out leaves the day there, also when a link on another site or the person then opens the sign-out address, and it is back after signing in.
+- **Capture:** `account-sign-out-address-1440.png`, `account-sign-out-address-390.png`
+
+### profile-before-days (new browser, signed in)
+
+- **Address:** `/profile`
+- **Reached by:** Sign in on a second browser and open Profile while the server is slow to say which days the account has, and then does not.
+- **A person can:** Read that the days are being read, then that the server did not answer, and press Try again.
+- **Proof:** No day is marked and no number is shown before the server's answer, nor without one. After Try again the calendar and the three numbers are those of the first browser.
+- **Capture:** `profile-before-days-1440.png`, `profile-before-days-390.png`
 
 ### read-start (new browser)
 
@@ -774,3 +838,43 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Read that the progress could not be loaded, press Try again, or pick a verse and type it.
 - **Proof:** John 1 opens no verse and does not say that it is done; John 5 opens no verse either. Both say that the progress could not be loaded. Try again says that John 1 is done, and opens John 5:3.
 - **Capture:** `chapter-failed-1440.png`, `chapter-failed-390.png`
+
+### kept-page (new browser, signed in)
+
+- **Address:** `/read/3-john/1`
+- **Reached by:** Sign in, open a chapter or Learn, and sign out. Type signed out, then have the browser show the page from its own copy, made while you were signed in.
+- **A person can:** Read under the text that the page is out of date, and load it again.
+- **Proof:** The days typed signed out stay as they are and are not taken for the account. The page shows them, says that it is out of date, and is a signed-out one when loaded again.
+- **Capture:** `kept-page-1440.png`, `kept-page-390.png`
+
+### goal-met-learn (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Signed out, with yesterday's goal met and a few seconds of today's 30 minutes left, type a lesson to its end.
+- **A person can:** Read under the text that the goal is met and how long the streak is, and go straight on typing.
+- **Proof:** The line at the foot of the typing screen turns into a band with a mark, the words and the new streak. It is as high as before, covers no text and leaves the keys in the typing: the next lesson takes them without a click. After a reload it does not announce the goal again.
+- **Capture:** `goal-met-learn-1440.png`, `goal-met-learn-390.png`
+
+### goal-met-read (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Signed out, with yesterday's goal met and a few seconds of today's 30 minutes left, type into a verse.
+- **A person can:** Read under the verse that the goal is met and how long the streak is, and go straight on typing.
+- **Proof:** As in Learn, in the middle of a verse: the letters go on from where they were.
+- **Capture:** `goal-met-read-1440.png`, `goal-met-read-390.png`
+
+### one-goal (new browser)
+
+- **Address:** `/`
+- **Reached by:** Signed out in a new browser, spend ten minutes on a lesson and twenty on verses.
+- **A person can:** See the same goal, minutes and words on Learn, on a chapter and on the front page.
+- **Proof:** The goal of 30 minutes is met by the two together, and all three pages say so in the same words.
+- **Capture:** `one-goal-1440.png`, `one-goal-390.png`
+
+### challenge-persists (new browser)
+
+- **Address:** `/`
+- **Reached by:** Signed out, type a verse. Then reload the page, and close the browser and open it again.
+- **A person can:** Find the count of verses, the goal bar, the streak and the days as they were.
+- **Proof:** All of them are the same after the reload and in the browser started again on the same profile.
+- **Capture:** `challenge-persists-1440.png`, `challenge-persists-390.png`

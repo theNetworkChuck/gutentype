@@ -1,9 +1,20 @@
 /*
  * ISC-21 (two doors), ISC-51 (no password field), ISC-56 (the consent sentence first), ISC-57 (form side: birth
  * year first, under 13 continues without an account), ISC-63 (nothing is sent before consent), ISC-24 (the delete
- * control exists), and the one first-sign-in Read sync.
+ * control exists), the one first-sign-in Read sync, and ISC-131 (no day is sent before the sentence is agreed to).
  */
-import { test } from "node:test";
+import { afterEach, mock, test } from "node:test";
+import { fakeAdapter, FakeHttpResponse } from "@fastr/fetch";
+import {
+  type Agreement,
+  browserAgreement,
+  type DayRecord,
+  daysAgreement,
+  DaysStore,
+  type DaysStoreOptions,
+  goalCopy,
+  IdbDays,
+} from "@gutentype/challenge";
 import { mailLimitText } from "@gutentype/content";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
@@ -12,16 +23,73 @@ import {
   render,
   type RenderResult,
 } from "@testing-library/react";
-import { deepEqual, equal, isNotNull, isNull, isTrue } from "rich-assert";
+import {
+  deepEqual,
+  equal,
+  isFalse,
+  isNotNull,
+  isNull,
+  isTrue,
+  rejects,
+} from "rich-assert";
 import {
   type AccountService,
+  accountService,
   AccountView,
   consentSentence,
+  notDeleted,
   signInErrorText,
 } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
 
-function fakeService() {
+// No day before the launch is ever sent.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T12:00:00Z") });
+
+const open: DaysStore[] = [];
+afterEach(() => {
+  for (const store of open.splice(0)) store.close();
+});
+
+/** The days of a signed-in person, with a stand-in for the account. */
+function fakeDays(
+  agreement: Agreement,
+  calls: string[],
+  server: { down: boolean; session: string },
+  options: DaysStoreOptions,
+) {
+  const kept: DayRecord[] = [];
+  const store = new DaysStore({
+    local: new IdbDays(new IDBFactory()),
+    remote: {
+      get: async (id) =>
+        server.down ? null : id === server.session ? [...kept] : "refused",
+      put: async (id, days) => {
+        if (server.down) return null;
+        if (id !== server.session) return "refused";
+        calls.push(`putDays ${days.length}`);
+        kept.push(...days);
+        return days;
+      },
+    },
+    agreement,
+    account: () => ({ id: "u1", goal: 30 }),
+    sendEveryMs: 1,
+    ...options,
+  });
+  open.push(store);
+  return store;
+}
+
+function fakeService({
+  agreed = true,
+  ...options
+}: { agreed?: boolean } & DaysStoreOptions = {}) {
+  const agreement = browserAgreement(
+    () => null,
+    () => null,
+  );
+  const server = { down: false, session: "u1" };
+  if (agreed) agreement.give("u1");
   const calls: string[] = [];
   const bodies: unknown[] = [];
   const service: AccountService = {
@@ -33,15 +101,20 @@ function fakeService() {
     goTo: (url) => {
       calls.push(`goTo ${url}`);
     },
-    deleteAccount: async () => {
-      calls.push("deleteAccount");
+    deleteAccount: async (id) => {
+      if (id !== server.session) throw { status: 409 };
+      calls.push(`deleteAccount ${id}`);
     },
     confirm: () => true,
     syncReadProgress: async () => {
       calls.push("syncReadProgress");
     },
+    days: fakeDays(agreement, calls, server, options),
+    forgetDays: (id) => {
+      calls.push(`forgetDays ${id}`);
+    },
   };
-  return { service, calls, bodies };
+  return { service, calls, bodies, server };
 }
 
 async function renderSignedOut(service: AccountService) {
@@ -83,6 +156,9 @@ test("under 13 continues without an account: no form, no door, a way back to typ
   const r = await renderSignedOut(service);
   enterBirthYear(r, "2015");
   equal(r.container.querySelectorAll("input").length, 0);
+  isNotNull(
+    r.queryByText(/the verses and days typed here go to their account/),
+  );
   equal(doors(r).length, 0);
   // The front page has both ways on: Continue at the next verse, and Learn.
   equal(r.getByRole("link", { name: "Keep typing" }).getAttribute("href"), "/");
@@ -236,6 +312,12 @@ const user: UserDetails = {
   createdAt: "2026-11-02T00:00:00Z",
 };
 
+/** Lets this browser's database answer. */
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+
 test("signed in: sign out, delete account, and one Read sync per sign-in", async () => {
   localStorage.clear();
   const { service, calls } = fakeService();
@@ -245,7 +327,7 @@ test("signed in: sign out, delete account, and one Read sync per sign-in", async
     </TestProviders>
   );
   const r = render(view());
-  await act(async () => {});
+  await settle();
   isNotNull(r.queryByText(/person@example.com/));
   isNotNull(r.queryByRole("button", { name: "Sign out" }));
   isNotNull(r.queryByRole("button", { name: "Delete account" }));
@@ -254,12 +336,18 @@ test("signed in: sign out, delete account, and one Read sync per sign-in", async
   r.unmount();
 
   const again = render(view());
-  await act(async () => {});
+  await settle();
   deepEqual(calls, ["syncReadProgress"], "not again in the same sign-in");
   await act(async () => {
     fireEvent.click(again.getByRole("button", { name: "Delete account" }));
   });
-  deepEqual(calls, ["syncReadProgress", "deleteAccount", "goTo /"]);
+  await settle();
+  deepEqual(calls, [
+    "syncReadProgress",
+    "deleteAccount u1",
+    "forgetDays u1",
+    "goTo /",
+  ]);
   again.unmount();
 });
 
@@ -271,9 +359,235 @@ test("signing out clears the sync mark so the next sign-in merges again", async 
       <AccountView service={service} thisYear={2026} />
     </TestProviders>,
   );
-  await act(async () => {});
+  await settle();
   fireEvent.click(r.getByRole("button", { name: "Sign out" }));
+  await settle();
   deepEqual(calls, ["syncReadProgress", "goTo /auth/logout"]);
   equal(localStorage.length, 0);
   r.unmount();
+});
+
+test("an account that agreed before the sentence named days reads it, and sends no day until it agrees", async () => {
+  localStorage.clear();
+  const { service, calls } = fakeService({ agreed: false });
+  await service.days.add(60_000);
+  const r = render(
+    <TestProviders user={user} path="/account">
+      <AccountView service={service} thisYear={2026} />
+    </TestProviders>,
+  );
+  await settle();
+  isNotNull(r.queryByText(consentSentence));
+  isNotNull(r.queryByText(/stay in this browser/));
+  deepEqual(calls, ["syncReadProgress"]);
+
+  await act(async () => {
+    fireEvent.click(r.getByRole("button", { name: "I agree" }));
+  });
+  await settle();
+  isNull(r.queryByText(consentSentence));
+  isNotNull(r.queryByText(/reading progress and typing days/));
+  deepEqual(calls, ["syncReadProgress", "putDays 1"]);
+  r.unmount();
+});
+
+const renderSignedIn = async (service: AccountService) => {
+  localStorage.clear();
+  const r = render(
+    <TestProviders user={user} path="/account">
+      <AccountView service={service} thisYear={2026} />
+    </TestProviders>,
+  );
+  await settle();
+  return r;
+};
+const press = async (r: RenderResult, name: string) => {
+  await act(async () => {
+    fireEvent.click(r.getByRole("button", { name }));
+  });
+  await settle();
+};
+
+test("while the server does not say whether the person agreed, the page does not say that days are kept", async () => {
+  const { service, calls, server } = fakeService({ agreed: false });
+  server.down = true;
+  localStorage.clear();
+  const first = render(
+    <TestProviders user={user} path="/account">
+      <AccountView service={service} thisYear={2026} />
+    </TestProviders>,
+  );
+  isNull(first.queryByText(/and typing days/), "before anything is known");
+  await settle();
+  first.unmount();
+  calls.length = 0;
+  const r = await renderSignedIn(service);
+  isNull(r.queryByText(/and typing days/));
+  isNotNull(r.queryByText(/has not told us yet whether your typing days/));
+  isNull(r.queryByRole("button", { name: "I agree" }));
+
+  server.down = false; // Found out later, without a reload.
+  await act(async () => {
+    window.dispatchEvent(new window.Event("focus"));
+  });
+  await settle();
+  isNull(r.queryByText(/has not told us yet/));
+  isNull(r.queryByText(/and typing days/));
+  isNotNull(r.queryByRole("button", { name: "I agree" }));
+  deepEqual(calls, ["syncReadProgress"]);
+  r.unmount();
+});
+
+test("signing out with typing the account does not have says so and erases nothing until the person chooses", async () => {
+  const { service, calls, server } = fakeService();
+  const r = await renderSignedIn(service);
+  server.down = true;
+  await act(() => service.days.add(25 * 60_000));
+  await press(r, "Sign out");
+  isNotNull(r.queryByText(new RegExp(goalCopy.unsent["unsent today"])));
+  deepEqual(calls, ["syncReadProgress"]);
+  equal(service.days.view().days[0].minutes, 25);
+
+  await press(r, "Stay signed in");
+  isNull(r.queryByText(new RegExp(goalCopy.unsent["unsent today"])));
+  equal(service.days.view().days[0].minutes, 25);
+
+  await press(r, "Sign out");
+  await press(r, "Sign out anyway");
+  deepEqual(calls, ["syncReadProgress", "goTo /auth/logout"]);
+  deepEqual(service.days.view().days, []);
+  r.unmount();
+});
+
+test("a page of one account, with another signed in since, neither deletes nor signs out: it says who it was for", async () => {
+  for (const button of ["Delete account", "Sign out"]) {
+    const { service, calls, server } = fakeService();
+    const r = await renderSignedIn(service);
+    server.session = "u2";
+    await press(r, button);
+    isNotNull(r.queryByText(/no longer signed in as person@example.com/));
+    isNull(r.queryByRole("button", { name: button }));
+    deepEqual(calls, ["syncReadProgress"]);
+    await press(r, goalCopy.reload);
+    deepEqual(calls, ["syncReadProgress", "goTo /account"]);
+    r.unmount();
+  }
+});
+
+for (const [button, then] of [
+  ["Sign out", ["goTo /auth/logout"]],
+  ["Delete account", ["deleteAccount u1", "forgetDays u1", "goTo /"]],
+] as const) {
+  test(`${button}: a browser that would not remove its copy is not said to have`, async () => {
+    class Stuck extends IdbDays {
+      override erase = async () => false;
+    }
+    const { service, calls } = fakeService({
+      local: new Stuck(new IDBFactory()),
+    });
+    const r = await renderSignedIn(service);
+    await press(r, button);
+    isNotNull(r.queryByText(goalCopy.eraseAgain));
+    deepEqual(calls, ["syncReadProgress", ...then.slice(0, -1)]);
+    await press(r, "Continue");
+    deepEqual(calls, ["syncReadProgress", ...then]);
+    r.unmount();
+    localStorage.clear();
+  });
+}
+
+test("a page from before the site was updated: Delete account says so, that nothing was deleted, and how to go on", async () => {
+  // The store hears nothing of it: the server still takes this page's days.
+  const { service, calls } = fakeService();
+  const r = await renderSignedIn({
+    ...service,
+    deleteAccount: async () => {
+      throw { status: 409 };
+    },
+  });
+  await press(r, "Delete account");
+  isNotNull(r.queryByText(goalCopy.movedTitle));
+  const words = r.getByRole("alert").textContent!;
+  isTrue(words.includes(notDeleted));
+  isTrue(words.includes("the site was updated after this page was loaded"));
+  isNull(r.queryByRole("button", { name: "Delete account" }));
+  await press(r, goalCopy.reload);
+  deepEqual(calls, ["syncReadProgress", "goTo /account"]);
+  r.unmount();
+});
+
+test("the account page with nobody signed in erases nobody's days, however it was reached", async () => {
+  const local = new IdbDays(new IDBFactory());
+  const days = [{ date: "2027-03-01", minutes: 12, goal: 30, met: false }];
+  await local.setOwner("u1", 30);
+  await local.put(days, "u1");
+  const { service, calls } = fakeService({ local });
+  const r = await renderSignedOut(service);
+  await settle();
+  r.unmount();
+  deepEqual(calls, []);
+  deepEqual((await local.setOwner("u1", 30)).days, days);
+});
+
+test("the account page names the account it deletes", async () => {
+  fakeAdapter.reset();
+  const named: unknown[] = [];
+  fakeAdapter.on.DELETE("/_/account").reply(async (request) => {
+    named.push(new Headers(request.headers as any).get("X-Gutentype-Account"));
+    const status = named.length === 1 ? 204 : 409;
+    return await FakeHttpResponse.of("", { status })(request);
+  });
+  try {
+    await accountService.deleteAccount("u1");
+    // The page knows a refusal by its status.
+    await rejects(accountService.deleteAccount("u1"), { status: 409 });
+  } finally {
+    fakeAdapter.reset();
+  }
+  deepEqual(named, ["u1", "u1"]);
+});
+
+test("an account that already agreed is not asked again", async () => {
+  localStorage.clear();
+  const { service } = fakeService();
+  const r = render(
+    <TestProviders user={user} path="/account">
+      <AccountView service={service} thisYear={2026} />
+    </TestProviders>,
+  );
+  await settle();
+  isNull(r.queryByText(consentSentence));
+  isNull(r.queryByRole("button", { name: "I agree" }));
+  r.unmount();
+});
+
+test("the sentence names what is stored: books and chapters, days and minutes", () => {
+  isTrue(/email/.test(consentSentence));
+  isTrue(/which books and chapters/.test(consentSentence));
+  isTrue(/which days/.test(consentSentence));
+  isTrue(/how many minutes/.test(consentSentence));
+});
+
+test("agreeing on the form counts for the account with that address, and for no other", async () => {
+  localStorage.clear();
+  fakeAdapter.reset();
+  fakeAdapter.on
+    .POST("/auth/login/register-email")
+    .replyWith("", { status: 200 });
+  try {
+    isFalse(daysAgreement.has("form-1"));
+    await accountService.registerEmail({
+      email: "person@example.com",
+      birthYear: 1990,
+      consent: true,
+    });
+    daysAgreement.arrived({ id: "form-2", email: "other@example.com" });
+    isFalse(daysAgreement.has("form-2"));
+    daysAgreement.arrived({ id: "form-1", email: "person@example.com" });
+    isTrue(daysAgreement.has("form-1"));
+  } finally {
+    fakeAdapter.reset();
+    accountService.forgetDays("form-1");
+  }
+  isFalse(daysAgreement.has("form-1"));
 });

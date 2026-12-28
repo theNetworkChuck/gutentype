@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import { Application } from "@fastr/core";
+import { accountHeader } from "@gutentype/server"; // Gutentype
 import { User } from "@keybr/database";
 import { PublicId } from "@keybr/publicid";
 import { ResultFaker } from "@keybr/result";
 import { UserDataFactory } from "@keybr/result-userdata";
-import { equal, isFalse, isNull, like } from "rich-assert";
+import { equal, isFalse, isNull, isTrue, like } from "rich-assert";
 import { kMain } from "../module.ts";
 import { TestContext } from "../test/context.ts";
 import { startApp } from "../test/request.ts";
@@ -30,6 +31,29 @@ test("logout", async () => {
   equal(response.status, 302);
   equal(response.headers.get("Location"), "/account");
   isNull(await request.who());
+});
+
+// Gutentype
+test("a link on another site does not sign out, the person's own ways do", async () => {
+  const user = await findUser("user1@keybr.com");
+  const request = startApp(context.get(Application, kMain));
+  const signedOutBy = async (headers: Record<string, string>) => {
+    await request.become(user.id!);
+    const get = request.GET("/auth/logout");
+    for (const [name, value] of Object.entries(headers)) {
+      get.header(name, value);
+    }
+    const response = await get.send();
+    equal(response.status, 302);
+    equal(response.headers.get("Location"), "/account");
+    return (await request.who()) == null;
+  };
+  isFalse(await signedOutBy({ "Sec-Fetch-Site": "cross-site" }));
+  isFalse(await signedOutBy({ "Sec-Fetch-Site": "same-site" }));
+  isFalse(await signedOutBy({ Referer: "https://elsewhere.example/page" }));
+  isTrue(await signedOutBy({ "Sec-Fetch-Site": "same-origin" }));
+  isTrue(await signedOutBy({ "Sec-Fetch-Site": "none" }));
+  isTrue(await signedOutBy({}));
 });
 
 test("patch account", async () => {
@@ -109,7 +133,10 @@ test("delete account", async () => {
 
   // Act.
 
-  const response = await request.DELETE("/_/account").send();
+  const response = await request
+    .DELETE("/_/account")
+    .header(accountHeader, user.toDetails().id) // Gutentype: the page names its account.
+    .send();
 
   // Assert.
 

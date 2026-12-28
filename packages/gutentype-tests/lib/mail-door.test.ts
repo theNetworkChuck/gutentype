@@ -8,6 +8,7 @@ import "@keybr/test-env-browser";
 import { deepEqual, equal, match, ok } from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { Application } from "@fastr/core";
+import { daysStore } from "@gutentype/challenge";
 import { signInDoorsPath } from "@gutentype/content";
 import { type AccountService, AccountView } from "@gutentype/pages";
 import { TestProviders } from "@gutentype/pages/lib/providers.test-helper.tsx";
@@ -93,6 +94,8 @@ async function openDoors() {
     deleteAccount: async () => {},
     confirm: () => false,
     syncReadProgress: async () => {},
+    days: daysStore, // Signed out, the page does not touch it.
+    forgetDays: () => {},
   };
   const r = render(
     // eslint-disable-next-line react/no-children-prop -- the helper's type asks for it as a prop

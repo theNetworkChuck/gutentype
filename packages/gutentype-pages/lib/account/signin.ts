@@ -1,4 +1,6 @@
+import { type DaysStore } from "@gutentype/challenge";
 import {
+  accountHeader,
   mailLimits,
   mailLimitText,
   type SignInDoors,
@@ -8,7 +10,7 @@ import { request } from "@keybr/request";
 
 /** CONTRACTS § 5: shown before anything is sent (ISC-56); the doors stay shut until it is accepted (ISC-63). */
 export const consentSentence =
-  "Signing in stores your email and your reading progress (which books and chapters you typed) so they follow you to other devices.";
+  "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices.";
 
 export type AgeGate = "invalid" | "under13" | "ok";
 
@@ -60,10 +62,17 @@ export type AccountService = {
   readonly emailDoor: () => Promise<boolean>;
   readonly registerEmail: (body: SignInBody) => Promise<void>;
   readonly goTo: (url: string) => void;
-  readonly deleteAccount: () => Promise<void>;
+  /** Deletes this person's account, and nothing when someone else is signed in by now. */
+  readonly deleteAccount: (userId: string) => Promise<void>;
   readonly confirm: (message: string) => boolean;
   readonly syncReadProgress: () => Promise<void>;
+  readonly days: DaysStore;
+  /** After the account is deleted: whoever signs in next is asked about their days again. */
+  readonly forgetDays: (userId: string) => void;
 };
+
+/** Before the words that say the page is out of date, when that is why the server did not delete the account. */
+export const notDeleted = "Your account was not deleted.";
 
 /**
  * A sign-in request error, worded for the person (ISC-125). The status is read: 429 past the hourly limits (ISC-58),
@@ -113,9 +122,21 @@ export async function postSignInBody(body: SignInBody): Promise<void> {
   await response.blob(); // Ignore.
 }
 
-export async function deleteAccountRequest(): Promise<void> {
-  const response = await request.DELETE("/_/account").send();
+export async function deleteAccountRequest(userId: string): Promise<void> {
+  const response = await request
+    .DELETE("/_/account")
+    .header(accountHeader, userId)
+    .send();
   await response.blob(); // Ignore.
+}
+
+/** Takes a mark out of this browser. */
+export function forget(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Nothing to forget.
+  }
 }
 
 /** The once-per-sign-in mark for the first Read merge; cleared on sign-out so the next sign-in merges again. */

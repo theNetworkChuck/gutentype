@@ -106,6 +106,7 @@
       "dependencies": {
         "@gutentype/content": "*",
         "@gutentype/ink": "*",
+        "@keybr/pages-shared": "*",
       },
     },
     "packages/gutentype-content": {
@@ -285,6 +286,9 @@
         "@keybr/test-env-server": "*",
         "@keybr/textinput": "*",
         "@keybr/tsl": "*",
+      },
+      "devDependencies": {
+        "fake-indexeddb": "^6.2.5",
       },
     },
     "packages/gutentype-thirdparties": {

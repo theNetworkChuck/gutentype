@@ -14,9 +14,9 @@ import {
 
 const hidden = "[hidden]";
 
-// A header that carries a credential, by name; a name may follow a line break that was printed as `\n`.
+// A header that carries a credential or the account’s id, by name; a name may follow a line break that was printed as `\n`.
 const secretName =
-  /(?<=^|[^\w-]|\\n)(?:(?:[\w-]+-)?(?:cookie2?|authorization|api_?key)|[\w-]+-(?:token|key|secret|password|auth|jwt-assertion))/
+  /(?<=^|[^\w-]|\\n)(?:(?:[\w-]+-)?(?:cookie2?|authorization|api_?key)|[\w-]+-(?:token|key|secret|password|auth|jwt-assertion)|x-gutentype-account)/
     .source;
 const quoted = /(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)/
   .source;
@@ -37,7 +37,7 @@ const sentHeader = new RegExp(
   "gi",
 );
 
-/** The line without sign-in links, credentials in headers and the names of session files. */
+/** The line without sign-in links, credentials and account ids in headers and the names of session files. */
 export function hideSecrets(line: string): string {
   return (
     line

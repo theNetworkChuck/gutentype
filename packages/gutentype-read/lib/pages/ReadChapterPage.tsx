@@ -2,7 +2,9 @@ import {
   type BibleView,
   ContinueLink,
   ProgressFailed,
+  TodayLine,
   useBibleView,
+  useDailyGoal,
   verseFromQuery,
   waitText,
 } from "@gutentype/challenge";
@@ -52,6 +54,7 @@ import {
 import { Link, useLocation, useParams } from "react-router";
 import { readCopy, summaryText } from "../copy.ts";
 import { keepVisible, lastTypedChar, useKeepVisible } from "../keep-visible.ts";
+import { VerseMinutes } from "../minutes.ts";
 import {
   chapterProgress,
   rowsOf,
@@ -142,6 +145,7 @@ function ChapterLoader({
 }): ReactNode {
   const text = useBookText(pack, info.id);
   const bible = useBibleView(readProgress, pack);
+  useDailyGoal(useSettings().settings);
   // Once open it stays open: Try again reads the verses anew, and must not take away what is being typed.
   const [opened, setOpened] = useState(false);
   const opens = opened || !rowsLoading();
@@ -379,6 +383,10 @@ export function Chapter({
           </div>
         )}
 
+        {active == null && (
+          <div className="gt-screen gt-today-alone">{TODAY}</div>
+        )}
+
         {elsewhere != null && <p className="gt-hint">{elsewhere.line}</p>}
 
         {card != null && <ShareCardView card={card} />}
@@ -454,6 +462,9 @@ export function Chapter({
   );
 }
 
+/** One element, so that a keystroke never draws it. */
+const TODAY = <TodayLine />;
+
 /** One verse on the screen: its keys so far, and whether the last one was wrong. */
 type Typing = {
   readonly session: VerseSession;
@@ -505,6 +516,7 @@ const ActiveVerse = memo(function ActiveVerse({
     ({ session, lines, miss } = next);
     setTyping(next);
   }
+  const [minutes] = useState(() => new VerseMinutes());
   const [tapped, setTapped] = useState(false);
   const [, setCapsLock] = useState(false);
 
@@ -519,6 +531,15 @@ const ActiveVerse = memo(function ActiveVerse({
       ?.setAttribute("aria-label", readCopy.verseLabel);
   }, []);
 
+  useEffect(
+    () => () => {
+      minutes.begin();
+    },
+    [minutes, verse.verse],
+  );
+
+  useEffect(() => minutes.watch(), [minutes]);
+
   // A verse picked by its number takes the keys; one that follows the last has them already.
   useEffect(() => {
     focusRef.current?.focus();
@@ -527,6 +548,7 @@ const ActiveVerse = memo(function ActiveVerse({
 
   const handleInput = useCallback(
     (event: IInputEvent) => {
+      minutes.key(event.timeStamp);
       onType();
       const { feedback, row } = session.onInput(event);
       setTyping({
@@ -543,7 +565,7 @@ const ActiveVerse = memo(function ActiveVerse({
         );
       }
     },
-    [session, onType, onFinish],
+    [session, minutes, onType, onFinish],
   );
 
   /*
@@ -601,6 +623,7 @@ const ActiveVerse = memo(function ActiveVerse({
             )}
           </>,
         ]}
+        foot={TODAY}
       >
         <TextArea
           focusRef={focusRef}

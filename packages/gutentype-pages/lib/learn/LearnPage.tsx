@@ -1,3 +1,4 @@
+import { useDailyGoal } from "@gutentype/challenge";
 import { activePack, GutentypePaths, learnLine } from "@gutentype/content";
 import { BandAside, PageName } from "@gutentype/ink";
 import { LoadingProgress } from "@keybr/pages-shared";
@@ -17,6 +18,7 @@ export function LearnPage() {
 export function LearnView({ practice }: { readonly practice: ReactNode }) {
   const { settings, updateSettings } = useSettings();
   const practiceRef = useRef<HTMLDivElement>(null);
+  useDailyGoal(settings);
 
   useEffect(() => {
     if (settings.isNew) {

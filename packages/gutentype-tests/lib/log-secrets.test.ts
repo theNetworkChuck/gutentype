@@ -153,6 +153,7 @@ test("a cookie is hidden in any quotes, with or without color", () => {
     `cookie: ${color}'session=Secret1'\u001b[39m`,
     `'set-cookie': 'session=Secret1; Path=/'`,
     `Cookie: 'a=\\'b; session=Secret1'`,
+    `'x-gutentype-account': 'Secret1'`,
   ]) {
     const shown = hideSecrets(line);
     ok(!shown.includes("Secret1"), shown);

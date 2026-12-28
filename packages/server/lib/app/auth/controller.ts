@@ -158,7 +158,10 @@ export class Controller {
 
   @http.GET({ name: "logout", path: "/auth/logout" })
   async logout(ctx: Context<RouterState & SessionState & AuthState>) {
-    ctx.state.session.destroy();
+    // Gutentype: a link on another site signs nobody out; the account page it leads to has the button.
+    if (!gt.askedByAnotherSite(ctx, this.canonicalUrl)) {
+      ctx.state.session.destroy();
+    }
     ctx.response.redirect("/account");
   }
 
@@ -182,6 +185,7 @@ export class Controller {
   @http.DELETE({ name: "delete-account", path: "/_/account" })
   async deleteAccount(ctx: Context<RouterState & SessionState & AuthState>) {
     const user = ctx.state.requireUser();
+    if (!gt.namesItsAccount(ctx, user)) return; // Gutentype: another person signed in since the page was loaded.
     await gt.purgeUser(this.dataDir, user); // Gutentype (ISC-24): every row and per-user file.
     ctx.state.session.destroy();
     ctx.response.status = 204;

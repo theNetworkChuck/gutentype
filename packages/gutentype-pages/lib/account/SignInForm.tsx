@@ -54,7 +54,8 @@ export function SignInForm({
         <section className={clsx("gt-card", styles.card)}>
           <p className="gt-lead">
             Accounts are for people 13 and older. You can keep typing without
-            one: your progress stays in this browser.
+            one: your progress stays in this browser. If someone else signs in
+            here later, the verses and days typed here go to their account.
           </p>
           <div className={styles.actions}>
             <Link className="gt-btn gt-btn--main" to={GutentypePaths.home}>

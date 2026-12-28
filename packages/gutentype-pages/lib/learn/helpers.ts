@@ -18,6 +18,15 @@ export function focusPracticeText(root: Element | null): boolean {
   const input = root?.querySelector("textarea");
   if (input == null) return false;
   input.focus();
-  input.scrollIntoView?.({ block: "nearest" });
+  showTypingScreen(input);
   return true;
+}
+
+/**
+ * Brings the typing screen `part` is in onto the page whole. On a phone its foot, where today and the goal-met notice
+ * stand, is below the window when Learn opens (ISC-106).
+ */
+export function showTypingScreen(part: Element | null): void {
+  const screen = part?.closest(".gt-type") ?? part;
+  screen?.scrollIntoView?.({ block: "nearest" });
 }
