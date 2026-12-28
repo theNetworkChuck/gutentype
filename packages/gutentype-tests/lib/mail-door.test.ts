@@ -17,6 +17,8 @@ import {
   dayOf,
   mailCounter,
   mailPerDay,
+  newAddressMailCounter,
+  newAddressMailPerDay,
   takeDailyMail,
 } from "@gutentype/server";
 import { User, UserLoginRequest } from "@keybr/database";
@@ -263,6 +265,29 @@ test("before any limit the same address gets the same answer and mail with or wi
   deepEqual(await sentToday(), [2]);
 });
 
+test("past the new-address share the same success sends mail only after account creation", async () => {
+  const day = dayOf(Date.now());
+  await Model.knex()("gutentype_counter").insert([
+    { name: newAddressMailCounter, day, count: newAddressMailPerDay },
+    { name: mailCounter, day, count: newAddressMailPerDay },
+  ]);
+  const email = "reader@example.com";
+  const without = await answer(email);
+  equal(without.status, 200);
+  deepEqual(JSON.parse(without.body), { email });
+  deepEqual(context.mailer.dump(), []);
+  deepEqual(await UserLoginRequest.query(), []);
+  deepEqual(await sentToday(), [newAddressMailPerDay]);
+
+  await User.login(email);
+  deepEqual(await answer(email), without);
+  deepEqual(
+    context.mailer.dump().map(({ to }) => to),
+    [email],
+  );
+  deepEqual(await sentToday(), [newAddressMailPerDay + 1]);
+});
+
 test("the daily cap gives the same refusal with or without an account and says when it opens again", async () => {
   await Model.knex()("gutentype_counter").insert({
     name: mailCounter,
@@ -304,9 +329,18 @@ test("nobody can use the cap up through the public counter", async () => {
   deepEqual(await sentToday(), []);
 });
 
-test("a request refused by the hourly limits does not count toward the cap", async () => {
-  for (let i = 0; i < 5; i++) await ask();
+test("hourly refusals count against the network but not the site's daily sends", async () => {
+  for (let i = 0; i < 5; i++) {
+    equal((await ask()).status, i < 3 ? 200 : 429);
+  }
   deepEqual(await sentToday(), [3]);
+  for (let i = 0; i < 5; i++) {
+    equal((await ask(`other${i}@example.com`)).status, 200);
+  }
+  const refusal = await answer("next@example.com");
+  equal(refusal.status, 503);
+  match(refusal.body, /from this network today/);
+  deepEqual(await sentToday(), [8]);
 });
 
 const google = {

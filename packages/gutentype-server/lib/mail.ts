@@ -6,7 +6,14 @@ import { type Knex } from "knex";
 import { Model } from "objection";
 import { dayOf, hashedCount, hashedCountName, takeOne } from "./counter.ts";
 import { counterTable } from "./schema.ts";
-import { hashSalt, networkOf, normalizeEmail, saltedHash } from "./signin.ts";
+import {
+  checkSignInRate,
+  hashSalt,
+  networkOf,
+  normalizeEmail,
+  saltedHash,
+  TooManyRequestsError,
+} from "./signin.ts";
 
 /*
  * When the sign-in email can be sent, and what is said when it cannot (GitHub #3). The email is the only mail this
@@ -134,16 +141,35 @@ export async function takeNetworkMail(
   return await takeHashed(dataDir, networkOf(ip), networkMailPerDay, now, knex);
 }
 
+/** Hourly refusals still use a network request, but never an address's or the site's daily sends. */
+export async function takeSignInMail(
+  dataDir: DataDir,
+  email: string,
+  ip: string,
+) {
+  const now = Date.now();
+  try {
+    await checkSignInRate(dataDir, email, ip, { now });
+  } catch (error) {
+    if (error instanceof TooManyRequestsError) {
+      await takeNetworkMail(dataDir, ip, { now });
+    }
+    throw error;
+  }
+  return await takeMail(dataDir, email, ip, { now });
+}
+
 /**
  * Count every request against its network before testing the address or looking up an account.
  * Otherwise a later network refusal can reveal which requests were for existing accounts.
+ * Only null permits a send. "suppressed" gets the ordinary success response without creating a link.
  */
 export async function takeMail(
   dataDir: DataDir,
   email: string,
   ip: string,
   { now = Date.now(), knex = Model.knex() }: { now?: number; knex?: Knex } = {},
-): Promise<MailLimit | null> {
+): Promise<MailLimit | "suppressed" | null> {
   if (!(await takeNetworkMail(dataDir, ip, { now, knex }))) {
     return "network";
   }
@@ -152,13 +178,22 @@ export async function takeMail(
   if (!(await takeHashed(dataDir, own, addressMailPerDay, now, knex))) {
     return "address";
   }
-  if ((await User.findByEmail(address)) == null) {
-    const day = dayOf(now);
-    if (
-      !(await takeOne(newAddressMailCounter, day, newAddressMailPerDay, knex))
-    ) {
-      return "site";
-    }
+  const day = dayOf(now);
+  // The public cap wins even when the private share is also spent. The atomic update below still guards races.
+  const full = await knex(counterTable)
+    .where({ name: mailCounter, day })
+    .where("count", ">=", mailPerDay)
+    .first("count");
+  if (full != null) return "site";
+
+  const account = await User.query(knex)
+    .findOne({ email: address })
+    .select("id");
+  if (
+    account == null &&
+    !(await takeOne(newAddressMailCounter, day, newAddressMailPerDay, knex))
+  ) {
+    return "suppressed";
   }
   return (await takeDailyMail({ now, knex })) ? null : "site";
 }
