@@ -6,7 +6,7 @@
  */
 import "@keybr/test-env-browser";
 import { deepEqual, equal, match, ok } from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { afterEach, beforeEach, mock, test } from "node:test";
 import { Application } from "@fastr/core";
 import { signInDoorsPath } from "@gutentype/content";
 import { type AccountService, AccountView } from "@gutentype/pages";
@@ -174,6 +174,25 @@ test("a failed send says so in plain words, offers Google and shows nothing of t
   const response = await ask("other@example.com");
   equal(response.status, 503);
   ok(!/401|Unauthorized/.test(await response.body.text()));
+});
+
+test("a failed send is logged without the address it was for", async () => {
+  context.mailer.sendMail = async () => {
+    throw new Error("Unable to send email: 401 Unauthorized");
+  };
+  const lines: unknown[] = [];
+  const names = ["debug", "info", "warn", "error"] as const;
+  const mocks = names.map((name) =>
+    mock.method(console, name, (line: unknown) => void lines.push(line)),
+  );
+  try {
+    equal((await ask("Some.Reader@example.com")).status, 503);
+  } finally {
+    for (const m of mocks) m.mock.restore();
+  }
+  const text = lines.join("\n");
+  match(text, /Unable to send email: 401 Unauthorized/);
+  ok(!/some\.reader|example\.com|@example/i.test(text), text);
 });
 
 test("the send after the daily cap says why, and when it opens again", async () => {
