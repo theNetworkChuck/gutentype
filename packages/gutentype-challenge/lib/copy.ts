@@ -20,6 +20,11 @@ const markWords = {
 export const challengeCopy = {
   /** The challenge in one line: the front page's first heading. */
   title: "Type the whole Bible",
+  /** Over the counter where it stands among other numbers, on Profile. */
+  wholeBible: "The whole Bible",
+  /** The strip of all 66 books, for a screen reader. */
+  strip: (done: number, total: number, work: number) =>
+    `${outOf(done, total)} books finished, ${formatCount(work)} in progress`,
   /** Under the total, for a person who has typed nothing. */
   toType: "verses to type, any book in any order",
   /** Under the number typed. */
@@ -27,6 +32,8 @@ export const challengeCopy = {
   versesTyped: (typed: number, total: number) =>
     `${outOf(typed, total)} verses typed`,
   verses: (typed: number, total: number) => `${outOf(typed, total)} verses`,
+  /** After a testament's number typed, which stands larger. */
+  ofVerses: (total: number) => `of ${formatCount(total)} verses`,
   nothingTyped: "0 typed",
   books: (done: number, total: number) => `${outOf(done, total)} books`,
   chapters: (done: number, total: number) => `${outOf(done, total)} chapters`,
