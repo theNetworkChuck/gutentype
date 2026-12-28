@@ -1,6 +1,7 @@
 /*
- * A page that the browser kept from an earlier account takes nobody's days as it loads; and Sign out asks about every
- * minute of today that the account does not have.
+ * A page that the browser kept from an earlier account takes nobody's days as it loads; an open page lets go of its
+ * account when the server says that nobody is signed in; and Sign out asks about every minute that the account
+ * does not have.
  */
 import { afterEach, mock, test } from "node:test";
 import { deepEqual, equal, isFalse, isTrue } from "rich-assert";
@@ -34,7 +35,8 @@ class Server implements RemoteDays {
       : ("refused" as const);
   }
   async put(id: string, days: readonly DayRecord[]) {
-    if (this.down || this.session == null) return null;
+    if (this.down) return null;
+    if (this.session == null) return "signed out" as const;
     if (id !== this.session) return "refused" as const;
     this.days.set(id, mergeDayRecords(this.of(id), days));
     return this.of(id);
@@ -206,6 +208,54 @@ test("days the server gave for one account never go to the one that signs in bef
   deepEqual(b.view().days, []);
 });
 
+for (const [when, hear] of [
+  ["it is looked at again", (store: DaysStore) => store.sync()],
+  ["it sends its minutes", (store: DaysStore) => store.flush()],
+] as const) {
+  test(`an open page whose session ran out lets go of the account when ${when}, and nothing is lost`, async () => {
+    const remote = new Server();
+    remote.session = "a";
+    const { page, storage } = browser(remote);
+    const a = page("a");
+    await a.load();
+    await a.add(10 * minute);
+    await a.flush();
+    await a.add(5 * minute);
+    remote.session = null; // It ran out.
+    await hear(a);
+    isTrue(a.view().moved);
+    deepEqual(a.view().days, [], "the account's days are not shown");
+
+    await a.add(2 * minute);
+    deepEqual(a.view().days, [day(2)], "typing counts for nobody's account");
+    equal((await new IdbDays(storage).follow()).owner, null);
+    deepEqual(remote.of("a"), [day(10)]);
+    equal(await a.leave({ send: true, anyway: true }), "moved");
+    a.close();
+
+    remote.session = "a";
+    const back = page("a");
+    await back.load();
+    isFalse(back.view().moved);
+    deepEqual(back.view().days, [day(17)]);
+    deepEqual(remote.of("a"), [day(17)]);
+  });
+}
+
+test("a server that does not answer takes no day off an open page", async () => {
+  const remote = new Server();
+  remote.session = "a";
+  const { page } = browser(remote);
+  const a = page("a");
+  await a.load();
+  await a.add(5 * minute);
+  remote.down = true;
+  await a.sync();
+  await a.flush();
+  isFalse(a.view().moved);
+  deepEqual(a.view().days, [day(5)]);
+});
+
 test("an erase that is still owed is done by an earlier account's page as well, before anything shows", async () => {
   const remote = new Server();
   remote.session = "b";
@@ -243,6 +293,36 @@ test("minutes typed before the goal was switched off are sent at Sign out, and t
   equal(b.view().days[0].minutes, 15, "nothing is erased");
   equal(await b.leave({ send: true, anyway: true }), "left");
 });
+
+for (const [what, date, goal] of [
+  ["typed with the goal switched off", "2027-02-27", 0],
+  ["typed before the goal was known", "2027-02-27", null],
+] as const) {
+  test(`Sign out asks about minutes of an earlier day ${what}`, async () => {
+    const remote = new Server();
+    remote.session = "a";
+    const { page, storage } = browser(remote);
+    const before = new IdbDays(storage, () => date);
+    await before.setOwner("a", goal);
+    await before.add(9 * minute);
+
+    const a = page("a");
+    await a.load();
+    await a.add(5 * minute);
+    equal(await a.leave({ send: true }), "unsent");
+    deepEqual(remote.of("a"), [day(5)]);
+    deepEqual(
+      a.view().days.map(({ date, minutes }) => [date, minutes]),
+      [
+        [date, 9],
+        [today, 5],
+      ],
+      "nothing is erased",
+    );
+    equal(await a.leave({ send: true, anyway: true }), "left");
+    deepEqual(a.view().days, []);
+  });
+}
 
 test("minutes that failed to send are asked about when the goal has been switched off since", async () => {
   const remote = new Server();

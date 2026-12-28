@@ -462,7 +462,8 @@ test("a browser without AbortSignal.timeout still sends and receives, and every 
     equal(await new HttpDays().get("a"), "refused");
     equal(await new HttpDays().put("a", [day(5)]), "refused");
     globalThis.fetch = async () => new Response("{}", { status: 403 });
-    isNull(await new HttpDays().put("a", [day(5)]));
+    equal(await new HttpDays().get("a"), "signed out");
+    equal(await new HttpDays().put("a", [day(5)]), "signed out");
   } finally {
     globalThis.fetch = fetch;
     AbortSignal.timeout = timeout;

@@ -37,8 +37,9 @@ export type DaysView = {
    */
   readonly unasked: boolean | null;
   /**
-   * This browser is no longer signed in as the person the page was loaded for: another tab signed in or out. The goal
-   * and the days shown are those of whoever it is now; what the page itself says about its person is out of date.
+   * This browser is no longer signed in as the person the page was loaded for: another tab signed in or out, or the
+   * session ran out. The goal and the days shown are those of whoever it is now; what the page itself says about its
+   * person is out of date.
    */
   readonly moved: boolean;
   /** This browser refuses to store anything: the days shown last until the page is left. */
@@ -344,20 +345,16 @@ export class DaysStore {
     clearTimeout(timer);
     await this.#read();
     if (this.#view.moved) return "moved";
-    const { goal } = this.#view;
     const { on, off } = await this.#local.apart();
-    // A day typed before the goal was known will be sent once it is.
+    // Also a day whose goal was never known, which the account does not take. Not one dated before the launch.
     const unsent = on.filter(
-      (day) =>
-        day.date >= firstDailyDate &&
-        (goal == null || day.goal > 0) &&
-        this.#adds(day),
+      (day) => day.date >= firstDailyDate && this.#adds(day),
     );
     if (this.#who() == null) return null;
     const today = localDate();
     // Time typed with the goal switched off is never sent, so no answer of the server's is needed to know that.
     if (off.some(({ date }) => date === today)) return "unsent today";
-    if (unsent.length === 0) return null;
+    if (unsent.length === 0) return off.length > 0 ? "unsent" : null;
     if (this.#answered !== this.#who()?.id) return "unsure";
     return unsent.some(({ date }) => date === today)
       ? "unsent today"
@@ -483,9 +480,10 @@ export class DaysStore {
       given?.id === account.id
         ? given.days
         : await this.#remote.get(account.id);
-    if (theirs === "refused") return await this.#read(account.id);
-    if (theirs == null || theirs === "signed out") return;
-    if (this.#who()?.id !== account.id) return;
+    if (theirs === "refused" || theirs === "signed out") {
+      return await this.#read(account.id);
+    }
+    if (theirs == null || this.#who()?.id !== account.id) return;
     if (theirs.length > 0) this.#agreement.give(account.id);
     this.#theirs = new Map(theirs.map((day) => [day.date, day]));
     this.#answered = account.id;
@@ -515,7 +513,9 @@ export class DaysStore {
         account.id,
         days.slice(i, i + maxDayRecords),
       );
-      if (theirs === "refused") return await this.#read(account.id);
+      if (theirs === "refused" || theirs === "signed out") {
+        return await this.#read(account.id);
+      }
       if (theirs == null || this.#who()?.id !== account.id) return;
       for (const day of theirs) this.#theirs.set(day.date, day);
       await this.#local.put(theirs, account.id);

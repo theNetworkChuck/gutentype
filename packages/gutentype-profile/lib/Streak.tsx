@@ -41,13 +41,13 @@ export function StreakSection({
   return (
     <section className="gt-stack" data-gt="streak">
       <Heading>{streakCopy.title}</Heading>
-      {view.moved && user != null && (
+      {view.moved && !known.signedOut && user != null && (
         <div className={styles.notice} role="status">
           <p className="gt-notice">{goalCopy.moved(user.email)}</p>
           <LoadAgain />
         </div>
       )}
-      {!view.moved && known.signedOut && (
+      {known.signedOut && (
         <div className={styles.notice} role="status">
           <p className="gt-notice">{streakCopy.signedOut}</p>
           <LoadAgain />
