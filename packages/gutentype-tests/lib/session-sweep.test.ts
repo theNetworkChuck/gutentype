@@ -3,6 +3,7 @@
  * session still in its 14 days, one with no expiry, and a file that is not a session all stay.
  */
 import { deepEqual, equal } from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Application } from "@fastr/core";
 import { sweepSessions, sweepSessionsDaily } from "@gutentype/server";
 import { DataDir } from "@keybr/config";
+import { LockFile } from "@sosimple/fsx-lockfile";
+import { exponentialDelay } from "@sosimple/retry";
 import { kMain, startApp, TestContext } from "./server-harness.ts";
 
 const context = new TestContext();
@@ -55,6 +58,40 @@ test("only a session file whose own expiry has passed is deleted", async () => {
     "afOther",
   ]);
   equal(await sweepSessions(join(dir, "nowhere")), 0);
+});
+
+test("a session renewed after the sweep read it is not deleted", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "gt-sweep-"));
+  await put(dir, "aaRenewed", session(inSeconds(-3600)));
+  const { parse } = JSON;
+  let reads = 0;
+  // The sweep has the old text in hand when a request's save lands.
+  const parsing = mock.method(JSON, "parse", (text: string) => {
+    if (reads++ === 0) {
+      writeFileSync(join(dir, "aa", "Renewed"), session(inSeconds(1209600)));
+    }
+    return parse(text);
+  });
+  try {
+    equal(await sweepSessions(dir), 0);
+  } finally {
+    parsing.mock.restore();
+  }
+  deepEqual(await files(dir), ["aaRenewed"]);
+});
+
+test("a session being saved is left alone, and the sweep leaves no lock behind", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "gt-sweep-"));
+  await put(dir, "aaSaving", session(inSeconds(-3600)));
+  await put(dir, "abExpired", session(inSeconds(-3600)));
+  const saving = await LockFile.lock(join(dir, "aa", "Saving"), {
+    retryLimit: 1,
+    delayer: exponentialDelay(10),
+  });
+  equal(await sweepSessions(dir), 1);
+  await saving.writeFile(session(inSeconds(1209600)));
+  await saving.commit();
+  deepEqual(await files(dir), ["aaSaving"]);
 });
 
 test("the sweep runs at once and then every day, once per directory", async () => {

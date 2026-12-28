@@ -181,6 +181,27 @@ export function isBookDone(
   );
 }
 
+/**
+ * One row for each verse the whole-Bible counter counts for a pack (ISC-100): the pack's own, else the one typed last in
+ * another translation. `rows` holds every pack's rows.
+ */
+export function countedRows(rows: readonly VerseRow[], pack: Pack): VerseRow[] {
+  const counted = new Map<string, VerseRow>();
+  for (const row of rows) {
+    const { book, chapter, verse } = row;
+    if (pack.isOmitted(book, chapter, verse)) continue;
+    const key = `${book}/${chapter}/${verse}`;
+    const have = counted.get(key);
+    if (
+      have == null ||
+      (have.pack !== pack.id && (row.pack === pack.id || row.ts > have.ts))
+    ) {
+      counted.set(key, row);
+    }
+  }
+  return [...counted.values()];
+}
+
 export type Summary = {
   readonly verses: number;
   /** Mean characters per minute. */

@@ -884,7 +884,7 @@ export const flows: readonly Flow[] = [
     reach: "Open a finished book.",
     can: "See its card, download the card as a picture, copy or read its link.",
     proof:
-      "Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's seven fields, `pack, book, wpm, acc, date, typed, total`, and nothing else.",
+      "Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's eight fields, `pack, book, wpm, acc, date, typed, total, books`, and nothing else.",
     run: async (visit) => {
       await visit.goTo("/read/3-john");
       await visit.sees(
@@ -1132,13 +1132,18 @@ export const flows: readonly Flow[] = [
     address: "/read/john/5",
     reach: "Switch to the KJV, then open John 5.",
     can: "Type verse 4, which the BSB leaves out.",
-    proof: "Verse 1 is current and no verse is omitted.",
+    proof:
+      "Verse 3 is current, after the two typed in the BSB, and no verse is omitted.",
     run: async (visit) => {
       await visit.goTo("/translations");
       await visit.pressButton("Use the King James Version");
       await visit.sees("Use the Berean Standard Bible");
       await visit.goTo("/read/john/5");
       await visit.sees("King James Version (KJV)");
+      await visit.check(
+        "verse 3 is current",
+        `document.querySelector("[data-gt-active-verse]")?.dataset.gtActiveVerse === "3"`,
+      );
       await visit.check(
         "no verse is omitted",
         `document.querySelector('[data-gt-state="omitted"]') == null`,

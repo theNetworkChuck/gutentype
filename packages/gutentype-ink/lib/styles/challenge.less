@@ -290,26 +290,27 @@
  */
 
 .gt-ribbon {
+  --least: 3px;
+  --line: 1px;
+
   display: flex;
   gap: 2px;
   align-items: stretch;
   block-size: 30px;
 
   @media (max-width: 760px) {
-    gap: 1px;
+    --least: 2px;
+    --line: 0.75px;
 
-    i {
-      min-inline-size: 2px;
-      border-width: 0.75px;
-    }
+    gap: 1px;
   }
 
   i {
     position: relative;
     flex: var(--grow, 1) 1 0;
     box-sizing: border-box;
-    min-inline-size: 3px;
-    border: 1px solid var(--edge);
+    min-inline-size: var(--least);
+    border: var(--line) solid var(--edge);
     border-radius: 1px;
     overflow: hidden;
   }
