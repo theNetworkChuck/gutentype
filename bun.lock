@@ -163,6 +163,7 @@
       "name": "@gutentype/pages",
       "version": "0.0.0",
       "dependencies": {
+        "@gutentype/challenge": "*",
         "@gutentype/content": "*",
         "@gutentype/ink": "*",
         "@gutentype/profile": "*",
@@ -190,8 +191,10 @@
       "name": "@gutentype/profile",
       "version": "0.0.0",
       "dependencies": {
+        "@gutentype/challenge": "*",
         "@gutentype/content": "*",
         "@gutentype/ink": "*",
+        "@gutentype/read": "*",
         "@keybr/chart": "*",
         "@keybr/intl": "*",
         "@keybr/keyboard": "*",
@@ -200,6 +203,8 @@
         "@keybr/page-profile": "*",
         "@keybr/page-typing-test": "*",
         "@keybr/pages-shared": "*",
+        "@keybr/phonetic-model": "*",
+        "@keybr/phonetic-model-loader": "*",
         "@keybr/request": "*",
         "@keybr/result": "*",
         "@keybr/settings": "*",
@@ -210,6 +215,7 @@
       "name": "@gutentype/read",
       "version": "0.0.0",
       "dependencies": {
+        "@gutentype/challenge": "*",
         "@gutentype/content": "*",
         "@gutentype/ink": "*",
         "@keybr/intl": "*",
@@ -226,6 +232,7 @@
       "name": "@gutentype/server",
       "version": "0.0.0",
       "dependencies": {
+        "@gutentype/challenge": "*",
         "@gutentype/content": "*",
         "@keybr/config": "*",
         "@keybr/database": "*",
@@ -288,6 +295,7 @@
       "name": "@gutentype/tools",
       "version": "0.0.0",
       "dependencies": {
+        "@gutentype/challenge": "*",
         "@gutentype/content": "*",
         "@gutentype/lesson": "*",
         "@keybr/content": "*",
