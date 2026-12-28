@@ -7,6 +7,7 @@ import {
   openResultStorage,
 } from "@keybr/result-loader/lib/internal/storage.ts";
 import { type ResultStorage } from "@keybr/result-loader/lib/internal/types.ts";
+import { Settings } from "@keybr/settings";
 import { deepEqual, equal, rejects } from "rich-assert";
 import { openSettingsStorage, STORAGE_KEY, untilSignedOut } from "./storage.ts";
 
@@ -28,6 +29,16 @@ test("a signed-out person's settings survive a page of an account that has signe
   equal(localStorage.getItem(STORAGE_KEY), guests);
 });
 
+test("a setting changed on such a page is saved in the browser", async () => {
+  localStorage.setItem(STORAGE_KEY, guests);
+  fakeAdapter.on.PUT(url).replyWith("", { status: 403 });
+  const storage = openSettingsStorage("someone", null);
+  await storage.load();
+  const changed = { "lesson.dailyGoal": 20 };
+  await storage.store(new Settings(changed));
+  equal(localStorage.getItem(STORAGE_KEY), JSON.stringify(changed));
+});
+
 test("settings the server did not take stay in the browser", async () => {
   localStorage.setItem(STORAGE_KEY, guests);
   fakeAdapter.on.PUT(url).replyWith("", { status: 500 });
@@ -42,6 +53,16 @@ test("an account without settings is given this browser's, once", async () => {
   equal(JSON.stringify((await storage.load()).toJSON()), guests);
   equal(localStorage.getItem(STORAGE_KEY), null);
   equal((await storage.load()).isNew, false);
+});
+
+test("settings another tab saved while the account was given the older ones stay in the browser", async () => {
+  const newer = JSON.stringify({ "lesson.dailyGoal": 20 });
+  localStorage.setItem(STORAGE_KEY, guests);
+  fakeAdapter.on.PUT(url).replyWith("", { status: 200 });
+  const loading = openSettingsStorage("someone", null).load();
+  localStorage.setItem(STORAGE_KEY, newer);
+  equal(JSON.stringify((await loading).toJSON()), guests);
+  equal(localStorage.getItem(STORAGE_KEY), newer);
 });
 
 test("an account's own settings win and leave the browser's alone", async () => {
