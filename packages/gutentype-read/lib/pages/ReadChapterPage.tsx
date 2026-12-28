@@ -538,13 +538,7 @@ const ActiveVerse = memo(function ActiveVerse({
     [minutes, verse.verse],
   );
 
-  // First of all that hears the page go: the store then sends what it has.
-  useEffect(() => {
-    window.addEventListener("pagehide", minutes.flush, true);
-    return () => {
-      window.removeEventListener("pagehide", minutes.flush, true);
-    };
-  }, [minutes]);
+  useEffect(() => minutes.watch(), [minutes]);
 
   // A verse picked by its number takes the keys; one that follows the last has them already.
   useEffect(() => {

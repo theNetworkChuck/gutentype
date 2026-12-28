@@ -41,4 +41,19 @@ export class VerseMinutes {
     this.#elapsedMs = 0;
     if (elapsedMs > 0) void this.#store.add(elapsedMs, this.#endedAt);
   };
+
+  /**
+   * Hands over the last second of typing when the page is left. By `pagehide` it is too late: nothing written then
+   * reaches the browser's storage. `beforeunload` comes while the page still runs. Phones may only have the other.
+   */
+  watch(): () => void {
+    const events = ["beforeunload", "pagehide"] as const;
+    // First of all that hears the page go: the store then sends what it has.
+    for (const name of events) window.addEventListener(name, this.flush, true);
+    return () => {
+      for (const name of events) {
+        window.removeEventListener(name, this.flush, true);
+      }
+    };
+  }
 }
