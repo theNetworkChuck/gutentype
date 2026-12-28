@@ -1,6 +1,6 @@
 /*
  * ISC-58, ISC-132, ISC-139: every network gets 10 requests per day and every address gets 5.
- * Of the site's 90 daily sends, at most 60 go to addresses with no account.
+ * All addresses draw from the same 90 daily sends.
  */
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import { test } from "node:test";
@@ -62,11 +62,6 @@ test("an IPv4 address has the same share, however it is written, and it comes ba
   equal(await take("192.0.2.7", now + 24 * 60 * 60 * 1000), true);
 });
 
-test("one network's share is a small part of the day", () => {
-  ok(gt.networkMailPerDay * 6 <= gt.newAddressMailPerDay);
-  ok(gt.newAddressMailPerDay * 1.5 <= gt.mailPerDay);
-});
-
 test("what counts as one network", () => {
   for (const [address, network] of [
     ["192.0.2.7", "192.0.2.7"],
@@ -110,30 +105,24 @@ test("the share is counted under a hash that changes daily, and the row goes aft
   );
 });
 
-test("made-up addresses from many networks use up only their 60; someone with an account still gets an email", async () => {
+test("all 90 slots are available to new addresses and the cap then applies to everyone", async () => {
   await User.login("member@example.com");
   context.mailer.dump();
   const request = startApp(context.get(Application, kMain));
-  const statuses = [];
-  for (let i = 0; i < 70; i++) {
-    statuses.push(await ask(`198.51.100.${i % 18}`, request));
+  for (let i = 0; i < 90; i++) {
+    equal(await ask(`198.51.100.${(i % 9) + 1}`, request), 200);
   }
-  deepEqual(statuses, Array(70).fill(200));
-  equal(context.mailer.dump().length, 60);
-
-  // Suppressed requests use the network share but leave the site's 30 remaining sends alone.
-  for (let i = 0; i < 9; i++) equal(await ask("192.0.2.1", request), 200);
-  equal(await ask("192.0.2.1", request, "Member@Example.com"), 200);
+  equal(context.mailer.dump().length, 90);
   equal(await ask("192.0.2.1", request), 503);
   equal(await ask("192.0.2.1", request, "member@example.com"), 503);
+  deepEqual(context.mailer.dump(), []);
+  const totals = await Model.knex()(gt.counterTable)
+    .where("name", "not like", `${gt.hashedCount}%`)
+    .select("name", "count");
   deepEqual(
-    context.mailer.dump().map(({ to }) => to),
-    ["member@example.com"],
+    totals.map(({ name, count }) => [name, Number(count)]),
+    [[gt.mailCounter, 90]],
   );
-  const total = await Model.knex()(gt.counterTable)
-    .where({ name: gt.mailCounter, day: gt.dayOf(Date.now()) })
-    .first();
-  equal(Number(total.count), 61);
 });
 
 test("requests for existing and new addresses share one network limit", async () => {
@@ -204,34 +193,28 @@ test("an address with an account gets 5 a day, from any network, and its count i
   ok(names.every((name) => name.length <= 32 && !name.includes("member")));
 });
 
-test("the last new-address send is taken once, then only accounts can take the remaining sends", async () => {
+test("concurrent requests with and without accounts take the last send only once", async () => {
   const dataDir = context.get(DataDir);
   const now = Date.UTC(2026, 0, 1, 12);
   const day = gt.dayOf(now);
   const knex = Model.knex();
-  await knex(gt.counterTable).insert([
-    { name: gt.newAddressMailCounter, day, count: gt.newAddressMailPerDay - 1 },
-    { name: gt.mailCounter, day, count: gt.mailPerDay - 2 },
-  ]);
+  await User.login("member@example.com");
+  await knex(gt.counterTable).insert({
+    name: gt.mailCounter,
+    day,
+    count: gt.mailPerDay - 1,
+  });
   const attempts = await Promise.all(
-    Array.from({ length: 8 }, (_, i) =>
-      gt.takeMail(dataDir, `new${i}@example.com`, "192.0.2.1", { now }),
+    ["member@example.com", "new@example.com"].map((email) =>
+      gt.takeMail(dataDir, email, "192.0.2.1", { now }),
     ),
   );
   equal(attempts.filter((result) => result == null).length, 1);
-  equal(attempts.filter((result) => result === "suppressed").length, 7);
-  await User.login("member@example.com");
-  equal(
-    await gt.takeMail(dataDir, "member@example.com", "192.0.2.1", { now }),
-    null,
-  );
-  for (const email of ["member@example.com", "new@example.com"]) {
-    equal(await gt.takeMail(dataDir, email, "192.0.2.2", { now }), "site");
-  }
-  const count = async (name: string) =>
-    Number((await knex(gt.counterTable).where({ name, day }).first()).count);
-  equal(await count(gt.newAddressMailCounter), 60);
-  equal(await count(gt.mailCounter), 90);
+  equal(attempts.filter((result) => result === "site").length, 1);
+  const total = await knex(gt.counterTable)
+    .where({ name: gt.mailCounter, day })
+    .first();
+  equal(Number(total.count), 90);
 });
 
 test("the whole day's 90 hold for people with an account too", async () => {

@@ -108,10 +108,6 @@ export class Controller {
     if (!gt.canSendMail()) throw gt.mailNotSent();
     const ip = gt.clientAddress(ctx);
     const limit = await gt.takeSignInMail(this.dataDir, email, ip);
-    if (limit === "suppressed") {
-      ctx.response.body = { email };
-      return;
-    }
     if (limit === "site") {
       Logger.warn("The daily cap on sign-in emails is reached");
     }
