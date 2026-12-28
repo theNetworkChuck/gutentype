@@ -114,7 +114,8 @@ export function DaysNotice({
  */
 export function TodaySide({ store = daysStore }: TodayProps): ReactNode {
   const view = useDays(store);
-  if (view.pending) {
+  // The goal is read after the days. A page that is out of date may never hear of one.
+  if (view.pending || (view.goal == null && !view.moved)) {
     return (
       <div className="gt-side" data-gt="today-side" aria-busy="true">
         <p className="gt-side__streak">{"\u00a0"}</p>

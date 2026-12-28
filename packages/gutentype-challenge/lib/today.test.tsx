@@ -158,6 +158,20 @@ test("before the days are read their place is kept and nothing is claimed", () =
   equal(side.textContent!.trim(), "");
 });
 
+test("the place is kept until the goal is known, so that nothing beside it moves", async () => {
+  const store = page(new IDBFactory());
+  const r = render(<TodaySide store={store} />);
+  await act(() => store.load());
+  equal(
+    r.container
+      .querySelector("[data-gt=today-side]")
+      ?.getAttribute("aria-busy"),
+    "true",
+  );
+  await act(() => store.setGoal(0));
+  isNull(r.container.querySelector("[data-gt=today-side]"));
+});
+
 test("a browser that keeps nothing is said to, in one line", async () => {
   const kept = await show(page(new IDBFactory()));
   isNull(kept.one("days-temporary"));
