@@ -1,5 +1,7 @@
 {
   "packages/page-practice/lib/practice/Presenter.tsx": "packages/gutentype-pages/lib/practice/Presenter.tsx",
   "packages/page-practice/lib/practice/Indicators.tsx": "packages/gutentype-pages/lib/practice/Indicators.tsx",
-  "packages/page-practice/lib/practice/KeyboardPresenter.tsx": "packages/gutentype-pages/lib/practice/KeyboardPresenter.tsx"
+  "packages/page-practice/lib/practice/KeyboardPresenter.tsx": "packages/gutentype-pages/lib/practice/KeyboardPresenter.tsx",
+  "packages/keybr-result-loader/lib/ResultLoader.tsx": "packages/gutentype-pages/lib/signed-out/ResultLoader.tsx",
+  "packages/keybr-settings-loader/lib/internal/storage.ts": "packages/gutentype-pages/lib/signed-out/storage.ts"
 }

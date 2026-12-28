@@ -790,3 +790,43 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Read that the progress could not be loaded, press Try again, or pick a verse and type it.
 - **Proof:** John 1 opens no verse and does not say that it is done; John 5 opens no verse either. Both say that the progress could not be loaded. Try again says that John 1 is done, and opens John 5:3.
 - **Capture:** `chapter-failed-1440.png`, `chapter-failed-390.png`
+
+### kept-page (new browser, signed in)
+
+- **Address:** `/read/3-john/1`
+- **Reached by:** Sign in, open a chapter or Learn, and sign out. Type signed out, then have the browser show the page from its own copy, made while you were signed in.
+- **A person can:** Read under the text that the page is out of date, and load it again.
+- **Proof:** The days typed signed out stay as they are and are not taken for the account. The page shows them, says that it is out of date, and is a signed-out one when loaded again.
+- **Capture:** `kept-page-1440.png`, `kept-page-390.png`
+
+### goal-met-learn (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Signed out, with yesterday's goal met and a few seconds of today's 30 minutes left, type a lesson to its end.
+- **A person can:** Read under the text that the goal is met and how long the streak is, and go straight on typing.
+- **Proof:** The line at the foot of the typing screen turns into a band with a mark, the words and the new streak. It is as high as before, covers no text and leaves the keys in the typing: the next lesson takes them without a click. After a reload it does not announce the goal again.
+- **Capture:** `goal-met-learn-1440.png`, `goal-met-learn-390.png`
+
+### goal-met-read (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Signed out, with yesterday's goal met and a few seconds of today's 30 minutes left, type into a verse.
+- **A person can:** Read under the verse that the goal is met and how long the streak is, and go straight on typing.
+- **Proof:** As in Learn, in the middle of a verse: the letters go on from where they were.
+- **Capture:** `goal-met-read-1440.png`, `goal-met-read-390.png`
+
+### one-goal (new browser)
+
+- **Address:** `/`
+- **Reached by:** Signed out in a new browser, spend ten minutes on a lesson and twenty on verses.
+- **A person can:** See the same goal, minutes and words on Learn, on a chapter and on the front page.
+- **Proof:** The goal of 30 minutes is met by the two together, and all three pages say so in the same words.
+- **Capture:** `one-goal-1440.png`, `one-goal-390.png`
+
+### challenge-persists (new browser)
+
+- **Address:** `/`
+- **Reached by:** Signed out, type a verse. Then reload the page, and close the browser and open it again.
+- **A person can:** Find the count of verses, the goal bar, the streak and the days as they were.
+- **Proof:** All of them are the same after the reload and in the browser started again on the same profile.
+- **Capture:** `challenge-persists-1440.png`, `challenge-persists-390.png`

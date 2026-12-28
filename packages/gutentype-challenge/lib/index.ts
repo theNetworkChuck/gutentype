@@ -8,4 +8,5 @@ export * from "./goal-bar.tsx";
 export * from "./goal-copy.ts";
 export * from "./parts.tsx";
 export * from "./strip.ts";
+export * from "./today.tsx";
 export * from "./use-bible-view.ts";

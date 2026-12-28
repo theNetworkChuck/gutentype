@@ -1,8 +1,10 @@
 import { getPageData } from "@keybr/pages-shared";
 import { useEffect, useSyncExternalStore } from "react";
+import { letGo } from "../daily/changes.ts";
 import {
   type DailyState,
   type DayRecord,
+  type LocalDate,
   type LocalDays,
 } from "../daily/contract.ts";
 import { defaultGoal, isGoal } from "../daily/daily-goal.ts";
@@ -20,7 +22,7 @@ import {
   type SignedInAccount,
 } from "./agreement.ts";
 import { browserErasures, type Erasures } from "./erasures.ts";
-import { HttpDays, type RemoteDays } from "./remote.ts";
+import { HttpDays, type RemoteDays, type RemoteRead } from "./remote.ts";
 
 /** What the pages show: hand it to `GoalBar`, or its `days` and `goal` to `streak`. */
 export type DaysView = {
@@ -65,9 +67,20 @@ export type DaysStoreOptions = {
   readonly sendEveryMs?: number;
   /** How often an open page asks for what other browsers sent. It also asks whenever it is looked at again. */
   readonly syncEveryMs?: number;
-  /** How long `leave` waits for the server. */
+  /** How long `leave`, and a page whose person may have signed out since, wait for the server. */
   readonly leaveWithinMs?: number;
+  /** The page was not fetched now: the browser had kept it. */
+  readonly kept?: () => boolean;
 };
+
+/** Back, Forward and a tab opened again draw a page from the browser's own copy, whoever is signed in by now. */
+function pageWasKept(): boolean {
+  const [page] = (globalThis.performance?.getEntriesByType?.("navigation") ??
+    []) as PerformanceNavigationTiming[];
+  return (
+    page != null && (page.type === "back_forward" || page.transferSize === 0)
+  );
+}
 
 /**
  * The goal is Keybr's own `lesson.dailyGoal` setting, which the account already keeps and the privacy page already
@@ -81,14 +94,20 @@ export function accountOfPage(): DaysAccount | null {
     return null;
   }
   if (page?.user == null) return null;
-  const settings = page.settings as Record<string, unknown> | null;
-  const goal = settings?.["lesson.dailyGoal"] ?? defaultGoal;
   return {
     id: page.user.id,
     email: page.user.email,
     google: page.user.externalId.some(({ provider }) => provider === "google"),
-    goal: settings != null && isGoal(goal) ? goal : null,
+    goal: page.settings != null ? goalOfSettings(page.settings) : null,
   };
+}
+
+/** From the settings as Keybr keeps them. */
+export function goalOfSettings(settings: unknown): number {
+  const goal = (settings as Record<string, unknown> | null)?.[
+    "lesson.dailyGoal"
+  ];
+  return isGoal(goal) ? goal : defaultGoal;
 }
 
 const same = (a: DayRecord, b: DayRecord | undefined): boolean =>
@@ -114,6 +133,7 @@ export class DaysStore {
   readonly #sendEveryMs: number;
   readonly #syncEveryMs: number;
   readonly #leaveWithinMs: number;
+  readonly #kept: () => boolean;
   readonly #listeners = new Set<() => void>();
   /** What the account is known to hold: only what adds to it is sent. */
   #theirs = new Map<string, DayRecord>();
@@ -129,9 +149,14 @@ export class DaysStore {
   };
   #bound: { readonly id: string | null; readonly done: Promise<void> } | null =
     null;
+  #reached: LocalDate | null = null;
   #left = false;
   /** Whose records this browser holds since another tab signed in or out; undefined while they are the page's own. */
   #followed: DaysAccount | null | undefined;
+  /** The server did not say whether the page's person is still signed in, and nothing was bound. */
+  #unsure = false;
+  /** The account's records, when they came with the answer to that. */
+  #given: readonly DayRecord[] | null = null;
   /** Noted as not erased yet, and gone as soon as storage works again. */
   #erasing: readonly string[] = [];
   #poll: ReturnType<typeof setInterval> | null = null;
@@ -150,6 +175,7 @@ export class DaysStore {
     sendEveryMs = 15_000,
     syncEveryMs = 5 * 60_000,
     leaveWithinMs = 5000,
+    kept = pageWasKept,
   }: DaysStoreOptions = {}) {
     this.#local = local;
     this.#remote = remote;
@@ -159,9 +185,21 @@ export class DaysStore {
     this.#sendEveryMs = sendEveryMs;
     this.#syncEveryMs = syncEveryMs;
     this.#leaveWithinMs = leaveWithinMs;
+    this.#kept = kept;
   }
 
   view = (): DaysView => this.#view;
+
+  /**
+   * The day whose goal was met by typing on this page, until `seen`: the one goal notice shows for it. Never for a day
+   * that came met from another tab, from the account or from a lower goal, nor after a reload.
+   */
+  reached = (): LocalDate | null => this.#reached;
+
+  /** The page that showed the notice was left. */
+  seen = (): void => {
+    this.#reached = null;
+  };
 
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
@@ -190,6 +228,7 @@ export class DaysStore {
         );
       });
       this.#poll = setInterval(this.#look, this.#syncEveryMs);
+      letGo(this.#poll);
       globalThis.window?.addEventListener("focus", this.#look);
       globalThis.document?.addEventListener("visibilitychange", this.#look);
       await this.#bind();
@@ -203,15 +242,18 @@ export class DaysStore {
    */
   async add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null> {
     const at = endedAtMs ?? Date.now();
+    const reached = ({ date }: DayRecord) => {
+      this.#reached = date;
+    };
     await this.#bind();
     let owner = this.#bound;
-    let day = await this.#local.add(elapsedMs, at);
+    let day = await this.#local.add(elapsedMs, at, reached);
     while (day == null && elapsedMs > 0) {
       // Nothing was counted: the records are someone else's since another tab signed in or out.
       await this.#read();
       if (this.#bound === owner) break;
       owner = this.#bound;
-      day = await this.#local.add(elapsedMs, at);
+      day = await this.#local.add(elapsedMs, at, reached);
     }
     this.#changed(day);
     return day;
@@ -220,6 +262,7 @@ export class DaysStore {
   /** The daily goal of Keybr's settings: call it when they are loaded and whenever the person changes it. */
   async setGoal(goal: number): Promise<void> {
     await this.#read(); // Binds first: the page's own copy of the account's goal is older than this one.
+    if (this.#view.moved) return; // The page's settings are not those of whoever the days belong to now.
     const day = await this.#local.setGoal(goal);
     this.#set({ goal });
     this.#changed(day);
@@ -300,17 +343,21 @@ export class DaysStore {
     clearTimeout(timer);
     await this.#read();
     if (this.#view.moved) return "moved";
-    const { goal, days } = this.#view;
-    // A day typed with the goal switched off is never sent. One typed before the goal was known will be.
-    const unsent = days.filter(
+    const { goal } = this.#view;
+    const { on, off } = await this.#local.apart();
+    // A day typed before the goal was known will be sent once it is.
+    const unsent = on.filter(
       (day) =>
         day.date >= firstDailyDate &&
         (goal == null || day.goal > 0) &&
         this.#adds(day),
     );
-    if (this.#who() == null || unsent.length === 0) return null;
-    if (this.#answered !== this.#who()?.id) return "unsure";
+    if (this.#who() == null) return null;
     const today = localDate();
+    // Time typed with the goal switched off is never sent, so no answer of the server's is needed to know that.
+    if (off.some(({ date }) => date === today)) return "unsent today";
+    if (unsent.length === 0) return null;
+    if (this.#answered !== this.#who()?.id) return "unsure";
     return unsent.some(({ date }) => date === today)
       ? "unsent today"
       : "unsent";
@@ -344,27 +391,97 @@ export class DaysStore {
     const account = this.#who();
     const id = account?.id ?? null;
     if (this.#bound == null || this.#bound.id !== id) {
-      this.#agreement.arrived(account);
       this.#erasing = this.#erasures.list();
       this.#bound = {
         id,
-        done: this.#local
-          .setOwner(id, account?.goal, this.#erasing)
-          .then((state) => {
-            this.#show(state);
-          }),
+        done: account == null ? this.#claim(null) : this.#arrive(account),
       };
     }
     return this.#bound.done;
   }
 
+  async #claim(account: DaysAccount | null): Promise<void> {
+    this.#agreement.arrived(account);
+    this.#show(
+      await this.#local.setOwner(
+        account?.id ?? null,
+        account?.goal,
+        this.#erasing,
+      ),
+    );
+  }
+
+  /**
+   * The page says it was made for this account, but it can be one that the browser kept from before its person signed
+   * out. So the server is asked before any day changes hands. When it says no, nothing does: the page goes on as whoever
+   * the days belong to, and `moved` says that it is out of date. Without an answer a page fresh from the server is
+   * believed, unless another account's days would go.
+   */
+  async #arrive(account: DaysAccount): Promise<void> {
+    const change = await this.#local.binding(account.id);
+    if (change === "nothing" && !this.#erasing.includes(account.id)) {
+      return await this.#claim(account);
+    }
+    const theirs = await this.#session(account.id);
+    if (Array.isArray(theirs)) {
+      this.#given = theirs;
+      return await this.#claim(account);
+    }
+    if (theirs == null && change !== "erases" && !this.#kept()) {
+      return await this.#claim(account);
+    }
+    this.#unsure = theirs == null;
+    for (const id of this.#erasing) {
+      await this.#local.erase(id, () => this.#erasures.list().includes(id));
+    }
+    const state = await this.#local.follow();
+    const { owner } = state;
+    this.#followed = owner == null ? null : { id: owner, goal: null };
+    this.#bound = { id: owner, done: Promise.resolve() };
+    this.#show(state);
+  }
+
+  /** What the server says of this account, without keeping the page waiting for long. */
+  async #session(id: string): Promise<RemoteRead> {
+    let timer;
+    const answer = await Promise.race([
+      this.#remote.get(id),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(resolve, this.#leaveWithinMs, null);
+      }),
+    ]);
+    clearTimeout(timer);
+    return answer;
+  }
+
+  /** The server did not say, as the page loaded, whether its person is still signed in: asks once more. */
+  async #askAgain(): Promise<void> {
+    const account = this.#account();
+    if (!this.#unsure || this.#left || account == null) return;
+    const theirs = await this.#session(account.id);
+    if (theirs == null || this.#left) return;
+    this.#unsure = false;
+    if (Array.isArray(theirs)) {
+      this.#given = theirs;
+      this.#followed = undefined;
+      this.#theirs = new Map();
+      this.#erasing = this.#erasures.list();
+      this.#bound = { id: account.id, done: this.#claim(account) };
+    }
+  }
+
   async #sync(): Promise<void> {
+    await this.#bind();
+    await this.#askAgain();
     await this.#read();
     const account = this.#who();
     if (account == null) return;
-    const theirs = await this.#remote.get(account.id);
+    const given = this.#given;
+    this.#given = null;
+    const theirs = given ?? (await this.#remote.get(account.id));
     if (theirs === "refused") return await this.#read(account.id);
-    if (theirs == null || this.#who()?.id !== account.id) return;
+    if (theirs == null || theirs === "signed out") return;
+    if (this.#who()?.id !== account.id) return;
     if (theirs.length > 0) this.#agreement.give(account.id);
     this.#theirs = new Map(theirs.map((day) => [day.date, day]));
     this.#answered = account.id;
@@ -384,11 +501,11 @@ export class DaysStore {
     const account = this.#who();
     if (account == null || !this.#agreement.has(account.id)) return;
     const today = localDate();
-    // One row out of bounds and the server refuses them all. A day typed with the goal switched off stays here, and
-    // one dated ahead (a flight west, a clock that was wrong) waits for its date.
-    const days = this.#view.days.filter(
-      (day) => this.#adds(day) && isDayRecord(day, today),
-    );
+    const { on } = await this.#local.apart();
+    if (this.#who()?.id !== account.id) return;
+    // One row out of bounds and the server refuses them all. Time typed with the goal switched off stays here, and a
+    // day dated ahead (a flight west, a clock that was wrong) waits for its date.
+    const days = on.filter((day) => this.#adds(day) && isDayRecord(day, today));
     for (let i = 0; i < days.length; i += maxDayRecords) {
       const theirs = await this.#remote.put(
         account.id,

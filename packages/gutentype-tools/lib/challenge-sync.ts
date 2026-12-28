@@ -35,7 +35,7 @@ const day = (daysAgo: number, minutes: number): Day => ({
 });
 
 /** Runs `use(store of days, store of settings)` in the page's day database: whatever version it has, or a new one of the first. */
-const inDatabase = (mode: "readonly" | "readwrite", use: string) =>
+export const inDatabase = (mode: "readonly" | "readwrite", use: string) =>
   `new Promise((resolve, reject) => {
     const open = indexedDB.open("gutentype-daily");
     open.onupgradeneeded = () => {
@@ -76,7 +76,7 @@ const kept = `fetch("/_/gutentype/days", { ${named} }).then((r) => r.json()).the
 const verses = `fetch("/_/gutentype/read?pack=bsb").then((r) => r.json()).then(({ rows }) => rows.length)`;
 const sentence = `document.querySelector('[data-gt="days-sentence"]')`;
 
-async function signIn(visit: Visit, token: string): Promise<void> {
+export async function signIn(visit: Visit, token: string): Promise<void> {
   await visit.goTo(`/login/${token}`);
   const left = `location.pathname.startsWith("/login/") === false && document.readyState === "complete"`;
   await visit.pressButton("Sign in");
@@ -88,7 +88,7 @@ async function signIn(visit: Visit, token: string): Promise<void> {
 const deleteAccount = `fetch("/_/account", { method: "DELETE", ${named} }).then((r) => r.status)`;
 
 /** Every flow signs in with one address, and an earlier one leaves finished books in its account: start without. */
-async function removeOldAccount(
+export async function removeOldAccount(
   visit: Visit,
   token: string = visit.token!,
 ): Promise<void> {

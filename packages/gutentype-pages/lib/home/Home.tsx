@@ -4,10 +4,13 @@ import {
   type BibleView,
   challengeCopy,
   ContinueLink,
+  TodaySide,
   useBibleView,
+  useDailyGoal,
 } from "@gutentype/challenge";
 import { GutentypePaths, siteName, translationLabel } from "@gutentype/content";
 import { readProgress } from "@gutentype/read";
+import { useSettings } from "@keybr/settings";
 import { type ReactNode, useEffect } from "react";
 import { Link } from "react-router";
 import { useActivePack } from "../pack.ts";
@@ -15,13 +18,14 @@ import { useActivePack } from "../pack.ts";
 /** `/`: the whole-Bible challenge, on a phone too (ISC-98, ISC-135). Learn is a link here and lives at `/learn`. */
 export function GutentypeHome(): ReactNode {
   const view = useBibleView(readProgress, useActivePack());
+  useDailyGoal(useSettings().settings);
   useEffect(() => {
     document.title = `${challengeCopy.title} · ${siteName}`;
   }, []);
   return <HomeView view={view} />;
 }
 
-/** The counter leads, with Start or Continue beside it; then the 66 books on their shelves, then the way to Learn. */
+/** The counter leads, with Start or Continue and today beside it; then the 66 books, then the way to Learn. */
 export function HomeView({ view }: { readonly view: BibleView }): ReactNode {
   return (
     <div data-gt="home">
@@ -36,6 +40,7 @@ export function HomeView({ view }: { readonly view: BibleView }): ReactNode {
           </div>
           <div className="gt-front__go">
             <ContinueLink view={view} />
+            <TodaySide />
           </div>
         </div>
       </div>

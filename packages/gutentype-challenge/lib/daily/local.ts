@@ -181,13 +181,34 @@ export class IdbDays implements LocalDays {
     return { ...state, temporary: this.#store.temporary };
   }
 
-  async add(elapsedMs: number, endedAtMs?: number): Promise<DayRecord | null> {
+  binding(owner: string): Promise<"nothing" | "claims" | "erases"> {
+    return this.#store.run("readonly", null, (data) => {
+      if (data.owner === owner) return "nothing";
+      const other = data.owner ?? data.saved?.owner ?? owner;
+      return other === owner ? "claims" : "erases";
+    });
+  }
+
+  apart(): Promise<{ on: DayRecord[]; off: DayRecord[] }> {
+    const owner = this.#owner;
+    return this.#store.run("readonly", null, (data) => {
+      const rows = (days: ReadonlyMap<string, DayRecord>) =>
+        mergeDayRecords([], data.owner === owner ? [...days.values()] : []);
+      return { on: rows(data.days), off: rows(data.offDays) };
+    });
+  }
+
+  async add(
+    elapsedMs: number,
+    endedAtMs?: number,
+    reached?: (day: DayRecord) => void,
+  ): Promise<DayRecord | null> {
     // Stamp the input before queuing work. An IDB request may complete tomorrow.
     const parts =
       endedAtMs == null && this.today !== localDate
         ? [{ date: this.today(), elapsedMs }]
         : splitTyping(elapsedMs, endedAtMs ?? Date.now());
-    return this.#update(parts);
+    return this.#update(parts, undefined, reached);
   }
 
   async setGoal(goal: number): Promise<DayRecord | null> {
@@ -198,6 +219,7 @@ export class IdbDays implements LocalDays {
   async #update(
     parts: readonly { date: string; elapsedMs: number }[],
     newGoal?: number,
+    reached?: (day: DayRecord) => void,
   ): Promise<DayRecord | null> {
     if (!parts.length) return null;
     for (const { date, elapsedMs } of parts) {
@@ -206,13 +228,21 @@ export class IdbDays implements LocalDays {
     }
     const owner = this.#owner;
     const today = this.today();
+    // A write that failed is run again when storage recovers, long after this.
+    let again = false;
     return this.#store.run(
       "readwrite",
       parts.map((p) => p.date),
       (data) => {
         if (data.owner !== owner) return null;
         if (newGoal !== undefined) data.goal = newGoal;
-        for (const { date, elapsedMs } of parts) credit(data, date, elapsedMs);
+        for (const { date, elapsedMs } of parts) {
+          const before = data.days.get(date)?.met === true;
+          credit(data, date, elapsedMs);
+          const day = data.days.get(date);
+          if (!again && !before && day?.met) reached?.(day);
+        }
+        again = true;
         const last = visibleDay(data, parts[parts.length - 1].date, today);
         if (!last) return null;
         const { date, minutes, goal, met } = last;

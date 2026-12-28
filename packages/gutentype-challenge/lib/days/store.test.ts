@@ -106,6 +106,22 @@ function newAgreement(storage = fakeStorage()): Agreement {
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 
+test("a store that is never closed does not keep a Node process open", async (t) => {
+  const every = t.mock.method(globalThis, "setInterval");
+  const once = t.mock.method(globalThis, "setTimeout");
+  const channel = t.mock.method(BroadcastChannel.prototype as any, "unref");
+  const store = await browser(new Account(), { account: null });
+  await store.load();
+  equal(every.mock.callCount(), 1);
+  isFalse(every.mock.calls[0].result!.hasRef());
+  const midnight = once.mock.calls.filter(
+    ({ arguments: [, ms] }) => ms! > 60_000,
+  );
+  equal(midnight.length, 1);
+  isFalse(midnight[0].result!.hasRef());
+  equal(channel.mock.callCount(), 1);
+});
+
 test("signed out, everything works and nothing is asked of the server", async () => {
   const remote = new Account();
   const store = await browser(remote, { account: null });
