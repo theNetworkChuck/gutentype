@@ -766,3 +766,11 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Read that the progress could not be loaded, and press Try again.
 - **Proof:** Every page says that the progress could not be loaded. The front page, Read and the book page still show the server's 67; Profile shows no number. Try again brings 67 on each.
 - **Capture:** `progress-failed-1440.png`, `progress-failed-390.png`
+
+### chapter-failed (signed in)
+
+- **Address:** `/read/john/1, /read/john/5`
+- **Reached by:** Come back signed in, with John 1 and John 5:1-2 kept with the account and none in this browser, and open a chapter while the account cannot be read.
+- **A person can:** Read that the progress could not be loaded, press Try again, or pick a verse and type it.
+- **Proof:** John 1 opens no verse and does not say that it is done; John 5 opens no verse either. Both say that the progress could not be loaded. Try again says that John 1 is done, and opens John 5:3.
+- **Capture:** `chapter-failed-1440.png`, `chapter-failed-390.png`

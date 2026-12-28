@@ -261,4 +261,50 @@ export const firstPaintFlows: readonly Flow[] = [
       }
     },
   },
+  {
+    id: "chapter-failed",
+    address: "/read/john/1, /read/john/5",
+    reach:
+      "Come back signed in, with John 1 and John 5:1-2 kept with the account and none in this browser, and open a chapter while the account cannot be read.",
+    can: "Read that the progress could not be loaded, press Try again, or pick a verse and type it.",
+    proof:
+      "John 1 opens no verse and does not say that it is done; John 5 opens no verse either. Both say that the progress could not be loaded. Try again says that John 1 is done, and opens John 5:3.",
+    signsIn: true,
+    run: async (visit, out) => {
+      await comeBack(visit);
+      const account = new Account(visit);
+      const leave = await account.stand();
+      const active = `document.querySelector("[data-gt-active-verse]")?.dataset.gtActiveVerse`;
+      const done = `document.body.innerText.includes("John 1 is done.")`;
+      try {
+        for (const [chapter, right] of [
+          [1, `${active} == null && ${done}`],
+          [5, `${active} === "3"`],
+        ] as const) {
+          await account.turn("refused");
+          await forget(visit);
+          await visit.goTo(`/read/john/${chapter}`);
+          await visit.sees(
+            "Your progress could not be loaded.",
+            "Not loaded",
+            "Press a verse’s number to type it now.",
+          );
+          await visit.check(
+            "no verse is taken for the next one",
+            `${active} == null && !${done}`,
+          );
+          await pictures(visit, out, `chapter-failed-${chapter}`);
+          await account.turn("open");
+          await visit.pressButton("Try again");
+          await visit.check(`John ${chapter} goes on where it should`, right);
+          await visit.check(
+            "nothing says that it failed",
+            `document.querySelector('[data-gt="progress-failed"]') == null`,
+          );
+        }
+      } finally {
+        await leave();
+      }
+    },
+  },
 ];
