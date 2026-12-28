@@ -13,6 +13,7 @@ import { act, fireEvent, render } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { deepEqual, equal, isFalse, isNotNull, isTrue } from "rich-assert";
 import { LearnView, LessonTenCounter } from "./index.ts";
+import { focusPracticeText } from "./learn/helpers.ts";
 import { Presenter } from "./practice/Presenter.tsx";
 import { TestProviders } from "./providers.test-helper.tsx";
 
@@ -40,6 +41,20 @@ test("Learn's line names the Bible and the active translation, then one button t
   fireEvent.click(start);
   equal(document.activeElement, r.getByLabelText("practice text"));
   r.unmount();
+});
+
+test("Start typing brings the whole typing screen into view, today's line at its foot included", () => {
+  const shown: Element[] = [];
+  const screen = document.createElement("div");
+  screen.className = "gt-type";
+  screen.innerHTML = "<textarea></textarea><div data-gt='today'></div>";
+  for (const each of [screen, screen.firstElementChild!]) {
+    each.scrollIntoView = () => void shown.push(each);
+  }
+  const root = document.createElement("div");
+  root.append(screen);
+  isTrue(focusPracticeText(root));
+  deepEqual(shown, [screen]);
 });
 
 test("first visit clears isNew and does not auto-open PracticeTour, while manual tour trigger opens it", async () => {

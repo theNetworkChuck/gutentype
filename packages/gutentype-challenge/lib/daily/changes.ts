@@ -11,6 +11,11 @@ function openChannel(name: string) {
   }
 }
 
+/** Under Node, waiting for this does not keep the process open. A browser's own have no `unref`, and need none. */
+export function letGo(waiting: unknown): void {
+  (waiting as { unref?: () => void }).unref?.();
+}
+
 /** Same-page listeners share a clock. Only dates cross the tab boundary. */
 export class Changes {
   readonly #listeners = new Set<Listener>();
@@ -29,6 +34,7 @@ export class Changes {
           if (Array.isArray(data) && data.every(isLocalDate))
             this.#notify(data);
         };
+        letGo(this.#channel);
       }
       this.#date = localDate();
       this.#schedule();
@@ -51,6 +57,7 @@ export class Changes {
     const date = localDate(now);
     const midnight = new Date(now).setHours(24, 0, 0, 0);
     this.#timer = setTimeout(this.#schedule, midnight - now.getTime());
+    letGo(this.#timer);
     if (this.#date !== date) {
       this.#date = date;
       this.#notify([]);

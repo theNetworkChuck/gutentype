@@ -23,8 +23,14 @@ import {
   viaProxy,
 } from "./server-harness.ts";
 
-const { BibleCounter, BibleShelf, ContinueLink, countBible, findNextVerse } =
-  await import("@gutentype/challenge");
+const {
+  BibleCounter,
+  BibleShelf,
+  ContinueLink,
+  countBible,
+  findNextVerse,
+  TodaySide,
+} = await import("@gutentype/challenge");
 const { readServed } = await import("@gutentype/challenge/lib/served.ts");
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
@@ -122,6 +128,7 @@ function appParts(rows: readonly TypedVerse[], pending = false) {
         null,
         createElement(BibleCounter, { view }),
         createElement(ContinueLink, { view }),
+        createElement(TodaySide),
         createElement(BibleShelf, { view }),
       ),
     ),
@@ -137,6 +144,8 @@ test("signed out, the front page waits as the app does, and claims nothing of th
   equal($.html(".gt-front .gt-bible__parts"), app.html(".gt-bible__parts"));
   equal($(".gt-front .gt-go").text(), app(".gt-go").text());
   equal($(".gt-front .gt-go").attr("class"), app(".gt-go").attr("class"));
+  equal($(".gt-front__go .gt-side").length, 1);
+  equal($.html(".gt-front .gt-side"), app.html(".gt-side"));
   // The default translation's size is not theirs to be told: it is held back wherever the app will run.
   equal($(".gt-front--held").length, 1);
   equal($("[data-gt-progress]").length, 0);
@@ -161,6 +170,7 @@ test("signed in, the front page counts the verses of every translation and says 
   equal($.html("[data-gt=bible-shelf]"), app.html("[data-gt=bible-shelf]"));
   equal($(".gt-front .gt-bible").html(), app(".gt-bible").html());
   equal(go.text(), app(".gt-go").text());
+  equal($.html(".gt-front .gt-side"), app.html(".gt-side"));
   equal($(".gt-front--held").length, 0, "nothing waits: the account knows");
   equal($(".gt-wait, .gt-go--pending, [data-state=wait]").length, 0);
 

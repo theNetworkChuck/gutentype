@@ -21,9 +21,6 @@ export function GoalBar({ view, className }: GoalBarProps): ReactNode {
   if (view.pending || goal === 0) return null;
   // Whole minutes only: 29.9 of 30 is 29, so the number never says 30 before the goal is met.
   const whole = Math.floor(minutes);
-  const words = met
-    ? `${goalCopy.met}: ${goalCopy.minutesTyped(whole)}`
-    : goalCopy.minutesToday(whole, goal);
   return (
     <div
       className={clsx("gt-goal", className)}
@@ -33,9 +30,16 @@ export function GoalBar({ view, className }: GoalBarProps): ReactNode {
       data-met={met}
     >
       <span className="gt-label">
-        {met && <Sym name="tick" />}
-        {met && " "}
-        {words}
+        {met ? (
+          <>
+            <Sym name="tick" /> {goalCopy.met}
+            <span className="gt-goal__more">
+              : {goalCopy.minutesTyped(whole)}
+            </span>
+          </>
+        ) : (
+          goalCopy.minutesToday(whole, goal)
+        )}
       </span>
       <div className="gt-goal__bar" aria-hidden="true">
         <i style={fraction(value)} />

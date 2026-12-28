@@ -62,6 +62,7 @@ export function FrontBand({ count, next, known }: FrontProps): ReactNode {
       </div>
       <div className="gt-front__go">
         <Go next={next} known={known} />
+        <TodayWaiting />
       </div>
     </div>
   );
@@ -70,6 +71,17 @@ export function FrontBand({ count, next, known }: FrontProps): ReactNode {
 /** The words of the waiting state, as the app draws them. */
 export const Waiting = () => (
   <span className="gt-wait">{challengeCopy.loading}</span>
+);
+
+/** Today's minutes and the streak are the browser's to tell: their place, unseen, as the app keeps it until then. */
+const TodayWaiting = () => (
+  <div className="gt-side" data-gt="today-side" aria-busy="true">
+    <p className="gt-side__streak">{"\u00a0"}</p>
+    <div className="gt-goal">
+      <span className="gt-label">{"\u00a0"}</span>
+      <div className="gt-goal__bar" aria-hidden="true" />
+    </div>
+  </div>
 );
 
 /** Continue, Start or, while it is not known which, the way to every book. */

@@ -8,7 +8,6 @@ import {
 import * as styles from "@gutentype/pages/lib/practice/Practice.module.less";
 import { useIntlNumbers } from "@keybr/intl";
 import {
-  type DailyGoal,
   LearningRate,
   type LessonKey,
   type LessonKeys,
@@ -47,16 +46,15 @@ function deltaText(formatted: string, delta: number): ReactNode {
 }
 
 /**
- * Top bar of the Learn screen: Speed, Accuracy, Score, Lesson readouts and
- * the daily goal bar. Memoized on `summaryStats` and `dailyGoal` (stable
- * references during a lesson) so it never re-renders on a keystroke.
+ * Top bar of the Learn screen: Speed, Accuracy, Score and Lesson
+ * readouts. Memoized on `summaryStats` (a stable reference during a lesson)
+ * so it never re-renders on a keystroke. The daily goal counts Read as well,
+ * so it is the shared line at the foot of the typing screen (`TodayLine`).
  */
 export const TopIndicators = memo(function TopIndicators({
   summaryStats,
-  dailyGoal,
 }: {
   readonly summaryStats: SummaryStats;
-  readonly dailyGoal: DailyGoal;
 }): ReactNode {
   const { formatNumber, formatPercents } = useIntlNumbers();
   const { speedUnit, speedUnitName, formatSpeed } = useFormatter();
@@ -98,13 +96,6 @@ export const TopIndicators = memo(function TopIndicators({
         }
       : null;
 
-  const rawMinutes = Math.floor(dailyGoal.value * dailyGoal.goal);
-  const doneMinutes =
-    dailyGoal.value < 1
-      ? Math.min(rawMinutes, Math.max(0, dailyGoal.goal - 1))
-      : rawMinutes;
-  const goalLabel = `${doneMinutes} of ${dailyGoal.goal} ${dailyGoal.goal === 1 ? "minute" : "minutes"}`;
-
   return (
     <div id={names.indicators} className={styles.topRow}>
       <Readouts>
@@ -135,14 +126,6 @@ export const TopIndicators = memo(function TopIndicators({
           large={true}
         />
       </Readouts>
-      {dailyGoal.goal > 0 && (
-        <div id={names.dailyGoal} className="gt-goal">
-          <span className="gt-label">Daily goal · {goalLabel}</span>
-          <div className="gt-goal__bar" role="img" aria-label={goalLabel}>
-            <i style={fraction(dailyGoal.value)} />
-          </div>
-        </div>
-      )}
     </div>
   );
 });
@@ -481,7 +464,7 @@ export const LettersIndicators = memo(function LettersIndicators({
 
 /*
  * Swapped in for Keybr's page-practice/lib/practice/Indicators.tsx.
- * Renders the top readouts + daily goal bar (and exports `TopIndicators` and
+ * Renders the top readouts (and exports `TopIndicators` and
  * `LettersIndicators` so `Presenter.tsx` can place letters below the keyboard).
  */
 export const Indicators = memo(function Indicators({
@@ -491,10 +474,7 @@ export const Indicators = memo(function Indicators({
 }): ReactNode {
   return (
     <div className={styles.stack}>
-      <TopIndicators
-        summaryStats={state.summaryStats}
-        dailyGoal={state.dailyGoal}
-      />
+      <TopIndicators summaryStats={state.summaryStats} />
       <LettersIndicators
         lessonKeys={state.lessonKeys}
         streakList={state.streakList}

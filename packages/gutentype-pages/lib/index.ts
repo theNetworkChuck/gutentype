@@ -9,6 +9,7 @@ export * from "./chrome/Band.tsx";
 export * from "./chrome/Footer.tsx";
 export * from "./chrome/Layout.tsx";
 export * from "./chrome/Nav.tsx";
+export * from "./chrome/ServerPage.tsx";
 export * from "./home/Home.tsx";
 export * from "./learn/helpers.ts";
 export * from "./learn/LearnPage.tsx";

@@ -100,7 +100,7 @@ test("all 66 books stand on the page in Bible order, and each opens", () => {
   );
 });
 
-test("nothing on the page asks for a book first, ranks anybody or shows what is not built", () => {
+test("nothing on the page asks for a book first, or ranks anybody, or speaks of today before it is read", () => {
   for (const rows of [newPersonRows(), fortyDaysRows()]) {
     const { text } = show(viewOf(rows));
     isNull(

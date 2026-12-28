@@ -115,7 +115,10 @@ type Places = Readonly<Record<string, string>>;
 
 const appIsHere = `document.querySelector('[data-gt="home"]') != null`;
 
-/** Keeps every place the parts stand in, frame by frame, from the server's page on. */
+/**
+ * Keeps every place the parts stand in, from the server's page on: at every frame, and at every change of the page, for
+ * any of them can be painted. Frames alone miss a page that is gone for less than one.
+ */
 const watchPlaces = `(() => {
   const seen = (window.gtPlaces = []);
   const look = () => {
@@ -123,9 +126,13 @@ const watchPlaces = `(() => {
       const now = { app: ${appIsHere}, places: ${places} };
       if (JSON.stringify(seen.at(-1)) !== JSON.stringify(now)) seen.push(now);
     }
-    requestAnimationFrame(look);
   };
-  look();
+  const frame = () => {
+    look();
+    requestAnimationFrame(frame);
+  };
+  frame();
+  new MutationObserver(look).observe(document, { childList: true, subtree: true });
 })()`;
 
 /** What stood somewhere else than before in any of the frames, was gone, or was not there before. */
@@ -189,13 +196,16 @@ async function appTakesOver(visit: Visit, before: Places): Promise<void> {
       downloadThroughput: -1,
       uploadThroughput: -1,
     });
-  await latency(300); // The server's page is on the screen for a while before the app is.
+  // The server's page is on the screen for a while before the app is. Scripts the browser has kept would not wait.
+  await page.call("Network.setCacheDisabled", { cacheDisabled: true });
+  await latency(300);
   try {
     await visit.goTo("/");
     await visit.check("the verses are counted", `${continueLink} != null`);
     await delay(500);
   } finally {
     await latency(0);
+    await page.call("Network.setCacheDisabled", { cacheDisabled: false });
     await page.call("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
   const seen =

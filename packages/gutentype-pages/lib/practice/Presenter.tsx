@@ -1,3 +1,4 @@
+import { TodayLine } from "@gutentype/challenge";
 import { activePack } from "@gutentype/content";
 import { TypingLegend, TypingScreen } from "@gutentype/ink";
 import {
@@ -13,6 +14,7 @@ import {
   type TextDisplaySettings,
   views,
 } from "@gutentype/ink/lib/practice-kit.ts";
+import { showTypingScreen } from "@gutentype/pages/lib/learn/helpers.ts";
 import {
   LettersIndicators,
   TopIndicators,
@@ -72,7 +74,13 @@ function getNextView(view: View): View {
 
 const propView = enumProp("prefs.practice.view", View, View.Normal);
 
-const TYPING_LEGEND = <TypingLegend />;
+/** One element for every layout, so that a keystroke never draws it. */
+const TYPING_FOOT = (
+  <>
+    <TypingLegend />
+    <TodayLine id={names.dailyGoal} />
+  </>
+);
 const EMPTY_KEYS: readonly string[] = [];
 
 const MemoTextArea = memo(function MemoTextArea({
@@ -124,8 +132,8 @@ const MemoTextArea = memo(function MemoTextArea({
 
 /*
  * Swapped in for Keybr's page-practice/lib/practice/Presenter.tsx.
- * Arranges Learn in the approved ink-look order: readouts + daily goal,
- * dark typing screen with meta + legend, dynamic HTML keyboard, letters row
+ * Arranges Learn in the approved ink-look order: readouts, dark
+ * typing screen with meta + legend + today's goal, dynamic HTML keyboard, letters row
  * + legend + current-key/streak mono line, and bottom row with NextVerseOffer,
  * Controls, and Settings. Keeps all 7 tour IDs, focusRef, 3 views, and Zoomer.
  */
@@ -133,6 +141,9 @@ export class Presenter extends PureComponent<Props, State> {
   static displayName = "GutentypeInkPresenter";
 
   readonly focusRef = createRef<Focusable>();
+
+  /** The whole typing screen was brought into view since the text was taken up. */
+  shown = false;
 
   override state: State = {
     view: Preferences.get(propView),
@@ -150,6 +161,13 @@ export class Presenter extends PureComponent<Props, State> {
         view: View.Normal,
         tour: true,
       });
+    }
+  }
+
+  override componentDidUpdate(before: Props) {
+    // The next lesson can be a line longer than the last, and push the foot off the screen again.
+    if (this.shown && before.state !== this.props.state) {
+      showTypingScreen(document.getElementById(names.textInput));
     }
   }
 
@@ -280,11 +298,17 @@ export class Presenter extends PureComponent<Props, State> {
 
   handleInput = (ev: IInputEvent) => {
     if (this.state.focus) {
+      if (!this.shown) {
+        // The first key since the text was taken up: measured once, not at every key (ISC-89).
+        this.shown = true;
+        showTypingScreen(document.getElementById(names.textInput));
+      }
       this.props.onInput(ev);
     }
   };
 
   handleFocus = () => {
+    this.shown = false;
     this.setState(
       {
         focus: true,
@@ -491,11 +515,8 @@ function NormalLayout({
   return (
     <Screen>
       <div className={styles.stack}>
-        <TopIndicators
-          summaryStats={state.summaryStats}
-          dailyGoal={state.dailyGoal}
-        />
-        <TypingScreen id={names.textInput} meta={meta} foot={TYPING_LEGEND}>
+        <TopIndicators summaryStats={state.summaryStats} />
+        <TypingScreen id={names.textInput} meta={meta} foot={TYPING_FOOT}>
           <MemoTextArea
             zoomerId="TextArea/Normal"
             focusRef={focusRef}
@@ -578,11 +599,8 @@ function CompactLayout({
   return (
     <Screen>
       <div className={styles.stack}>
-        <TopIndicators
-          summaryStats={state.summaryStats}
-          dailyGoal={state.dailyGoal}
-        />
-        <TypingScreen id={names.textInput} meta={meta} foot={TYPING_LEGEND}>
+        <TopIndicators summaryStats={state.summaryStats} />
+        <TypingScreen id={names.textInput} meta={meta} foot={TYPING_FOOT}>
           <MemoTextArea
             zoomerId="TextArea/Compact"
             focusRef={focusRef}
@@ -652,7 +670,7 @@ function BareLayout({
   return (
     <Screen>
       <div className={styles.bareStack}>
-        <TypingScreen id={names.textInput} meta={meta} foot={TYPING_LEGEND}>
+        <TypingScreen id={names.textInput} meta={meta} foot={TYPING_FOOT}>
           <MemoTextArea
             zoomerId="TextArea/Bare"
             focusRef={focusRef}
