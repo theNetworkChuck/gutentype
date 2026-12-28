@@ -52,13 +52,13 @@ export const goalCopy = {
   /** After signing out or deleting the account, when the browser would not remove its copy. */
   eraseAgain:
     "This browser did not let us remove its copy of your typing days. We try again the next time you open this site here, before any day is shown. To remove it now, clear this site's data in your browser's settings.",
-  /** The page was loaded for one person, and another tab has signed in or out since. */
+  /** The page was loaded for one person, and another tab has signed in or out since, or the session ran out. */
   movedTitle: "This page is out of date",
   moved: (email: string) =>
-    `Either this browser is no longer signed in as ${email}, because another tab signed in or out, or the site was updated after this page was loaded. Load the page again to go on.`,
-  /** The same on the typing screens, where only another tab can be the cause. */
+    `Either this browser is no longer signed in as ${email}, because another tab signed in or out or your session ran out, or the site was updated after this page was loaded. Load the page again to go on.`,
+  /** The same on the typing screens, where an update of the site cannot be the cause. */
   movedTyping: (email: string) =>
-    `This browser is no longer signed in as ${email}: another tab signed in or out. Load the page again to see who is signed in now.`,
+    `This browser is no longer signed in as ${email}: another tab signed in or out, or your session ran out. Load the page again to see who is signed in now.`,
   movedGuest:
     "Someone has signed in in another tab since this page was loaded. Load the page again to see who is signed in now.",
   reload: "Load the page again",

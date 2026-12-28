@@ -37,8 +37,9 @@ export type DaysView = {
    */
   readonly unasked: boolean | null;
   /**
-   * This browser is no longer signed in as the person the page was loaded for: another tab signed in or out. The goal
-   * and the days shown are those of whoever it is now; what the page itself says about its person is out of date.
+   * This browser is no longer signed in as the person the page was loaded for: another tab signed in or out, or the
+   * session ran out. The goal and the days shown are those of whoever it is now; what the page itself says about its
+   * person is out of date.
    */
   readonly moved: boolean;
   /** This browser refuses to store anything: the days shown last until the page is left. */
@@ -483,9 +484,10 @@ export class DaysStore {
       given?.id === account.id
         ? given.days
         : await this.#remote.get(account.id);
-    if (theirs === "refused") return await this.#read(account.id);
-    if (theirs == null || theirs === "signed out") return;
-    if (this.#who()?.id !== account.id) return;
+    if (theirs === "refused" || theirs === "signed out") {
+      return await this.#read(account.id);
+    }
+    if (theirs == null || this.#who()?.id !== account.id) return;
     if (theirs.length > 0) this.#agreement.give(account.id);
     this.#theirs = new Map(theirs.map((day) => [day.date, day]));
     this.#answered = account.id;
@@ -515,7 +517,9 @@ export class DaysStore {
         account.id,
         days.slice(i, i + maxDayRecords),
       );
-      if (theirs === "refused") return await this.#read(account.id);
+      if (theirs === "refused" || theirs === "signed out") {
+        return await this.#read(account.id);
+      }
       if (theirs == null || this.#who()?.id !== account.id) return;
       for (const day of theirs) this.#theirs.set(day.date, day);
       await this.#local.put(theirs, account.id);

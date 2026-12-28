@@ -19,7 +19,7 @@ export type RemoteRead = RemoteAnswer | "signed out";
 export type RemoteDays = {
   get(accountId: string): Promise<RemoteRead>;
   /** Sends records to be merged, and answers with what the account now holds for their dates. */
-  put(accountId: string, days: readonly DayRecord[]): Promise<RemoteAnswer>;
+  put(accountId: string, days: readonly DayRecord[]): Promise<RemoteRead>;
 };
 
 export const daysPath = "/_/gutentype/days";
@@ -63,12 +63,9 @@ export class HttpDays implements RemoteDays {
     return ask(accountId, { accept: "application/json" }, { method: "GET" });
   }
 
-  async put(
-    accountId: string,
-    days: readonly DayRecord[],
-  ): Promise<RemoteAnswer> {
+  put(accountId: string, days: readonly DayRecord[]): Promise<RemoteRead> {
     const body = JSON.stringify({ days });
-    const answer = await ask(
+    return ask(
       accountId,
       { "accept": "application/json", "content-type": "application/json" },
       {
@@ -78,6 +75,5 @@ export class HttpDays implements RemoteDays {
         keepalive: body.length < 32_000,
       },
     );
-    return answer === "signed out" ? null : answer;
   }
 }
