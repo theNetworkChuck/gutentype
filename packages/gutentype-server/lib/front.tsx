@@ -1,14 +1,12 @@
+import { versePath } from "@gutentype/challenge/lib/bible-count.ts";
 import {
   type BibleCount,
   type BookCount,
   type NextVerse,
 } from "@gutentype/challenge/lib/contract.ts";
 import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
-import {
-  readBookPath,
-  readChapterPath,
-  translationLabel,
-} from "@gutentype/content";
+import { readBookPath, translationLabel } from "@gutentype/content";
+import { Pages, usePageData } from "@keybr/pages-shared";
 import { type CSSProperties, type ReactNode } from "react";
 
 /*
@@ -69,10 +67,11 @@ export function FrontBand({ count, next, known }: FrontProps): ReactNode {
 }
 
 function Go({ next }: { readonly next: NextVerse | null }): ReactNode {
+  const { locale } = usePageData();
   const classes = "gt-btn gt-btn--main gt-btn--lg gt-go";
   if (next == null) {
     return (
-      <a className={classes} href="/read">
+      <a className={classes} href={Pages.intlPath("/read", locale)}>
         {challengeCopy.allBooks}
       </a>
     );
@@ -81,7 +80,10 @@ function Go({ next }: { readonly next: NextVerse | null }): ReactNode {
   const text =
     kind === "start" ? challengeCopy.startAt : challengeCopy.continueAt;
   return (
-    <a className={classes} href={readChapterPath(book.id, chapter)}>
+    <a
+      className={classes}
+      href={Pages.intlPath(versePath(book.id, chapter, verse), locale)}
+    >
       {text(book.name, chapter, verse)}
     </a>
   );
@@ -132,6 +134,7 @@ export function FrontShelf({
 
 /** One book, as wide and as tall as the app's shelf draws it. */
 function Spine({ count }: { readonly count: BookCount }): ReactNode {
+  const { locale } = usePageData();
   const { book, mark, typed, total, chaptersDone, chaptersTotal } = count;
   const chapters = challengeCopy.chaptersDone(chaptersDone, chaptersTotal);
   const size = {
@@ -146,7 +149,7 @@ function Spine({ count }: { readonly count: BookCount }): ReactNode {
         style={{ "--c": typed / total } as CSSProperties}
         title={`${book.name}: ${chapters}`}
         aria-label={`${book.name}, ${challengeCopy.mark[mark]}, ${chapters}`}
-        href={readBookPath(book.id)}
+        href={Pages.intlPath(readBookPath(book.id), locale)}
       >
         <b>{book.name}</b>
         {mark !== "new" && <Sym name={mark === "done" ? "tick" : "half"} />}

@@ -26,6 +26,11 @@ export const readCopy = {
   /** On a book page, when some of the book was typed in the other translation. */
   typedInPack: (typed: number, total: number, short: string) =>
     `${typed} of ${total} verses typed in the ${short}`,
+  /** On the page of a book the counter has as finished and the active translation does not: why there is no card. */
+  finishedAcross: (book: string) =>
+    `${book} is finished, across translations. The share card is for a book typed in one translation.`,
+  finishedIn: (book: string, translation: string) =>
+    `${book} is finished in the ${translation}. The share card shows when you read in that translation.`,
   done: "Done",
   notStarted: "Not started",
   verseCount: (total: number) => `${total} ${total === 1 ? "verse" : "verses"}`,
