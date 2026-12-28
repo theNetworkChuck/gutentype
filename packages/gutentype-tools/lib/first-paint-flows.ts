@@ -7,24 +7,97 @@ import { pictures } from "./front-flows.ts";
  * holds none of their verses, while the account is slow to answer or does not (ISC-99).
  */
 
-/** The pages that show how much of the Bible is typed; the server knows the numbers of the first three. */
-const pages = [
-  { name: "front", path: "/", served: true },
-  { name: "read", path: "/read", served: true },
-  { name: "book", path: "/read/john", served: true },
-  { name: "profile", path: "/profile", served: false },
-] as const;
+const number = ".gt-bible__n";
+const parts = ".gt-bible__parts";
+const button = ".gt-go";
+const band = ".gt-band__stats";
+const typed67 = "67 of 31,086 verses typed";
+const goesOn = "Continue at John 5:3";
 
-/** Keeps every text the page's numbers ever had, from its first moment: what a person would see flash by. */
+type Page = {
+  readonly name: string;
+  readonly path: string;
+  readonly served: boolean;
+  readonly right: Readonly<Record<string, string>>;
+};
+
+/** The pages that show how much of the Bible is typed, and what is right there; the server knows the first three. */
+const pages: readonly Page[] = [
+  {
+    name: "front",
+    path: "/",
+    served: true,
+    right: { [number]: typed67, [button]: goesOn },
+  },
+  {
+    name: "read",
+    path: "/read",
+    served: true,
+    right: { [number]: typed67, [button]: goesOn },
+  },
+  {
+    name: "book",
+    path: "/read/john",
+    served: true,
+    right: {
+      [band]:
+        "53 of 878 verses typed,1 of 21 chapters done,67 of 31,086 verses of the Bible typed",
+      [button]: goesOn,
+    },
+  },
+  {
+    name: "profile",
+    path: "/profile",
+    served: false,
+    right: { [number]: typed67 },
+  },
+];
+
+/** What the parts of a page say: by part, every text it had; the band's by line, as Profile's gains one. */
+export type Said = Readonly<Record<string, readonly string[]>>;
+
+/** Words that say that a number is not known yet, or nothing at all. */
+const waiting = ["", "–", "counting verses", "not loaded", "all books", "wait"];
+
+/** What was said that is neither what the page says in the end nor, where it may wait, that it waits. */
+export function falselySaid(said: Said, now: Said, mayWait: boolean): string[] {
+  return Object.entries(said).flatMap(([part, texts]) =>
+    texts
+      .filter(
+        (text) =>
+          !now[part]?.includes(text) &&
+          !(waiting.includes(text) && (mayWait || part === ".gt-readout b")),
+      )
+      .map((text) => `${part}: "${text}"`),
+  );
+}
+
+/**
+ * Keeps every text and mark the page's numbers ever had, from its first moment: what a person would see flash by.
+ * `gtNow` gives those of this moment.
+ */
 const keepWhatWasSaid = `(() => {
-  const said = (window.gtSaid = new Set());
-  const look = () => {
-    for (const e of document.querySelectorAll('[data-gt="bible-counter"], .gt-bible, .gt-go, .gt-band__stats, [data-gt="by-book"], [data-gt-testament] .gt-label')) {
-      if (e.checkVisibility({ visibilityProperty: true })) said.add(e.innerText.replace(/\\s+/g, " ").trim());
+  const parts = ["${number}", "${button}", "${band}", "${parts}", "[data-gt-testament] .gt-label", ".gt-keep .gt-label", ".gt-keep__name", ".gt-keep .gt-hint", ".gt-readout b"];
+  const visible = (e) => e.checkVisibility({ visibilityProperty: true });
+  const add = (said, part, text) => (said[part] ??= new Set()).add(text.replace(/\\s+/g, " ").trim());
+  const look = (said) => {
+    for (const part of parts) {
+      for (const e of document.querySelectorAll(part)) if (visible(e)) for (const line of part === "${band}" ? e.innerText.split("\\n") : [e.innerText]) add(said, part, line.toLowerCase());
     }
-    requestAnimationFrame(look);
+    for (const e of document.querySelectorAll("[data-state]:is(.gt-spine, .gt-book, .gt-chap, .gt-bybook__book)")) {
+      if (visible(e)) add(said, e.className.split(" ")[0] + " " + e.querySelector("b").textContent, e.dataset.state);
+    }
+    return said;
   };
-  look();
+  const plain = (said) => Object.fromEntries(Object.entries(said).map(([part, texts]) => [part, [...texts]]));
+  const said = {};
+  window.gtSaid = () => plain(said);
+  window.gtNow = () => plain(look({}));
+  const frame = () => {
+    look(said);
+    requestAnimationFrame(frame);
+  };
+  frame();
 })()`;
 
 const appIsHere = `document.querySelector('[data-gt="nav"], .gt-menu-btn') != null && document.querySelector('main[data-gt="page"]') == null`;
@@ -113,17 +186,32 @@ async function forget(visit: Visit): Promise<void> {
 
 const known = `[...document.querySelectorAll('[data-gt="bible-counter"], [data-gt="bible-standing"]')].some((e) => e.dataset.typed === "67")`;
 
-/** Everything said so far is their own number, or no number: they have typed in the New Testament, and in John. */
-async function saidNothingFalse(visit: Visit): Promise<void> {
-  const said = await visit.page.evaluate<string[]>("[...window.gtSaid]");
-  const wrong = said.filter((text) =>
-    /\b(?<!,)0 of (31,086|7,941|878)|verses to type|Start at/i.test(text),
+/** Everything said so far, from the first moment, is what the page says now, or that it waits. */
+async function saidNothingFalse(visit: Visit, mayWait: boolean): Promise<void> {
+  const { said, now } = await visit.page.evaluate<{ said: Said; now: Said }>(
+    "({ said: window.gtSaid(), now: window.gtNow() })",
   );
-  if (said.length === 0 || wrong.length > 0) {
+  const wrong = falselySaid(said, now, mayWait);
+  if (Object.keys(said).length === 0 || wrong.length > 0) {
     throw new Error(
       `Not so: no number was shown that is not theirs (${wrong.join(" | ") || "nothing was read"})`,
     );
   }
+}
+
+/** The page ends at the right numbers, and has said no others. */
+async function saidOnlyWhatIsRight(
+  visit: Visit,
+  { path, right }: Page,
+  mayWait: boolean,
+): Promise<void> {
+  for (const [part, text] of Object.entries(right)) {
+    await visit.check(
+      `${path} says ${text}`,
+      `window.gtNow()["${part}"]?.join() === ${JSON.stringify(text.toLowerCase())}`,
+    );
+  }
+  await saidNothingFalse(visit, mayWait);
 }
 
 export const firstPaintFlows: readonly Flow[] = [
@@ -145,7 +233,8 @@ export const firstPaintFlows: readonly Flow[] = [
       const waits = `document.querySelector('[data-state="wait"]') != null &&
         document.querySelector("[data-gt-mark], .gt-spine [data-sym]") == null &&
         !/Start at|Continue at|\\b0 of/i.test(document.body.innerText)`;
-      for (const { name, path, served } of pages) {
+      for (const view of pages) {
+        const { name, path, served } = view;
         await page.call("Network.setBlockedURLs", { urls: ["*.js"] });
         await visit.goTo(path);
         if (served) {
@@ -162,7 +251,7 @@ export const firstPaintFlows: readonly Flow[] = [
         });
         await visit.goTo(path);
         await page.until(known, 30_000);
-        await saidNothingFalse(visit);
+        await saidOnlyWhatIsRight(visit, view, true);
         await page.call("Network.emulateNetworkConditions", {
           offline: false,
           latency: 0,
@@ -194,7 +283,8 @@ export const firstPaintFlows: readonly Flow[] = [
       const account = new Account(visit);
       const leave = await account.stand();
       try {
-        for (const { name, path, served } of pages) {
+        for (const view of pages) {
+          const { name, path, served } = view;
           await account.turn("held");
           await forget(visit);
           await visit.goTo(path);
@@ -206,14 +296,18 @@ export const firstPaintFlows: readonly Flow[] = [
               ? known
               : `!${known} && document.body.innerText.includes("Counting verses")`,
           );
-          await saidNothingFalse(visit);
+          await saidOnlyWhatIsRight(
+            visit,
+            served ? view : { ...view, right: { [parts]: "counting verses" } },
+            !served,
+          );
           await pictures(visit, out, `progress-slow-${name}`);
           await account.turn("open");
           await visit.check(
             `${path} says 67 once the account answered`,
             `${known} && document.querySelector(".gt-wait, [data-state=wait], .gt-go--pending") == null`,
           );
-          await saidNothingFalse(visit);
+          await saidOnlyWhatIsRight(visit, view, !served);
         }
       } finally {
         await leave();
@@ -233,7 +327,8 @@ export const firstPaintFlows: readonly Flow[] = [
       const account = new Account(visit);
       const leave = await account.stand();
       try {
-        for (const { name, path, served } of pages) {
+        for (const view of pages) {
+          const { name, path, served } = view;
           await account.turn("refused");
           await forget(visit);
           await visit.goTo(path);
@@ -246,7 +341,11 @@ export const firstPaintFlows: readonly Flow[] = [
             served ? `${path} keeps the server's 67` : `${path} has no number`,
             served ? known : `!${known}`,
           );
-          await saidNothingFalse(visit);
+          await saidOnlyWhatIsRight(
+            visit,
+            served ? view : { ...view, right: { [parts]: "not loaded" } },
+            !served,
+          );
           await pictures(visit, out, `progress-failed-${name}`);
           await account.turn("open");
           await visit.pressButton("Try again");
@@ -254,7 +353,53 @@ export const firstPaintFlows: readonly Flow[] = [
             `${path} says 67 after Try again`,
             `${known} && document.querySelector('[data-gt="progress-failed"], .gt-wait') == null`,
           );
-          await saidNothingFalse(visit);
+          await saidOnlyWhatIsRight(visit, view, !served);
+        }
+      } finally {
+        await leave();
+      }
+    },
+  },
+  {
+    id: "chapter-failed",
+    address: "/read/john/1, /read/john/5",
+    reach:
+      "Come back signed in, with John 1 and John 5:1-2 kept with the account and none in this browser, and open a chapter while the account cannot be read.",
+    can: "Read that the progress could not be loaded, press Try again, or pick a verse and type it.",
+    proof:
+      "John 1 opens no verse and does not say that it is done; John 5 opens no verse either. Both say that the progress could not be loaded. Try again says that John 1 is done, and opens John 5:3.",
+    signsIn: true,
+    run: async (visit, out) => {
+      await comeBack(visit);
+      const account = new Account(visit);
+      const leave = await account.stand();
+      const active = `document.querySelector("[data-gt-active-verse]")?.dataset.gtActiveVerse`;
+      const done = `document.body.innerText.includes("John 1 is done.")`;
+      try {
+        for (const [chapter, right] of [
+          [1, `${active} == null && ${done}`],
+          [5, `${active} === "3"`],
+        ] as const) {
+          await account.turn("refused");
+          await forget(visit);
+          await visit.goTo(`/read/john/${chapter}`);
+          await visit.sees(
+            "Your progress could not be loaded.",
+            "Not loaded",
+            "Press a verse’s number to type it now.",
+          );
+          await visit.check(
+            "no verse is taken for the next one",
+            `${active} == null && !${done}`,
+          );
+          await pictures(visit, out, `chapter-failed-${chapter}`);
+          await account.turn("open");
+          await visit.pressButton("Try again");
+          await visit.check(`John ${chapter} goes on where it should`, right);
+          await visit.check(
+            "nothing says that it failed",
+            `document.querySelector('[data-gt="progress-failed"]') == null`,
+          );
         }
       } finally {
         await leave();
