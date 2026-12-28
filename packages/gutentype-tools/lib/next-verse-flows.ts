@@ -35,10 +35,16 @@ const jude = (from: number, ts: number): ReadRow[] =>
     row(Pack.BSB, "jude", 1, from + i, ts),
   );
 
-/** Puts these verses in a browser that has none. */
-async function holds(visit: Visit, read: readonly ReadRow[]): Promise<void> {
+/** Puts these verses in a browser that has none, or adds them to the ones it has. */
+async function holds(
+  visit: Visit,
+  read: readonly ReadRow[],
+  { overHistory = false }: { readonly overHistory?: boolean } = {},
+): Promise<void> {
   await visit.goTo("/robots.txt"); // The app's own origin, and nothing running.
-  await visit.page.evaluate(seedExpression({ read, lessons: [] }));
+  await visit.page.evaluate(
+    seedExpression({ read, lessons: [] }, { overHistory }),
+  );
 }
 
 /** Fails unless the page's Start or Continue has these words and this address. */
@@ -52,6 +58,20 @@ async function offers(
   await visit.check(
     `${path} says "${words}" and links to ${address}`,
     `${go}?.textContent === ${JSON.stringify(words)} && ${go}.getAttribute("href") === ${JSON.stringify(address)}`,
+  );
+}
+
+/** Fails unless Learn's own offer names this verse and links to it. */
+async function learnOffers(
+  visit: Visit,
+  verse: string,
+  address: string,
+): Promise<void> {
+  await visit.goTo("/learn");
+  const offer = `document.querySelector('[data-gt="next-verse-offer"]')`;
+  await visit.check(
+    `/learn offers ${verse} and links to ${address}`,
+    `${offer}?.textContent.startsWith(${JSON.stringify(`Next verse to type: ${verse}`)}) && ${offer}.getAttribute("href") === ${JSON.stringify(address)}`,
   );
 }
 
@@ -116,11 +136,11 @@ export const nextVerseFlows: readonly Flow[] = [
   },
   {
     id: "next-verse-everywhere",
-    address: "/, /read, /read/{book}, /read/{book}/{chapter}",
+    address: "/, /read, /read/{book}, /read/{book}/{chapter}, /learn",
     reach: "Type John 1:1, then John 5:1, then the whole of Jude.",
     can: "Go on at the same verse from whichever page they are on.",
     proof:
-      "The front page, Read, John's page and the finished chapter of Jude all say Continue at John 5:2 and link to it.",
+      "The front page, Read, John's page and the finished chapter of Jude all say Continue at John 5:2 and link to it; Learn offers the same verse. With John finished too and Genesis 13:1-10 typed last, the front page and Learn both go to Genesis 13:11.",
     fresh: true,
     run: async (visit) => {
       await holds(visit, [
@@ -136,6 +156,24 @@ export const nextVerseFlows: readonly Flow[] = [
           "/read/john/5?verse=2",
         );
       }
+      await learnOffers(visit, "John 5:2", "/read/john/5?verse=2");
+      await holds(
+        visit,
+        [
+          ...Pack.BSB.book("john")!.chapters.flatMap((count, c) =>
+            Array.from({ length: count }, (_, v) =>
+              row(Pack.BSB, "john", c + 1, v + 1, 4),
+            ),
+          ),
+          ...Array.from({ length: 10 }, (_, i) =>
+            row(Pack.BSB, "genesis", 13, i + 1, 5),
+          ),
+        ],
+        { overHistory: true },
+      );
+      const address = "/read/genesis/13?verse=11";
+      await offers(visit, "/", "Continue at Genesis 13:11", address);
+      await learnOffers(visit, "Genesis 13:11", address);
     },
   },
   {

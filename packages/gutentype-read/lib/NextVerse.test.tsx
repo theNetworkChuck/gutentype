@@ -292,11 +292,42 @@ test("a book finished across translations says so, says what the card takes, and
   isNull(card.queryByRole("status"));
 });
 
-test("Learn's offer names the verse of John its link opens", ({ mock }) => {
-  holds(mock, [row(KJV, "john", 1, 1, 1)]);
-  const link = app("/learn").getByRole("link");
-  includes(link.textContent!, "Next verse to type: John 1:2");
-  equal(link.getAttribute("href"), "/read/john/1?verse=2");
+test("Learn's offer names and opens the verse the front page names, whatever was typed", ({
+  mock,
+}) => {
+  const states: readonly (readonly [readonly VerseRow[], string, string])[] = [
+    [[], "John 1:1", "/read/john/1?verse=1"],
+    [[row(KJV, "john", 1, 1, 1)], "John 1:2", "/read/john/1?verse=2"],
+    // John 2 is open, but the last verse typed is in John 5.
+    [
+      [1, 2].map((v) => row(BSB, "john", 5, v, v)),
+      "John 5:3",
+      "/read/john/5?verse=3",
+    ],
+    // Forty days: John is finished and Genesis is under way.
+    [
+      [
+        ...whole(BSB, "john", 1),
+        ...Array.from({ length: 10 }, (_, i) =>
+          row(BSB, "genesis", 13, i + 1, 2),
+        ),
+      ],
+      "Genesis 13:11",
+      "/read/genesis/13?verse=11",
+    ],
+  ];
+  for (const [rows, verse, address] of states) {
+    holds(mock, rows);
+    const [words, front] = control(app("/read"))!;
+    cleanup();
+    includes(words, ` at ${verse}`);
+    equal(front, address);
+    const link = app("/learn").getByRole("link");
+    includes(link.textContent!, `Next verse to type: ${verse}`);
+    equal(link.getAttribute("href"), address);
+    cleanup();
+    mock.restoreAll();
+  }
 });
 
 test.after(async () => {

@@ -689,10 +689,10 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### next-verse-everywhere (new browser)
 
-- **Address:** `/, /read, /read/{book}, /read/{book}/{chapter}`
+- **Address:** `/, /read, /read/{book}, /read/{book}/{chapter}, /learn`
 - **Reached by:** Type John 1:1, then John 5:1, then the whole of Jude.
 - **A person can:** Go on at the same verse from whichever page they are on.
-- **Proof:** The front page, Read, John's page and the finished chapter of Jude all say Continue at John 5:2 and link to it.
+- **Proof:** The front page, Read, John's page and the finished chapter of Jude all say Continue at John 5:2 and link to it; Learn offers the same verse. With John finished too and Genesis 13:1-10 typed last, the front page and Learn both go to Genesis 13:11.
 - **Capture:** `next-verse-everywhere-1440.png`, `next-verse-everywhere-390.png`
 
 ### book-finished-across (new browser)
