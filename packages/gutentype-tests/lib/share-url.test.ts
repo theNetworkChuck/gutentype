@@ -209,9 +209,59 @@ test("a new card's link also carries the strip of all 66 books, and the picture 
 
 test("a count older than the finished book gives the card no strip", () => {
   const { books } = countBible(judeRows().slice(1), Pack.BSB);
-  const count = { typed: 24, total: 31_086, books };
-  const card = shareCardFor(judeRows(), Pack.BSB, "jude", count)!;
-  deepEqual(card.bible, { typed: 24, total: 31_086 });
+  const bible = (typed: number) =>
+    shareCardFor(judeRows(), Pack.BSB, "jude", { typed, total: 31_086, books })!
+      .bible;
+  deepEqual(bible(25), { typed: 25, total: 31_086 });
+  isNull(bible(24)); // Fewer than the book has.
+});
+
+test("numbers that contradict each other are dropped, and the card stays", () => {
+  const card = "pack=bsb&book=john&wpm=62&acc=97&date=2026-11-02";
+  // Genesis 994 of 1,533, John all of its 878.
+  const books = `6${"0".repeat(41)}9${"0".repeat(23)}`;
+  const bible = (typed: number, code: string) =>
+    parseShareCard(`${card}&typed=${typed}&total=31086&books=${code}`)!.bible;
+  deepEqual(bible(1872, books), { typed: 1872, total: 31086, books });
+  // Too few or too many verses for the strip: the verses alone.
+  for (const [typed, code] of [
+    [878, books],
+    [1872, books.replace("6", "0")],
+    [1872, books.replace("6", "9")],
+    [31086, books],
+  ] as const) {
+    deepEqual(bible(typed, code), { typed, total: 31086 });
+  }
+  // Fewer than the finished book itself has: no standing at all.
+  for (const typed of [0, 877]) {
+    isNull(bible(typed, books));
+    isNull(parseShareCard(`${card}&typed=${typed}&total=31086`)!.bible);
+  }
+});
+
+test("a real count's own link is never refused, however much is typed", () => {
+  const all = Pack.BSB.info.books.flatMap(({ id: book, chapters }) =>
+    chapters.flatMap((verses, c) =>
+      Array.from({ length: verses }, (_, v) => ({
+        ...judeRows()[0],
+        book,
+        chapter: c + 1,
+        verse: v + 1,
+      })),
+    ),
+  );
+  const jude = judeRows();
+  for (let step = 1; step < 12; step++) {
+    const rows = [...jude, ...all.filter((_, i) => (i * 7) % 11 < step)];
+    const count = countBible(rows, Pack.BSB);
+    const card = shareCardFor(rows, Pack.BSB, "jude", count)!;
+    deepEqual(card.bible, {
+      typed: count.typed,
+      total: 31086,
+      books: writeStrip(count.books),
+    });
+    deepEqual(parseShareCard(sharePath(card).slice("/share".length)), card);
+  }
 });
 
 test("a standing that is not one is dropped, and the card stays", () => {
