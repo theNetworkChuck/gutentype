@@ -47,6 +47,7 @@ export function openSettingsStorage(
       .send(settings.toJSON());
     await response.blob(); // Ignore.
   };
+  let signedOut = false; // Then the page goes on with this browser's settings, and changes those.
   return {
     kind: replacementMarker,
     async load() {
@@ -68,11 +69,16 @@ export function openSettingsStorage(
         if (!isSignedOut(err)) {
           throw err;
         }
+        signedOut = true;
       }
       return settings;
     },
     async store(settings) {
-      await send(settings);
+      if (signedOut) {
+        storage.set(STORAGE_KEY, settings.toJSON());
+      } else {
+        await send(settings);
+      }
       return settings;
     },
   };

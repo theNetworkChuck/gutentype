@@ -7,6 +7,7 @@ import {
   openResultStorage,
 } from "@keybr/result-loader/lib/internal/storage.ts";
 import { type ResultStorage } from "@keybr/result-loader/lib/internal/types.ts";
+import { Settings } from "@keybr/settings";
 import { deepEqual, equal, rejects } from "rich-assert";
 import { openSettingsStorage, STORAGE_KEY, untilSignedOut } from "./storage.ts";
 
@@ -26,6 +27,16 @@ test("a signed-out person's settings survive a page of an account that has signe
   const settings = await openSettingsStorage("someone", null).load();
   equal(JSON.stringify(settings.toJSON()), guests);
   equal(localStorage.getItem(STORAGE_KEY), guests);
+});
+
+test("a setting changed on such a page is saved in the browser", async () => {
+  localStorage.setItem(STORAGE_KEY, guests);
+  fakeAdapter.on.PUT(url).replyWith("", { status: 403 });
+  const storage = openSettingsStorage("someone", null);
+  await storage.load();
+  const changed = { "lesson.dailyGoal": 20 };
+  await storage.store(new Settings(changed));
+  equal(localStorage.getItem(STORAGE_KEY), JSON.stringify(changed));
 });
 
 test("settings the server did not take stay in the browser", async () => {
