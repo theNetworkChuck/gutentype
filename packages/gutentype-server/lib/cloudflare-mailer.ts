@@ -1,6 +1,8 @@
 import { injectable } from "@fastr/invert";
 import { mailNotSent } from "@gutentype/server/lib/mail.ts";
+import { normalizeEmail } from "@gutentype/server/lib/signin.ts";
 import { Env } from "@keybr/config";
+import { Logger } from "@keybr/logger";
 
 // The server depends on this package. The binding test checks this shape against its mail interface.
 type Message = {
@@ -10,6 +12,16 @@ type Message = {
   readonly text?: string;
   readonly html?: string;
 };
+
+function listsRecipient(addresses: unknown, recipient: string): boolean {
+  return (
+    Array.isArray(addresses) &&
+    addresses.some(
+      (address) =>
+        typeof address === "string" && normalizeEmail(address) === recipient,
+    )
+  );
+}
 
 // This swap runs only on the server. The browser must not contain the original sender either.
 // replacementAbsent = "Unable to send email:"
@@ -26,6 +38,8 @@ export class CloudflareMailer {
       throw mailNotSent();
     }
 
+    let status: number | undefined;
+    let code: number | undefined;
     try {
       const response = await fetch(
         `https://api.cloudflare.com/client/v4/accounts/${account}/email/sending/send`,
@@ -46,22 +60,40 @@ export class CloudflareMailer {
           }),
         },
       );
+      status = response.status;
+      const reply = await response.json();
       if (response.ok) {
-        const reply = await response.json();
-        const id = reply.result?.message_id ?? reply.message_id;
+        const result = reply.result ?? reply;
+        const recipient = normalizeEmail(to);
+        // HTTP 200 accepts the request, but a particular address can still be dropped.
+        // A queued message is accepted even if nothing has been delivered yet.
         if (
-          reply.success !== false &&
-          !reply.errors?.length &&
-          typeof id === "string" &&
-          id.trim()
+          (reply.success ?? !reply.errors?.length) === true &&
+          typeof result.message_id === "string" &&
+          result.message_id.trim() &&
+          !listsRecipient(result.permanent_bounces, recipient) &&
+          !listsRecipient(result.suppressed_recipients, recipient)
         ) {
           return;
         }
-      } else {
-        await response.body?.cancel();
+      }
+      const errors: unknown = reply?.errors;
+      if (Array.isArray(errors)) {
+        code = errors.find((error) => Number.isSafeInteger(error?.code))?.code;
       }
     } catch {
       // A transport or parsing error can quote the request. Never log it or attach it as a cause.
+    }
+    if (Number.isInteger(status)) {
+      if (code === undefined) {
+        Logger.warn("Cloudflare email send failed (HTTP %d)", status);
+      } else {
+        Logger.warn(
+          "Cloudflare email send failed (HTTP %d, code %d)",
+          status,
+          code,
+        );
+      }
     }
     throw mailNotSent();
   }

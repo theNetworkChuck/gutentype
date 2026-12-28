@@ -215,9 +215,8 @@ export async function deleteOldSignIns({
 }
 
 /**
- * Refuses (429) past 3 links per address or 20 per network (`networkOf`) in an hour. The attempt is recorded first and
- * counted after, so four workers racing on one address can never all pass a count taken before any of them wrote:
- * a race can only refuse one too many, never let one too many through. Refused attempts stay counted for the hour.
+ * Allow 3 links per address and 20 requests per network per hour. Only the requesting network
+ * is charged for a refusal, so retries cannot keep someone else's address locked out.
  */
 export async function checkSignInRate(
   dataDir: DataDir,
@@ -229,22 +228,35 @@ export async function checkSignInRate(
   const salt = await hashSalt(dataDir);
   const emailHash = saltedHash(salt, `email:${normalizeEmail(email)}`);
   const ipHash = saltedHash(salt, `ip:${networkOf(ip)}`);
-  const count = async (column: string, value: string) => {
-    const [{ n }] = await knex(signInAttemptTable)
-      .where(column, value)
-      .where("created_at", ">=", now - hour)
-      .count({ n: "*" });
-    return Number(n);
-  };
-  await knex(signInAttemptTable).insert({
-    email_hash: emailHash,
-    ip_hash: ipHash,
-    created_at: now,
+  const allowed = await knex.transaction(async (trx) => {
+    // SQLite starts a deferred transaction. Reserve its writer before counting so two
+    // workers cannot take the same last slot. This statement changes no rows.
+    if (isSqlite(knex)) {
+      await trx.raw("UPDATE ?? SET email_hash = email_hash WHERE 0", [
+        signInAttemptTable,
+      ]);
+    }
+    const count = async (column: string, value: string) => {
+      const query = trx(signInAttemptTable)
+        .where(column, value)
+        .where("created_at", ">", now - hour)
+        .count({ n: "*" });
+      if (!isSqlite(knex)) query.forUpdate();
+      const [{ n }] = await query;
+      return Number(n);
+    };
+    const accepted =
+      (await count("email_hash", emailHash)) < linksPerAddressPerHour &&
+      (await count("ip_hash", ipHash)) < linksPerNetworkPerHour;
+    await trx(signInAttemptTable).insert({
+      email_hash: accepted ? emailHash : "", // NOT NULL, and no real hash is empty.
+      ip_hash: ipHash,
+      created_at: now,
+    });
+    return accepted;
   });
-  if (
-    (await count("email_hash", emailHash)) > linksPerAddressPerHour ||
-    (await count("ip_hash", ipHash)) > linksPerNetworkPerHour
-  ) {
+  // Commit the network attempt before raising the refusal.
+  if (!allowed) {
     throw new TooManyRequestsError(
       "Too many sign-in links were asked for. Try again in an hour.",
     );
