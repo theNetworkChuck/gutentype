@@ -15,6 +15,7 @@ import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
 import { offerCopy, type Pack, readBookPath } from "@gutentype/content";
 import { Pages, usePageData } from "@keybr/pages-shared";
 import { type CSSProperties, type ReactNode } from "react";
+import { Go, Waiting } from "./front.tsx";
 
 /*
  * The server's `/read`: the page the browser app draws, before the app is there. Every number comes from
@@ -42,7 +43,7 @@ const Sym = ({ mark }: { readonly mark: BookMark }) => (
 
 /**
  * The page for a signed-in person's `rows`, from every translation. Null for anyone else: what they typed is in their
- * browser, so the page says how much there is to type and claims no count.
+ * browser, so the page waits for it as the app does, and claims nothing.
  */
 export function ReadIndexBody({
   rows,
@@ -56,7 +57,11 @@ export function ReadIndexBody({
     <>
       <h1>Read</h1>
       <Counter count={count} known={rows != null} />
-      <NextBook count={count} next={findNextVerse(rows ?? [], pack)} />
+      {rows != null ? (
+        <NextBook count={count} next={findNextVerse(rows, pack)} />
+      ) : (
+        <NextBookWaiting />
+      )}
       {count.testaments.map((testament, i) => (
         <Testament
           key={testament.id}
@@ -80,10 +85,14 @@ function Counter({
   return (
     <div className="gt-bible gt-bible--line">
       <div className="gt-bible__n">
-        <b>{formatCount(known ? typed : total)}</b>{" "}
-        <span>
-          {known ? challengeCopy.ofTotalTyped(total) : challengeCopy.toType}
-        </span>
+        {known ? (
+          <>
+            <b>{formatCount(typed)}</b>{" "}
+            <span>{challengeCopy.ofTotalTyped(total)}</span>
+          </>
+        ) : (
+          <b aria-hidden="true">{"\u00a0"}</b>
+        )}
       </div>
       <div className="gt-bible__parts">
         {known ? (
@@ -92,10 +101,30 @@ function Counter({
             {challengeCopy.chapters(count.chaptersDone, count.chaptersTotal)}
           </>
         ) : (
-          "\u00a0"
+          <Waiting />
         )}
       </div>
     </div>
+  );
+}
+
+/** The card's place, while it is not known which book Continue goes to. */
+function NextBookWaiting(): ReactNode {
+  return (
+    <article className="gt-card gt-keep" data-gt="keep">
+      <div>
+        <span className="gt-label">{"\u00a0"}</span>
+        <p className="gt-keep__name" aria-hidden="true">
+          {"\u00a0"}
+        </p>
+        <p className="gt-hint">
+          <Waiting />
+        </p>
+      </div>
+      <div className="gt-keep__side">
+        <Go next={null} known={false} />
+      </div>
+    </article>
   );
 }
 
@@ -167,8 +196,11 @@ function Testament({
         <div className="gt-head">
           <h2 className="gt-h2">{name}</h2>
           <span className="gt-label">
-            {books.length} books
-            {known && ` · ${challengeCopy.versesTyped(typed, total)}`}
+            {known ? (
+              `${books.length} books · ${challengeCopy.versesTyped(typed, total)}`
+            ) : (
+              <Waiting />
+            )}
           </span>
         </div>
         {legend && (
@@ -189,7 +221,7 @@ function Testament({
         aria-label={name}
       >
         {books.map((count) => (
-          <Book key={count.book.id} count={count} />
+          <Book key={count.book.id} count={count} known={known} />
         ))}
       </ul>
     </div>
@@ -198,10 +230,32 @@ function Testament({
 
 function Book({
   count: { book, mark, typed, total, chaptersDone, chaptersTotal },
+  known,
 }: {
   readonly count: BookCount;
+  readonly known: boolean;
 }): ReactNode {
   const { locale } = usePageData();
+  if (!known) {
+    return (
+      <li data-gt="book" data-gt-book={book.id} data-book={book.id}>
+        <a
+          className="gt-book"
+          data-state="wait"
+          href={Pages.intlPath(readBookPath(book.id), locale)}
+        >
+          <span />
+          <b>{book.name}</b>
+          <small>
+            <span className="gt-sr">{challengeCopy.loading}</span>
+            {"\u00a0"}
+            <br />
+            {"\u00a0"}
+          </small>
+        </a>
+      </li>
+    );
+  }
   return (
     <li
       data-gt="book"

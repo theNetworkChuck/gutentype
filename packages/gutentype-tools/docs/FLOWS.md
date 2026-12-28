@@ -68,7 +68,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/`
 - **Reached by:** Open the address signed out, before the app is here; then with it. First with nothing typed, then with forty days of typing in this browser.
 - **A person can:** Look at the page from the first moment, and see nothing jump and no number that is not theirs.
-- **Proof:** On the server's page the number and the button keep their place unseen for two seconds, and the line under them says "Counting verses". The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.
+- **Proof:** On the server's page no number, translation or mark is shown: the line under it says "Counting verses", the books have a dashed outline, and the button says "All books". The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.
 - **Capture:** `front-first-paint-1440.png`, `front-first-paint-390.png`
 
 ### front-signed-in (signed in)
@@ -340,7 +340,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/3-john`
 - **Reached by:** Open a finished book.
 - **A person can:** See its card, download the card as a picture, copy or read its link.
-- **Proof:** Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's five fields.
+- **Proof:** Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's seven fields, `pack, book, wpm, acc, date, typed, total`, and nothing else.
 - **Capture:** `book-finished-1440.png`, `book-finished-390.png`
 
 ### book-finished-chapter
@@ -702,3 +702,27 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** See that the book is finished, why it has no share card, and go on with the challenge.
 - **Proof:** The page says Jude is finished, across translations, that the card is for a book typed in one, and offers Continue at John 1:1. Captured in Night and Kraft, each in grayscale too.
 - **Capture:** `book-finished-across-1440.png`, `book-finished-across-390.png`
+
+### progress-signed-out
+
+- **Address:** `/, /read, /read/john, /profile`
+- **Reached by:** Come back signed out, with 67 verses typed in this browser: with the app's scripts not here, then on a slow network, then with scripts off.
+- **A person can:** Read that the verses are being counted, then their own number; never that nothing is typed.
+- **Proof:** Without the app the front page, Read and the book page show dashed outlines and "All books", and no number, no Start and no mark. On a slow network every page ends at 67 and never says the size of the Bible as something to start, 0 of it, or Start at John 1:1.
+- **Capture:** `progress-signed-out-1440.png`, `progress-signed-out-390.png`
+
+### progress-slow (signed in)
+
+- **Address:** `/, /read, /read/john, /profile`
+- **Reached by:** Come back signed in, with 67 verses kept with the account and none in this browser, while the account takes its time.
+- **A person can:** Read their own numbers, or that the verses are being counted; never zero.
+- **Proof:** The front page, Read and the book page keep the server's 67 the whole time. Profile says "Counting verses" with no number. Once the account answers, every page says 67. No page ever said 0, the size of the Bible as something to start, or Start.
+- **Capture:** `progress-slow-1440.png`, `progress-slow-390.png`
+
+### progress-failed (signed in)
+
+- **Address:** `/, /read, /read/john, /profile`
+- **Reached by:** The same, while the account cannot be read.
+- **A person can:** Read that the progress could not be loaded, and press Try again.
+- **Proof:** Every page says that the progress could not be loaded. The front page, Read and the book page still show the server's 67; Profile shows no number. Try again brings 67 on each.
+- **Capture:** `progress-failed-1440.png`, `progress-failed-390.png`

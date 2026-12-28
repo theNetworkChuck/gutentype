@@ -25,6 +25,7 @@ import {
 
 const { BibleCounter, BibleShelf, ContinueLink, countBible, findNextVerse } =
   await import("@gutentype/challenge");
+const { readServed } = await import("@gutentype/challenge/lib/served.ts");
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { MemoryRouter } = await import("react-router");
@@ -129,17 +130,16 @@ function appParts(rows: readonly TypedVerse[], pending = false) {
   return $;
 }
 
-test("signed out, the front page's shelves are the app's own, and its number waits for the app", async () => {
+test("signed out, the front page waits as the app does, and claims nothing of the person", async () => {
   const { $ } = await page("/");
   const app = appParts([], true);
   equal($.html("[data-gt=bible-shelf]"), app.html("[data-gt=bible-shelf]"));
-  // The server cannot know what this browser holds: "to type" would be untrue for a person who comes back.
+  equal($.html(".gt-front .gt-bible__parts"), app.html(".gt-bible__parts"));
+  equal($(".gt-front .gt-go").text(), app(".gt-go").text());
+  equal($(".gt-front .gt-go").attr("class"), app(".gt-go").attr("class"));
+  // The default translation's size is not theirs to be told: it is held back wherever the app will run.
   equal($(".gt-front--held").length, 1);
-  equal(
-    $(".gt-front .gt-bible__parts").text(),
-    app(".gt-bible__n .gt-sr").text(),
-    "the line of the counts says what the page waits for, in the app's words",
-  );
+  equal($("[data-gt-progress]").length, 0);
 });
 
 test("signed in, the front page counts the verses of every translation and says where to go on", async () => {
@@ -162,6 +162,18 @@ test("signed in, the front page counts the verses of every translation and says 
   equal($(".gt-front .gt-bible").html(), app(".gt-bible").html());
   equal(go.text(), app(".gt-go").text());
   equal($(".gt-front--held").length, 0, "nothing waits: the account knows");
+  equal($(".gt-wait, .gt-go--pending, [data-state=wait]").length, 0);
+
+  // The app is handed the same numbers, for until it has read the account itself.
+  const count = countBible(rows, Pack.BSB);
+  const next = findNextVerse(rows, Pack.BSB);
+  for (const path of ["/", "/read", "/read/ruth"]) {
+    const served = (await page(path, "user3@keybr.com"))
+      .$("main")
+      .attr("data-gt-progress")!;
+    deepEqual(readServed(served, Pack.BSB), { count, next });
+    equal(readServed(served, Pack.KJV), null);
+  }
 });
 
 test("the server's links to a verse and to a book stay in the page's language", async () => {
@@ -185,7 +197,33 @@ test("the server's links to a verse and to a book stay in the page's language", 
         path,
       );
     }
+    for (const user of [undefined, "user2@keybr.com"]) {
+      const links = async (path: string, selector: string) => {
+        const { $ } = await page(`${base}${path}`, user);
+        return $(selector)
+          .map((_, a) => $(a).attr("href"))
+          .get();
+      };
+      deepEqual(await links("/read/ruth", ".gt-crumbs a, .gt-chap"), [
+        `${base}/read`,
+        ...[1, 2, 3, 4].map((chapter) => `${base}/read/ruth/${chapter}`),
+      ]);
+      deepEqual(await links("/read/ruth/2", ".gt-crumbs a"), [
+        `${base}/read`,
+        `${base}/read/ruth`,
+      ]);
+    }
   }
+  // Signed out too, where the pages wait.
+  const { $ } = await page("/de/read");
+  equal($("[data-gt=keep] a").attr("href"), "/de/read");
+  equal($("[data-gt=books] a").first().attr("href"), "/de/read/genesis");
+  const front = await page("/de");
+  equal(front.$(".gt-front .gt-go").attr("href"), "/de/read");
+  equal(
+    front.$("[data-gt=bible-shelf] a").first().attr("href"),
+    "/de/read/genesis",
+  );
 });
 
 test("Learn has an address of its own, and says what it is", async () => {
@@ -195,7 +233,8 @@ test("Learn has an address of its own, and says what it is", async () => {
 });
 
 test("/read lists Old and New Testament shelves in Bible order, with John first through the top card", async () => {
-  const { $ } = await page("/read");
+  // An account with nothing typed: the server knows that, as it cannot of a person who is signed out.
+  const { $ } = await page("/read", "user2@keybr.com");
   const keep = $("[data-gt=keep]");
   equal(keep.length, 1);
   match(keep.text(), /John/);
@@ -220,16 +259,23 @@ test("/read lists Old and New Testament shelves in Bible order, with John first 
   match(john.text(), /0 of 21/);
 });
 
-// The browser holds a signed-out person's verses, so until the script runs the page says only what there is to type.
-test("signed out, /read shows the size of the challenge and claims no count", async () => {
-  const { $ } = await page("/read");
-  equal(
-    $(".gt-bible").text().trim(),
-    "31,086 verses to type, any book in any order",
-  );
-  equal($("[data-gt-testament=old] .gt-label").text(), "39 books");
-  equal($("[data-gt=keep] a").text(), "Start at John 1:1");
-});
+// The browser holds a signed-out person's verses, and their translation: until the script runs the page only waits.
+for (const path of ["/read", "/read/john"]) {
+  test(`signed out, ${path} waits and claims no number, no mark and no next verse`, async () => {
+    const { $ } = await page(path);
+    const tiles = $("[data-gt=book], [data-gt=chapter]");
+    equal(tiles.length, path === "/read" ? 66 : 21);
+    equal(tiles.find("[data-state=wait]").length, tiles.length);
+    equal(tiles.find("[data-sym], [data-gt-mark]").length, 0);
+    equal(tiles.filter("[data-done]").length, 0);
+    ok(!/\d of |\d verses|Start at|Continue at/.test($("main").text()));
+    if (path === "/read") {
+      equal($(".gt-bible").text().trim(), "Counting verses");
+      equal($("[data-gt-testament=old] .gt-label").text(), "Counting verses");
+      equal($("[data-gt=keep] a").text(), "All books");
+    }
+  });
+}
 
 test("signed in, /read and /read/:book reflect done and partial progress in the person's pack", async () => {
   const request = startApp(context.get(Application, kMain));
