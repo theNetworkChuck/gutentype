@@ -35,11 +35,11 @@ Text rule: verses are stored exactly as the source has them. Keybr's text input 
 - Row: `VerseRow = {pack, book, chapter, verse, speed, accuracy, ts}`; speed in characters per minute as Keybr's `makeStats` gives it, accuracy 0..1, `ts` epoch ms.
 - Signed out: IndexedDB database `gutentype-read`, store `rows`, key `[pack, book, chapter, verse]`.
 - Signed in: `GET /_/gutentype/read?pack=<id>` returns `{rows: VerseRow[]}`; `PUT /_/gutentype/read` with body `{rows: VerseRow[]}` (only new rows) returns 204. Both 403 without a session.
-- Merge: union by `(pack, book, chapter, verse)`, newest `ts` wins. Cursor: the first verse that is not omitted and has no row. Chapter done: every non-omitted verse has a row. Book done: every chapter done.
+- Merge: union by `(pack, book, chapter, verse)`, newest `ts` wins. Cursor: the address of Start and Continue names its verse (`/read/<book>/<chapter>?verse=<n>`), and the chapter page opens there; with no verse named, or when that one is typed, at the next verse of the chapter that is not omitted and has no row in any translation, back round to its first. A finished verse goes on by the same rule. Chapter done in a translation: every non-omitted verse has a row in it. Book done: every chapter done.
 - First sign-in: GET, merge, PUT the local-only rows. No PUT happens without a session, and no session exists without consent (server-enforced): that is ISC-63.
 - `@gutentype/read` exports, consumed by `@gutentype/pages`:
   - `ReadIndexPage`, `ReadBookPage`, `ReadChapterPage`, `SharePage`: React components taking no props (they read route params with react-router `useParams` and the pack from settings).
-  - `NextVerseOffer`: no props; renders a one-click link to the next untyped verse of John in the active pack, or nothing.
+  - `NextVerseOffer`: no props; renders a one-click link to the next verse of John not typed in any translation, or nothing.
   - `useReadProgress(pack): {rows: VerseRow[], loading: boolean}`, `nextUntypedVerse(rows, pack, bookId, bookInfo?)`.
   - `syncReadProgress(): Promise<void>`: the first-sign-in merge, called by the account page after sign-in.
 
