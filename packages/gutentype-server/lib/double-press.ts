@@ -27,10 +27,10 @@ import {
  * server. The browser drops the first answer, its new session cookie included, and shows the second, which finds the
  * link already used. Both presses must therefore agree on one session:
  *
- *   - Opening the page reserves a fresh session id. A signed-in browser keeps its current session until it presses.
- *     The button carries proofs tying the fresh id to this link and to the link's email address, never the id itself.
- *   - If a later tab has replaced the cookie, both presses in the first tab derive a fresh id from the page and
- *     the cookie they actually send. Neither tab's old id is signed in.
+ *   - Every page gets a distinct proof for this link and its owner. Only a signed-out browser gets a fresh cookie
+ *     on opening. The proof lets the server recognise that cookie without putting it in the button's address.
+ *   - Otherwise both presses derive a fresh id from the page, the cookie they actually send (possibly none) and
+ *     the time of the press. A retired cookie can only follow a simultaneous press, never a later session renewal.
  *   - One press consumes the link and saves the session. The other waits for that session, checks the owner and
  *     returns the same cookie, even when it replaces a previously signed-in account.
  *
@@ -73,18 +73,6 @@ async function ownerProof(
  */
 export const sessionsPerLink = 5;
 
-/** Each page opened while signed in reserves a different id, even in two tabs with the same old cookie. */
-async function replacementId(
-  dataDir: DataDir,
-  old: string,
-  token: string,
-  nonce: string,
-): Promise<string> {
-  return createHmac("sha256", await hashSalt(dataDir))
-    .update(`sign-in-replacement:${old}:${token}:${nonce}`)
-    .digest("hex");
-}
-
 // Fastr's rolling sessions renew on every GET, even when the handler never writes to the session. At commit it
 // sets the cookie immediately before saving the file. Suppress just that pair for this request, never a concurrent
 // save by a different tab with the same id. The store is shared; the cookies object is request-local.
@@ -116,9 +104,7 @@ function keepSession(ctx: Context<SessionState>, id: string): void {
   };
 }
 
-/**
- * Gives every live page a fresh id and the same proof, regardless of how many times the link was opened.
- */
+/** Opening a live link never renews or replaces an already signed-in session. */
 export async function openSignInPage(
   ctx: Context<SessionState>,
   token: string,
@@ -131,28 +117,26 @@ export async function openSignInPage(
     return null; // Nothing to sign in to. Otherwise any made-up address would leave a session file on the server.
   }
   const dataDir = ctx.container.get(DataDir);
-  const link = saltedHash(await hashSalt(dataDir), `link:${token}`);
-  // Under the day the link was made, so that midnight does not start a new count.
-  const day = dayOf(live.madeAt);
-  let id: string;
-  let nonce: string | undefined;
+  let page: string;
   if (previous != null) {
-    nonce = randomBytes(16).toString("hex");
-    id = await replacementId(dataDir, previous, token, nonce);
-  } else if (await takeOne(hashedCountName(link), day, sessionsPerLink)) {
-    session.destroy();
-    session.start();
-    id = session.id!;
+    // No session is reserved yet. Even two tabs with the same cookie get independent buttons.
+    page = randomBytes(32).toString("hex");
   } else {
-    id = randomBytes(20).toString("hex");
-    setSessionCookie(ctx, id, null);
+    const link = saltedHash(await hashSalt(dataDir), `link:${token}`);
+    // Midnight must not restart the count for a link that is still live.
+    const day = dayOf(live.madeAt);
+    let id: string;
+    if (await takeOne(hashedCountName(link), day, sessionsPerLink)) {
+      session.destroy();
+      session.start();
+      id = session.id!;
+    } else {
+      id = randomBytes(20).toString("hex");
+      setSessionCookie(ctx, id, null);
+    }
+    page = await pageProof(dataDir, id, token);
   }
-  const page = await pageProof(dataDir, id, token);
-  return [
-    page,
-    await ownerProof(dataDir, page, token, live.email),
-    ...(nonce == null ? [] : [nonce]),
-  ].join(".");
+  return [page, await ownerProof(dataDir, page, token, live.email)].join(".");
 }
 
 /** Replace a previously loaded session through Fastr, with the same cookie settings as a regular sign-in. */
@@ -183,50 +167,50 @@ function setSessionCookie(
     name === key ? send() : remove(name, options);
 }
 
+const waitMs = 1500;
+const stepMs = 100;
+
 /**
- * Another tab replaced the anonymous cookie. Derive a fresh id for this exact pair of page and cookie, so
- * workers receiving the two presses agree without sharing memory. The tag recognises the resulting cookie
- * if the first answer reached the browser before the second press. Nothing from the cookie goes in the URL.
+ * Only the page's fresh cookie or the session already issued for this button can be used as-is. Otherwise
+ * derive a fresh id for this button, the cookie at press time (even if absent), and this 1.5 second interval.
+ * The winner writes only its own interval. The other request can arrive on either side of an interval boundary
+ * and either worker can win. Adjacent intervals cover both orders, but after 3 seconds an old or absent cookie
+ * cannot retrieve the session, however often the actual session is renewed.
  */
-async function tabId(
+async function pressIds(
   dataDir: DataDir,
-  cookie: string,
+  cookie: string | null,
   token: string,
   page: string,
-): Promise<string> {
+): Promise<string[]> {
+  if (!/^[a-f0-9]{64}$/.test(page)) return [];
+  if (
+    cookie &&
+    /^[a-zA-Z0-9]+$/.test(cookie) &&
+    same(page, await pageProof(dataDir, cookie, token))
+  ) {
+    return [cookie];
+  }
   const salt = await hashSalt(dataDir);
+  // If the first response already arrived, recognise its cookie without a time limit. It must still be live.
   const tagged = (seed: string) =>
     seed +
     createHmac("sha256", salt)
       .update(`sign-in-tab:${seed}:${token}:${page}`)
       .digest("hex");
-  if (cookie.length === 128 && same(cookie, tagged(cookie.slice(0, 64)))) {
-    return cookie;
+  if (cookie?.length === 128 && same(cookie, tagged(cookie.slice(0, 64)))) {
+    return [cookie];
   }
-  return tagged(await replacementId(dataDir, cookie, token, page));
-}
-
-/** A bare cookie is never adopted without the proof for this exact page. */
-async function pressId(
-  dataDir: DataDir,
-  cookie: string | null,
-  token: string,
-  page: string,
-  nonce: string,
-): Promise<string | null> {
-  if (
-    cookie == null ||
-    !/^[a-zA-Z0-9]+$/.test(cookie) ||
-    !/^[a-f0-9]{64}$/.test(page)
-  )
-    return null;
-  if (same(page, await pageProof(dataDir, cookie, token))) return cookie;
-  if (!nonce) return await tabId(dataDir, cookie, token, page);
-  if (/^[a-f0-9]{32}$/.test(nonce)) {
-    const next = await replacementId(dataDir, cookie, token, nonce);
-    if (same(page, await pageProof(dataDir, next, token))) return next;
-  }
-  return null;
+  const now = Math.floor(Date.now() / waitMs);
+  return [now, now - 1, now + 1].map((interval) =>
+    tagged(
+      createHmac("sha256", salt)
+        .update(
+          `sign-in-replacement:${interval}:${token}:${page}:${cookie ?? ""}`,
+        )
+        .digest("hex"),
+    ),
+  );
 }
 
 /** The press: signs the browser in and answers true, or answers false when the link is no good. */
@@ -242,8 +226,11 @@ export async function pressSignIn(
     maxAge = 86400,
   } = ctx.container.get<SessionOptions>("sessionOptions");
   const dataDir = ctx.container.get(DataDir);
-  const [page = "", owner = "", nonce = ""] = proof?.split(".") ?? [];
-  const id = await pressId(dataDir, ctx.cookies.get(key), token, page, nonce);
+  const [page = "", owner = ""] = proof?.split(".") ?? [];
+  const ids = /^[a-f0-9]{64}$/.test(owner)
+    ? await pressIds(dataDir, ctx.cookies.get(key), token, page)
+    : [];
+  const [id] = ids;
   const pending =
     id != null && id !== session.id && store != null && store !== "cookie";
   const live = await liveLink(token);
@@ -277,7 +264,7 @@ export async function pressSignIn(
   if (id != null) {
     const saved = await signedInByOtherPress(
       ctx,
-      id,
+      ids,
       pending,
       async (email) => {
         return same(owner, await ownerProof(dataDir, page, token, email));
@@ -285,7 +272,7 @@ export async function pressSignIn(
     );
     if (saved != null) {
       if (pending) {
-        setSessionCookie(ctx, id, saved.expires);
+        setSessionCookie(ctx, saved.id, saved.expires);
       } else {
         signIn(session, saved.userId);
       }
@@ -344,9 +331,6 @@ function notFinished(cause: Error, linkIsBack: boolean): HttpError {
   });
 }
 
-const waitMs = 1500;
-const stepMs = 100;
-
 /**
  * The link's owner, once the press that used the link has signed this session in, read from the store because this
  * request's own copy may be older. Nobody when that does not happen in time: another browser used the link, or it was
@@ -354,35 +338,37 @@ const stepMs = 100;
  */
 async function signedInByOtherPress(
   { container }: Context<SessionState>,
-  id: string,
+  ids: readonly string[],
   pending: boolean,
   isOwner: (email: string) => Promise<boolean>,
-): Promise<{ userId: number; expires: Date | null } | null> {
+): Promise<{ id: string; userId: number; expires: Date | null } | null> {
   const { store } = container.get<SessionOptions>("sessionOptions");
   if (store == null || store === "cookie") {
     return null;
   }
   let seen: number | null = null;
-  const giveUpAt = Date.now() + waitMs;
+  const giveUpAt = performance.now() + waitMs;
   for (;;) {
-    const stored = await store.load(id);
-    const expires =
-      stored?.expires == null ? null : new Date(stored.expires * 1000);
-    if (
-      (stored == null && !pending) ||
-      (expires != null && expires.getTime() <= Date.now())
-    ) {
-      return null;
-    }
-    const userId = (stored?.data.userId as number | undefined) ?? null;
-    if (userId != null && userId !== seen) {
-      seen = userId;
-      const email = (await User.findById(userId))?.email;
-      if (email != null && (await isOwner(email))) {
-        return { userId, expires };
+    for (const id of ids) {
+      const stored = await store.load(id);
+      const expires =
+        stored?.expires == null ? null : new Date(stored.expires * 1000);
+      if (
+        (stored == null && !pending) ||
+        (expires != null && expires.getTime() <= Date.now())
+      ) {
+        return null;
+      }
+      const userId = (stored?.data.userId as number | undefined) ?? null;
+      if (userId != null && userId !== seen) {
+        seen = userId;
+        const email = (await User.findById(userId))?.email;
+        if (email != null && (await isOwner(email))) {
+          return { id, userId, expires };
+        }
       }
     }
-    if (Date.now() >= giveUpAt) {
+    if (performance.now() >= giveUpAt) {
       return null;
     }
     // Uneven steps: a third press waits too, and two that save the one session file at the same moment can fail.

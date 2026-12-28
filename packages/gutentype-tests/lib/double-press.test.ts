@@ -45,10 +45,16 @@ async function open(token: string, session: string | null = null) {
   };
 }
 
-function press({ session, action }: { session: string; action: string }) {
-  return app()
-    .POST(action)
-    .header("Cookie", `session=${session}`)
+function press({
+  session,
+  action,
+}: {
+  session: string | null;
+  action: string;
+}) {
+  let request = app().POST(action);
+  if (session != null) request = request.header("Cookie", `session=${session}`);
+  return request
     .header("Sec-Fetch-Site", "same-origin")
     .header("Origin", "https://gutentype.app")
     .send();
@@ -159,7 +165,7 @@ test("closing the confirmation page leaves a signed-in session and its expiry un
   );
 });
 
-test("a sixth open while signed in reserves a fresh session for that page alone", async () => {
+test("a sixth open while signed in gives that page its own proof", async () => {
   const token = await createLoginToken("reader@example.com");
   for (let i = 0; i < 5; i++) await open(token);
   const { id } = await User.login("before@example.com");
@@ -207,6 +213,104 @@ test("someone already signed in ends as the link's owner after a double press", 
   await app().GET("/auth/logout").header("Cookie", `session=${current}`).send();
   equal((await press(page)).status, 403);
   equal(await who(current), null);
+});
+
+async function signedInPage() {
+  const { id } = await User.login("before@example.com");
+  const previous = sessionOf(
+    await app().POST("/__tests_only_become__").send({ id }),
+  )!;
+  const token = await createLoginToken("reader@example.com");
+  const page = await open(token, previous);
+  equal(page.session, previous);
+  return { page, token };
+}
+
+for (const change of ["signs out", "signs into a different account"] as const) {
+  test(`ISC-126: double press after another tab ${change}`, async (t) => {
+    const { page, token } = await signedInPage();
+    let session: string | null = null;
+    if (change === "signs out") {
+      await app()
+        .GET("/auth/logout")
+        .header("Cookie", `session=${page.session}`)
+        .send();
+    } else {
+      const other = await open(
+        await createLoginToken("second@example.com"),
+        page.session,
+      );
+      const switched = await press(other);
+      signedIn(switched);
+      session = sessionOf(switched);
+      equal(await who(session), "second@example.com");
+    }
+    equal(await who(page.session), null);
+    const click = { action: page.action, session };
+    const answers = await Promise.all([press(click), press(click)]);
+    deepEqual(answers.map(({ status }) => status).sort(), [303, 303]);
+    const current = sessionOf(answers[1]);
+    ok(current && current !== page.session && current !== session);
+    for (const response of answers) {
+      signedIn(response);
+      equal(sessionOf(response), current);
+    }
+    equal(await who(current), "reader@example.com");
+    if (session != null) equal(await who(session), null);
+    equal(await liveLink(token), null);
+    signedIn(await press({ ...page, session: current }));
+    const now = Date.now;
+    t.mock.method(Date, "now", () => now() + 60_000);
+    const late = await press(click);
+    equal(late.status, 403);
+    equal(sessionOf(late), null);
+    equal(await who(current), "reader@example.com");
+  });
+}
+
+test("ISC-126: a retired cookie cannot recover the new session after the double press", async (t) => {
+  const { page } = await signedInPage();
+  const boundary = Math.ceil(Date.now() / 1500) * 1500;
+  let clock = boundary - 5;
+  t.mock.method(Date, "now", () => clock);
+  const response = await press(page);
+  signedIn(response);
+  const current = sessionOf(response);
+  ok(current && current !== page.session);
+  equal(await who(page.session), null);
+  clock += 10; // The second press is just across the interval boundary.
+  const duplicate = await press(page);
+  signedIn(duplicate);
+  equal(sessionOf(duplicate), current);
+  clock += 3000;
+  const retired = await press(page);
+  equal(retired.status, 403);
+  equal(sessionOf(retired), null);
+  clock += 120_000;
+  equal(await who(current), "reader@example.com"); // Rolling renewal must not reopen the window.
+  const late = await press(page);
+  equal(late.status, 403);
+  equal(sessionOf(late), null);
+  equal(await who(current), "reader@example.com");
+});
+
+test("ISC-126: a button with no cookie still needs a same-origin press", async () => {
+  const { page, token } = await signedInPage();
+  await app()
+    .GET("/auth/logout")
+    .header("Cookie", `session=${page.session}`)
+    .send();
+  for (const origin of [null, "null", "https://other.example"]) {
+    let request = app().POST(page.action);
+    if (origin != null) request = request.header("Origin", origin);
+    const denied = await request.send();
+    equal(denied.status, 403);
+    equal(sessionOf(denied), null);
+    ok(await liveLink(token));
+  }
+  const response = await press({ action: page.action, session: null });
+  signedIn(response);
+  equal(await who(sessionOf(response)), "reader@example.com");
 });
 
 test("the used link still fails in every other browser, its page opened before or after", async () => {
