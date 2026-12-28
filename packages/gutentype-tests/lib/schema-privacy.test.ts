@@ -43,6 +43,8 @@ test("/privacy says what becomes of day records typed signed out, on signing out
       /minutes typed there in the meantime without an account added to it/,
       /your copy is deleted, together with anything in it that had not been sent/,
       /that counts for 15 minutes/,
+      /for an emailed link, a short code made from your email address, not the address itself; for Google, the word google/,
+      /opening the sign-out address yourself, not with the button, nothing is sent first, and the copy is deleted as/,
     ],
     "Children": [
       /as long as nobody signs in in that browser, nothing about you is stored/,
