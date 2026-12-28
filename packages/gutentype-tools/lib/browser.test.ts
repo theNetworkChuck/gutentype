@@ -56,6 +56,34 @@ test("goTo says at once why a page could not be opened", async ({ mock }) => {
   await new Promise((resolve) => setImmediate(resolve));
 });
 
+for (const answer of [
+  { frameId: "f", loaderId: "l", isDownload: true },
+  {
+    frameId: "f",
+    loaderId: "l",
+    isDownload: true,
+    errorText: "net::ERR_ABORTED",
+  },
+  { frameId: "f", isDownload: true },
+]) {
+  test(`goTo a download fails and says so: ${JSON.stringify(answer)}`, async ({
+    mock,
+  }) => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const { page, calls } = makePage();
+    const failed = rejects(
+      () => page.goTo("http://localhost/file.zip"),
+      /localhost\/file\.zip: the browser downloaded it instead of opening a page/,
+    );
+    calls[0].answer(answer);
+    await new Promise((resolve) => setImmediate(resolve));
+    calls[1]?.answer({ result: { value: true } }); // What it asked the page before it.
+    mock.timers.tick(30_000);
+    await failed;
+    deepEqual(calls.length, 1);
+  });
+}
+
 test("goTo another place in the same page waits for no load", async ({
   mock,
 }) => {
