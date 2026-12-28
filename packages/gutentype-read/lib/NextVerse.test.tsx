@@ -141,13 +141,13 @@ test("the chapter page goes by the verses of every translation, on arrival and f
   const r = app("/read/philemon/1"); // An older link, without the verse.
   await r.findByRole("textbox", { name: "Verse" });
   equal(activeVerse(r), "2");
-  // The verses the cursor steps over carry their mark, and the page counts them as `/read` does.
+  // The other translation's verses are stepped over and not shown as typed in this one; the count says whose it is.
   equal(
     r.container.querySelector<HTMLElement>('[data-gt-verse="3"]')!.dataset
       .gtState,
-    "typed",
+    "upcoming",
   );
-  includes(r.container.textContent!, "2 of 25 verses typed");
+  includes(r.container.textContent!, "0 of 25 verses typed in the BSB");
 
   type(r, verses[1]);
   equal(activeVerse(r), "4");

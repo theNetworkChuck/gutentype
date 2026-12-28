@@ -162,7 +162,7 @@ export const nextVerseFlows: readonly Flow[] = [
       );
       await pictures(visit, out, "book-finished-across");
       await visit.goTo("/read/jude/1");
-      await visit.sees("Jude 1 is done.", "25 of 25 verses typed");
+      await visit.sees("Jude 1 is done.", "24 of 25 verses typed in the BSB");
       await pictures(visit, out, "chapter-finished-across");
       await visit.goTo("/read/jude");
     },
