@@ -346,8 +346,8 @@ export async function consumeLoginToken(
 }
 
 /**
- * Undoes `consumeLoginToken` for a press that then could not be finished: the same link, as old as it was. Answers
- * false when the link expired or a newer request for this address could have superseded it.
+ * Restore the original, unexpired link after a failed save only if its address has
+ * exactly one retained send attempt and no pending link.
  */
 export async function putLoginTokenBack({
   dataDir,
@@ -371,19 +371,14 @@ export async function putLoginTokenBack({
       ]);
     }
     if (Date.now() - madeAt >= linkLifetimeMs) return false;
-    // A spent replacement leaves only its accepted request. Our own request was
-    // recorded before issuance, possibly in the same millisecond. Allow one tie.
-    // Two ties cannot both be ours, so leave the link spent if the order is unclear.
+    // Both sends can reserve their places before either link is made. A spent
+    // replacement leaves only its reservation, so two matches are enough to refuse.
     const requests = trx(signInAttemptTable)
       .where("email_hash", emailHash)
-      .where("created_at", ">=", madeAt)
-      .limit(2)
-      .pluck("created_at");
+      .select("email_hash")
+      .limit(2);
     if (!isSqlite(knex)) requests.forUpdate();
-    const times = await requests;
-    if (times.length > 1 || (times.length === 1 && Number(times[0]) > madeAt)) {
-      return false;
-    }
+    if ((await requests).length !== 1) return false;
 
     // A pending replacement still owns the unique email, even if its request overlapped ours.
     const restore = UserLoginRequest.query(trx)
