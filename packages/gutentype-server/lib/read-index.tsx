@@ -2,6 +2,7 @@ import {
   countBible,
   findNextVerse,
 } from "@gutentype/challenge/lib/bible-count.ts";
+import { BookStrip } from "@gutentype/challenge/lib/BookStrip.tsx";
 import {
   type BibleCount,
   type BookCount,
@@ -11,6 +12,7 @@ import {
   type TypedVerse,
 } from "@gutentype/challenge/lib/contract.ts";
 import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
+import { stripOf } from "@gutentype/challenge/lib/strip.ts";
 import {
   offerCopy,
   type Pack,
@@ -58,7 +60,10 @@ export function ReadIndexBody({
   return (
     <>
       <h1>Read</h1>
-      <Counter count={count} known={rows != null} />
+      <div className="gt-tally">
+        <Counter count={count} known={rows != null} />
+        <BookStrip books={stripOf(count.books)} waiting={rows == null} />
+      </div>
       <NextBook count={count} next={findNextVerse(rows ?? [], pack)} />
       {count.testaments.map((testament, i) => (
         <Testament

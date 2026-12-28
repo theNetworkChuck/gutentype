@@ -203,6 +203,7 @@ test("signed out, /read shows the size of the challenge and claims no count", as
     $(".gt-bible").text().trim(),
     "31,086 verses to type, any book in any order",
   );
+  equal($("[data-gt=bible-strip] [data-state=wait]").length, 66);
   equal($("[data-gt-testament=old] .gt-label").text(), "39 books");
   equal($("[data-gt=keep] a").text(), "Start at John 1:1");
 });
@@ -256,6 +257,10 @@ test("signed in, /read and /read/:book reflect done and partial progress in the 
   // The whole-Bible counter and its parts, and Continue in the chapter typed last (ISC-99, ISC-102, ISC-108).
   match($(".gt-bible").text(), /^26 of 31,102 verses typed/);
   match($(".gt-bible").text(), /1 of 66 books · 1 of 1,189 chapters$/);
+  equal(
+    $(".gt-tally [data-gt=bible-strip]").attr("aria-label"),
+    "1 of 66 books finished, 1 in progress",
+  );
   equal(
     $("[data-gt-testament=new] .gt-label").text(),
     "27 books · 26 of 7,957 verses typed",
