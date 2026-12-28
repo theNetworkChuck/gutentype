@@ -78,7 +78,8 @@ export const readCopy = {
   linkCopied: "Link copied",
   copyFailed: "Copy the link below",
   shareLink: "Share link",
-  shareLinkNote: "The link holds only what the card shows: no name, no email.",
+  shareLinkNote:
+    "The link holds only what the card shows, how far along each book is included: no name, no email, no account.",
   shareInvalid:
     "This share link is missing something, so there is no card to show.",
   typeABook: "Type a book",
