@@ -1,7 +1,9 @@
 import {
   type BibleView,
   ContinueLink,
+  TodayLine,
   useBibleView,
+  useDailyGoal,
   verseFromQuery,
 } from "@gutentype/challenge";
 import {
@@ -49,6 +51,7 @@ import {
 import { Link, useLocation, useParams } from "react-router";
 import { readCopy, summaryText } from "../copy.ts";
 import { keepVisible, lastTypedChar, useKeepVisible } from "../keep-visible.ts";
+import { VerseMinutes } from "../minutes.ts";
 import {
   chapterProgress,
   rowsOf,
@@ -139,6 +142,7 @@ function ChapterLoader({
 }): ReactNode {
   const text = useBookText(pack, info.id);
   const bible = useBibleView(readProgress, pack);
+  useDailyGoal(useSettings().settings);
   if (text.state === "failed") {
     return (
       <Page>
@@ -320,6 +324,10 @@ export function Chapter({
           </div>
         )}
 
+        {active == null && (
+          <div className="gt-screen gt-today-alone">{TODAY}</div>
+        )}
+
         {elsewhere != null && <p className="gt-hint">{elsewhere.line}</p>}
 
         {card != null && <ShareCardView card={card} />}
@@ -394,6 +402,9 @@ export function Chapter({
   );
 }
 
+/** One element, so that a keystroke never draws it. */
+const TODAY = <TodayLine />;
+
 /** One verse on the screen: its keys so far, and whether the last one was wrong. */
 type Typing = {
   readonly session: VerseSession;
@@ -443,6 +454,7 @@ const ActiveVerse = memo(function ActiveVerse({
     ({ session, lines, miss } = next);
     setTyping(next);
   }
+  const [minutes] = useState(() => new VerseMinutes());
   const [tapped, setTapped] = useState(false);
   const [, setCapsLock] = useState(false);
 
@@ -457,6 +469,21 @@ const ActiveVerse = memo(function ActiveVerse({
       ?.setAttribute("aria-label", readCopy.verseLabel);
   }, []);
 
+  useEffect(
+    () => () => {
+      minutes.begin();
+    },
+    [minutes, verse.verse],
+  );
+
+  // First of all that hears the page go: the store then sends what it has.
+  useEffect(() => {
+    window.addEventListener("pagehide", minutes.flush, true);
+    return () => {
+      window.removeEventListener("pagehide", minutes.flush, true);
+    };
+  }, [minutes]);
+
   // A verse picked by its number takes the keys; one that follows the last has them already.
   useEffect(() => {
     focusRef.current?.focus();
@@ -465,6 +492,7 @@ const ActiveVerse = memo(function ActiveVerse({
 
   const handleInput = useCallback(
     (event: IInputEvent) => {
+      minutes.key(event.timeStamp);
       const { feedback, row } = session.onInput(event);
       setTyping({
         session,
@@ -480,7 +508,7 @@ const ActiveVerse = memo(function ActiveVerse({
         );
       }
     },
-    [session, onFinish],
+    [session, minutes, onFinish],
   );
 
   /*
@@ -538,6 +566,7 @@ const ActiveVerse = memo(function ActiveVerse({
             )}
           </>,
         ]}
+        foot={TODAY}
       >
         <TextArea
           focusRef={focusRef}
