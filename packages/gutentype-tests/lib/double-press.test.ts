@@ -22,7 +22,14 @@ import {
 import { DataDir } from "@keybr/config";
 import { User, UserLoginRequest } from "@keybr/database";
 import { Model } from "objection";
-import { findUser, kMain, startApp, TestContext } from "./server-harness.ts";
+import {
+  adultSignIn,
+  findUser,
+  kMain,
+  startApp,
+  TestContext,
+  tokenFromText,
+} from "./server-harness.ts";
 
 const context = new TestContext();
 const app = () => startApp(context.get(Application, kMain));
@@ -578,8 +585,63 @@ test("a lock that never opens does not use the link up for nothing: the press si
   }
 });
 
+async function requestLink() {
+  const response = await app()
+    .POST("/auth/login/register-email")
+    .send(adultSignIn("reader@example.com"));
+  equal(response.status, 200);
+  const [sent] = context.mailer.dump();
+  return tokenFromText(sent.text ?? "");
+}
+
+test("ISC-140: a stalled save cannot restore a link after its replacement was used", async () => {
+  const token = await requestLink();
+  const page = await open(token);
+  const store = context.get<SessionOptions>("sessionOptions").store as Store;
+  const save = store.store;
+  const stalled = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let failing = false;
+  store.store = async (id, value) => {
+    if (id === page.session) {
+      stalled.resolve();
+      await release.promise;
+      failing = true; // The first press also retries under a fresh id.
+    }
+    if (failing) throw new Error("Session save failed");
+    await save.call(store, id, value);
+  };
+  const first = press(page);
+  let text: string;
+  try {
+    await Promise.race([
+      stalled.promise,
+      first.then(() => {
+        throw new Error("First press did not reach the save");
+      }),
+    ]);
+    equal(await liveLink(token), null);
+    const newer = await requestLink();
+    const signed = await press(await open(newer));
+    signedIn(signed);
+    equal(await who(sessionOf(signed)), "reader@example.com");
+    equal(await liveLink(newer), null);
+    release.resolve();
+    const failed = await first;
+    equal(failed.status, 503);
+    text = await failed.body.text();
+  } finally {
+    release.resolve();
+    store.store = save;
+  }
+  equal((await press(page)).status, 403);
+  equal(await liveLink(token), null);
+  equal(await who(page.session), null);
+  ok(text.includes("This link no longer works"));
+});
+
 test("when no session can be saved the page says the link still works, and it does", async () => {
-  const token = await createLoginToken("reader@example.com");
+  const token = await requestLink();
   const page = await open(token);
   const store = context.get<SessionOptions>("sessionOptions").store as Store;
   const { store: save } = store;
@@ -611,15 +673,18 @@ test("a link put back is as old as it was, and never beside a newer one", async 
   const madeAt = Date.now() - 14 * 60 * 1000;
   const token = await createLoginToken("reader@example.com", madeAt);
   await consumeLoginToken(token);
-  await putLoginTokenBack({ email: "reader@example.com", token, madeAt });
+  const old = {
+    dataDir: context.get(DataDir),
+    email: "reader@example.com",
+    token,
+    madeAt,
+  };
+  equal(await putLoginTokenBack(old), true);
   equal((await liveLink(token))?.madeAt, madeAt);
   equal(await liveLink(token, madeAt + 15 * 60 * 1000), null);
   await consumeLoginToken(token);
   const newer = await createLoginToken("reader@example.com");
-  equal(
-    await putLoginTokenBack({ email: "reader@example.com", token, madeAt }),
-    false,
-  );
+  equal(await putLoginTokenBack(old), false);
   deepEqual(
     (await UserLoginRequest.query()).map(({ accessToken }) => accessToken),
     [newer],

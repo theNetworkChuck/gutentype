@@ -338,25 +338,53 @@ export async function consumeLoginToken(
 
 /**
  * Undoes `consumeLoginToken` for a press that then could not be finished: the same link, as old as it was. Answers
- * false, and leaves everything alone, when the address was sent a newer link in between.
+ * false when the link expired or a newer request for this address could have superseded it.
  */
 export async function putLoginTokenBack({
+  dataDir,
   email,
   token,
   madeAt,
 }: {
+  readonly dataDir: DataDir;
   readonly email: string;
   readonly token: string;
   readonly madeAt: number;
 }): Promise<boolean> {
-  // The unique email index does the check as part of the write. Never replace a newer link.
-  const restore = UserLoginRequest.query()
-    .insert({ email, accessToken: token, createdAt: new Date(madeAt) })
-    .onConflict("email")
-    .ignore();
-  // SQLite's last insert id can belong to a previous statement. Ask for this insert's id only.
-  if (isSqlite(Model.knex())) restore.returning("id");
-  return ((await restore).id ?? 0) > 0;
+  const knex = Model.knex();
+  const emailHash = await signInEmailHash(dataDir, email);
+  return await knex.transaction(async (trx) => {
+    // Reserve the SQLite writer before reading, as in checkSignInRate. A replacement
+    // must not be issued and consumed between the history check and the insert.
+    if (isSqlite(knex)) {
+      await trx.raw("UPDATE ?? SET email_hash = email_hash WHERE 0", [
+        signInAttemptTable,
+      ]);
+    }
+    if (Date.now() - madeAt >= linkLifetimeMs) return false;
+    // A spent replacement leaves only its accepted request. Our own request was
+    // recorded before issuance, possibly in the same millisecond. Allow one tie.
+    // Two ties cannot both be ours, so leave the link spent if the order is unclear.
+    const requests = trx(signInAttemptTable)
+      .where("email_hash", emailHash)
+      .where("created_at", ">=", madeAt)
+      .limit(2)
+      .pluck("created_at");
+    if (!isSqlite(knex)) requests.forUpdate();
+    const times = await requests;
+    if (times.length > 1 || (times.length === 1 && Number(times[0]) > madeAt)) {
+      return false;
+    }
+
+    // A pending replacement still owns the unique email, even if its request overlapped ours.
+    const restore = UserLoginRequest.query(trx)
+      .insert({ email, accessToken: token, createdAt: new Date(madeAt) })
+      .onConflict("email")
+      .ignore();
+    // SQLite's last insert id can belong to a previous statement. Ask for this insert's id only.
+    if (isSqlite(knex)) restore.returning("id");
+    return ((await restore).id ?? 0) > 0;
+  });
 }
 
 /** The sign-in email: it names Gutentype and says how long the link works. Plain product copy. */

@@ -1,24 +1,69 @@
-import { deepEqual, equal, ok } from "node:assert/strict";
+import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import { test } from "node:test";
 import {
+  checkSignInRate,
   consumeLoginToken,
   createLoginToken,
+  linkLifetimeMs,
   liveLink,
   putLoginTokenBack,
+  TooManyRequestsError,
 } from "@gutentype/server";
+import { DataDir } from "@keybr/config";
 import { UserLoginRequest } from "@keybr/database";
 import { TestContext } from "./server-harness.ts";
 
-new TestContext();
+const context = new TestContext();
 
 const email = "reader@example.com";
 
-async function usedLink() {
-  const madeAt = Date.now() - 60_000;
+async function usedLink(madeAt = Date.now() - 60_000) {
   const token = await createLoginToken(email, madeAt);
   ok(await consumeLoginToken(token));
-  return { email, token, madeAt };
+  return { dataDir: context.get(DataDir), email, token, madeAt };
 }
+
+const ask = (now: number, address = email) =>
+  checkSignInRate(context.get(DataDir), address, "192.0.2.1", { now });
+
+test("ISC-140: only a newer accepted request for this address prevents restoring its link", async () => {
+  const madeAt = Date.now() - 60_000;
+  await ask(madeAt - 2);
+  await ask(madeAt - 1);
+  await ask(madeAt); // Its own request and issuance can share a millisecond.
+  const old = await usedLink(madeAt);
+  await ask(madeAt + 1, "another@example.com");
+  await rejects(ask(madeAt + 2), TooManyRequestsError);
+  equal(await putLoginTokenBack(old), true);
+  equal((await liveLink(old.token))?.madeAt, madeAt);
+});
+
+test("ISC-140: even one millisecond later, a new request wins before its link is written", async () => {
+  const madeAt = Date.now() - 60_000;
+  await ask(madeAt - 1);
+  const old = await usedLink(madeAt);
+  await ask(madeAt + 1, "Reader@Example.com");
+  equal(await putLoginTokenBack(old), false);
+  equal(await liveLink(old.token), null);
+});
+
+test("ISC-140: two accepted requests in the issuance millisecond leave the older link spent", async () => {
+  const madeAt = Date.now() - 60_000;
+  await ask(madeAt);
+  const old = await usedLink(madeAt);
+  await ask(madeAt);
+  const newer = await usedLink(madeAt);
+  equal(await putLoginTokenBack(old), false);
+  equal(await liveLink(old.token), null);
+  equal(await liveLink(newer.token), null);
+});
+
+test("a save that stalls past the link's lifetime cannot restore it", async (t) => {
+  const old = await usedLink();
+  t.mock.method(Date, "now", () => old.madeAt + linkLifetimeMs);
+  equal(await putLoginTokenBack(old), false);
+  equal(await UserLoginRequest.findByEmail(email), null);
+});
 
 test("two simultaneous restores of a spent link put it back only once", async () => {
   const old = await usedLink();
