@@ -1,3 +1,4 @@
+import { BookStrip, stripFrom, titleLetters } from "@gutentype/challenge";
 import { type BookInfo, GutentypePaths, Pack } from "@gutentype/content";
 import { Heading, Readout, Readouts, Sym } from "@gutentype/ink";
 import { clsx } from "clsx";
@@ -59,6 +60,7 @@ export function ShareCardView({
   const verses = pack != null && book != null ? bookVerseCount(pack, book) : 0;
   const dateParts = shortDateParts(card.date);
   const url = shareUrl(card);
+  const strip = pack != null ? card.bible?.books : null;
 
   const handleDownload = () => {
     setStatus("busy");
@@ -86,18 +88,30 @@ export function ShareCardView({
     >
       <Heading label={readCopy.shareLabel}>You finished {text.book}</Heading>
       <div className={styles.shareWrap}>
-        <div className="gt-share gt-screen gt-screen--box">
+        <div
+          className={clsx(
+            "gt-share gt-screen gt-screen--box",
+            strip != null && "gt-share--bible",
+          )}
+        >
           <div>
             <div className="gt-share__top">
               <p className="gt-kicker">Finished · {text.translation}</p>
               <span className="gt-share__site">gutentype.app</span>
             </div>
-            <p className="gt-share__title">{text.book}</p>
+            <p className="gt-share__title" style={titleLetters(text.book)}>
+              {text.book}
+            </p>
           </div>
           {text.standing != null && (
-            <p className={styles.standing} data-gt="share-standing">
-              {text.standing}
-            </p>
+            <div className="gt-share__bible">
+              <p className={styles.standing} data-gt="share-standing">
+                {text.standing}
+              </p>
+              {strip != null && (
+                <BookStrip books={stripFrom(strip, pack!)} here={card.book} />
+              )}
+            </div>
           )}
           <div className="gt-share__foot">
             <Readouts>

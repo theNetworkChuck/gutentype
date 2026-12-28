@@ -3,6 +3,7 @@
  * (ISC-102), and the finished-book card's standing (ISC-109). Verses typed in both translations.
  */
 import { afterEach, beforeEach, test } from "node:test";
+import { countBible, writeStrip } from "@gutentype/challenge";
 import { fortyDaysRows } from "@gutentype/challenge/lib/fixtures.ts";
 import { loadBook, Pack } from "@gutentype/content";
 import { FakeIntlProvider } from "@keybr/intl";
@@ -49,6 +50,12 @@ const typedOn = (r: Screen): number =>
     find(r, '[data-gt="bible-counter"], [data-gt="bible-standing"]').dataset
       .typed,
   );
+
+/** How many of the strip's 66 books are in one state. */
+const marked = (r: Screen, state: string): number =>
+  r.container.querySelectorAll(
+    `[data-gt="bible-strip"] [data-state="${state}"]`,
+  ).length;
 
 const row = (pack: string, verse: number, ts: number): VerseRow => ({
   pack,
@@ -214,15 +221,17 @@ test("every book shows its verses in Bible order, and the parts sum to the whole
   includes(ruth.container.textContent!, "0 of 85 verses typed in the BSB");
   cleanup();
 
-  // A book finished in this translation: the card has the standing, and so does its link.
+  // A book finished in this translation: the card has the standing and the strip, and so does its link.
   const john = app("/read/john");
   equal(
     find(john, '[data-gt="share-standing"]').textContent,
-    "1,872 of 31,086 verses of the Bible typed",
+    "5 of 66 books · 1,872 of 31,086 verses",
   );
+  equal(marked(john, "done"), 5);
+  equal(find(john, ".gt-share [data-here]").dataset.book, "john");
   includes(
     find(john, "input").getAttribute("value")!,
-    "&typed=1872&total=31086",
+    `&typed=1872&total=31086&books=${writeStrip(countBible(fortyDaysRows(), Pack.BSB).books)}`,
   );
 });
 
@@ -268,6 +277,51 @@ test("a book typed in the other translation goes on where Read does, and its cha
   );
 });
 
+test("Read shows all 66 books in one line under the counter", ({ mock }) => {
+  let rows: readonly VerseRow[] = fortyDaysRows();
+  let loading = false;
+  const views = new Map<string, ReturnType<typeof readProgress.view>>();
+  mock.method(readProgress, "view", (id: string) => {
+    if (!views.has(id)) {
+      views.set(id, { rows: rows.filter(({ pack }) => pack === id), loading });
+    }
+    return views.get(id)!;
+  });
+  const typed = app("/read");
+  const strip = find(typed, '.gt-tally [data-gt="bible-strip"]');
+  equal(
+    strip.getAttribute("aria-label"),
+    "5 of 66 books finished, 4 in progress",
+  );
+  deepEqual([marked(typed, "done"), marked(typed, "work")], [5, 4]);
+  isNull(strip.querySelector("[data-here]"));
+  cleanup();
+  views.clear();
+  [rows, loading] = [[], true];
+  equal(marked(app("/read"), "wait"), 66);
+});
+
+test("the share page shows the strip a link carries, and drops one that is not real", () => {
+  const link =
+    "/share?pack=bsb&book=john&wpm=61&acc=97&date=2026-11-02&typed=1872&total=31086";
+  const code = writeStrip(countBible(fortyDaysRows(), Pack.BSB).books);
+  const now = app(`${link}&books=${code}`);
+  equal(
+    find(now, '[data-gt="share-standing"]').textContent,
+    "5 of 66 books · 1,872 of 31,086 verses",
+  );
+  deepEqual([marked(now, "done"), marked(now, "work")], [5, 4]);
+  equal(find(now, ".gt-share [data-here]").dataset.book, "john");
+  includes(
+    find(now, '[data-gt="share-words"]').textContent!,
+    " · 5 of 66 books · 1,872 of 31,086 verses",
+  );
+  cleanup();
+  const broken = app(`${link}&books=${code.slice(1)}`);
+  includes(find(broken, '[data-gt="share-card"]').textContent!, "61 wpm");
+  isNull(find(broken, '[data-gt="bible-strip"]'));
+});
+
 test("the share page shows the standing, and an older link's card without it", () => {
   const old = "/share?pack=bsb&book=john&wpm=61&acc=97&date=2026-11-02";
   const now = app(`${old}&typed=1872&total=31086`);
@@ -288,6 +342,7 @@ test("the share page shows the standing, and an older link's card without it", (
   );
   includes(find(before, '[data-gt="share-card"]').textContent!, "61 wpm");
   isNull(find(before, '[data-gt="share-standing"]'));
+  isNull(find(before, '[data-gt="bible-strip"]'));
 });
 
 test.after(async () => {

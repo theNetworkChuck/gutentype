@@ -3,8 +3,16 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { countBible } from "@gutentype/challenge/lib/bible-count.ts";
-import { type VerseTally } from "@gutentype/challenge/lib/contract.ts";
-import { challengeCopy } from "@gutentype/challenge/lib/copy.ts";
+import { type ShareStanding } from "@gutentype/challenge/lib/contract.ts";
+import {
+  cardLayout,
+  type Polygon,
+  readStrip,
+  standingText,
+  stripBox,
+  stripFrom,
+  stripShapes,
+} from "@gutentype/challenge/lib/strip.ts";
 import { type BookInfo, Pack, translationLabel } from "@gutentype/content";
 import { type Resvg } from "@resvg/resvg-js";
 import {
@@ -17,8 +25,8 @@ import {
 
 /*
  * The finished-book card (ISC-18, ISC-55; CONTRACTS § 3). The share URL carries the card itself, so nothing is
- * stored for anyone: `pack, book, wpm, acc, date` and the whole-Bible standing `typed, total` (ISC-109), which a link
- * made before the card had it lacks. Any other query field is ignored and never reaches the page, the image or the
+ * stored for anyone: `pack, book, wpm, acc, date` and the whole-Bible standing `typed, total, books` (ISC-109), which a
+ * link made before the card had it lacks. Any other query field is ignored and never reaches the page, the image or the
  * og:image link.
  */
 
@@ -31,27 +39,32 @@ export type ShareCard = {
   readonly acc: number;
   /** `YYYY-MM-DD`. */
   readonly date: string;
-  /** Verses typed out of the whole Bible's total; null on an older link. */
-  readonly bible: VerseTally | null;
+  /** Verses typed out of the whole Bible's total, and the strip; null on an older link. */
+  readonly bible: ShareStanding | null;
   /** The card's fields exactly as they came, in order, for the og:image link. */
   readonly query: string;
 };
 
 /** What the picture draws. */
 type CardPicture = Pick<ShareCard, "pack" | "book" | "wpm" | "acc" | "date"> & {
-  readonly bible?: VerseTally | null;
+  readonly bible?: ShareStanding | null;
 };
 
 const numberPattern = /^\d{1,4}(\.\d{1,4})?$/;
 
 /** The standing, or null when a number is missing or wrong: the card then shows without it, as an older link's does. */
-function parseStanding(params: URLSearchParams, pack: Pack): VerseTally | null {
+function parseStanding(
+  params: URLSearchParams,
+  pack: Pack,
+  book: BookInfo,
+): ShareStanding | null {
   const typed = params.get("typed") ?? "";
   const { total } = countBible([], pack);
+  const books = readStrip(params.get("books"), pack, book.id);
   return params.get("total") === String(total) &&
     /^\d{1,5}$/.test(typed) &&
     Number(typed) <= total
-    ? { typed: Number(typed), total }
+    ? { typed: Number(typed), total, ...(books && { books }) }
     : null;
 }
 
@@ -81,7 +94,7 @@ export function parseShareCard(params: URLSearchParams): ShareCard | null {
     date.toISOString().slice(0, 10) !== raw.date
   )
     return null;
-  const bible = parseStanding(params, pack);
+  const bible = parseStanding(params, pack, book);
   const query = new URLSearchParams({
     pack: pack.id,
     book: book.id,
@@ -92,6 +105,7 @@ export function parseShareCard(params: URLSearchParams): ShareCard | null {
       typed: String(bible.typed),
       total: String(bible.total),
     }),
+    ...(bible?.books != null && { books: bible.books }),
   }).toString();
   return { pack, book, wpm, acc, date: raw.date, bible, query };
 }
@@ -105,10 +119,7 @@ export function shareLines(card: CardPicture) {
     accuracy: `${Math.round(card.acc * 100)}% accuracy`,
     date: card.date,
     /** The whole-Bible standing (ISC-109); null on an older link's card. */
-    standing:
-      card.bible != null
-        ? challengeCopy.standing(card.bible.typed, card.bible.total)
-        : null,
+    standing: card.bible != null ? standingText(card.bible) : null,
   };
 }
 
@@ -175,14 +186,34 @@ export function shareCardReadouts(
   ];
 }
 
+const pathOf = (polygons: readonly Polygon[]) =>
+  polygons
+    .map(
+      (points) =>
+        `M${points.map((p) => p.map((n) => n.toFixed(2)).join(" ")).join("L")}Z`,
+    )
+    .join("");
+
+/** All 66 books in one line, the card's own marked, as the browser draws it. */
+function stripSvg({ pack, book }: CardPicture, code: string): string {
+  const shapes = stripShapes(stripFrom(code, pack), book.id, stripBox);
+  return [
+    `<path d="${pathOf([...shapes.solid, ...shapes.hatch])}" fill="#F0A119"/>`,
+    `<path d="${pathOf(shapes.outline)}" fill="none" stroke="#C2B08A" stroke-opacity="0.65" stroke-width="1.5"/>`,
+    `<path d="${pathOf(shapes.here)}" fill="none" stroke="#FFE2A8" stroke-width="3"/>`,
+  ].join("");
+}
+
 export function shareSvg(card: CardPicture): string {
   const { width, height } = shareImageSize;
   const lines = shareLines(card);
+  const strip = card.bible?.books;
+  const layout = cardLayout(strip != null);
   const titleSize = Math.min(
-    180,
+    layout.titleSize,
     Math.floor(1060 / (lines.book.length * 0.62)),
   );
-  const titleY = 205 + Math.round(titleSize * 0.78);
+  const titleY = layout.titleTop + Math.round(titleSize * 0.78);
   const readouts = shareCardReadouts(card);
   const cardWidth = 203;
   const cardGap = 14;
@@ -224,7 +255,8 @@ export function shareSvg(card: CardPicture): string {
     `<text x="64" y="${titleY}" font-family="${handFontFamily}" font-size="${titleSize}" font-weight="700" letter-spacing="4" fill="#F0A119" filter="url(#gt-title-glow)">${escapeXml(lines.book)}</text>`,
     lines.standing == null
       ? ""
-      : `<text x="64" y="430" font-family="${handFontFamily}" font-size="34" font-weight="700" fill="#FFE2A8">${escapeXml(lines.standing)}</text>`,
+      : `<text x="64" y="${layout.lineY}" font-family="${handFontFamily}" font-size="34" font-weight="700" fill="#FFE2A8">${escapeXml(lines.standing)}</text>`,
+    strip == null ? "" : stripSvg(card, strip),
     readoutMarkup,
     `</svg>`,
   ].join("");
