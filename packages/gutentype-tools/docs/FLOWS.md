@@ -566,3 +566,19 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Read the whole number of verses and the two lines under it.
 - **Proof:** The letters of all three lines end inside the band's padding, for a new person, 40 days in, all of KJV and the widest count from 1 to 31,102, found by measuring each one. At 1440 the number is 176 px tall.
 - **Capture:** `lead-counter-fits-1440.png`, `lead-counter-fits-390.png`
+
+### profile-bible
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in the nav, with 67 verses typed.
+- **A person can:** See how much of the whole Bible is typed, by testament and by book, and show the books not started yet.
+- **Proof:** 67 of 31,086; the started books are John, half-marked, and 3 John, ticked; Show all lists 66 books in Bible order whose verses sum to the testaments and to the whole.
+- **Capture:** `profile-bible-1440.png`, `profile-bible-390.png`
+
+### profile-bible-new (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in a browser that has never typed.
+- **A person can:** See the whole Bible still to type.
+- **Proof:** 0 of 31,086, and no book started in either testament.
+- **Capture:** `profile-bible-new-1440.png`, `profile-bible-new-390.png`
