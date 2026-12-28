@@ -1,4 +1,4 @@
-import { offeredBook, type Pack } from "@gutentype/content";
+import { offeredBook, type Pack, readChapterPath } from "@gutentype/content";
 import {
   type BookCount,
   type BookMark,
@@ -205,3 +205,16 @@ export const findNextVerse: FindNextVerse = (rows, pack) => {
         ...openIn(book.id)!,
       };
 };
+
+/** The address that opens Read at one verse: a new tab, a copied link and the server's own page all lead to it. */
+export const versePath = (
+  book: string,
+  chapter: number,
+  verse: number,
+): string => `${readChapterPath(book, chapter)}?verse=${verse}`;
+
+/** The verse a `versePath` names, from the address's query, or null. */
+export function verseFromQuery(query: string): number | null {
+  const verse = new URLSearchParams(query).get("verse") ?? "";
+  return /^[1-9][0-9]{0,2}$/.test(verse) ? Number(verse) : null;
+}

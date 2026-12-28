@@ -59,7 +59,10 @@ test("a new person reads the challenge, its size and Start at John 1:1", () => {
   );
   isTrue(text.includes("31,086"));
   equal(one('[data-gt="continue"]').textContent, "Start at John 1:1");
-  equal(one('[data-gt="continue"]').getAttribute("href"), "/read/john/1");
+  equal(
+    one('[data-gt="continue"]').getAttribute("href"),
+    "/read/john/1?verse=1",
+  );
   const learn = one('[data-gt="learn-link"]');
   isTrue(
     learn.textContent!.includes(

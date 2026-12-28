@@ -3,6 +3,7 @@ import {
   findNextVerse,
   formatCount,
   useBibleView,
+  versePath,
 } from "@gutentype/challenge";
 import {
   GutentypePaths,
@@ -116,7 +117,7 @@ export function ReadBookPage(): ReactNode {
                 "gt-btn gt-btn--main gt-btn--lg",
                 styles.resumeBtn,
               )}
-              to={readChapterPath(info.id, 1)}
+              to={versePath(info.id, 1, 1)}
             >
               {readCopy.startAt(info.name)}
             </Link>

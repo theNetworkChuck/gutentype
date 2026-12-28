@@ -1,12 +1,9 @@
-import {
-  GutentypePaths,
-  readBookPath,
-  readChapterPath,
-} from "@gutentype/content";
+import { GutentypePaths, readBookPath } from "@gutentype/content";
 import { fraction, Heading, Sym, type SymName } from "@gutentype/ink";
 import { clsx } from "clsx";
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { Link } from "react-router";
+import { versePath } from "./bible-count.ts";
 import {
   type BibleCounterProps,
   type BibleShelfProps,
@@ -72,17 +69,6 @@ export function BibleCounter({
   );
 }
 
-const verseState = (verse: number) => ({ gutentypeVerse: verse });
-
-/** The verse a `ContinueLink` sent along in the router's location state, or null. */
-export function verseFromState(state: unknown): number | null {
-  const verse = (state as Partial<ReturnType<typeof verseState>> | null)
-    ?.gutentypeVerse;
-  return typeof verse === "number" && Number.isInteger(verse) && verse > 0
-    ? verse
-    : null;
-}
-
 /** Continue at the next verse, or Start; the way to every book while the rows load and once every verse is typed. */
 export function ContinueLink({
   view: { next, pending },
@@ -106,8 +92,7 @@ export function ContinueLink({
   return (
     <Link
       className={classes}
-      to={readChapterPath(book.id, chapter)}
-      state={verseState(verse)}
+      to={versePath(book.id, chapter, verse)}
       data-gt="continue"
     >
       {text(book.name, chapter, verse)}

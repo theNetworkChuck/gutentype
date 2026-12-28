@@ -465,7 +465,7 @@ test("the top card offers a book with verses left to type", ({ mock }) => {
   equal(next.name, "Acts");
   includes(next.text, "0 of 28 chapters done");
   equal(next.link, "Continue at Acts 1:1");
-  equal(next.href, "/read/acts/1");
+  equal(next.href, "/read/acts/1?verse=1");
   equal(card(typed("john", 1), typed("2-john", 2)).name, "3 John");
   equal(card(typed("john", 1), typed("revelation", 2)).name, "Genesis");
 

@@ -1,4 +1,4 @@
-import { useBibleView, verseFromState } from "@gutentype/challenge";
+import { useBibleView, verseFromQuery } from "@gutentype/challenge";
 import {
   type BookInfo,
   type BookText,
@@ -68,6 +68,7 @@ import { BibleStanding, Page, useBookText, usePack } from "./parts.tsx";
  */
 export function ReadChapterPage(): ReactNode {
   const { book: bookId = "", chapter: chapterParam = "" } = useParams();
+  const named = verseFromQuery(useLocation().search);
   const pack = usePack();
   const info = pack.book(bookId);
   if (info == null) {
@@ -103,10 +104,11 @@ export function ReadChapterPage(): ReactNode {
   }
   return (
     <ChapterLoader
-      key={`${pack.id}/${info.id}/${chapter}`}
+      key={`${pack.id}/${info.id}/${chapter}/${named}`}
       pack={pack}
       info={info}
       chapter={chapter}
+      named={named}
     />
   );
 }
@@ -115,10 +117,12 @@ function ChapterLoader({
   pack,
   info,
   chapter,
+  named,
 }: {
   readonly pack: Pack;
   readonly info: BookInfo;
   readonly chapter: number;
+  readonly named: number | null;
 }): ReactNode {
   const text = useBookText(pack, info.id);
   const { loading } = useReadProgress(pack);
@@ -136,7 +140,15 @@ function ChapterLoader({
       </Page>
     );
   }
-  return <Chapter pack={pack} info={info} book={text.book} chapter={chapter} />;
+  return (
+    <Chapter
+      pack={pack}
+      info={info}
+      book={text.book}
+      chapter={chapter}
+      named={named}
+    />
+  );
 }
 
 /** The first untyped, non-omitted verse after `from` (wrapping to the chapter's start), or null when all are typed. */
@@ -166,11 +178,14 @@ export function Chapter({
   info,
   book,
   chapter,
+  named,
 }: {
   readonly pack: Pack;
   readonly info: BookInfo;
   readonly book: BookText;
   readonly chapter: number;
+  /** The verse the address asks for. */
+  readonly named: number | null;
 }): ReactNode {
   const { settings } = useSettings();
   const textDisplay = useMemo(
@@ -189,11 +204,10 @@ export function Chapter({
     [book, pack, chapter],
   );
 
-  // On arrival the cursor sits on the verse Continue named, or on the first untyped one of the chapter (CONTRACTS § 2
-  // cursor rule). A reload keeps the name, so a named verse typed since is stepped over.
-  const { state } = useLocation();
+  // On arrival the cursor sits on the verse the address names, or on the first untyped one of the chapter (CONTRACTS § 2
+  // cursor rule). A reload keeps the address, so a named verse typed since is stepped over.
   const [active, setActive] = useState<number | null>(() =>
-    nextVerse(verses, typed, (verseFromState(state) ?? 1) - 1),
+    nextVerse(verses, typed, (named ?? 1) - 1),
   );
   const bible = useBibleView(readProgress, pack);
 

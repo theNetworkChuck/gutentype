@@ -156,12 +156,36 @@ test("signed in, the front page counts the verses of every translation and says 
   match($(".gt-band").text(), /2\s*of 31,086 verses typed/);
   const go = $(".gt-band a");
   equal(go.text(), "Continue at Ruth 1:2");
-  equal(go.attr("href"), "/read/ruth/1");
+  equal(go.attr("href"), "/read/ruth/1?verse=2");
   const app = appParts(rows);
   equal($.html("[data-gt=bible-shelf]"), app.html("[data-gt=bible-shelf]"));
   equal($(".gt-front .gt-bible").html(), app(".gt-bible").html());
   equal(go.text(), app(".gt-go").text());
   equal($(".gt-front--held").length, 0, "nothing waits: the account knows");
+});
+
+test("the server's links to a verse and to a book stay in the page's language", async () => {
+  for (const [locale, base] of [
+    ["", ""],
+    ["/de", "/de"],
+    ["/pt-br", "/pt-br"],
+  ]) {
+    const user = "user2@keybr.com"; // Signed in, the front page's button names a verse.
+    for (const [path, button, books] of [
+      [locale || "/", ".gt-front .gt-go", "[data-gt=bible-shelf] a"],
+      [`${locale}/read`, "[data-gt=keep] a", "[data-gt=books] a"],
+    ]) {
+      const { $ } = await page(path, user);
+      equal($(button).attr("href"), `${base}/read/john/1?verse=1`, path);
+      deepEqual(
+        $(books)
+          .map((_, a) => $(a).attr("href"))
+          .get(),
+        Pack.BSB.info.books.map(({ id }) => `${base}/read/${id}`),
+        path,
+      );
+    }
+  }
 });
 
 test("Learn has an address of its own, and says what it is", async () => {
@@ -176,7 +200,7 @@ test("/read lists Old and New Testament shelves in Bible order, with John first 
   equal(keep.length, 1);
   match(keep.text(), /John/);
   match(keep.text(), /0 of 21 chapters done/);
-  equal(keep.find("a").attr("href"), "/read/john/1");
+  equal(keep.find("a").attr("href"), "/read/john/1?verse=1");
 
   const shelves = $("[data-gt=books]");
   equal(shelves.length, 2);
@@ -261,7 +285,7 @@ test("signed in, /read and /read/:book reflect done and partial progress in the 
     "27 books · 26 of 7,957 verses typed",
   );
   equal($("[data-gt=keep] a").text(), "Continue at John 1:2");
-  equal($("[data-gt=keep] a").attr("href"), "/read/john/1");
+  equal($("[data-gt=keep] a").attr("href"), "/read/john/1?verse=2");
 
   const johnPage = await page("/read/john", "user1@keybr.com");
   const ch1 = johnPage.$('[data-gt=chapter][data-chapter="1"]');
@@ -297,7 +321,7 @@ test("signed in, the top card of /read offers a book with verses left, and says 
   equal(next.find("h2").text(), "Acts");
   match(next.text(), /0 of 28 chapters done/);
   equal(next.find("a").text(), "Continue at Acts 1:1");
-  equal(next.find("a").attr("href"), "/read/acts/1");
+  equal(next.find("a").attr("href"), "/read/acts/1?verse=1");
 
   const done = await finish(
     Pack.BSB.info.books.map(({ id }) => id),
