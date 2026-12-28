@@ -340,7 +340,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/3-john`
 - **Reached by:** Open a finished book.
 - **A person can:** See its card, download the card as a picture, copy or read its link.
-- **Proof:** Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's seven fields, `pack, book, wpm, acc, date, typed, total`, and nothing else.
+- **Proof:** Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's eight fields, `pack, book, wpm, acc, date, typed, total, books`, and nothing else.
 - **Capture:** `book-finished-1440.png`, `book-finished-390.png`
 
 ### book-finished-chapter
@@ -684,7 +684,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read`
 - **Reached by:** Open Read forty days in.
 - **A person can:** See all 66 books in one line under the counter: which are finished, which are started and how far, and which are still to come.
-- **Proof:** The strip says 5 of 66 books finished, 4 in progress; the three marks are filled, hatched and empty; at 1440 the books and chapters stand on the number's line and end where the strip does; it fits at 320.
+- **Proof:** The strip says 5 of 66 books finished, 4 in progress; the three marks are filled, hatched and empty; at 1440 the books and chapters stand on the number's line and end where the strip does; all 66 books are in sight on screens 390 to 280 pixels wide.
 - **Capture:** `strip-read-1440.png`, `strip-read-390.png`
 
 ### strip-profile (new browser)
@@ -692,7 +692,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/profile`
 - **Reached by:** Open Profile forty days in.
 - **A person can:** Read the verses typed first, in the band, and the same strip over each testament's own number.
-- **Proof:** The band starts with 1,872 of 31,086 verses typed; under The whole Bible stand the strip and the two testaments with 674 and 1,198 printed large; it fits at 320.
+- **Proof:** The band starts with 1,872 of 31,086 verses typed; under The whole Bible stand the strip and the two testaments with 674 and 1,198 printed large; all 66 books are in sight on screens 390 to 280 pixels wide.
 - **Capture:** `strip-profile-1440.png`, `strip-profile-390.png`
 
 ### strip-card (new browser)
