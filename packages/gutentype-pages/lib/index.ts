@@ -15,3 +15,4 @@ export * from "./learn/LearnPage.tsx";
 export * from "./learn/LessonTenCounter.tsx";
 export * from "./pack.ts";
 export * from "./routes.tsx";
+export * from "./served-page.tsx";
