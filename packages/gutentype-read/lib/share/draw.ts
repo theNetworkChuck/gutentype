@@ -154,6 +154,12 @@ export function drawShareCard(
   ctx.fillText(text.book, pad, titleY);
   ctx.restore?.();
 
+  if (text.standing != null) {
+    ctx.fillStyle = screenHi;
+    ctx.font = `700 34px ${handFamily}`;
+    ctx.fillText(text.standing, pad, 430);
+  }
+
   const readouts: readonly {
     readonly value: string;
     readonly label: string;

@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { type Browser, type Page } from "./browser.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
 import { profileBibleFlows } from "./profile-bible.ts";
+import { readCounterFlows } from "./read-counter-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
 import { typingFlows } from "./typing-line.ts";
@@ -649,11 +650,11 @@ export const flows: readonly Flow[] = [
     reach: "Press John on the Read page.",
     can: "See the book's speed, accuracy, chapters and verses done; continue; open any chapter.",
     proof:
-      "Chapter 1 is done, chapter 5 is 2 of 46 verses, the rest are not started, and the offer is John 2:1.",
+      "Chapter 1 is done, chapter 5 is 2 of 46 verses, the rest are not started, and the offer is John 5:3, as on Read.",
     run: async (visit) => {
       await visit.goTo("/read/john");
       await visit.sees(
-        "Continue at John 2:1",
+        "Continue at John 5:3",
         "2 of 46 verses",
         "53 of 878 verses typed",
       );
@@ -1336,6 +1337,7 @@ export const flows: readonly Flow[] = [
   ...typingFlows,
   ...leadCounterFlows,
   ...profileBibleFlows,
+  ...readCounterFlows,
 ];
 
 export type Outcome = {

@@ -1,19 +1,23 @@
-import {
-  activePack,
-  type BookText,
-  loadBook,
-  type Pack,
-} from "@gutentype/content";
+import { type BibleView, challengeCopy } from "@gutentype/challenge";
+import { activePack, type BookText, loadBook, Pack } from "@gutentype/content";
 import { type Frame, Sym, type SymName } from "@gutentype/ink";
 import { useSettings } from "@keybr/settings";
 import { clsx } from "clsx";
 import { type ReactNode, useEffect, useState } from "react";
-import { type BookProgress } from "../progress/rows.ts";
+import { rowsOf, type VerseRow } from "../progress/rows.ts";
+import { readProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
 
 export function usePack(): Pack {
   const { settings } = useSettings();
   return activePack(settings);
+}
+
+/** A book's rows from every translation; a page that shows them follows them with `useBibleView`. */
+export function bookRows(bookId: string): VerseRow[] {
+  return [...Pack.ALL].flatMap((pack) =>
+    rowsOf(readProgress.view(pack.id).rows, pack, bookId),
+  );
 }
 
 export type MarkState = "done" | "partial" | "none";
@@ -28,12 +32,6 @@ export function kitState(state: MarkState): Frame {
 
 export function stateSym(state: MarkState): SymName {
   return state === "done" ? "tick" : state === "partial" ? "half" : "ring";
-}
-
-export function bookFrames(progress: BookProgress): Frame[] {
-  return progress.chapters.map((c) =>
-    c.done ? "done" : c.typed > 0 ? "work" : "new",
-  );
 }
 
 export function StateLegend(): ReactNode {
@@ -52,6 +50,20 @@ export function StateLegend(): ReactNode {
         not started
       </li>
     </ul>
+  );
+}
+
+/** The whole-Bible counter as one line of words, for the band of a book or a chapter; nothing until it is counted. */
+export function BibleStanding({
+  view,
+}: {
+  readonly view: BibleView;
+}): ReactNode {
+  const { typed, total } = view.count;
+  return view.pending ? null : (
+    <span data-gt="bible-standing" data-typed={typed} data-total={total}>
+      {challengeCopy.standing(typed, total)}
+    </span>
   );
 }
 

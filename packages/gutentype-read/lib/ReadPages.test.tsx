@@ -86,10 +86,15 @@ test("/read shows Old and New Testament shelves in Bible order with John in the 
   includes(otItems[0].textContent!, "Genesis");
   includes(otItems[0].textContent!, "0 of 50");
   includes(ntItems[0].textContent!, "Matthew");
+  // A book of one chapter has a chapter, not chapters.
+  equal(
+    r.container.querySelector('[data-gt-book="jude"] small')!.textContent,
+    "0 of 1 chapter done0 of 25 verses typed",
+  );
   const keep = r.container.querySelector(".gt-keep")!;
   isNotNull(keep);
   includes(keep.textContent!, "John");
-  includes(keep.textContent!, "Start John");
+  await waitFor(() => includes(keep.textContent!, "Start at John 1:1"));
   includes(keep.textContent!, "0 of 21 chapters done");
 });
 
@@ -451,7 +456,7 @@ test("the top card offers a book with verses left to type", ({ mock }) => {
   for (const rows of [[], typed("ruth", 1)]) {
     const first = card(rows);
     equal(first.label, "Featured");
-    equal(first.link, "Start John");
+    equal(first.link, `${rows.length > 0 ? "Continue" : "Start"} at John 1:1`);
   }
 
   // Finished John, and nothing is under way: on to the book after the one finished last.
@@ -459,7 +464,7 @@ test("the top card offers a book with verses left to type", ({ mock }) => {
   equal(next.label, "Next book");
   equal(next.name, "Acts");
   includes(next.text, "0 of 28 chapters done");
-  equal(next.link, "Start Acts");
+  equal(next.link, "Continue at Acts 1:1");
   equal(next.href, "/read/acts/1");
   equal(card(typed("john", 1), typed("2-john", 2)).name, "3 John");
   equal(card(typed("john", 1), typed("revelation", 2)).name, "Genesis");

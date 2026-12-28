@@ -1,10 +1,11 @@
 /*
  * ISC-18, browser half: typing the last verse of a book renders a share card (book, translation, average speed,
- * accuracy, date) that downloads as a PNG drawn in the browser, and a share URL that carries the card's fields
- * itself (CONTRACTS § 3: `/share?pack&book&wpm&acc&date`, nothing else). Finishing a book bumps the anonymous
- * `book-finished` counter once (CONTRACTS § 4). The server half (/share og:image, /share.png) is share-png.test.ts.
+ * accuracy, date, and the person's whole-Bible standing: ISC-109) that downloads as a PNG drawn in the browser, and a
+ * share URL that carries the card's fields itself (`/share?pack&book&wpm&acc&date&typed&total`, nothing else). A URL
+ * made before the card had the standing still gives its card. Finishing a book bumps the anonymous `book-finished`
+ * counter once (CONTRACTS § 4). The server half (/share og:image, /share.png) is share-png.test.ts.
  *
- * ISC-55 is checked here too: the URL's query holds exactly the five card fields.
+ * ISC-55 is checked here too: the URL's query holds exactly the card's fields.
  */
 import { afterEach, beforeEach, test } from "node:test";
 import { counterPath, Pack } from "@gutentype/content";
@@ -26,6 +27,9 @@ const {
 } = read;
 
 const at = (iso: string) => new Date(iso).getTime();
+
+const standing = { typed: 1872, total: 31086 };
+const standingText = "1,872 of 31,086 verses of the Bible typed";
 
 function judeRows({
   speed = 250,
@@ -92,7 +96,7 @@ afterEach(() => {
 });
 
 test("a finished book yields a card with book, translation, average speed, accuracy and date", () => {
-  const card = shareCardFor(judeRows(), Pack.BSB, "jude")!;
+  const card = shareCardFor(judeRows(), Pack.BSB, "jude", standing)!;
   isNotNull(card);
   deepEqual(card, {
     pack: "bsb",
@@ -100,16 +104,18 @@ test("a finished book yields a card with book, translation, average speed, accur
     wpm: 50,
     acc: 96,
     date: "2026-11-02",
+    bible: standing,
   });
   const text = shareCardText(card)!;
+  equal(text.standing, standingText);
   equal(text.book, "Jude");
   equal(text.translation, "Berean Standard Bible (BSB)");
   equal(text.speed, "50 wpm");
   equal(text.accuracy, "96% accuracy");
   equal(text.date, "November 2, 2026");
   // Not finished: no card.
-  isNull(shareCardFor(judeRows().slice(1), Pack.BSB, "jude"));
-  isNull(shareCardFor([], Pack.BSB, "john"));
+  isNull(shareCardFor(judeRows().slice(1), Pack.BSB, "jude", standing));
+  isNull(shareCardFor([], Pack.BSB, "john", standing));
 });
 
 test("the card averages over every verse and dates the last verse typed", () => {
@@ -123,7 +129,7 @@ test("the card averages over every verse and dates the last verse typed", () => 
     ...rows[rows.length - 1],
     ts: at("2026-11-01T09:30:00"),
   };
-  const card = shareCardFor(rows, Pack.BSB, "jude")!;
+  const card = shareCardFor(rows, Pack.BSB, "jude", standing)!;
   const meanCpm = rows.reduce((s, r) => s + r.speed, 0) / rows.length;
   const meanAcc = rows.reduce((s, r) => s + r.accuracy, 0) / rows.length;
   equal(card.wpm, Math.round(meanCpm / 5));
@@ -132,16 +138,20 @@ test("the card averages over every verse and dates the last verse typed", () => 
   equal(card.date, "2026-11-01");
 });
 
-test("the share URL carries exactly the card's five fields and parses back to the same card", () => {
+test("the share URL carries exactly the card's fields and parses back to the same card", () => {
   const card: ShareCard = {
     pack: "bsb",
     book: "john",
     wpm: 62,
     acc: 97,
     date: "2026-11-02",
+    bible: standing,
   };
   const path = sharePath(card);
-  equal(path, "/share?pack=bsb&book=john&wpm=62&acc=97&date=2026-11-02");
+  equal(
+    path,
+    "/share?pack=bsb&book=john&wpm=62&acc=97&date=2026-11-02&typed=1872&total=31086",
+  );
   const url = new URL(shareUrl(card, "https://gutentype.app"));
   equal(url.origin, "https://gutentype.app");
   equal(url.pathname, "/share");
@@ -150,10 +160,44 @@ test("the share URL carries exactly the card's five fields and parses back to th
     "book",
     "date",
     "pack",
+    "total",
+    "typed",
     "wpm",
   ]);
   deepEqual(parseShareCard(url.search), card);
   deepEqual(parseShareCard(url.searchParams), card);
+});
+
+test("a share URL made before the standing still gives its card, and draws it as before", () => {
+  const old = "/share?pack=bsb&book=john&wpm=62&acc=97&date=2026-11-02";
+  const card = parseShareCard(old.slice("/share".length))!;
+  isNotNull(card);
+  isNull(card.bible);
+  isNull(shareCardText(card)!.standing);
+  equal(sharePath(card), old);
+  const { ctx, texts } = recordingContext();
+  drawShareCard(ctx, card);
+  equal(texts[2], "John");
+  equal(texts[3], "21");
+});
+
+test("a standing that is not one is dropped, and the card stays", () => {
+  const card = "pack=bsb&book=john&wpm=62&acc=97&date=2026-11-02";
+  for (const bad of [
+    "typed=5",
+    "total=31086",
+    "typed=31087&total=31086",
+    "typed=-1&total=31086",
+    "typed=1e3&total=31086",
+    "typed=5&total=7",
+    "typed=5&total=31102", // The KJV's total.
+  ]) {
+    const parsed = parseShareCard(`${card}&${bad}`)!;
+    isNotNull(parsed);
+    isNull(parsed.bible);
+  }
+  const all = parseShareCard(`${card}&typed=31086&total=31086`)!;
+  deepEqual(all.bible, { typed: 31086, total: 31086 });
 });
 
 test("parseShareCard refuses anything that is not a real card, and drops extra fields", () => {
@@ -164,6 +208,7 @@ test("parseShareCard refuses anything that is not a real card, and drops extra f
     wpm: 62,
     acc: 97,
     date: "2026-11-02",
+    bible: null,
   });
   for (const bad of [
     "",
@@ -188,6 +233,7 @@ test("the PNG is drawn in the browser with every card field and exported as imag
     wpm: 48,
     acc: 99,
     date: "2026-11-02",
+    bible: { typed: 1872, total: 31102 },
   };
   const { ctx, texts } = recordingContext();
   drawShareCard(ctx, card);
@@ -195,6 +241,7 @@ test("the PNG is drawn in the browser with every card field and exported as imag
     "> FINISHED · KING JAMES VERSION (KJV)",
     "gutentype.app",
     "John",
+    "1,872 of 31,102 verses of the Bible typed",
     "21",
     "CHAPTERS",
     "879",
@@ -229,6 +276,9 @@ test("the PNG is drawn in the browser with every card field and exported as imag
 test("typing the last verse of a book records it, shows the card and bumps book-finished once", async () => {
   const store = new ReadProgressStore({ signedIn: () => false });
   await store.load("bsb");
+  // Two verses typed in the other translation: one is in Jude as well, so it counts once.
+  store.record({ ...judeRows()[0], pack: "kjv" });
+  store.record({ ...judeRows()[0], pack: "kjv", book: "ruth" });
   const rows = judeRows();
   for (const r of rows.slice(0, -1)) {
     const outcome = finishVerse(store, r, Pack.BSB);
@@ -241,6 +291,7 @@ test("typing the last verse of a book records it, shows the card and bumps book-
   isTrue(last.bookFinished);
   isNotNull(last.card);
   equal(last.card!.book, "jude");
+  deepEqual(last.card!.bible, { typed: rows.length + 1, total: 31086 });
   equal(posts.length, 1);
   equal(posts[0].url, counterPath("book-finished"));
   equal(posts[0].init!.method, "POST");

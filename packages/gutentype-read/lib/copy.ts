@@ -17,13 +17,15 @@ export const readCopy = {
   allBooks: "All books",
   punctuationHint:
     "Type a plain ' or \" for curly quotes and a plain - for any dash.",
-  continueAt: (book: string, chapter: number, verse: number) =>
-    `Continue at ${book} ${chapter}:${verse}`,
   startAt: (book: string) => `Start ${book}`,
-  chaptersDone: (done: number, total: number) =>
-    `${done} of ${total} chapters done`,
+  /** On a book's tile, where there is no room for "done": a screen reader is told it. */
+  chapters: (done: number, total: number) =>
+    `${done} of ${total} ${total === 1 ? "chapter" : "chapters"}`,
   versesTyped: (typed: number, total: number) =>
     `${typed} of ${total} verses typed`,
+  /** On a book page, when some of the book was typed in the other translation. */
+  typedInPack: (typed: number, total: number, short: string) =>
+    `${typed} of ${total} verses typed in the ${short}`,
   done: "Done",
   notStarted: "Not started",
   verseCount: (total: number) => `${total} ${total === 1 ? "verse" : "verses"}`,

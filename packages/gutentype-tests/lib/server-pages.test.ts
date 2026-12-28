@@ -103,6 +103,17 @@ test("/read lists Old and New Testament shelves in Bible order, with John first 
   match(john.text(), /0 of 21/);
 });
 
+// The browser holds a signed-out person's verses, so until the script runs the page says only what there is to type.
+test("signed out, /read shows the size of the challenge and claims no count", async () => {
+  const { $ } = await page("/read");
+  equal(
+    $(".gt-bible").text().trim(),
+    "31,086 verses to type, any book in any order",
+  );
+  equal($("[data-gt-testament=old] .gt-label").text(), "39 books");
+  equal($("[data-gt=keep] a").text(), "Start at John 1:1");
+});
+
 test("signed in, /read and /read/:book reflect done and partial progress in the person's pack", async () => {
   const request = startApp(context.get(Application, kMain));
   const user = await findUser("user1@keybr.com");
@@ -134,19 +145,30 @@ test("signed in, /read and /read/:book reflect done and partial progress in the 
   const { $ } = await page("/read", "user1@keybr.com");
   match($("body").text(), /King James Version \(KJV\)/);
   const jude = $("[data-gt=books] [data-gt=book][data-book=jude]");
-  match(jude.text(), /1 of 1/);
   equal(jude.attr("data-done"), "true");
   equal(jude.find('[data-gt-mark="done"] [data-sym="tick"]').length, 1);
 
   const john = $("[data-gt=books] [data-gt=book][data-book=john]");
   equal(john.find("a").attr("data-state"), "work");
   equal(john.find('[data-gt-mark="partial"] [data-sym="half"]').length, 1);
-  equal(john.find("small").text(), "0 of 21, in progress");
-  equal(jude.find("small").text(), "1 of 1 · done");
+  const small = (id: string) =>
+    $(`[data-gt=books] [data-gt=book][data-book=${id}] small`).text();
   equal(
-    $("[data-gt=books] [data-gt=book][data-book=genesis] small").text(),
-    "0 of 50",
+    small("john"),
+    "0 of 21 chapters done, in progress1 of 879 verses typed",
   );
+  equal(small("jude"), "1 of 1 chapter done25 of 25 verses typed");
+  equal(small("genesis"), "0 of 50 chapters done0 of 1,533 verses typed");
+
+  // The whole-Bible counter and its parts, and Continue in the chapter typed last (ISC-99, ISC-102, ISC-108).
+  match($(".gt-bible").text(), /^26 of 31,102 verses typed/);
+  match($(".gt-bible").text(), /1 of 66 books · 1 of 1,189 chapters$/);
+  equal(
+    $("[data-gt-testament=new] .gt-label").text(),
+    "27 books · 26 of 7,957 verses typed",
+  );
+  equal($("[data-gt=keep] a").text(), "Continue at John 1:2");
+  equal($("[data-gt=keep] a").attr("href"), "/read/john/1");
 
   const johnPage = await page("/read/john", "user1@keybr.com");
   const ch1 = johnPage.$('[data-gt=chapter][data-chapter="1"]');
@@ -181,7 +203,7 @@ test("signed in, the top card of /read offers a book with verses left, and says 
   equal(next.find(".gt-label").text(), "Next book");
   equal(next.find("h2").text(), "Acts");
   match(next.text(), /0 of 28 chapters done/);
-  equal(next.find("a").text(), "Start Acts");
+  equal(next.find("a").text(), "Continue at Acts 1:1");
   equal(next.find("a").attr("href"), "/read/acts/1");
 
   const done = await finish(
@@ -192,6 +214,26 @@ test("signed in, the top card of /read offers a book with verses left, and says 
   equal(done.find("h2").text(), "Every book");
   match(done.text(), /66 of 66 books done/);
   equal(done.find("a").length, 0);
+});
+
+test("signed in, /read counts a verse typed in both translations once", async () => {
+  const request = startApp(context.get(Application, kMain));
+  const user = await findUser("user3@keybr.com");
+  await request.become(user.id!);
+  const row = { book: "john", chapter: 5, speed: 200, accuracy: 1 };
+  const rows = [
+    { ...row, pack: "bsb", verse: 1, ts: 1 },
+    { ...row, pack: "kjv", verse: 1, ts: 2 },
+    { ...row, pack: "kjv", verse: 2, ts: 3 },
+  ];
+  equal((await request.PUT("/_/gutentype/read").send({ rows })).status, 204);
+  const { $ } = await page("/read", "user3@keybr.com");
+  match($(".gt-bible").text(), /^2 of 31,086 verses typed/);
+  equal($("[data-gt=keep] a").text(), "Continue at John 5:3");
+
+  // Its book page too: the chapter has both verses, whichever translation they were typed in.
+  const book = await page("/read/john", "user3@keybr.com");
+  match(book.$('[data-gt=chapter][data-chapter="5"]').text(), /2 of 46 verses/);
 });
 
 test("a book page lists its chapters; a chapter page shows numbered verses", async () => {
