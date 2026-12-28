@@ -1,5 +1,6 @@
 import { getPageData } from "@keybr/pages-shared";
 import { useEffect, useSyncExternalStore } from "react";
+import { letGo } from "../daily/changes.ts";
 import {
   type DailyState,
   type DayRecord,
@@ -227,6 +228,7 @@ export class DaysStore {
         );
       });
       this.#poll = setInterval(this.#look, this.#syncEveryMs);
+      letGo(this.#poll);
       globalThis.window?.addEventListener("focus", this.#look);
       globalThis.document?.addEventListener("visibilitychange", this.#look);
       await this.#bind();
