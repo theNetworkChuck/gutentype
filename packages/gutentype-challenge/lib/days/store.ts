@@ -155,8 +155,9 @@ export class DaysStore {
   #followed: DaysAccount | null | undefined;
   /** The server did not say whether the page's person is still signed in, and nothing was bound. */
   #unsure = false;
-  /** The account's records, when they came with the answer to that. */
-  #given: readonly DayRecord[] | null = null;
+  /** The records that came with the answer to that, and whose they are: the browser's rows can change hands first. */
+  #given: { readonly id: string; readonly days: readonly DayRecord[] } | null =
+    null;
   /** Noted as not erased yet, and gone as soon as storage works again. */
   #erasing: readonly string[] = [];
   #poll: ReturnType<typeof setInterval> | null = null;
@@ -424,7 +425,7 @@ export class DaysStore {
     }
     const theirs = await this.#session(account.id);
     if (Array.isArray(theirs)) {
-      this.#given = theirs;
+      this.#given = { id: account.id, days: theirs };
       return await this.#claim(account);
     }
     if (theirs == null && change !== "erases" && !this.#kept()) {
@@ -462,7 +463,7 @@ export class DaysStore {
     if (theirs == null || this.#left) return;
     this.#unsure = false;
     if (Array.isArray(theirs)) {
-      this.#given = theirs;
+      this.#given = { id: account.id, days: theirs };
       this.#followed = undefined;
       this.#theirs = new Map();
       this.#erasing = this.#erasures.list();
@@ -478,7 +479,10 @@ export class DaysStore {
     if (account == null) return;
     const given = this.#given;
     this.#given = null;
-    const theirs = given ?? (await this.#remote.get(account.id));
+    const theirs =
+      given?.id === account.id
+        ? given.days
+        : await this.#remote.get(account.id);
     if (theirs === "refused") return await this.#read(account.id);
     if (theirs == null || theirs === "signed out") return;
     if (this.#who()?.id !== account.id) return;

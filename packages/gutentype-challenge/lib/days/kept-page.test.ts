@@ -180,6 +180,32 @@ test("the person who is signed in gets their days once the server says so, and n
   deepEqual(remote.of("a"), [day(13)]);
 });
 
+test("days the server gave for one account never go to the one that signs in before they are used", async () => {
+  const remote = new Server();
+  remote.session = "a";
+  remote.days.set("a", [day(40)]);
+  const { page, storage } = browser(remote);
+  /** Between this page's claim and its first read, somebody else signs in in another tab. */
+  class Overtaken extends IdbDays {
+    override async setOwner(...args: Parameters<IdbDays["setOwner"]>) {
+      const state = await super.setOwner(...args);
+      remote.session = "b";
+      const b = page("b");
+      await b.load();
+      return state;
+    }
+  }
+  const a = page("a", { local: new Overtaken(storage) });
+  await a.load();
+  await a.sync();
+  isTrue(a.view().moved);
+  deepEqual(remote.of("b"), []);
+  deepEqual(remote.of("a"), [day(40)]);
+  const b = page("b");
+  await b.load();
+  deepEqual(b.view().days, []);
+});
+
 test("an erase that is still owed is done by an earlier account's page as well, before anything shows", async () => {
   const remote = new Server();
   remote.session = "b";
