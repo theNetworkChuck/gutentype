@@ -268,6 +268,57 @@ test("a book typed in the other translation goes on where Read does, and its cha
   );
 });
 
+test("until every source has answered, /read and a book page show no number, no mark and no next verse", ({
+  mock,
+}) => {
+  const rows = fortyDaysRows();
+  let views = new Map<string, ReturnType<typeof readProgress.view>>();
+  const set = (bsb: object, kjv: object) => {
+    const view = (id: string, more: object) => ({
+      rows: rows.filter(({ pack }) => pack === id),
+      loading: false,
+      ...more,
+    });
+    views = new Map([
+      ["bsb", view("bsb", bsb)],
+      ["kjv", view("kjv", kjv)],
+    ]);
+  };
+  mock.method(readProgress, "view", (id: string) => views.get(id)!);
+  const retry = mock.method(readProgress, "retry", () => {});
+  for (const [bsb, kjv, words] of [
+    [{ loading: true }, { loading: true }, "Counting verses"],
+    [{}, { loading: true }, "Counting verses"],
+    [{ failed: true }, {}, "Not loaded"],
+  ] as const) {
+    for (const [path, tiles] of [
+      ["/read", 66],
+      ["/read/john", 21], // Finished: its card has the whole Bible's count.
+      ["/read/genesis", 50],
+    ] as const) {
+      set(bsb, kjv);
+      const r = app(path);
+      const said = r.container.textContent!;
+      includes(said, words);
+      isNull(/\d of |\d verses|Start |Continue|Finished ·/.exec(said));
+      equal(
+        r.container.querySelectorAll('[data-state="wait"]').length,
+        tiles,
+        path,
+      );
+      isNull(find(r, "[data-gt-mark]"));
+      equal(find(r, '[data-gt="continue"]').textContent, "All books");
+      const failed = r.queryAllByRole("button", { name: "Try again" });
+      equal(failed.length, words === "Not loaded" ? 1 : 0);
+      if (failed.length > 0) {
+        fireEvent.click(failed[0]);
+      }
+      cleanup();
+    }
+  }
+  equal(retry.mock.callCount(), 3);
+});
+
 test("the share page shows the standing, and an older link's card without it", () => {
   const old = "/share?pack=bsb&book=john&wpm=61&acc=97&date=2026-11-02";
   const now = app(`${old}&typed=1872&total=31086`);

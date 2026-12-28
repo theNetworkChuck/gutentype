@@ -68,7 +68,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/`
 - **Reached by:** Open the address signed out, before the app is here; then with it. First with nothing typed, then with forty days of typing in this browser.
 - **A person can:** Look at the page from the first moment, and see nothing jump and no number that is not theirs.
-- **Proof:** On the server's page the number and the button keep their place unseen for two seconds, and the line under them says "Counting verses". The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.
+- **Proof:** On the server's page no number, translation or mark is shown: the line under it says "Counting verses", the books have a dashed outline, and the button says "All books". The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.
 - **Capture:** `front-first-paint-1440.png`, `front-first-paint-390.png`
 
 ### front-signed-in (signed in)
@@ -678,3 +678,19 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** See how much of the Bible they have typed, on the page and in the picture.
 - **Proof:** The card says 1,872 of 31,086 verses; `/share.png` with the same fields is a PNG, another one than for a link made before the card had the count, which still answers.
 - **Capture:** `share-standing-1440.png`, `share-standing-390.png`
+
+### progress-slow (signed in)
+
+- **Address:** `/, /read, /read/john, /profile`
+- **Reached by:** Come back signed in, with 67 verses kept with the account and none in this browser, while the account takes its time.
+- **A person can:** Read their own numbers, or that the verses are being counted; never zero.
+- **Proof:** The front page, Read and the book page keep the server's 67 the whole time. Profile says "Counting verses" with no number. Once the account answers, every page says 67. No page ever said 0, the size of the Bible as something to start, or Start.
+- **Capture:** `progress-slow-1440.png`, `progress-slow-390.png`
+
+### progress-failed (signed in)
+
+- **Address:** `/, /read, /read/john, /profile`
+- **Reached by:** The same, while the account cannot be read.
+- **A person can:** Read that the progress could not be loaded, and press Try again.
+- **Proof:** Every page says that the progress could not be loaded. The front page, Read and the book page still show the server's 67; Profile shows no number. Try again brings 67 on each.
+- **Capture:** `progress-failed-1440.png`, `progress-failed-390.png`

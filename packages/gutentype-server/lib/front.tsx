@@ -16,8 +16,9 @@ import { type CSSProperties, type ReactNode } from "react";
  * load, so their markup is written out here; server-pages.test.ts holds the two to the same HTML, and nothing jumps
  * when the app takes over.
  *
- * `known` is false when signed out: only the browser knows what was typed there. The number and the button then wait for
- * the app (`gt-front--held`), and no count of what was typed is claimed: its line says that the verses are being counted.
+ * `known` is false when signed out: only the browser knows what was typed there, and in which translation. The page then
+ * waits as the app does. The size of the challenge is on it for whoever runs no script, and otherwise unseen
+ * (`gt-front--held`).
  */
 type FrontProps = {
   readonly count: BibleCount;
@@ -53,7 +54,7 @@ export function FrontBand({ count, next, known }: FrontProps): ReactNode {
                 )}
               </>
             ) : (
-              <span className="gt-front__wait">{challengeCopy.loading}</span>
+              <Waiting />
             )}
           </div>
         </div>
@@ -62,18 +63,27 @@ export function FrontBand({ count, next, known }: FrontProps): ReactNode {
         </p>
       </div>
       <div className="gt-front__go">
-        <Go next={known ? next : null} />
+        <Go next={next} known={known} />
       </div>
     </div>
   );
 }
 
-function Go({ next }: { readonly next: NextVerse | null }): ReactNode {
+/** The words of the waiting state, as the app draws them. */
+export const Waiting = () => (
+  <span className="gt-wait">{challengeCopy.loading}</span>
+);
+
+/** Continue, Start or, while it is not known which, the way to every book. */
+export function Go({
+  next,
+  known,
+}: Pick<FrontProps, "next" | "known">): ReactNode {
   const classes = "gt-btn gt-btn--main gt-btn--lg gt-go";
-  if (next == null) {
+  if (!known || next == null) {
     return (
-      <a className={classes} href="/read">
-        {challengeCopy.allBooks}
+      <a className={known ? classes : `${classes} gt-go--pending`} href="/read">
+        {known ? challengeCopy.allBooks : challengeCopy.anyBook}
       </a>
     );
   }
@@ -99,7 +109,7 @@ export function FrontShelf({
             <div className="gt-head">
               <h2 className="gt-h2">{challengeCopy.testament[id]}</h2>
               <span className="gt-label">
-                {known ? challengeCopy.verses(typed, total) : "\u00a0"}
+                {known ? challengeCopy.verses(typed, total) : <Waiting />}
               </span>
             </div>
             {i === 0 && (
@@ -121,7 +131,7 @@ export function FrontShelf({
           </div>
           <ul className="gt-shelf" aria-label={challengeCopy.testament[id]}>
             {books.map((book) => (
-              <Spine key={book.book.id} count={book} />
+              <Spine key={book.book.id} count={book} known={known} />
             ))}
           </ul>
         </section>
@@ -149,13 +159,34 @@ export function LearnLink({
 }
 
 /** One book, as wide and as tall as the app's shelf draws it. */
-function Spine({ count }: { readonly count: BookCount }): ReactNode {
+function Spine({
+  count,
+  known,
+}: {
+  readonly count: BookCount;
+  readonly known: boolean;
+}): ReactNode {
   const { book, mark, typed, total, chaptersDone, chaptersTotal } = count;
   const chapters = challengeCopy.chaptersDone(chaptersDone, chaptersTotal);
   const size = {
     "--grow": Math.round(total ** 0.55),
     "--tall": `${Math.round(136 + 44 * Math.min(1, Math.sqrt(total / 1600)))}px`,
   } as CSSProperties;
+  if (!known) {
+    return (
+      <li style={size} data-gt-book={book.id}>
+        <a
+          className="gt-spine"
+          data-state="wait"
+          title={book.name}
+          aria-label={`${book.name}, ${challengeCopy.loading}`}
+          href={readBookPath(book.id)}
+        >
+          <b>{book.name}</b>
+        </a>
+      </li>
+    );
+  }
   return (
     <li style={size} data-gt-book={book.id}>
       <a

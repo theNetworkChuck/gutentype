@@ -10,6 +10,9 @@ export type RemoteReadRows = {
 
 export const readSyncPath = "/_/gutentype/read";
 
+/** How long the account may take to answer before its rows count as not read. */
+const answerMs = 15_000;
+
 /** `GET /_/gutentype/read?pack=<id>` and `PUT /_/gutentype/read {rows}`. Every failure is quiet. */
 export class HttpReadRows implements RemoteReadRows {
   async get(pack: string): Promise<VerseRow[] | null> {
@@ -21,6 +24,7 @@ export class HttpReadRows implements RemoteReadRows {
           credentials: "same-origin",
           cache: "no-store",
           headers: { accept: "application/json" },
+          signal: AbortSignal.timeout(answerMs),
         },
       );
       if (!response.ok) return null;

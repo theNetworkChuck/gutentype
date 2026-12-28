@@ -48,9 +48,16 @@ export const challengeCopy = {
     `Start at ${book} ${chapter}:${verse}`,
   continueAt: (book: string, chapter: number, verse: number) =>
     `Continue at ${book} ${chapter}:${verse}`,
-  /** The Continue control before the rows are read, and once every verse is typed. */
+  /** The Continue control once every verse is typed. */
   allBooks: "All 66 books",
+  /** The same before the rows are read: it names no number, as nothing does then. */
+  anyBook: "All books",
   loading: "Counting verses",
+  notLoaded: "Not loaded",
+  failed: "Your progress could not be loaded.",
+  /** The same, beside the numbers the server gave. */
+  failedLatest: "Your latest progress could not be loaded.",
+  retry: "Try again",
   /** The front page's way to Learn; a person who has typed no verse is asked first. */
   learn,
   learnIfNew: `Can’t touch-type yet? ${learn}`,

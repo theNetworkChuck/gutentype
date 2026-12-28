@@ -2,7 +2,10 @@ import {
   ContinueLink,
   findNextVerse,
   formatCount,
+  ProgressFailed,
   useBibleView,
+  Waiting,
+  waitText,
 } from "@gutentype/challenge";
 import {
   GutentypePaths,
@@ -45,7 +48,7 @@ export function ReadBookPage(): ReactNode {
   const { book: bookId = "" } = useParams();
   const pack = usePack();
   const info = pack.book(bookId);
-  const { rows, loading } = useReadProgress(pack);
+  const { rows } = useReadProgress(pack);
   const view = useBibleView(readProgress, pack);
   if (info == null) {
     return (
@@ -62,13 +65,16 @@ export function ReadBookPage(): ReactNode {
       </Page>
     );
   }
+  // Read from the rows, which until then may be only some of them.
+  const { complete = false, pending } = view;
   const progress = bookProgress(rows, pack, info);
-  const typedRows = bookRows(info.id);
+  const typedRows = complete ? bookRows(info.id) : [];
   const summary = summarize(typedRows);
   const { speed, accuracy } = summaryText(summary);
-  const card = progress.done
-    ? shareCardFor(rows, pack, info.id, view.count)
-    : null;
+  const card =
+    complete && progress.done
+      ? shareCardFor(rows, pack, info.id, view.count)
+      : null;
   const count = view.count.books.find(({ book }) => book.id === info.id)!;
   // From the chapter of this book typed last, so it names the verse `/read` names.
   const next = count.mark === "work" ? findNextVerse(typedRows, pack) : null;
@@ -84,17 +90,25 @@ export function ReadBookPage(): ReactNode {
       <PageName>{info.name}</PageName>
       <BandAside>
         <p className="gt-band__stats">
-          <span data-gt="book-count">
-            <b>{formatCount(count.typed)}</b> of {formatCount(count.total)}{" "}
-            verses typed
-          </span>
-          <br />
-          <b>{count.chaptersDone}</b> of {count.chaptersTotal}{" "}
-          {count.chaptersTotal === 1 ? "chapter" : "chapters"} done
-          <br />
-          <BibleStanding view={view} />
+          {pending ? (
+            <Waiting view={view} />
+          ) : (
+            <>
+              <span data-gt="book-count">
+                <b>{formatCount(count.typed)}</b> of {formatCount(count.total)}{" "}
+                verses typed
+              </span>
+              <br />
+              <b>{count.chaptersDone}</b> of {count.chaptersTotal}{" "}
+              {count.chaptersTotal === 1 ? "chapter" : "chapters"} done
+              <br />
+              <BibleStanding view={view} />
+            </>
+          )}
         </p>
       </BandAside>
+
+      <ProgressFailed view={view} />
 
       {card != null ? (
         <ShareCardView card={card} />
@@ -104,13 +118,19 @@ export function ReadBookPage(): ReactNode {
             <Readout large={true} name={readCopy.speed} value={speed} />
             <Readout large={true} name={readCopy.accuracy} value={accuracy} />
           </Readouts>
-          {!loading && next != null && (
+          {!complete && (
+            <ContinueLink
+              view={{ ...view, pending: true }}
+              className={styles.resumeBtn}
+            />
+          )}
+          {complete && next != null && (
             <ContinueLink
               view={{ ...view, next }}
               className={styles.resumeBtn}
             />
           )}
-          {!loading && !view.pending && count.mark === "new" && (
+          {complete && count.mark === "new" && (
             <Link
               className={clsx(
                 "gt-btn gt-btn--main gt-btn--lg",
@@ -128,7 +148,7 @@ export function ReadBookPage(): ReactNode {
         <div className="gt-row">
           <Heading
             label={
-              count.typed === progress.typed
+              !complete || count.typed === progress.typed
                 ? `${info.chapters.length} ${info.chapters.length === 1 ? "chapter" : "chapters"}`
                 : readCopy.typedInPack(
                     progress.typed,
@@ -143,6 +163,25 @@ export function ReadBookPage(): ReactNode {
         </div>
         <ol className="gt-chaps" aria-label={readCopy.chaptersLabel}>
           {count.chapters.map(({ chapter, typed, total }) => {
+            if (pending) {
+              return (
+                <li key={chapter} data-gt-chapter={chapter}>
+                  <Link
+                    className="gt-chap"
+                    data-state="wait"
+                    to={readChapterPath(info.id, chapter)}
+                  >
+                    <span className="gt-chap__top">
+                      <b>{chapter}</b>
+                    </span>
+                    <small>
+                      <span className={styles.srOnly}>{waitText(view)}</span>
+                      {"\u00a0"}
+                    </small>
+                  </Link>
+                </li>
+              );
+            }
             const state = markState(typed, total);
             const done = state === "done";
             return (

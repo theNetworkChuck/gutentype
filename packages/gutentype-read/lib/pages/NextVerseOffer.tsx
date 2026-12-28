@@ -10,14 +10,14 @@ import * as styles from "../Read.module.less";
 import { usePack } from "./parts.tsx";
 
 /**
- * One click from Learn to the next untyped verse of John in the active pack (ISC-38); nothing while progress loads
- * or once John is finished. The Shell lane places it on the practice screen.
+ * One click from Learn to the next untyped verse of John in the active pack (ISC-38); nothing while progress loads,
+ * when it could not be read, or once John is finished. The Shell lane places it on the practice screen.
  */
 export function NextVerseOffer(): ReactNode {
   const pack = usePack();
-  const { rows, loading } = useReadProgress(pack);
+  const { rows, loading, failed } = useReadProgress(pack);
   const book = pack.book(featuredBookId);
-  if (loading || book == null) return null;
+  if (loading || failed || book == null) return null;
   const next = nextUntypedVerse(rows, pack, book.id, book);
   if (next == null) return null;
   return (

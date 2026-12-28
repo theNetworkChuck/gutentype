@@ -64,6 +64,7 @@ test.before(async () => {
 
 beforeEach(async () => {
   await readProgress.load("bsb");
+  await readProgress.load("kjv");
   saved = globalThis.fetch;
   globalThis.fetch = (async () => new Response(null, { status: 204 })) as any;
 });
