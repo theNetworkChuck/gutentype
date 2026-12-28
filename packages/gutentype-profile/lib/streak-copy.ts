@@ -13,6 +13,11 @@ const minutesWords = (count: number) =>
 export const streakCopy = {
   title: "Streak",
   loading: "Reading your days",
+  /** In place of a number, or of the day under the calendar, while the account's days are not known. */
+  unknown: "Not loaded",
+  notRead:
+    "The server did not answer, so the days and the streak kept with your account cannot be shown.",
+  askAgain: "Try again",
   calendar: "The last twelve weeks",
   weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
   today: "Today",

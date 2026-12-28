@@ -687,6 +687,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** After it the browser's database has no day of the account, on show or put away. A session that only runs out leaves the day there, and it is back after signing in.
 - **Capture:** `account-sign-out-address-1440.png`, `account-sign-out-address-390.png`
 
+### profile-before-days (new browser, signed in)
+
+- **Address:** `/profile`
+- **Reached by:** Sign in on a second browser and open Profile while the server is slow to say which days the account has, and then does not.
+- **A person can:** Read that the days are being read, then that the server did not answer, and press Try again.
+- **Proof:** No day is marked and no number is shown before the server's answer, nor without one. After Try again the calendar and the three numbers are those of the first browser.
+- **Capture:** `profile-before-days-1440.png`, `profile-before-days-390.png`
+
 ### read-start (new browser)
 
 - **Address:** `/read`

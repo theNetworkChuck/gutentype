@@ -16,7 +16,7 @@ import { pictures } from "./front-flows.ts";
 /* The account page when it is older than the site, and the ways a session ends without its Sign out button. */
 
 /** Signed in, agreed, and one day typed and kept. */
-async function arrive(visit: Visit): Promise<void> {
+export async function arrive(visit: Visit): Promise<void> {
   const { page } = visit;
   await removeOldAccount(visit);
   await page.call("Emulation.setTimezoneOverride", { timezoneId });

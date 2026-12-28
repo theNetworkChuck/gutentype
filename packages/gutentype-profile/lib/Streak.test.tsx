@@ -5,6 +5,7 @@
  */
 import { afterEach, mock, test } from "node:test";
 import {
+  AccountDays,
   browserAgreement,
   type DayRecord,
   DaysStore,
@@ -52,11 +53,14 @@ async function show({
   days = history,
   goal = 30,
   user = null,
+  loaded = true,
   ...options
 }: {
   days?: readonly DayRecord[];
   goal?: number;
   user?: { id: string; email: string } | null;
+  /** False: the server keeps the store waiting, and only this browser's days are read. */
+  loaded?: boolean;
 } & DaysStoreOptions = {}) {
   const local = options.local ?? new IdbDays(new IDBFactory());
   await local.setOwner(null);
@@ -73,19 +77,23 @@ async function show({
     ...options,
   });
   open.push(store);
+  const account = new AccountDays(options.remote);
   const r = render(
     <FakeIntlProvider>
       <PageDataContext.Provider value={{ user } as PageData}>
         <FakeSettingsContext
           initialSettings={new Settings({ "lesson.dailyGoal": goal } as never)}
         >
-          <StreakSection store={store} />
+          <StreakSection store={store} account={account} />
         </FakeSettingsContext>
       </PageDataContext.Provider>
     </FakeIntlProvider>,
   );
   const before = r.container.innerHTML;
-  await act(() => store.load());
+  await act(async () => {
+    if (loaded) await store.load();
+    else while (store.view().pending) await new Promise(setImmediate);
+  });
   return { page: r.container, before, store };
 }
 
@@ -296,13 +304,78 @@ test("a browser that stores nothing: the page says that today's typing may not b
   );
 });
 
+const user = { id: "u1", email: "person@example.com" };
+
+/** Signed in, in a browser that has none of the account's days; the person has agreed before, as on the form. */
+const signedIn = (get: () => Promise<readonly DayRecord[] | null>) => ({
+  user,
+  account: () => ({ ...user, goal: 30 }),
+  agreement: { ...browserAgreement(() => null), has: () => true },
+  remote: { get, put: async () => null },
+  days: [],
+});
+
+const nothingCounted = (page: Element) => {
+  equal(cells(page).length, 0, "no day says that nothing was typed");
+  deepEqual(numbers(page), {});
+  isFalse(/\d days?\b|in total/.test(page.textContent!));
+};
+
+test("signed in, no day and no number until the server has said which days the account has", async () => {
+  const answers: ((days: readonly DayRecord[]) => void)[] = [];
+  const { page } = await show({
+    ...signedIn(() => new Promise((resolve) => void answers.push(resolve))),
+    loaded: false,
+  });
+  nothingCounted(page);
+  isTrue(page.textContent!.includes(streakCopy.loading));
+  equal(
+    page.querySelector('[data-gt="calendar"]')!.getAttribute("aria-busy"),
+    "true",
+  );
+  await act(async () => {
+    for (const answer of answers) answer(history);
+  });
+  deepEqual(numbers(page), {
+    current: "2 days",
+    longest: "3 days",
+    total: "5 in total",
+  });
+  equal(cellOf(page, today).dataset.day, "short");
+});
+
+test("signed in, and the server does not answer: the page says so, counts nothing, and asks again", async () => {
+  let days: readonly DayRecord[] | null = null;
+  const { page } = await show(signedIn(async () => days));
+  nothingCounted(page);
+  isTrue(page.textContent!.includes(streakCopy.unknown));
+  isFalse(page.textContent!.includes(streakCopy.loading));
+  const notice = page.querySelector('[role="status"]')!;
+  equal(notice.querySelector("p")!.textContent, streakCopy.notRead);
+  days = history;
+  await act(async () => {
+    fireEvent.click(notice.querySelector("button")!);
+  });
+  equal(numbers(page).total, "5 in total");
+  isNull(page.querySelector('[role="status"]'));
+});
+
+test("signed in, the days of the account and those of this browser are counted together", async () => {
+  const { page } = await show({
+    ...signedIn(async () => history),
+    days: [day("2027-02-28", 30)],
+  });
+  equal(numbers(page).total, "6 in total");
+  equal(numbers(page).current, "3 days");
+});
+
 test("a page whose person is not the one signed in any more says so", async () => {
-  const user = { id: "u1", email: "person@example.com" };
   const { page } = await show({
     user,
     account: () => user as never,
     remote: { get: async () => "refused", put: async () => "refused" },
   });
+  nothingCounted(page);
   equal(
     page.querySelector('[role="status"] p')!.textContent,
     goalCopy.moved(user.email),

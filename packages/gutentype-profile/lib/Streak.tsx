@@ -1,10 +1,14 @@
 import {
+  type AccountDays,
+  askAgain,
   type DaysStore,
   daysStore,
   type DaysView,
   goalCopy,
+  type KnownDays,
   streak,
   useDays,
+  useKnownDays,
 } from "@gutentype/challenge";
 import { Heading, Sym } from "@gutentype/ink";
 import { usePageData } from "@keybr/pages-shared";
@@ -25,11 +29,14 @@ function useGoal({ goal }: DaysView): number {
 /** The days of the last twelve weeks beside the three streak numbers (ISC-107). */
 export function StreakSection({
   store = daysStore,
+  account,
 }: {
   readonly store?: DaysStore;
+  readonly account?: AccountDays;
 }): ReactNode {
   const { user } = usePageData();
   const view = useDays(store);
+  const known = useKnownDays(view, user?.id ?? null, account);
   const goal = useGoal(view);
   return (
     <section className="gt-stack" data-gt="streak">
@@ -48,28 +55,44 @@ export function StreakSection({
           </button>
         </div>
       )}
+      {!view.moved && known.state === "unknown" && user != null && (
+        <div className={styles.notice} role="status">
+          <p className="gt-notice">{streakCopy.notRead}</p>
+          <button
+            type="button"
+            className="gt-btn"
+            onClick={() => {
+              void askAgain(user.id, store, account);
+            }}
+          >
+            {streakCopy.askAgain}
+          </button>
+        </div>
+      )}
       {view.temporary && (
         <p className="gt-notice" role="status">
           {streakCopy.temporary}
         </p>
       )}
       <div className={styles.streak}>
-        <Calendar view={view} goal={goal} />
-        <Numbers view={view} goal={goal} />
+        <Calendar known={known} goal={goal} />
+        <Numbers known={known} goal={goal} />
       </div>
     </section>
   );
 }
 
 function Numbers({
-  view: { days, pending },
+  known: { days, state },
   goal,
 }: {
-  readonly view: DaysView;
+  readonly known: KnownDays;
   readonly goal: number;
 }): ReactNode {
   if (goal === 0) {
-    return pending ? null : <p className="gt-hint">{streakCopy.goalOff}</p>;
+    return state !== "known" ? null : (
+      <p className="gt-hint">{streakCopy.goalOff}</p>
+    );
   }
   const { current, longest, total } = streak(days, goal);
   const rows = [
@@ -78,13 +101,15 @@ function Numbers({
     ["total", streakCopy.total, total, streakCopy.inTotal],
   ] as const;
   return (
-    <dl className={styles.numbers} aria-busy={pending || undefined}>
+    <dl className={styles.numbers} aria-busy={state === "reading" || undefined}>
       {rows.map(([id, name, count, unit]) => (
         <div key={id}>
           <dt>{name}</dt>
-          <dd data-gt-streak={pending ? undefined : id}>
-            {pending ? (
+          <dd data-gt-streak={state === "known" ? id : undefined}>
+            {state === "reading" ? (
               <span className="gt-wait">{streakCopy.loading}</span>
+            ) : state === "unknown" ? (
+              streakCopy.unknown
             ) : (
               <>
                 <b>{count}</b> {unit}
@@ -115,10 +140,10 @@ const steps: Readonly<Record<string, number>> = {
  * focus or the pointer is written out below the grid, which is where a phone shows its minutes.
  */
 function Calendar({
-  view: { days, pending },
+  known: { days, state },
   goal,
 }: {
-  readonly view: DaysView;
+  readonly known: KnownDays;
   readonly goal: number;
 }): ReactNode {
   const grid = useRef<HTMLDivElement>(null);
@@ -150,7 +175,7 @@ function Calendar({
 
   const cell = (day: CalendarDay, first: boolean) => {
     const number = <span>{dayNumber(day, first)}</span>;
-    if (day.state == null || pending) {
+    if (day.state == null || state !== "known") {
       return (
         <div
           key={day.date}
@@ -197,7 +222,7 @@ function Calendar({
         dir="ltr"
         role="grid"
         aria-label={streakCopy.calendar}
-        aria-busy={pending || undefined}
+        aria-busy={state === "reading" || undefined}
         data-gt="calendar"
         onKeyDown={onKeyDown}
       >
@@ -216,7 +241,13 @@ function Calendar({
       </div>
       {/* A screen reader has just heard it from the day itself. */}
       <p className={styles.words} aria-hidden="true" data-gt="calendar-day">
-        <span>{pending ? streakCopy.loading : dayLabel(active, goal)}</span>
+        <span>
+          {state === "reading"
+            ? streakCopy.loading
+            : state === "unknown"
+              ? streakCopy.unknown
+              : dayLabel(active, goal)}
+        </span>
         <span className={styles.keys}>{streakCopy.keys}</span>
       </p>
       <ul className="gt-legend">
@@ -239,13 +270,15 @@ function Calendar({
 
 /** The streak as the band says it; nothing while it is not known, or with the goal off. */
 export function DayStreak(): ReactNode {
+  const { user } = usePageData();
   const view = useDays();
+  const { state, days } = useKnownDays(view, user?.id ?? null);
   const goal = useGoal(view);
-  if (view.pending || goal === 0) return null;
+  if (state !== "known" || goal === 0) return null;
   return (
     <>
       <br />
-      <b>{streak(view.days, goal).current}</b> {streakCopy.dayStreak}
+      <b>{streak(days, goal).current}</b> {streakCopy.dayStreak}
     </>
   );
 }
