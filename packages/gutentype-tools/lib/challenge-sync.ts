@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { accountHeader } from "@gutentype/content";
-import { openPage } from "./browser.ts";
+import { openPage, Page } from "./browser.ts";
 import { type Flow, Visit } from "./flows.ts";
 
 /*
@@ -88,12 +88,15 @@ async function signIn(visit: Visit, token: string): Promise<void> {
 const deleteAccount = `fetch("/_/account", { method: "DELETE", ${named} }).then((r) => r.status)`;
 
 /** Every flow signs in with one address, and an earlier one leaves finished books in its account: start without. */
-async function removeOldAccount(visit: Visit): Promise<void> {
+async function removeOldAccount(
+  visit: Visit,
+  token: string = visit.token!,
+): Promise<void> {
   const { width } = visit;
   const page = await openPage(visit.page.connection, { width, height: 900 });
   try {
-    const old = new Visit(page, visit.origin, width, visit.token);
-    await signIn(old, visit.token!);
+    const old = new Visit(page, visit.origin, width, token);
+    await signIn(old, token);
     await page.evaluate(deleteAccount);
   } finally {
     await page.close();
@@ -239,7 +242,98 @@ async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
   };
 }
 
+/** One browser, two tabs: another person signs in in the second while the first still shows the one before. */
+async function runTwoTabs(
+  visit: Visit,
+  out: string,
+): Promise<() => Promise<void>> {
+  const { page, width } = visit;
+  const { connection, browserContextId } = page;
+  await removeOldAccount(visit);
+  await page.call("Emulation.setTimezoneOverride", { timezoneId });
+  await visit.goTo("/robots.txt");
+  await page.evaluate(typed([day(0, 14)]));
+  await signIn(visit, await visit.newToken!());
+  await visit.goTo("/account");
+  await visit.sees("on which days and for how many minutes you typed");
+
+  const { targetId } = await connection.call("Target.createTarget", {
+    url: "about:blank",
+    browserContextId,
+  });
+  const { sessionId } = await connection.call("Target.attachToTarget", {
+    targetId,
+    flatten: true,
+  });
+  const tab = new Page(connection, sessionId, browserContextId);
+  for (const domain of ["Page", "Runtime", "Network"]) {
+    await tab.call(`${domain}.enable`);
+  }
+  await tab.call("Emulation.setTimezoneOverride", { timezoneId });
+  await tab.resize({ width, height: 900 });
+  const second = new Visit(tab, visit.origin, width, null);
+  await second.goTo(
+    `/login/${await visit.newToken!("someone.else@example.com")}`,
+  );
+  // As on a slow connection: the session is the second person's, and no script of their page has run yet.
+  await tab.call("Network.setCacheDisabled", { cacheDisabled: true });
+  await tab.call("Network.setBlockedURLs", { urls: ["*.js"] });
+  await tab.evaluate(`document.querySelector("form button").click()`);
+  await second.check(
+    "the second person is signed in",
+    `location.pathname === "/account" && document.readyState === "complete"`,
+  );
+  const owner = inDatabase(
+    "readonly",
+    `(store, settings) => { const owner = settings.get("owner"); return () => owner.result; }`,
+  );
+  await visit.check(
+    "the browser's days are still the first person's",
+    `${owner}.then((id) => id === __PAGE_DATA__.user.id)`,
+  );
+
+  await visit.pressButton("I agree");
+  await visit.sees("This page is out of date");
+  await second.check(
+    "nothing is stored for the second person",
+    `${kept}.then((n) => n === 0)`,
+  );
+  await writeFile(
+    join(out, `account-two-tabs-moved-${width}.png`),
+    await page.screenshot({ full: true }),
+  );
+
+  await tab.call("Network.setBlockedURLs", { urls: [] });
+  await second.goTo("/account");
+  await second.sees("Signed in as someone.else@example.com");
+  await second.pressButton("I agree");
+  await second.check("the sentence is gone", `${sentence} == null`);
+  await second.check(
+    "nor after that page has run and its person has agreed",
+    `${kept}.then((n) => n === 0)`,
+  );
+  await visit.pressButton("Load the page again");
+  await visit.sees("Signed in as someone.else@example.com");
+  return async () => {
+    const status = await page.evaluate(deleteAccount);
+    if (status >= 300) throw new Error(`Not so: deleted (${status})`);
+    await removeOldAccount(visit, await visit.newToken!());
+  };
+}
+
 export const syncFlows: readonly Flow[] = [
+  {
+    id: "account-two-tabs",
+    address: "/account",
+    reach:
+      "Sign in with a day typed and do not agree yet. In a second tab of the same browser follow another person's sign-in link, on a connection so slow that no script of that page has run.",
+    can: "Press I agree in the first tab, read that the page is out of date, and load it again.",
+    proof:
+      "The first person's day is not stored for the second one, neither then nor after the second page has run and its person has agreed. The first tab says that the browser is no longer signed in as its person; loaded again, it shows the second one.",
+    fresh: true,
+    signsIn: true,
+    run: runTwoTabs,
+  },
   {
     id: "challenge-sync",
     address: "/account",

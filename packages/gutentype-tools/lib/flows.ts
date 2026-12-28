@@ -61,7 +61,7 @@ export class Visit {
     readonly width: number,
     readonly token: string | null,
     /** Gives one more, for a second browser. */
-    readonly newToken: (() => Promise<string>) | null = null,
+    readonly newToken: ((email?: string) => Promise<string>) | null = null,
   ) {}
 
   url(path: string): string {
@@ -1354,7 +1354,7 @@ export type FlowOptions = {
   /** The flows to run. */
   readonly wanted: readonly Flow[];
   /** Gives a fresh sign-in token. */
-  readonly token: (() => Promise<string>) | null;
+  readonly token: ((email?: string) => Promise<string>) | null;
   /** Starts a browser. */
   readonly launch: () => Promise<Pick<Browser, "newPage" | "close">>;
 };
@@ -1478,7 +1478,7 @@ async function runFlow(
   width: number,
   origin: string,
   out: string,
-  token: (() => Promise<string>) | null,
+  token: ((email?: string) => Promise<string>) | null,
   faults: string[],
 ): Promise<number> {
   let more: Check | void = undefined;
