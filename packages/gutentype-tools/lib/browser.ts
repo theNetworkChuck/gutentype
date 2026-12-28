@@ -124,12 +124,17 @@ export class Browser {
     readonly version: string,
     readonly connection: Connection,
     close: () => Promise<void>,
+    /** Its pages share the profile, so that what they store is there after a restart. */
+    readonly keeps: boolean,
   ) {
     this.#close = close;
   }
 
-  static async launch(chrome: string): Promise<Browser> {
-    const profile = await mkdtemp(join(tmpdir(), "gutentype-chrome-"));
+  /** With `kept`, a folder of the caller's, the profile is still there when the browser has closed. */
+  static async launch(chrome: string, kept?: string): Promise<Browser> {
+    const profile =
+      kept ?? (await mkdtemp(join(tmpdir(), "gutentype-chrome-")));
+    await rm(join(profile, "DevToolsActivePort"), { force: true }); // Of the browser before.
     const child = spawn(
       chrome,
       [
@@ -161,16 +166,19 @@ export class Browser {
       const killed = setTimeout(() => child.kill("SIGKILL"), 5000);
       await exited;
       clearTimeout(killed);
-      await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+      if (kept == null) {
+        await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+      }
     };
     try {
       const url = await debuggerUrl(profile);
       const connection = await Connection.open(url);
       const { product } = await connection.call("Browser.getVersion");
-      return new Browser(product, connection, async () => {
+      const close = async () => {
         connection.close();
         await stop();
-      });
+      };
+      return new Browser(product, connection, close, kept != null);
     } catch (err) {
       await stop();
       throw err;
@@ -178,7 +186,7 @@ export class Browser {
   }
 
   newPage(viewport: Viewport): Promise<Page> {
-    return openPage(this.connection, viewport);
+    return openPage(this.connection, viewport, this.keeps);
   }
 
   async close(): Promise<void> {
@@ -186,15 +194,20 @@ export class Browser {
   }
 }
 
-/** A page in a browser context of its own: no cookie, no local storage and no database from any other page. */
+/**
+ * A page in a browser context of its own: no cookie, no local storage and no database from any other page. Or one
+ * `inProfile`, which finds what the browser stored before; close that browser, not the page.
+ */
 export async function openPage(
   connection: Connection,
   viewport: Viewport,
+  inProfile = false,
 ): Promise<Page> {
-  const { browserContextId } = await connection.call(
-    "Target.createBrowserContext",
-    { disposeOnDetach: true },
-  );
+  const { browserContextId } = inProfile
+    ? {}
+    : await connection.call("Target.createBrowserContext", {
+        disposeOnDetach: true,
+      });
   const { targetId } = await connection.call("Target.createTarget", {
     url: "about:blank",
     browserContextId,

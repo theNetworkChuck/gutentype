@@ -35,7 +35,7 @@ const day = (daysAgo: number, minutes: number): Day => ({
 });
 
 /** Runs `use(store of days, store of settings)` in the page's day database: whatever version it has, or a new one of the first. */
-const inDatabase = (mode: "readonly" | "readwrite", use: string) =>
+export const inDatabase = (mode: "readonly" | "readwrite", use: string) =>
   `new Promise((resolve, reject) => {
     const open = indexedDB.open("gutentype-daily");
     open.onupgradeneeded = () => {

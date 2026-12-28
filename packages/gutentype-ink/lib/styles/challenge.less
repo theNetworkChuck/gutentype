@@ -472,6 +472,14 @@
     flex-wrap: wrap;
     align-content: center;
     min-block-size: 68px;
+    font-size: clamp(12px, 3.3vi, 13px);
+  }
+
+  /* The minutes of a met goal have no room beside the streak. */
+  .gt-goal__more {
+    @media (max-width: 760px) {
+      display: none;
+    }
   }
 
   .gt-goal {
@@ -547,22 +555,16 @@
     }
   }
 
-  @media (max-width: 760px) {
-    .gt-label {
-      font-size: 18px;
-    }
-
-    .gt-today__streak {
-      font-size: 14px;
-    }
-  }
-
   @media (forced-colors: active) {
     border: 3px double CanvasText;
   }
 
   .gt-label {
     font: 700 21px / 1 var(--hand);
+
+    @media (max-width: 760px) {
+      font-size: 25px;
+    }
   }
 
   .gt-today__streak {

@@ -782,3 +782,35 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Read that the progress could not be loaded, and press Try again.
 - **Proof:** Every page says that the progress could not be loaded. The front page, Read and the book page still show the server's 67; Profile shows no number. Try again brings 67 on each.
 - **Capture:** `progress-failed-1440.png`, `progress-failed-390.png`
+
+### goal-met-learn (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Signed out, with yesterday's goal met and a few seconds of today's 30 minutes left, type a lesson to its end.
+- **A person can:** Read under the text that the goal is met and how long the streak is, and go straight on typing.
+- **Proof:** The line at the foot of the typing screen turns into a band with a mark, the words and the new streak. It is as high as before, covers no text and leaves the keys in the typing: the next lesson takes them without a click. After a reload it does not announce the goal again.
+- **Capture:** `goal-met-learn-1440.png`, `goal-met-learn-390.png`
+
+### goal-met-read (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Signed out, with yesterday's goal met and a few seconds of today's 30 minutes left, type into a verse.
+- **A person can:** Read under the verse that the goal is met and how long the streak is, and go straight on typing.
+- **Proof:** As in Learn, in the middle of a verse: the letters go on from where they were.
+- **Capture:** `goal-met-read-1440.png`, `goal-met-read-390.png`
+
+### one-goal (new browser)
+
+- **Address:** `/`
+- **Reached by:** Signed out in a new browser, spend ten minutes on a lesson and twenty on verses.
+- **A person can:** See the same goal, minutes and words on Learn, on a chapter and on the front page.
+- **Proof:** The goal of 30 minutes is met by the two together, and all three pages say so in the same words.
+- **Capture:** `one-goal-1440.png`, `one-goal-390.png`
+
+### challenge-persists (new browser)
+
+- **Address:** `/`
+- **Reached by:** Signed out, type a verse. Then reload the page, and close the browser and open it again.
+- **A person can:** Find the count of verses, the goal bar, the streak and the days as they were.
+- **Proof:** All of them are the same after the reload and in the browser started again on the same profile.
+- **Capture:** `challenge-persists-1440.png`, `challenge-persists-390.png`

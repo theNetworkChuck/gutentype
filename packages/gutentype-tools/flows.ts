@@ -63,7 +63,7 @@ if (values["write-list"]) {
       out,
       wanted,
       token: signIn ? newToken : null,
-      launch: () => Browser.launch(chrome),
+      launch: (profile) => Browser.launch(chrome, profile),
     },
     ({ flow, width, error, overflow }) => {
       const wide = overflow > 0 ? ` (${overflow} px too wide)` : "";
