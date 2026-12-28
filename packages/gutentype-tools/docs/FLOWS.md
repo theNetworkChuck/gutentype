@@ -671,6 +671,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Every day says no typing, the days from before records began too; 0, 0 and 0.
 - **Capture:** `profile-streak-new-1440.png`, `profile-streak-new-390.png`
 
+### account-out-of-date (new browser, signed in)
+
+- **Address:** `/account`
+- **Reached by:** Leave the account page open while the site is updated, so that it asks without what the server now wants, and press Delete account.
+- **A person can:** Read that the page is out of date and that nothing was deleted, load it again, and delete the account.
+- **Proof:** The refused request is one without the account's name. The page says it is out of date and that the account was not deleted, and it was not; loaded again, Delete account deletes it.
+- **Capture:** `account-out-of-date-1440.png`, `account-out-of-date-390.png`
+
+### account-sign-out-address (new browser, signed in)
+
+- **Address:** `/auth/logout`
+- **Reached by:** Signed in with a day typed, type the sign-out address by hand.
+- **A person can:** End signed out, with none of the account's days left in the browser.
+- **Proof:** After it the browser's database has no day of the account, on show or put away. A session that only runs out leaves the day there, and it is back after signing in.
+- **Capture:** `account-sign-out-address-1440.png`, `account-sign-out-address-390.png`
+
 ### read-start (new browser)
 
 - **Address:** `/read`

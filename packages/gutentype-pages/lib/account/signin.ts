@@ -1,4 +1,4 @@
-import { type DaysStore } from "@gutentype/challenge";
+import { type DaysStore, eraseSignedOut } from "@gutentype/challenge";
 import {
   accountHeader,
   mailLimits,
@@ -69,7 +69,12 @@ export type AccountService = {
   readonly days: DaysStore;
   /** After the account is deleted: whoever signs in next is asked about their days again. */
   readonly forgetDays: (userId: string) => void;
+  /** The page is open with nobody signed in. */
+  readonly signedOut: () => Promise<void>;
 };
+
+/** Before the words that say the page is out of date, when that is why the server did not delete the account. */
+export const notDeleted = "Your account was not deleted.";
 
 /**
  * A sign-in request error, worded for the person (ISC-125). The status is read: 429 past the hourly limits (ISC-58),
@@ -125,6 +130,45 @@ export async function deleteAccountRequest(userId: string): Promise<void> {
     .header(accountHeader, userId)
     .send();
   await response.blob(); // Ignore.
+}
+
+let cleared = false;
+
+/**
+ * Sign out on the page takes the person's days out of this browser before it goes to the sign-out address. Someone who
+ * opens that address by hand is sent straight here by it, and nothing else sends anyone here with nobody signed in:
+ * their days go now. After a session that only ran out nobody is sent here, and the days wait for their person.
+ */
+export async function clearAfterSignOut(
+  opened: PageOpened | null = howOpened(),
+  erase: () => Promise<readonly string[]> = eraseSignedOut,
+): Promise<void> {
+  if (
+    cleared || // Once a page: another tab may have signed in since.
+    opened == null ||
+    opened.redirectCount === 0 ||
+    new URL(opened.name).pathname !== "/account"
+  ) {
+    return;
+  }
+  cleared = true;
+  for (const id of await erase()) forget(syncMarkKey(id));
+}
+
+type PageOpened = Pick<PerformanceNavigationTiming, "name" | "redirectCount">;
+
+function howOpened(): PageOpened | null {
+  const [entry] = globalThis.performance?.getEntriesByType("navigation") ?? [];
+  return (entry as PerformanceNavigationTiming | undefined) ?? null;
+}
+
+/** Takes a mark out of this browser. */
+export function forget(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Nothing to forget.
+  }
 }
 
 /** The once-per-sign-in mark for the first Read merge; cleared on sign-out so the next sign-in merges again. */

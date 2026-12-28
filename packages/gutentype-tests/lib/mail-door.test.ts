@@ -96,6 +96,7 @@ async function openDoors() {
     syncReadProgress: async () => {},
     days: daysStore, // Signed out, the page does not touch it.
     forgetDays: () => {},
+    signedOut: async () => {},
   };
   const r = render(
     // eslint-disable-next-line react/no-children-prop -- the helper's type asks for it as a prop

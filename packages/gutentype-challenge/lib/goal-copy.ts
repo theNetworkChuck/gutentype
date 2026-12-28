@@ -43,6 +43,6 @@ export const goalCopy = {
   /** The page was loaded for one person, and another tab has signed in or out since. */
   movedTitle: "This page is out of date",
   moved: (email: string) =>
-    `This browser is no longer signed in as ${email}: another tab signed in or out. Load the page again to see who is signed in now.`,
+    `Either this browser is no longer signed in as ${email}, because another tab signed in or out, or the site was updated after this page was loaded. Load the page again to go on.`,
   reload: "Load the page again",
 } as const;

@@ -36,7 +36,9 @@ import {
   type AccountService,
   accountService,
   AccountView,
+  clearAfterSignOut,
   consentSentence,
+  notDeleted,
   signInErrorText,
 } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
@@ -112,6 +114,7 @@ function fakeService({
     forgetDays: (id) => {
       calls.push(`forgetDays ${id}`);
     },
+    signedOut: async () => {},
   };
   return { service, calls, bodies, server };
 }
@@ -476,6 +479,65 @@ for (const [button, then] of [
     localStorage.clear();
   });
 }
+
+test("a page from before the site was updated: Delete account says so, that nothing was deleted, and how to go on", async () => {
+  // The store hears nothing of it: the server still takes this page's days.
+  const { service, calls } = fakeService();
+  const r = await renderSignedIn({
+    ...service,
+    deleteAccount: async () => {
+      throw { status: 409 };
+    },
+  });
+  await press(r, "Delete account");
+  isNotNull(r.queryByText(goalCopy.movedTitle));
+  const words = r.getByRole("alert").textContent!;
+  isTrue(words.includes(notDeleted));
+  isTrue(words.includes("the site was updated after this page was loaded"));
+  isNull(r.queryByRole("button", { name: "Delete account" }));
+  await press(r, goalCopy.reload);
+  deepEqual(calls, ["syncReadProgress", "goTo /account"]);
+  r.unmount();
+});
+
+test("only a page the sign-out address led to erases the days of who was signed in, and only once", async () => {
+  localStorage.clear();
+  localStorage.setItem("gutentype.read-synced.u1", "1");
+  let erased = 0;
+  const open = (path: string, redirectCount: number) =>
+    clearAfterSignOut(
+      { name: `https://example.com${path}`, redirectCount },
+      async () => {
+        erased++;
+        return ["u1"];
+      },
+    );
+  await open("/account", 0); // A session that ran out: the days wait for their person.
+  await open("/", 1);
+  await clearAfterSignOut(null);
+  equal(erased, 0);
+  isNotNull(localStorage.getItem("gutentype.read-synced.u1"));
+  await open("/account", 1);
+  equal(erased, 1);
+  isNull(localStorage.getItem("gutentype.read-synced.u1"));
+  await open("/account", 1); // The same page, looked at again after another tab signed in.
+  equal(erased, 1);
+});
+
+test("the page is asked about a sign-out with nobody signed in, and not with somebody", async () => {
+  const { service } = fakeService();
+  let asked = 0;
+  const watched = {
+    ...service,
+    signedOut: async () => {
+      asked++;
+    },
+  };
+  (await renderSignedIn(watched)).unmount();
+  equal(asked, 0);
+  (await renderSignedOut(watched)).unmount();
+  equal(asked, 1);
+});
 
 test("the account page names the account it deletes", async () => {
   fakeAdapter.reset();

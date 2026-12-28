@@ -1,0 +1,155 @@
+import { accountHeader } from "@gutentype/content";
+import {
+  day,
+  deleteAccount,
+  inDatabase,
+  kept,
+  named,
+  removeOldAccount,
+  signIn,
+  timezoneId,
+  typed,
+} from "./challenge-sync.ts";
+import { type Flow, type Visit } from "./flows.ts";
+import { pictures } from "./front-flows.ts";
+
+/* The account page when it is older than the site, and the ways a session ends without its Sign out button. */
+
+/** Signed in, agreed, and one day typed and kept. */
+async function arrive(visit: Visit): Promise<void> {
+  const { page } = visit;
+  await removeOldAccount(visit);
+  await page.call("Emulation.setTimezoneOverride", { timezoneId });
+  await visit.goTo("/robots.txt");
+  await page.evaluate(typed([day(0, 13)]));
+  await signIn(visit, await visit.newToken!());
+  await visit.goTo("/account");
+  await visit.pressButton("I agree");
+  await visit.check("the day is kept", `${kept}.then((n) => n === 1)`);
+}
+
+/** Requests to delete the account lose the account's name on the way: what a page from before the header sends. */
+async function withoutName(visit: Visit): Promise<() => Promise<void>> {
+  const { page } = visit;
+  const stop = page.listen(({ method, params }) => {
+    if (method !== "Fetch.requestPaused") return;
+    const headers = Object.entries<string>(params.request.headers)
+      .filter(([name]) => name.toLowerCase() !== accountHeader.toLowerCase())
+      .map(([name, value]) => ({ name, value }));
+    page
+      .call("Fetch.continueRequest", { requestId: params.requestId, headers })
+      .catch(() => {});
+  });
+  await page.call("Fetch.enable", {
+    patterns: [{ urlPattern: "*/_/account" }],
+  });
+  return async () => {
+    await page.call("Fetch.disable");
+    stop();
+  };
+}
+
+/** Whose days are in this browser: on show, and put away for an account. */
+const holds = inDatabase(
+  "readonly",
+  `(store, settings) => {
+    const owner = settings.get("owner"), saved = settings.get("savedAccount"), days = store.getAll();
+    return () => [owner.result != null, saved.result?.days.length ?? 0, days.result.length].join();
+  }`,
+);
+
+async function outOfDate(visit: Visit, out: string) {
+  const { page } = visit;
+  await arrive(visit);
+  const restore = await withoutName(visit);
+  try {
+    await page.evaluate("window.confirm = () => true");
+    await visit.pressButton("Delete account");
+    await visit.sees(
+      "This page is out of date",
+      "Your account was not deleted.",
+      "the site was updated after this page was loaded",
+    );
+  } finally {
+    await restore();
+  }
+  await visit.check(
+    "the account is still there",
+    `fetch("/_/gutentype/days", { ${named} }).then((r) => r.status === 200)`,
+  );
+  await pictures(visit, out, "account-out-of-date");
+  await visit.pressButton("Load the page again");
+  await visit.sees("Signed in as");
+  return async () => {
+    await page.evaluate("window.confirm = () => true");
+    await visit.pressButton("Delete account");
+    await visit.check(
+      "the account page is left",
+      `location.pathname !== "/account"`,
+    );
+    await visit.check(
+      "the account is deleted",
+      `fetch("/_/gutentype/days").then((r) => r.status === 403)`,
+    );
+  };
+}
+
+async function signedOutByAddress(visit: Visit) {
+  const { page } = visit;
+  await arrive(visit);
+  await visit.check(
+    "the day is the account's",
+    `${holds}.then((held) => held === "true,0,1")`,
+  );
+  // First a session that only ends: the day is put away and waits.
+  await page.call("Network.clearBrowserCookies");
+  await visit.goTo("/account");
+  await visit.goTo("/profile");
+  await visit.goTo("/account");
+  await visit.check(
+    "a session that ran out leaves the day here, unseen",
+    `${holds}.then((held) => held === "false,1,0")`,
+  );
+  await signIn(visit, await visit.newToken!());
+  await visit.goTo("/account");
+  await visit.check(
+    "signed in again, it is back",
+    `${holds}.then((held) => held === "true,0,1")`,
+  );
+  await visit.goTo("/auth/logout");
+  await visit.sees("You do not need an account to type");
+  await visit.check(
+    "the sign-out address leaves none of the account's days here",
+    `${holds}.then((held) => held === "false,0,0")`,
+  );
+  return async () => {
+    await signIn(visit, await visit.newToken!());
+    await page.evaluate(deleteAccount);
+  };
+}
+
+export const accountFlows: readonly Flow[] = [
+  {
+    id: "account-out-of-date",
+    address: "/account",
+    reach:
+      "Leave the account page open while the site is updated, so that it asks without what the server now wants, and press Delete account.",
+    can: "Read that the page is out of date and that nothing was deleted, load it again, and delete the account.",
+    proof:
+      "The refused request is one without the account's name. The page says it is out of date and that the account was not deleted, and it was not; loaded again, Delete account deletes it.",
+    fresh: true,
+    signsIn: true,
+    run: outOfDate,
+  },
+  {
+    id: "account-sign-out-address",
+    address: "/auth/logout",
+    reach: "Signed in with a day typed, type the sign-out address by hand.",
+    can: "End signed out, with none of the account's days left in the browser.",
+    proof:
+      "After it the browser's database has no day of the account, on show or put away. A session that only runs out leaves the day there, and it is back after signing in.",
+    fresh: true,
+    signsIn: true,
+    run: signedOutByAddress,
+  },
+];
