@@ -73,7 +73,7 @@ async function keepPicture(
   );
 }
 
-/** Phones: all 66 books are inside the strip and on the screen, and nothing is wider than the page. */
+/** Phones: all 66 books are inside the strip and on the screen, each with room inside, and nothing is wider than the page. */
 async function fitsPhones(visit: Visit): Promise<void> {
   const { page, width } = visit;
   for (const phone of [390, 375, 360, 320, 280]) {
@@ -86,6 +86,10 @@ async function fitsPhones(visit: Visit): Promise<void> {
         return strip.left >= 0 && strip.right <= ${phone} && boxes.length === 66 &&
           boxes.every((b) => b.width >= 1.5 && b.left >= strip.left - 0.5 && b.right <= strip.right + 0.5);
       })()`,
+    );
+    await visit.check(
+      `no book is so thin that its outline fills it at ${phone}`,
+      `${drawn}.every((e) => e.getBoundingClientRect().width - 2 * parseFloat(getComputedStyle(e).borderLeftWidth) >= 0.9)`,
     );
     if (phone >= 320) {
       await stripIsThere(visit);
