@@ -1,0 +1,221 @@
+/*
+ * One next verse (ISC-102): `/read`, a book's page and the chapter page name and open the same one, whichever
+ * translations it was typed in, and typing on from there never walks into a verse already typed.
+ */
+import { afterEach, beforeEach, test } from "node:test";
+import { loadBook, Pack } from "@gutentype/content";
+import { FakeIntlProvider } from "@keybr/intl";
+import { FakeSettingsContext } from "@keybr/settings";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { deepEqual, equal, includes, isNotNull, isNull } from "rich-assert";
+import { NextVerseOffer } from "./pages/NextVerseOffer.tsx";
+import { ReadBookPage } from "./pages/ReadBookPage.tsx";
+import { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
+import { ReadIndexPage } from "./pages/ReadIndexPage.tsx";
+import { IdbReadRows } from "./progress/local.ts";
+import { type VerseRow } from "./progress/rows.ts";
+import { readProgress } from "./progress/store.ts";
+
+const { BSB, KJV } = Pack;
+
+function app(path: string): ReturnType<typeof render> {
+  return render(
+    <FakeIntlProvider>
+      <FakeSettingsContext>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/learn" element={<NextVerseOffer />} />
+            <Route path="/read" element={<ReadIndexPage />} />
+            <Route path="/read/:book" element={<ReadBookPage />} />
+            <Route path="/read/:book/:chapter" element={<ReadChapterPage />} />
+          </Routes>
+        </MemoryRouter>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+}
+
+type Screen = ReturnType<typeof app>;
+
+const activeVerse = (r: Screen): string | undefined =>
+  r.container.querySelector<HTMLElement>("[data-gt-active-verse]")?.dataset
+    .gtActiveVerse;
+
+/** The Start or Continue control on a page: its words and its address. */
+function control(r: Screen): readonly [string, string] | null {
+  const go = r.container.querySelector('[data-gt="continue"]');
+  return go && [go.textContent!, go.getAttribute("href")!];
+}
+
+const row = (
+  pack: Pack,
+  book: string,
+  chapter: number,
+  verse: number,
+  ts: number,
+): VerseRow => ({
+  pack: pack.id,
+  book,
+  chapter,
+  verse,
+  speed: 250,
+  accuracy: 0.98,
+  ts,
+});
+
+/** Every verse of a book that a translation has. */
+const whole = (pack: Pack, book: string, ts: number): VerseRow[] =>
+  pack
+    .book(book)!
+    .chapters.flatMap((count, c) =>
+      Array.from({ length: count }, (_, v) =>
+        row(pack, book, c + 1, v + 1, ts),
+      ),
+    )
+    .filter((r) => !pack.isOmitted(r.book, r.chapter, r.verse));
+
+/** A browser that holds these verses and no others. */
+function holds(
+  mock: { method: (typeof test)["mock"]["method"] },
+  rows: readonly VerseRow[],
+  loading: readonly Pack[] = [],
+): void {
+  const views = new Map(
+    [...Pack.ALL].map((pack) => [
+      pack.id,
+      {
+        rows: rows.filter((r) => r.pack === pack.id),
+        loading: loading.includes(pack),
+      },
+    ]),
+  );
+  mock.method(readProgress, "view", (id: string) => views.get(id)!);
+  mock.method(readProgress, "rows", (id: string) => views.get(id)!.rows);
+}
+
+let clock = 1000;
+function type(r: Screen, text: string): void {
+  const box = r.getByRole("textbox", { name: "Verse" });
+  for (const char of text) {
+    clock += 90;
+    const event = new InputEvent("input", {
+      inputType: "insertText",
+      data: char,
+    });
+    Object.defineProperty(event, "timeStamp", { value: clock });
+    act(() => {
+      fireEvent(box, event);
+    });
+  }
+}
+
+let saved: typeof fetch;
+
+test.before(async () => {
+  await new IdbReadRows().clear();
+  await readProgress.load("bsb");
+  await readProgress.load("kjv");
+});
+
+beforeEach(() => {
+  saved = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(null, { status: 204 })) as any;
+});
+
+afterEach(async () => {
+  cleanup();
+  await readProgress.settled();
+  globalThis.fetch = saved;
+});
+
+test("the chapter page goes by the verses of every translation, on arrival and from verse to verse", async () => {
+  for (const v of [1, 3]) readProgress.record(row(KJV, "philemon", 1, v, v));
+  deepEqual(control(app("/read")), [
+    "Continue at Philemon 1:2",
+    "/read/philemon/1?verse=2",
+  ]);
+  cleanup();
+
+  const [verses] = (await loadBook(BSB, "philemon")).chapters;
+  const r = app("/read/philemon/1"); // An older link, without the verse.
+  await r.findByRole("textbox", { name: "Verse" });
+  equal(activeVerse(r), "2");
+  // The verses the cursor steps over carry their mark, and the page counts them as `/read` does.
+  equal(
+    r.container.querySelector<HTMLElement>('[data-gt-verse="3"]')!.dataset
+      .gtState,
+    "typed",
+  );
+  includes(r.container.textContent!, "2 of 25 verses typed");
+
+  type(r, verses[1]);
+  equal(activeVerse(r), "4");
+  cleanup();
+  equal(control(app("/read"))![0], "Continue at Philemon 1:4");
+});
+
+test("the chapter page waits for the verses of every translation", async ({
+  mock,
+}) => {
+  const rows = [row(KJV, "philemon", 1, 1, 1)];
+  await loadBook(BSB, "philemon");
+  holds(mock, rows, [KJV]);
+  const r = app("/read/philemon/1");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  equal(activeVerse(r), undefined);
+  cleanup();
+  mock.restoreAll();
+  holds(mock, rows);
+  const loaded = app("/read/philemon/1");
+  await loaded.findByRole("textbox", { name: "Verse" });
+  equal(activeVerse(loaded), "2");
+});
+
+test("a chapter typed in the other translation is done, and can still be typed in this one", async () => {
+  const [verses] = (await loadBook(BSB, "obadiah")).chapters;
+  const all = whole(KJV, "obadiah", 10);
+  for (const r of all.slice(0, -1)) readProgress.record(r);
+
+  // The last open verse ends the chapter: the cursor does not start over in this translation.
+  const r = app("/read/obadiah/1");
+  await r.findByRole("textbox", { name: "Verse" });
+  equal(activeVerse(r), String(verses.length));
+  type(r, verses.at(-1)!);
+  equal(activeVerse(r), undefined);
+  includes(r.getByRole("status").textContent!, "Obadiah 1 is done.");
+
+  // A verse picked to be typed again goes on with the ones this translation does not have.
+  act(() => {
+    fireEvent.click(r.getByRole("button", { name: "Type verse 1" }));
+  });
+  type(r, verses[0]);
+  equal(activeVerse(r), "2");
+});
+
+test("a finished chapter goes on where the front page does", async ({
+  mock,
+}) => {
+  const jude = whole(BSB, "jude", 3);
+  holds(mock, [row(BSB, "john", 5, 1, 1), ...jude]);
+  const there = ["Continue at John 5:2", "/read/john/5?verse=2"] as const;
+  deepEqual(control(app("/read")), there);
+  cleanup();
+  const r = app("/read/jude/1");
+  includes((await r.findByRole("status")).textContent!, "Jude 1 is done.");
+  deepEqual(control(r), there);
+});
+
+test("Learn's offer names the verse of John its link opens", ({ mock }) => {
+  holds(mock, [row(KJV, "john", 1, 1, 1)]);
+  const link = app("/learn").getByRole("link");
+  includes(link.textContent!, "Next verse to type: John 1:2");
+  equal(link.getAttribute("href"), "/read/john/1?verse=2");
+});
+
+test.after(async () => {
+  await readProgress.settled();
+  await new IdbReadRows().clear();
+});

@@ -144,9 +144,9 @@ test("the address alone opens the verse it names, and steps over one typed since
     ["?verse=4", "5"], // Typed.
     ["?verse=7", "7"],
     ["?verse=51", "51"],
-    ["?verse=52", "2"], // No such verse: the first one open.
-    ["?verse=x", "2"],
-    ["", "2"], // An older link, to the chapter.
+    ["?verse=52", "5"], // No such verse: the first one open.
+    ["?verse=x", "5"],
+    ["", "5"], // An older link, to the chapter.
   ] as const) {
     const r = app(`/read/john/1${query}`);
     await r.findByRole("textbox", { name: "Verse" });

@@ -273,7 +273,7 @@ test("Learn's offer links to the next untyped verse of John", async () => {
   const r = app("/");
   const link = await r.findByRole("link");
   includes(link.textContent!, "Next verse to type: John 2:1");
-  equal(link.getAttribute("href"), "/read/john/2");
+  equal(link.getAttribute("href"), "/read/john/2?verse=1");
 });
 
 /*

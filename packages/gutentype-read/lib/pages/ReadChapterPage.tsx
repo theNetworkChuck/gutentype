@@ -1,4 +1,9 @@
-import { useBibleView, verseFromQuery } from "@gutentype/challenge";
+import {
+  type BibleView,
+  ContinueLink,
+  useBibleView,
+  verseFromQuery,
+} from "@gutentype/challenge";
 import {
   type BookInfo,
   type BookText,
@@ -44,12 +49,7 @@ import {
 import { Link, useLocation, useParams } from "react-router";
 import { readCopy, summaryText } from "../copy.ts";
 import { keepVisible, lastTypedChar, useKeepVisible } from "../keep-visible.ts";
-import {
-  chapterProgress,
-  rowsOf,
-  summarize,
-  type VerseRow,
-} from "../progress/rows.ts";
+import { summarize, type VerseRow } from "../progress/rows.ts";
 import { readProgress, useReadProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
 import { finishVerse, shareCardFor } from "../share/card.ts";
@@ -59,7 +59,14 @@ import {
   chapterVerses,
   VerseSession,
 } from "../verse-session.ts";
-import { BibleStanding, Page, useBookText, usePack } from "./parts.tsx";
+import {
+  BibleStanding,
+  bookRows,
+  Page,
+  rowsLoading,
+  useBookText,
+  usePack,
+} from "./parts.tsx";
 
 /**
  * `/read/:book/:chapter`: the chapter is the page (ISC-14). Its verses with their numbers, one verse typed at a time
@@ -125,7 +132,7 @@ function ChapterLoader({
   readonly named: number | null;
 }): ReactNode {
   const text = useBookText(pack, info.id);
-  const { loading } = useReadProgress(pack);
+  const bible = useBibleView(readProgress, pack);
   if (text.state === "failed") {
     return (
       <Page>
@@ -133,7 +140,8 @@ function ChapterLoader({
       </Page>
     );
   }
-  if (text.state === "loading" || loading) {
+  // The cursor is placed once, so it waits for the verses of every translation.
+  if (text.state === "loading" || rowsLoading()) {
     return (
       <Page>
         <LoadingProgress />
@@ -147,6 +155,7 @@ function ChapterLoader({
       book={text.book}
       chapter={chapter}
       named={named}
+      bible={bible}
     />
   );
 }
@@ -161,8 +170,22 @@ function nextVerse(
   return (open.find((v) => v.verse > from) ?? open[0])?.verse ?? null;
 }
 
-function typedVerses(rows: readonly VerseRow[]): Map<number, VerseRow> {
-  return new Map(rows.map((row) => [row.verse, row]));
+/** The verses of a chapter typed in any translation, each with its row: the active translation's when it has one. */
+function typedVerses(
+  pack: Pack,
+  bookId: string,
+  chapter: number,
+): Map<number, VerseRow> {
+  const typed = new Map<number, VerseRow>();
+  for (const row of bookRows(bookId)) {
+    if (
+      row.chapter === chapter &&
+      (row.pack === pack.id || !typed.has(row.verse))
+    ) {
+      typed.set(row.verse, row);
+    }
+  }
+  return typed;
 }
 
 const finePointer = () => {
@@ -179,6 +202,7 @@ export function Chapter({
   book,
   chapter,
   named,
+  bible,
 }: {
   readonly pack: Pack;
   readonly info: BookInfo;
@@ -186,6 +210,7 @@ export function Chapter({
   readonly chapter: number;
   /** The verse the address asks for. */
   readonly named: number | null;
+  readonly bible: BibleView;
 }): ReactNode {
   const { settings } = useSettings();
   const textDisplay = useMemo(
@@ -194,11 +219,7 @@ export function Chapter({
   );
   const textInput = useMemo(() => toTextInputSettings(settings), [settings]);
   const { rows } = useReadProgress(pack);
-  const chapterRows = useMemo(
-    () => rowsOf(rows, pack, info.id, chapter),
-    [rows, pack, info.id, chapter],
-  );
-  const typed = useMemo(() => typedVerses(chapterRows), [chapterRows]);
+  const typed = typedVerses(pack, info.id, chapter);
   const verses = useMemo(
     () => chapterVerses(book, pack, chapter),
     [book, pack, chapter],
@@ -209,7 +230,6 @@ export function Chapter({
   const [active, setActive] = useState<number | null>(() =>
     nextVerse(verses, typed, (named ?? 1) - 1),
   );
-  const bible = useBibleView(readProgress, pack);
 
   const handleSelect = useCallback((verse: number) => {
     setActive(verse);
@@ -217,21 +237,22 @@ export function Chapter({
 
   const handleFinish = useCallback(
     (row: VerseRow) => {
+      const again = typedVerses(pack, info.id, chapter).has(row.verse);
       finishVerse(readProgress, row, pack);
-      const done = typedVerses(
-        rowsOf(readProgress.rows(pack.id), pack, info.id, chapter),
-      );
-      setActive(nextVerse(verses, done, row.verse));
+      const done = typedVerses(pack, info.id, chapter);
+      const next = nextVerse(verses, done, row.verse);
+      // With the chapter done, someone who types a verse again goes on with those not typed in this translation.
+      const here = {
+        has: (verse: number) => done.get(verse)?.pack === pack.id,
+      };
+      setActive(next ?? (again ? nextVerse(verses, here, row.verse) : null));
     },
     [pack, info.id, chapter, verses],
   );
 
-  const progress = useMemo(
-    () => chapterProgress(rows, pack, info.id, chapter, info),
-    [rows, pack, info, chapter],
-  );
-  const summary = useMemo(() => summarize(chapterRows), [chapterRows]);
-  const { speed, accuracy } = useMemo(() => summaryText(summary), [summary]);
+  const progress = bible.count.books.find(({ book }) => book.id === info.id)!
+    .chapters[chapter - 1];
+  const { speed, accuracy } = summaryText(summarize([...typed.values()]));
   const card = useMemo(
     () =>
       active == null ? shareCardFor(rows, pack, info.id, bible.count) : null,
@@ -280,14 +301,7 @@ export function Chapter({
             <span data-gt-mark="done">
               <Sym name="tick" /> {readCopy.chapterDone(info.name, chapter)}
             </span>
-            {chapter < info.chapters.length && (
-              <Link
-                className="gt-btn gt-btn--main"
-                to={readChapterPath(info.id, chapter + 1)}
-              >
-                {readCopy.nextChapter}
-              </Link>
-            )}
+            <ContinueLink view={bible} className={styles.resumeBtn} />
           </div>
         )}
 
