@@ -44,7 +44,7 @@ export function deadLinkText(proof: string | null): string {
       ? "If you pressed the button twice just now, you may already be signed in: look at the account page. If not, enter"
       : "Enter";
   return (
-    "This sign-in link was already used or is more than 15 minutes old. " +
+    "This sign-in link was already used, was replaced by a newer one, or is more than 15 minutes old. " +
     (canSendMail()
       ? `${twice} your email again to get a new link.`
       : canUseGoogle()

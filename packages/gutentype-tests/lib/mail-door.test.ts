@@ -483,16 +483,42 @@ async function withGoogle(on: boolean, run: () => Promise<void>) {
   }
 }
 
+async function refusedLink(token: string) {
+  const request = app();
+  const path = `/login/${token}`;
+  equal((await request.GET(path).send()).status, 200);
+  const response = await request
+    .POST(path)
+    .header("Sec-Fetch-Site", "same-origin")
+    .header("Accept", "text/html")
+    .send();
+  equal(response.status, 403);
+  const text = await response.body.text();
+  match(
+    text,
+    /This sign-in link was already used, was replaced by a newer one, or is more than 15 minutes old\./,
+  );
+  return text;
+}
+
+for (const fails of [false, true]) {
+  test(`the first link explains replacement when the second send ${fails ? "fails" : "succeeds"}`, async () => {
+    equal((await ask()).status, 200);
+    const [first] = context.mailer.dump();
+    if (fails) {
+      context.mailer.sendMail = async () => {
+        throw new Error("Delivery failed");
+      };
+    }
+    equal((await ask()).status, fails ? 503 : 200);
+    const text = await refusedLink(tokenFromText(first.text!));
+    match(text, /enter your email again to get a new link/i);
+  });
+}
+
 test("a link that is no good names only a door this server has: the email form, or Google, or none", async () => {
   const press = async () => {
-    const response = await app()
-      .POST(`/login/${"a".repeat(43)}`)
-      .header("Sec-Fetch-Site", "same-origin")
-      .header("Accept", "text/html")
-      .send();
-    equal(response.status, 403);
-    const text = await response.body.text();
-    match(text, /already used or is more than 15 minutes old/);
+    const text = await refusedLink("a".repeat(43));
     return {
       email: /enter your email again to get a new link/i.test(text),
       google: /google/i.test(text),
