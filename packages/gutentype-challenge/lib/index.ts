@@ -8,7 +8,6 @@ export * from "./days/index.ts";
 export * from "./goal-bar.tsx";
 export * from "./goal-copy.ts";
 export * from "./parts.tsx";
-export * from "./signed-out.ts";
 export * from "./strip.ts";
 export * from "./today.tsx";
 export * from "./use-bible-view.ts";

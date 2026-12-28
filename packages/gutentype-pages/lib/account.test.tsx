@@ -15,7 +15,7 @@ import {
   goalCopy,
   IdbDays,
 } from "@gutentype/challenge";
-import { mailLimitText, signedOutCookie } from "@gutentype/content";
+import { mailLimitText } from "@gutentype/content";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
   act,
@@ -36,7 +36,6 @@ import {
   type AccountService,
   accountService,
   AccountView,
-  clearAfterSignOut,
   consentSentence,
   notDeleted,
   signInErrorText,
@@ -114,7 +113,6 @@ function fakeService({
     forgetDays: (id) => {
       calls.push(`forgetDays ${id}`);
     },
-    signedOut: async () => true,
   };
   return { service, calls, bodies, server };
 }
@@ -518,53 +516,17 @@ test("a page from before the site was updated: Delete account says so, that noth
   r.unmount();
 });
 
-test("only the sign-out address's own word erases days, those of the account it names, and only once", async () => {
-  localStorage.clear();
-  localStorage.setItem("gutentype.read-synced.u1", "1");
-  const erased: string[] = [];
-  const open = () =>
-    clearAfterSignOut(async (id) => {
-      erased.push(id);
-      return true;
-    });
-  // Led here by a link, or after a session that ran out: the days wait for their person.
-  isTrue(await open());
-  deepEqual(erased, []);
-  isNotNull(localStorage.getItem("gutentype.read-synced.u1"));
-  // The browser of these tests is at the root, where a cookie for the account page is not seen.
-  document.cookie = `${signedOutCookie}=u1`;
-  isTrue(await open());
-  deepEqual(erased, ["u1"]);
-  isNull(localStorage.getItem("gutentype.read-synced.u1"));
-  document.cookie = `${signedOutCookie}=; Max-Age=0`;
-  isTrue(await open());
-  deepEqual(erased, ["u1"]);
-});
-
-test("signed out by the address, a browser that would not remove its copy is not said to have", async () => {
-  const { service } = fakeService();
-  const told = await renderSignedOut(service);
-  isNull(told.queryByText(goalCopy.eraseAgain));
-  told.unmount();
-  const r = await renderSignedOut({ ...service, signedOut: async () => false });
-  equal(r.getByRole("alert").textContent, goalCopy.eraseAgain);
+test("the account page with nobody signed in erases nobody's days, however it was reached", async () => {
+  const local = new IdbDays(new IDBFactory());
+  const days = [{ date: "2027-03-01", minutes: 12, goal: 30, met: false }];
+  await local.setOwner("u1", 30);
+  await local.put(days, "u1");
+  const { service, calls } = fakeService({ local });
+  const r = await renderSignedOut(service);
+  await settle();
   r.unmount();
-});
-
-test("the page is asked about a sign-out with nobody signed in, and not with somebody", async () => {
-  const { service } = fakeService();
-  let asked = 0;
-  const watched = {
-    ...service,
-    signedOut: async () => {
-      asked++;
-      return true;
-    },
-  };
-  (await renderSignedIn(watched)).unmount();
-  equal(asked, 0);
-  (await renderSignedOut(watched)).unmount();
-  equal(asked, 1);
+  deepEqual(calls, []);
+  deepEqual((await local.setOwner("u1", 30)).days, days);
 });
 
 test("the account page names the account it deletes", async () => {
