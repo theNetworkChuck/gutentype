@@ -4,15 +4,15 @@ Fixed before the build lanes branch (2026-11-02). A lane may add to its own pack
 
 ## Packages and owners
 
-| Package | Lane | May modify these Keybr files |
-|---|---|---|
-| `@gutentype/content` | integrator (done) | none |
-| `@gutentype/lesson` | Learn | `keybr-lesson-loader/lib/LessonLoader.tsx`, the practice settings file that lists lesson types |
-| `@gutentype/read` | Read | none |
-| `@gutentype/server` | Server | `server/lib/app/routes.ts`, `server/lib/app/auth/controller.ts`, `server/lib/app/auth/module.ts` |
-| `@gutentype/pages` | Shell | `keybr-pages-browser/lib/App.tsx`, `keybr-pages-browser/lib/Template.tsx`, `keybr-lesson-ui/lib/styles.ts`, `keybr-textinput-ui/lib/styles.ts` |
-| `@gutentype/tools`, `@gutentype/tests` | every lane adds its own files (`lib/<lane>-*.ts`, `lib/<criterion>.test.ts`) | none |
-| `@keybr/thirdparties` stub, `Shell.tsx`, `webpack.config.js` | integrator (done) | |
+| Package                                                      | Lane                                                                         | May modify these Keybr files                                                                                                                   |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@gutentype/content`                                         | integrator (done)                                                            | none                                                                                                                                           |
+| `@gutentype/lesson`                                          | Learn                                                                        | `keybr-lesson-loader/lib/LessonLoader.tsx`, the practice settings file that lists lesson types                                                 |
+| `@gutentype/read`                                            | Read                                                                         | none                                                                                                                                           |
+| `@gutentype/server`                                          | Server                                                                       | `server/lib/app/routes.ts`, `server/lib/app/auth/controller.ts`, `server/lib/app/auth/module.ts`                                               |
+| `@gutentype/pages`                                           | Shell                                                                        | `keybr-pages-browser/lib/App.tsx`, `keybr-pages-browser/lib/Template.tsx`, `keybr-lesson-ui/lib/styles.ts`, `keybr-textinput-ui/lib/styles.ts` |
+| `@gutentype/tools`, `@gutentype/tests`                       | every lane adds its own files (`lib/<lane>-*.ts`, `lib/<criterion>.test.ts`) | none                                                                                                                                           |
+| `@keybr/thirdparties` stub, `Shell.tsx`, `webpack.config.js` | integrator (done)                                                            |                                                                                                                                                |
 
 Dependency lines in Keybr `package.json` files and `bun.lock` have one writer: the integrator. A lane that needs a new dependency says so in its report.
 
