@@ -11,7 +11,12 @@ import { type Knex } from "knex";
 import { Model } from "objection";
 import { z } from "zod";
 import { dayOf, hashedCount } from "./counter.ts";
-import { counterTable, ensureDatabase, signInAttemptTable } from "./schema.ts";
+import {
+  counterTable,
+  ensureDatabase,
+  isSqlite,
+  signInAttemptTable,
+} from "./schema.ts";
 
 /*
  * Sign-in rules (CONTRACTS § 5): a birth year and the consent flag before any link is sent, single-use links that
@@ -263,13 +268,12 @@ export async function createLoginToken(
   email: string,
   now = Date.now(),
 ): Promise<string> {
-  await UserLoginRequest.query().where({ email }).delete();
   const accessToken = randomBytes(32).toString("base64url");
-  await UserLoginRequest.query().insert({
-    email,
-    accessToken,
-    createdAt: new Date(now),
-  });
+  // Replace in one statement. A failed press restoring its link cannot slip between a delete and an insert.
+  await UserLoginRequest.query()
+    .insert({ email, accessToken, createdAt: new Date(now) })
+    .onConflict("email")
+    .merge(["accessToken", "createdAt"]);
   return accessToken;
 }
 
@@ -306,7 +310,10 @@ export async function consumeLoginToken(
   if (request == null) {
     return null;
   }
-  const deleted = await UserLoginRequest.query().deleteById(request.id!);
+  // Replacing a link keeps the same row id. Only delete the token we actually read.
+  const deleted = await UserLoginRequest.query()
+    .where({ id: request.id!, accessToken: token })
+    .delete();
   if (deleted !== 1) {
     return null; // Someone else used it a moment ago.
   }
@@ -330,15 +337,14 @@ export async function putLoginTokenBack({
   readonly token: string;
   readonly madeAt: number;
 }): Promise<boolean> {
-  if ((await UserLoginRequest.query().where({ email })).length > 0) {
-    return false;
-  }
-  await UserLoginRequest.query().insert({
-    email,
-    accessToken: token,
-    createdAt: new Date(madeAt),
-  });
-  return true;
+  // The unique email index does the check as part of the write. Never replace a newer link.
+  const restore = UserLoginRequest.query()
+    .insert({ email, accessToken: token, createdAt: new Date(madeAt) })
+    .onConflict("email")
+    .ignore();
+  // SQLite's last insert id can belong to a previous statement. Ask for this insert's id only.
+  if (isSqlite(Model.knex())) restore.returning("id");
+  return ((await restore).id ?? 0) > 0;
 }
 
 /** The sign-in email: it names Gutentype and says how long the link works. Plain product copy. */
