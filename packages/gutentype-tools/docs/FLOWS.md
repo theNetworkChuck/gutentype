@@ -678,3 +678,43 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** See how much of the Bible they have typed, on the page and in the picture.
 - **Proof:** The card says 1,872 of 31,086 verses; `/share.png` with the same fields is a PNG, another one than for a link made before the card had the count, which still answers.
 - **Capture:** `share-standing-1440.png`, `share-standing-390.png`
+
+### strip-read (new browser)
+
+- **Address:** `/read`
+- **Reached by:** Open Read forty days in.
+- **A person can:** See all 66 books in one line under the counter: which are finished, which are started and how far, and which are still to come.
+- **Proof:** The strip says 5 of 66 books finished, 4 in progress; the three marks are filled, hatched and empty; at 1440 the books and chapters stand on the number's line and end where the strip does; it fits at 320.
+- **Capture:** `strip-read-1440.png`, `strip-read-390.png`
+
+### strip-profile (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** Open Profile forty days in.
+- **A person can:** Read the verses typed first, in the band, and the same strip over each testament's own number.
+- **Proof:** The band starts with 1,872 of 31,086 verses typed; under The whole Bible stand the strip and the two testaments with 674 and 1,198 printed large; it fits at 320.
+- **Capture:** `strip-profile-1440.png`, `strip-profile-390.png`
+
+### strip-card (new browser)
+
+- **Address:** `/read/james, /share?pack=bsb&book=james&wpm=52&acc=97&date=2026-12-27&typed=1872&total=31086&books=200000090000000000110000000000090000000010900000090000000090000000`
+- **Reached by:** Open a finished book forty days in, then the link its card gives, then a link made before the card had the strip.
+- **A person can:** See the finished book marked among all 66, on the card, on the shared page and in the picture.
+- **Proof:** Card, page and picture say "5 of 66 books · 1,872 of 31,086 verses" over the strip with James marked. An older link shows its card without the line and the strip.
+- **Capture:** `strip-card-1440.png`, `strip-card-390.png`
+
+### strip-waiting (new browser)
+
+- **Address:** `/read`
+- **Reached by:** Open Read signed out with scripts off: what the server sends.
+- **A person can:** See the strip's place, and no mark that is not known yet.
+- **Proof:** 66 dashed outlines, none filled, and nothing said about them.
+- **Capture:** `strip-waiting-1440.png`, `strip-waiting-390.png`
+
+### strip-long-name (new browser)
+
+- **Address:** `/share?pack=bsb&book=2-thessalonians&wpm=52&acc=97&date=2026-12-27&typed=47&total=31086&books=000000000000000000000000000000000000000000000000000090000000000000`
+- **Reached by:** Open the card of the book with the longest name.
+- **A person can:** Read the whole name over the strip.
+- **Proof:** 2 Thessalonians ends inside the card, above the line and the strip; the picture is kept beside this capture.
+- **Capture:** `strip-long-name-1440.png`, `strip-long-name-390.png`

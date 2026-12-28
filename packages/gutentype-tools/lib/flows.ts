@@ -9,6 +9,7 @@ import { profileBibleFlows } from "./profile-bible.ts";
 import { readCounterFlows } from "./read-counter-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
+import { stripFlows } from "./strip-flows.ts";
 import { typingFlows } from "./typing-line.ts";
 import { currentText, keysFor } from "./typing-speed.ts";
 
@@ -1343,6 +1344,7 @@ export const flows: readonly Flow[] = [
   ...leadCounterFlows,
   ...profileBibleFlows,
   ...readCounterFlows,
+  ...stripFlows,
 ];
 
 export type Outcome = {
