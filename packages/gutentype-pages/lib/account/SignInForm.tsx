@@ -81,16 +81,20 @@ function useEmailDoor(service: AccountService): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let mounted = true;
-    service
-      .emailDoor()
-      .then((value) => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    async function check() {
+      try {
+        const value = await service.emailDoor();
         if (mounted) setOpen(value);
-      })
-      .catch(() => {
-        // No answer: the email door stays undrawn and Google is there.
-      });
+      } catch {
+        // Retry a failed check once. A definite "no" is final.
+        if (mounted && retry == null) retry = setTimeout(check, 1000);
+      }
+    }
+    void check();
     return () => {
       mounted = false;
+      clearTimeout(retry);
     };
   }, [service]);
   return open;

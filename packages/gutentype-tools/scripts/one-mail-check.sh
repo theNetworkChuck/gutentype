@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ISC-114: the only mail this server ever sends is the sign-in link. In the server's source (tests aside):
 #   - the mailer is called once, in Keybr's auth/controller.ts, with the sign-in message;
-#   - only Keybr's mail module and that controller hold a mailer, so no other file can send;
-#   - no file but Keybr's mail module names the mail service's address or another mail library.
+#   - the Cloudflare replacement defines the mailer and exports it under Keybr's binding name;
+#   - only that replacement may name the Cloudflare send endpoint, even inside Keybr's mail module.
 #
 #   bash packages/gutentype-tools/scripts/one-mail-check.sh [<repo root>]
 set -euo pipefail
@@ -11,6 +11,9 @@ cd "$root"
 
 controller="packages/server/lib/app/auth/controller.ts"
 mail="packages/server/lib/app/mail"
+# Match a specific source file and line number in grep's output, never a similarly named file.
+sender='^packages/gutentype-server/lib/cloudflare-mailer\.ts:[0-9]+:'
+alias='export \{ CloudflareMailer as MailgunMailer \};'
 fail=0
 
 # The edges of a word, in what POSIX promises of an extended pattern (`\b` is an extra that not every grep has).
@@ -26,7 +29,9 @@ search() {
     -e "$1" packages
 }
 
-calls="$(search "${start}sendMail${end}" | grep -v "^$mail/" || true)"
+# Exclude the method declaration only. Calls inside the replacement still count.
+calls="$(search "${start}sendMail${end}" | grep -v "^$mail/" |
+  grep -vE "${sender}[[:space:]]*async sendMail\([^)]*\): Promise<void> \{$" || true)"
 count="$(printf '%s' "$calls" | grep -c . || true)"
 echo "call sites of the mailer: $count (want 1)"
 printf '%s\n' "$calls"
@@ -35,15 +40,24 @@ if [ "$count" != 1 ] || [[ "$calls" != "$controller:"*"gt.signInMessage("* ]]; t
   fail=1
 fi
 
-# Keybr's unused auth/email.ts names the message's type; a type cannot send.
-known="$(search "${start}Mailer${end}|MailgunMailer" | grep -vE "^($mail/|$controller:)" | grep -vE "import \{ type Mailer \}|${start}Mailer\.Message${end}" || true)"
+known="$(
+  # Keybr's unused auth/email.ts names the message's type; a type cannot send.
+  search "${start}Mailer${end}|MailgunMailer" | grep -vE "^($mail/|$controller:)" |
+    grep -vE "import \{ type Mailer \}|${start}Mailer\.Message${end}|${sender}${alias}$" || true
+  # Even the controller must use the generic binding, never the concrete sender.
+  search "${start}CloudflareMailer${end}" |
+    grep -vE "${sender}(export class CloudflareMailer \{|${alias})$" || true
+)"
 if [ -n "$known" ]; then
   echo "FAIL: another file reaches the mailer:"
   printf '%s\n' "$known"
   fail=1
 fi
 
-direct="$(search 'mailgun\.net|nodemailer|sendgrid|postmark|api\.resend|web-push|smtp' | grep -v "^$mail/" || true)"
+direct="$(
+  search 'mailgun\.net|nodemailer|sendgrid|postmark|api\.resend|web-push|smtp' | grep -v "^$mail/" || true
+  search '/email/sending/send' | grep -vE "$sender" || true
+)"
 if [ -n "$direct" ]; then
   echo "FAIL: another file names a mail or push service:"
   printf '%s\n' "$direct"

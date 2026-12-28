@@ -27,7 +27,7 @@ repo root, with Node 26 first on `PATH`.
 npm run build
 
 export NODE_ENV=production APP_URL=http://localhost:3951/ COOKIE_DOMAIN=localhost COOKIE_SECURE=false
-export SERVER_PORT=3951 SERVER_PORT_WS=3952 MAIL_DOMAIN= MAIL_KEY= MAIL_FROM_ADDRESS= MAIL_FROM_NAME=Gutentype
+export SERVER_PORT=3951 SERVER_PORT_WS=3952 MAIL_ACCOUNT= MAIL_KEY= MAIL_FROM_ADDRESS= MAIL_FROM_NAME=
 export DATA_DIR="$(mktemp -d)" DATABASE_CLIENT=sqlite
 export DATABASE_FILENAME="$DATA_DIR/db.sqlite"
 node --no-deprecation --import @keybr/tsl packages/gutentype-server/lib/cli/initdb.ts

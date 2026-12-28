@@ -38,6 +38,16 @@ async function check(
 const hex = "0a1b2c3d".repeat(4);
 const oldKey = `key-${hex}`;
 const newKey = `${hex}-0a1b2c3d-4e5f6a7b`;
+const token = "aB3-_".repeat(8);
+const keySetting = "MAIL_KEY";
+const example = "packages/gutentype-deploy/env.production.example";
+const settings = [
+  "MAIL_ACCOUNT",
+  keySetting,
+  "MAIL_FROM_ADDRESS",
+  "MAIL_FROM_NAME",
+];
+const blank = settings.map((name) => `${name}=\n`).join("");
 
 for (const [name, text] of [
   ["an old key alone", oldKey],
@@ -47,7 +57,18 @@ for (const [name, text] of [
   ["a new key in quotes", `const key = '${newKey}';\n`],
   ["a new key at the end of a line", `the key is ${newKey}\nmore\n`],
   ["a value in a settings file", "APP=1\nMAIL_KEY=x\n"],
-  ["an exported value", "export MAIL_KEY='x'\n"],
+  ["an exported value", `export ${keySetting}='x'\n`],
+  ["an inline value", `APP=1 ${keySetting}=x run\n`],
+  ["an assignment with spaces", `${keySetting} = x\n`],
+  ["a token alone", token],
+  ["a token in quotes", `const token = "${token}";\n`],
+  ["an unquoted CF_API_TOKEN assignment", `CF_API_TOKEN=${token}\n`],
+  ["an unquoted token in YAML", `token: ${token}\n`],
+  ["an unquoted MAIL_KEY in YAML", `  ${keySetting}: ${token}\n`],
+  ["a cfk_ token", `cfk_${token}\n`],
+  ["a bearer header", `Authorization: Bearer ${token}\n`],
+  ["an account token in prose", `example cfat_${token} here\n`],
+  ["a user token in prose", `example cfut_${token} here\n`],
 ]) {
   test(`mail-key-check fails on ${name}`, async () => {
     equal(await check("mail-key-check.sh", { "a/file.txt": text }), 1);
@@ -56,7 +77,38 @@ for (const [name, text] of [
 
 test("mail-key-check passes on a tree with no key", async () => {
   const text = `MAIL_KEY=\n# MAIL_KEY= goes here\n${hex}\nkey-${hex}0\nx${newKey}\n`;
-  equal(await check("mail-key-check.sh", { "a/file.txt": text }), 0);
+  equal(
+    await check("mail-key-check.sh", { "a/file.txt": text, [example]: blank }),
+    0,
+  );
+});
+
+test("mail-key-check ignores a 40-character prefix of a longer integrity hash", async () => {
+  const integrity = `sha512-${"a".repeat(33)}/${"b".repeat(52)}==`;
+  equal(
+    await check("mail-key-check.sh", {
+      "package-lock.json": JSON.stringify({ integrity }),
+    }),
+    0,
+  );
+});
+
+test("the production example must have exactly the four blank mail settings", async () => {
+  for (const name of settings) {
+    const line = `${name}=\n`;
+    for (const value of ["", `${name}=x\n`]) {
+      equal(
+        await check("mail-key-check.sh", {
+          [example]: blank.replace(line, value),
+        }),
+        1,
+      );
+    }
+  }
+  equal(
+    await check("mail-key-check.sh", { [example]: blank + "MAIL_EXTRA=\n" }),
+    1,
+  );
 });
 
 const controller = "packages/server/lib/app/auth/controller.ts";
@@ -79,7 +131,7 @@ for (const [name, files] of Object.entries<Record<string, string>>({
   },
   "another file that names the mail service": {
     [controller]: call,
-    "packages/server/lib/other.ts": 'fetch("https://api.mailgun.net/v3");\n',
+    "packages/server/lib/other.ts": 'fetch("https://api.resend.com/emails");\n',
   },
 })) {
   test(`one-mail-check fails on ${name}`, async () => {
