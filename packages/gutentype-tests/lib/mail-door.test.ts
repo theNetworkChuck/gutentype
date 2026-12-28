@@ -7,6 +7,7 @@
 import "@keybr/test-env-browser";
 import { deepEqual, equal, match, ok } from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { Application } from "@fastr/core";
 import { daysStore } from "@gutentype/challenge";
 import { signInDoorsPath } from "@gutentype/content";
@@ -14,13 +15,16 @@ import { type AccountService, AccountView } from "@gutentype/pages";
 import { TestProviders } from "@gutentype/pages/lib/providers.test-helper.tsx";
 import {
   bumpCounter,
+  counterTable,
   dayOf,
+  hashedCount,
   mailCounter,
   mailPerDay,
-  newAddressMailCounter,
-  newAddressMailPerDay,
+  signInAttemptTable,
   takeDailyMail,
+  takeMail,
 } from "@gutentype/server";
+import { DataDir } from "@keybr/config";
 import { User, UserLoginRequest } from "@keybr/database";
 import {
   act,
@@ -37,6 +41,7 @@ import {
   kMain,
   startApp,
   TestContext,
+  tokenFromText,
 } from "./server-harness.ts";
 
 const settings = {
@@ -71,12 +76,53 @@ async function answer(email: string) {
   };
 }
 
+// Compare what one request does, including which daily counters moved. Only the link token is random.
+async function outcome(email: string) {
+  const knex = Model.knex();
+  const counters = async () => {
+    const rows: { name: string; count: number }[] = await knex(counterTable)
+      .where({ day: dayOf(Date.now()) })
+      .orderBy("name");
+    return new Map(rows.map(({ name, count }) => [name, Number(count)]));
+  };
+  const before = await counters();
+  const attempts = await knex(signInAttemptTable).select();
+  context.mailer.dump();
+  const response = await answer(email);
+  const mail = context.mailer.dump().map(({ text = "", ...message }) => ({
+    ...message,
+    text: text.replace(tokenFromText(text), "<token>"),
+  }));
+  const after = await knex(signInAttemptTable).select();
+  equal(after.length, attempts.length + 1);
+  const changes = [...(await counters())]
+    .map(([name, count]) => [name, count - (before.get(name) ?? 0)] as const)
+    .filter(([, delta]) => delta !== 0);
+  return { response, mail, changes };
+}
+
 // Success echoes the address. Use exactly the same input on either side of account creation.
-async function sameAnswer(email: string) {
-  const first = await answer(email);
+async function sameAnswer(
+  email: string,
+  { sends, dailyHashes }: { sends: number; dailyHashes: number },
+) {
+  const first = await outcome(email);
   await User.login(email);
-  deepEqual(await answer(email), first);
-  return first;
+  deepEqual(await outcome(email), first);
+  deepEqual(
+    first.mail.map(({ to }) => to),
+    Array(sends).fill(email),
+  );
+  const hashes = first.changes.filter(([name]) => name.startsWith(hashedCount));
+  const totals = first.changes.filter(
+    ([name]) => !name.startsWith(hashedCount),
+  );
+  deepEqual(
+    hashes.map(([, delta]) => delta),
+    Array(dailyHashes).fill(1),
+  );
+  deepEqual(totals, sends ? [[mailCounter, 1]] : []);
+  return first.response;
 }
 
 const sentToday = async () =>
@@ -255,37 +301,92 @@ test("a failed send is logged in fixed words, without the error or the address i
 
 test("before any limit the same address gets the same answer and mail with or without an account", async () => {
   const email = "reader@example.com";
-  const response = await sameAnswer(email);
+  const response = await sameAnswer(email, { sends: 1, dailyHashes: 2 });
   equal(response.status, 200);
   deepEqual(JSON.parse(response.body), { email });
-  deepEqual(
-    context.mailer.dump().map(({ to }) => to),
-    [email, email],
-  );
   deepEqual(await sentToday(), [2]);
 });
 
-test("past the new-address share the same success sends mail only after account creation", async () => {
-  const day = dayOf(Date.now());
-  await Model.knex()("gutentype_counter").insert([
-    { name: newAddressMailCounter, day, count: newAddressMailPerDay },
-    { name: mailCounter, day, count: newAddressMailPerDay },
-  ]);
-  const email = "reader@example.com";
-  const without = await answer(email);
-  equal(without.status, 200);
-  deepEqual(JSON.parse(without.body), { email });
-  deepEqual(context.mailer.dump(), []);
-  deepEqual(await UserLoginRequest.query(), []);
-  deepEqual(await sentToday(), [newAddressMailPerDay]);
+// Recreate a busy day through the limiter so that all of its counters reflect those requests.
+async function busyDay() {
+  const dataDir = context.get(DataDir);
+  for (let i = 0; i < 60; i++) {
+    equal(
+      await takeMail(
+        dataDir,
+        `other${i}@example.com`,
+        `192.0.2.${(i % 6) + 1}`,
+      ),
+      null,
+    );
+  }
+  deepEqual(await sentToday(), [60]);
+}
 
+test("after 89 sends either address takes the last slot and the next request gets the same refusal", async () => {
+  const email = "reader@example.com";
+  const run = async () => {
+    await busyDay();
+    for (let i = 60; i < 89; i++) equal(await takeDailyMail(), true);
+    deepEqual(await sentToday(), [89]);
+    const last = await outcome(email);
+    const next = await outcome("next@example.com");
+    return { last, next, total: await sentToday() };
+  };
+  const without = await run();
+  await Model.knex()(counterTable).delete();
+  await Model.knex()(signInAttemptTable).delete();
+  await UserLoginRequest.query().delete();
   await User.login(email);
-  deepEqual(await answer(email), without);
+  deepEqual(await run(), without);
+  equal(without.last.response.status, 200);
   deepEqual(
-    context.mailer.dump().map(({ to }) => to),
+    without.last.mail.map(({ to }) => to),
     [email],
   );
-  deepEqual(await sentToday(), [newAddressMailPerDay + 1]);
+  equal(without.next.response.status, 503);
+  match(without.next.response.body, /on this site today/);
+  deepEqual(without.next.mail, []);
+  deepEqual(without.total, [90]);
+});
+
+test("a mail outage costs both addresses one send and returns the same failure", async () => {
+  await busyDay();
+  context.mailer.sendMail = async (message) => {
+    await sendMail.call(context.mailer, message);
+    throw new Error("Delivery failed");
+  };
+  const failure = await sameAnswer("reader@example.com", {
+    sends: 1,
+    dailyHashes: 2,
+  });
+  equal(failure.status, 503);
+  match(failure.body, /The email could not be sent/);
+  deepEqual(await sentToday(), [62]);
+});
+
+test("both requests wait for delivery without looking up an account", async (t) => {
+  await busyDay();
+  await User.login("member@example.com");
+  const lookup = t.mock.method(User, "query");
+  for (const email of ["reader@example.com", "member@example.com"]) {
+    const started = Promise.withResolvers<string>();
+    const delivery = Promise.withResolvers<void>();
+    context.mailer.sendMail = async ({ to }) => {
+      started.resolve(to);
+      await delivery.promise;
+    };
+    const response = answer(email);
+    try {
+      equal(await Promise.race([started.promise, response]), email);
+      // Give the server a chance to answer while the mailer is still pending.
+      equal(await Promise.race([setImmediate(), response]), undefined);
+    } finally {
+      delivery.resolve();
+    }
+    equal((await response).status, 200);
+  }
+  equal(lookup.mock.callCount(), 0);
 });
 
 test("the daily cap gives the same refusal with or without an account and says when it opens again", async () => {
@@ -298,7 +399,10 @@ test("the daily cap gives the same refusal with or without an account and says w
   deepEqual(await sentToday(), [mailPerDay]);
   equal(context.mailer.dump().length, 1);
 
-  const refusal = await sameAnswer("reader@example.com");
+  const refusal = await sameAnswer("reader@example.com", {
+    sends: 0,
+    dailyHashes: 2,
+  });
   equal(refusal.status, 503);
   match(refusal.body, /on this site today/);
   const r = await openDoors();
@@ -330,9 +434,12 @@ test("nobody can use the cap up through the public counter", async () => {
 });
 
 test("hourly refusals count against the network but not the site's daily sends", async () => {
-  for (let i = 0; i < 5; i++) {
-    equal((await ask()).status, i < 3 ? 200 : 429);
-  }
+  for (let i = 0; i < 3; i++) equal((await ask()).status, 200);
+  const hourly = await sameAnswer("reader@example.com", {
+    sends: 0,
+    dailyHashes: 1,
+  });
+  equal(hourly.status, 429);
   deepEqual(await sentToday(), [3]);
   for (let i = 0; i < 5; i++) {
     equal((await ask(`other${i}@example.com`)).status, 200);
@@ -341,6 +448,18 @@ test("hourly refusals count against the network but not the site's daily sends",
   equal(refusal.status, 503);
   match(refusal.body, /from this network today/);
   deepEqual(await sentToday(), [8]);
+});
+
+test("the hourly network limit gives the same refusal with or without an account", async () => {
+  for (let i = 0; i < 20; i++) {
+    equal((await ask(`reader${i}@example.com`)).status, i < 10 ? 200 : 503);
+  }
+  const hourly = await sameAnswer("reader@example.com", {
+    sends: 0,
+    dailyHashes: 0,
+  });
+  equal(hourly.status, 429);
+  deepEqual(await sentToday(), [10]);
 });
 
 const google = {
@@ -397,7 +516,10 @@ for (const on of [true, false]) {
       for (let i = 0; i < 10; i++) {
         equal((await ask(`new${i}@example.com`)).status, 200);
       }
-      const refusal = await sameAnswer("reader@example.com");
+      const refusal = await sameAnswer("reader@example.com", {
+        sends: 0,
+        dailyHashes: 0,
+      });
       equal(refusal.status, 503);
       match(refusal.body, /from this network today/);
       const r = await openDoors();
@@ -421,7 +543,11 @@ test("the sixth request to one address gets the same refusal with or without an 
     equal((await ask()).status, 200);
   }
   await Model.knex()("gutentype_sign_in_attempt").delete();
-  const refusal = await sameAnswer("reader@example.com");
+  equal(context.mailer.dump().length, 5);
+  const refusal = await sameAnswer("reader@example.com", {
+    sends: 0,
+    dailyHashes: 1,
+  });
   equal(refusal.status, 503);
   match(refusal.body, /to this address today/);
   const r = await openDoors();
@@ -431,5 +557,5 @@ test("the sixth request to one address gets the same refusal with or without an 
     /^Too many sign-in emails were asked for to this address today\./,
   );
   deepEqual(await sentToday(), [5]);
-  equal(context.mailer.dump().length, 5);
+  equal(context.mailer.dump().length, 0);
 });
