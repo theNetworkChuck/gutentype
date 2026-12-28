@@ -13,7 +13,7 @@ import { type PageInfo } from "@keybr/pages-shared";
 import { useSettings } from "@keybr/settings";
 import { fireEvent, render } from "@testing-library/react";
 import { type ReactNode } from "react";
-import { Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { equal, isNotNull, isNull, isTrue } from "rich-assert";
 import { gutentypeRoutes } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
@@ -68,6 +68,33 @@ test("Learn and the Read routes render inside the Template", () => {
     const r = renderAt(path);
     isNotNull(r.queryByTestId("template"), path);
     isNull(r.queryByText("Keybr fallback"), path);
+    r.unmount();
+  }
+});
+
+test("Learn's old address goes to Learn, and keeps the language", () => {
+  const Address = () => {
+    const { pathname, search } = useLocation();
+    return <output>{pathname + search}</output>;
+  };
+  for (const base of ["/", "/de"]) {
+    const old = `${base}/index?a=1`.replace("//", "/");
+    const r = render(
+      <MemoryRouter basename={base} initialEntries={[old]}>
+        <Routes>
+          {gutentypeRoutes(
+            ({ path }) => (
+              <p>{path}</p>
+            ),
+            Title,
+          )}
+          <Route path="*" element={<p>Keybr fallback</p>} />
+        </Routes>
+        <Address />
+      </MemoryRouter>,
+    );
+    isNotNull(r.queryByText("/learn"), old);
+    equal(r.getByRole("status").textContent, "/learn?a=1");
     r.unmount();
   }
 });

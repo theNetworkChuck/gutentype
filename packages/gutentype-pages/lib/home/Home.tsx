@@ -50,12 +50,9 @@ export function HomeView({ view }: { readonly view: BibleView }): ReactNode {
 function LearnLink({ isNew }: { readonly isNew: boolean }): ReactNode {
   return (
     <div className="gt-front__learn" data-gt="learn-link">
-      <p>
-        {isNew && "Can’t touch-type yet? "}
-        Learn teaches the keys a few at a time, with words from the Bible.
-      </p>
+      <p>{isNew ? challengeCopy.learnIfNew : challengeCopy.learn}</p>
       <Link className="gt-btn gt-btn--lg" to={GutentypePaths.learn}>
-        {isNew ? "Start with Learn" : "Open Learn"}
+        {isNew ? challengeCopy.startLearn : challengeCopy.openLearn}
       </Link>
     </div>
   );

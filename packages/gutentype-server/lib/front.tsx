@@ -130,6 +130,24 @@ export function FrontShelf({
   );
 }
 
+/** The way to Learn, as the app draws it, there from the first moment. */
+export function LearnLink({
+  isNew,
+  href,
+}: {
+  readonly isNew: boolean;
+  readonly href: string;
+}): ReactNode {
+  return (
+    <div className="gt-front__learn" data-gt="learn-link">
+      <p>{isNew ? challengeCopy.learnIfNew : challengeCopy.learn}</p>
+      <a className="gt-btn gt-btn--lg" href={href}>
+        {isNew ? challengeCopy.startLearn : challengeCopy.openLearn}
+      </a>
+    </div>
+  );
+}
+
 /** One book, as wide and as tall as the app's shelf draws it. */
 function Spine({ count }: { readonly count: BookCount }): ReactNode {
   const { book, mark, typed, total, chaptersDone, chaptersTotal } = count;

@@ -53,7 +53,7 @@ import {
   type IntlShape,
   RawIntlProvider,
 } from "react-intl";
-import { FrontBand, FrontShelf } from "./front.tsx";
+import { FrontBand, FrontShelf, LearnLink } from "./front.tsx";
 import { loadReadProgress, type VerseRow } from "./read.ts";
 import { markOf, ReadIndexBody, symOf } from "./read-index.tsx";
 import {
@@ -102,6 +102,12 @@ function preferredLocale(ctx: Ctx): LocaleId {
   return selectLocale((...locales) =>
     ctx.request.negotiateLanguage(...locales),
   );
+}
+
+/** `/de` on a page under a language, otherwise nothing: what a link of the page starts with to stay in it. */
+function localeBase(ctx: Ctx): string {
+  const { locale } = ctx.state.params;
+  return locale == null ? "" : `/${locale}`;
 }
 
 function themePrefs(ctx: Ctx): ThemePrefs {
@@ -276,7 +282,15 @@ const home: Page = {
           known={known}
         />
       ),
-      body: <FrontShelf count={count} known={known} />,
+      body: (
+        <>
+          <FrontShelf count={count} known={known} />
+          <LearnLink
+            isNew={known && count.typed === 0}
+            href={localeBase(ctx) + learn.path}
+          />
+        </>
+      ),
     };
   },
 };
@@ -675,7 +689,16 @@ const sharePngRoute: Middleware<RouterState & AuthState> = async (ctx) => {
   ctx.response.body = png;
 };
 
-/** GET routes for every Gutentype page, each also under `/{locale}`, plus `/share.png`. */
+/** Learn's address before the front page became the challenge (ISC-98): it goes to Learn, in the same language. */
+const oldLearnRoute: Middleware<RouterState & AuthState> = (ctx) => {
+  const { querystring } = ctx.request;
+  ctx.response.redirect(
+    localeBase(ctx as Ctx) + learn.path + (querystring && `?${querystring}`),
+    301,
+  );
+};
+
+/** GET routes for every Gutentype page, each also under `/{locale}`, plus `/share.png` and Learn's old address. */
 export function pageRoutes(): RouteOptions[] {
   const routes: RouteOptions[] = [];
   for (const page of gutentypePages) {
@@ -704,5 +727,8 @@ export function pageRoutes(): RouteOptions[] {
     method: "GET",
     middleware: sharePngRoute as any,
   });
+  for (const path of ["/index", localized("/index")]) {
+    routes.push({ path, method: "GET", middleware: oldLearnRoute as any });
+  }
   return routes;
 }
