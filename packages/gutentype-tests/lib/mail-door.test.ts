@@ -238,7 +238,28 @@ test("a request refused by the hourly limits does not count toward the cap", asy
   deepEqual(await sentToday(), [3]);
 });
 
-test("a link that is no good points to the door that is there: the email form, or Google with mail off", async () => {
+const google = {
+  AUTH_GOOGLE_CLIENT_ID: "id",
+  AUTH_GOOGLE_CLIENT_SECRET: "secret",
+};
+
+/** Runs with Google set up on this server, or not, and puts the settings back. */
+async function withGoogle(on: boolean, run: () => Promise<void>) {
+  const before = { ...process.env };
+  for (const [name, value] of Object.entries(google)) {
+    process.env[name] = on ? value : "";
+  }
+  try {
+    await run();
+  } finally {
+    for (const name of Object.keys(google)) {
+      if (before[name] == null) delete process.env[name];
+      else process.env[name] = before[name];
+    }
+  }
+}
+
+test("a link that is no good names only a door this server has: the email form, or Google, or none", async () => {
   const press = async () => {
     const response = await app()
       .POST(`/login/${"a".repeat(43)}`)
@@ -246,30 +267,27 @@ test("a link that is no good points to the door that is there: the email form, o
       .header("Accept", "text/html")
       .send();
     equal(response.status, 403);
-    return await response.body.text();
+    const text = await response.body.text();
+    match(text, /already used or is more than 15 minutes old/);
+    return {
+      email: /enter your email again to get a new link/i.test(text),
+      google: /google/i.test(text),
+      none: /Signing in is off right now/.test(text),
+    };
   };
-  const withMail = await press();
-  match(withMail, /already used or is more than 15 minutes old/);
-  match(withMail, /enter your email again to get a new link/i);
-  process.env.MAIL_KEY = "";
-  const without = await press();
-  match(without, /already used or is more than 15 minutes old/);
-  match(without, /Continue with Google/);
-  ok(!/enter your email/i.test(without));
+  for (const on of [true, false]) {
+    await withGoogle(on, async () => {
+      process.env.MAIL_KEY = settings.MAIL_KEY;
+      deepEqual(await press(), { email: true, google: false, none: false });
+      process.env.MAIL_KEY = "";
+      deepEqual(await press(), { email: false, google: on, none: !on });
+    });
+  }
 });
-
-const google = {
-  AUTH_GOOGLE_CLIENT_ID: "id",
-  AUTH_GOOGLE_CLIENT_SECRET: "secret",
-};
 
 for (const on of [true, false]) {
   test(`past a limit the page says whose, when it opens again, and Google ${on ? "when it is on" : "not when it is off"}`, async () => {
-    const before = { ...process.env };
-    for (const [name, value] of Object.entries(google)) {
-      process.env[name] = on ? value : "";
-    }
-    try {
+    await withGoogle(on, async () => {
       const today = dayOf(Date.now());
       // The network's share: what the tenth new address used up.
       for (let i = 0; i < 10; i++) {
@@ -301,11 +319,6 @@ for (const on of [true, false]) {
       );
       deepEqual(await sentToday(), [15]);
       equal(today, dayOf(Date.now()));
-    } finally {
-      for (const name of Object.keys(google)) {
-        if (before[name] == null) delete process.env[name];
-        else process.env[name] = before[name];
-      }
-    }
+    });
   });
 }
