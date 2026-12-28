@@ -39,6 +39,7 @@ import {
   Page,
   StateLegend,
   stateSym,
+  typedElsewhere,
   usePack,
 } from "./parts.tsx";
 
@@ -185,7 +186,8 @@ export function ReadBookPage(): ReactNode {
           <StateLegend />
         </div>
         <ol className="gt-chaps" aria-label={readCopy.chaptersLabel}>
-          {count.chapters.map(({ chapter, typed, total }) => {
+          {count.chapters.map((counted) => {
+            const { chapter, typed, total } = counted;
             if (pending) {
               return (
                 <li key={chapter} data-gt-chapter={chapter}>
@@ -207,12 +209,16 @@ export function ReadBookPage(): ReactNode {
             }
             const state = markState(typed, total);
             const done = state === "done";
+            const elsewhere = complete
+              ? typedElsewhere(typedRows, pack, info, counted)
+              : null;
             return (
               <li key={chapter} data-gt-chapter={chapter} data-gt-done={done}>
                 <Link
                   className="gt-chap"
                   data-state={kitState(state)}
                   to={readChapterPath(info.id, chapter)}
+                  title={elsewhere?.line}
                 >
                   <span className="gt-chap__top">
                     <b>{chapter}</b>
@@ -222,7 +228,7 @@ export function ReadBookPage(): ReactNode {
                   </span>
                   <small>
                     {done
-                      ? readCopy.done
+                      ? (elsewhere?.mark ?? readCopy.done)
                       : typed > 0
                         ? readCopy.inProgress(typed, total)
                         : readCopy.verseCount(total)}

@@ -31,6 +31,12 @@ export const readCopy = {
     `${book} is finished, across translations. The share card is for a book typed in one translation.`,
   finishedIn: (book: string, translation: string) =>
     `${book} is finished in the ${translation}. The share card shows when you read in that translation.`,
+  /** Of a chapter the counter has as finished and the active translation does not: its page, and the book's page. */
+  chapterTypedIn: (chapter: string, translation: string) =>
+    `${chapter} is already typed in the ${translation} and counts toward the whole Bible.`,
+  chapterTypedAcross: (chapter: string) =>
+    `${chapter} is already typed, across translations, and counts toward the whole Bible.`,
+  doneIn: (shorts: readonly string[]) => `Done in ${shorts.join(" + ")}`,
   done: "Done",
   notStarted: "Not started",
   verseCount: (total: number) => `${total} ${total === 1 ? "verse" : "verses"}`,
