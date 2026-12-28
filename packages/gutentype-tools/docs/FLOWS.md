@@ -452,7 +452,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/john/5`
 - **Reached by:** Switch to the KJV, then open John 5.
 - **A person can:** Type verse 4, which the BSB leaves out.
-- **Proof:** Verse 1 is current and no verse is omitted.
+- **Proof:** Verse 3 is current, after the two typed in the BSB, and no verse is omitted.
 - **Capture:** `chapter-kjv-1440.png`, `chapter-kjv-390.png`
 
 ### privacy (new browser)
