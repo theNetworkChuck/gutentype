@@ -121,7 +121,7 @@ export class Controller {
       const mailer = ctx.container.get(Mailer);
       await gt.sendInTime(mailer.sendMail(gt.signInMessage({ email, link })));
     } catch (err: any) {
-      Logger.warn(err, "Error sending e-mail message to '%s'", email);
+      Logger.warn(err, "Error sending e-mail message");
       throw gt.mailNotSent();
     }
     ctx.response.body = { email };

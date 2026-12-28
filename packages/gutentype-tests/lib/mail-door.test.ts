@@ -6,7 +6,7 @@
  */
 import "@keybr/test-env-browser";
 import { deepEqual, equal, match, ok } from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { afterEach, beforeEach, mock, test } from "node:test";
 import { Application } from "@fastr/core";
 import { signInDoorsPath } from "@gutentype/content";
 import { type AccountService, AccountView } from "@gutentype/pages";
@@ -159,6 +159,49 @@ for (const name of Object.keys(settings)) {
   });
 }
 
+test("with mail off an address with an account and one without get the same refusal, and nothing is stored, sent or counted", async () => {
+  await User.login("member@example.com");
+  for (const name of Object.keys(settings)) process.env[name] = "";
+  const stored = async () => {
+    const knex = Model.knex();
+    const tables = await knex("sqlite_master").where({ type: "table" });
+    return Object.fromEntries(
+      await Promise.all(
+        tables.map(async ({ name }: { name: string }) => [
+          name,
+          await knex(name).select(),
+        ]),
+      ),
+    );
+  };
+  const before = await stored();
+  ok(before["gutentype_counter"] != null);
+  ok(before["gutentype_sign_in_attempt"] != null);
+  const answer = async (email: string) => {
+    const response = await ask(email);
+    return {
+      status: response.status,
+      type: response.headers.get("Content-Type"),
+      body: await response.body.text(),
+    };
+  };
+  // More often than any limit allows: each answer is still the first one.
+  for (let i = 0; i < 12; i++) {
+    const member = await answer("member@example.com");
+    equal(member.status, 503);
+    match(member.body, /The email could not be sent\./);
+    deepEqual(await answer("stranger@example.com"), member);
+  }
+  equal(context.mailer.dump().length, 0);
+  deepEqual(await UserLoginRequest.query(), []);
+  deepEqual(await stored(), before);
+
+  const r = await openDoors();
+  ok(r.queryByRole("textbox", { name: "Email" }) == null);
+  ok(r.container.querySelector("form") == null);
+  ok(r.queryByRole("button", { name: /sign-in link/ }) == null);
+});
+
 test("a failed send says so in plain words, offers Google and shows nothing of the error", async () => {
   context.mailer.sendMail = async () => {
     throw new Error("Unable to send email: 401 Unauthorized");
@@ -174,6 +217,25 @@ test("a failed send says so in plain words, offers Google and shows nothing of t
   const response = await ask("other@example.com");
   equal(response.status, 503);
   ok(!/401|Unauthorized/.test(await response.body.text()));
+});
+
+test("a failed send is logged without the address it was for", async () => {
+  context.mailer.sendMail = async () => {
+    throw new Error("Unable to send email: 401 Unauthorized");
+  };
+  const lines: unknown[] = [];
+  const names = ["debug", "info", "warn", "error"] as const;
+  const mocks = names.map((name) =>
+    mock.method(console, name, (line: unknown) => void lines.push(line)),
+  );
+  try {
+    equal((await ask("Some.Reader@example.com")).status, 503);
+  } finally {
+    for (const m of mocks) m.mock.restore();
+  }
+  const text = lines.join("\n");
+  match(text, /Unable to send email: 401 Unauthorized/);
+  ok(!/some\.reader|example\.com|@example/i.test(text), text);
 });
 
 test("the send after the daily cap says why, and when it opens again", async () => {
@@ -219,7 +281,28 @@ test("a request refused by the hourly limits does not count toward the cap", asy
   deepEqual(await sentToday(), [3]);
 });
 
-test("a link that is no good points to the door that is there: the email form, or Google with mail off", async () => {
+const google = {
+  AUTH_GOOGLE_CLIENT_ID: "id",
+  AUTH_GOOGLE_CLIENT_SECRET: "secret",
+};
+
+/** Runs with Google set up on this server, or not, and puts the settings back. */
+async function withGoogle(on: boolean, run: () => Promise<void>) {
+  const before = { ...process.env };
+  for (const [name, value] of Object.entries(google)) {
+    process.env[name] = on ? value : "";
+  }
+  try {
+    await run();
+  } finally {
+    for (const name of Object.keys(google)) {
+      if (before[name] == null) delete process.env[name];
+      else process.env[name] = before[name];
+    }
+  }
+}
+
+test("a link that is no good names only a door this server has: the email form, or Google, or none", async () => {
   const press = async () => {
     const response = await app()
       .POST(`/login/${"a".repeat(43)}`)
@@ -227,30 +310,27 @@ test("a link that is no good points to the door that is there: the email form, o
       .header("Accept", "text/html")
       .send();
     equal(response.status, 403);
-    return await response.body.text();
+    const text = await response.body.text();
+    match(text, /already used or is more than 15 minutes old/);
+    return {
+      email: /enter your email again to get a new link/i.test(text),
+      google: /google/i.test(text),
+      none: /Signing in is off right now/.test(text),
+    };
   };
-  const withMail = await press();
-  match(withMail, /already used or is more than 15 minutes old/);
-  match(withMail, /enter your email again to get a new link/i);
-  process.env.MAIL_KEY = "";
-  const without = await press();
-  match(without, /already used or is more than 15 minutes old/);
-  match(without, /Continue with Google/);
-  ok(!/enter your email/i.test(without));
+  for (const on of [true, false]) {
+    await withGoogle(on, async () => {
+      process.env.MAIL_KEY = settings.MAIL_KEY;
+      deepEqual(await press(), { email: true, google: false, none: false });
+      process.env.MAIL_KEY = "";
+      deepEqual(await press(), { email: false, google: on, none: !on });
+    });
+  }
 });
-
-const google = {
-  AUTH_GOOGLE_CLIENT_ID: "id",
-  AUTH_GOOGLE_CLIENT_SECRET: "secret",
-};
 
 for (const on of [true, false]) {
   test(`past a limit the page says whose, when it opens again, and Google ${on ? "when it is on" : "not when it is off"}`, async () => {
-    const before = { ...process.env };
-    for (const [name, value] of Object.entries(google)) {
-      process.env[name] = on ? value : "";
-    }
-    try {
+    await withGoogle(on, async () => {
       const today = dayOf(Date.now());
       // The network's share: what the tenth new address used up.
       for (let i = 0; i < 10; i++) {
@@ -282,11 +362,6 @@ for (const on of [true, false]) {
       );
       deepEqual(await sentToday(), [15]);
       equal(today, dayOf(Date.now()));
-    } finally {
-      for (const name of Object.keys(google)) {
-        if (before[name] == null) delete process.env[name];
-        else process.env[name] = before[name];
-      }
-    }
+    });
   });
 }

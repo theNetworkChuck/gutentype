@@ -41,7 +41,7 @@ export const privacyCopy: {
     {
       heading: "Server logs",
       paragraphs: [
-        "When the server hits an error, its log records that request, including your network address. If a sign-in email fails to send, the log records the address it was for. We read the log only to fix faults. It is capped in size, and its oldest lines are deleted as new ones arrive.",
+        "When the server hits an error, its log records that request, including your network address. If a sign-in email fails to send, the log records that it failed, but not the email address it was for. We read the log only to fix faults. It is capped in size, and its oldest lines are deleted as new ones arrive.",
       ],
     },
     {

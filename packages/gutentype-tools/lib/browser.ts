@@ -280,14 +280,21 @@ export class Page {
   /** Waits for the answer and for the load event at once: whichever fails first, both are waited for. */
   async #load(method: string, params: Json = {}): Promise<void> {
     const load = this.#next("Page.loadEventFired");
-    const asked = this.call(method, params).then(({ errorText, loaderId }) => {
-      if (errorText) {
-        throw new Error(`${params.url}: ${errorText}`);
-      }
-      if (method === "Page.navigate" && loaderId == null) {
-        load.skip(); // Another place in the same page, such as a fragment: there is no load.
-      }
-    });
+    const asked = this.call(method, params).then(
+      ({ errorText, isDownload, loaderId }) => {
+        if (isDownload) {
+          throw new Error(
+            `${params.url}: the browser downloaded it instead of opening a page`,
+          );
+        }
+        if (errorText) {
+          throw new Error(`${params.url}: ${errorText}`);
+        }
+        if (method === "Page.navigate" && loaderId == null) {
+          load.skip(); // Another place in the same page, such as a fragment: there is no load.
+        }
+      },
+    );
     await Promise.all([load.happened, asked]);
     await this.evaluate("document.fonts.ready.then(() => true)");
   }

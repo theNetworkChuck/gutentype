@@ -26,8 +26,15 @@ export function canSendMail(): boolean {
   return mailSettings.every((name) => Env.getString(name, "").trim() !== "");
 }
 
+/** Whether this server is set up to sign people in with Google. */
+function canUseGoogle(): boolean {
+  return ["AUTH_GOOGLE_CLIENT_ID", "AUTH_GOOGLE_CLIENT_SECRET"].every(
+    (name) => Env.getString(name, "").trim() !== "",
+  );
+}
+
 /**
- * What a link that no longer works says. The way on is the door the account page draws right now (ISC-124). Without the
+ * What a link that no longer works says. The way on is a door this server has right now, if any (ISC-124). Without the
  * page's proof a double press cannot be told from an old link (double-press.ts), so the words then cover both.
  */
 export function deadLinkText(proof: string | null): string {
@@ -39,7 +46,9 @@ export function deadLinkText(proof: string | null): string {
     "This sign-in link was already used or is more than 15 minutes old. " +
     (canSendMail()
       ? `${twice} your email again to get a new link.`
-      : "Signing in by email is off right now. Open the account page and press Continue with Google.")
+      : canUseGoogle()
+        ? "Signing in by email is off right now. Open the account page and press Continue with Google."
+        : "Signing in is off right now. You can keep typing without an account.")
   );
 }
 
@@ -53,10 +62,9 @@ export function mailNotSent(): ApplicationError {
 
 /** The answer past one of the day's limits: why, and when it opens again. */
 export function mailLimitReached(limit: MailLimit): ApplicationError {
-  const google = ["AUTH_GOOGLE_CLIENT_ID", "AUTH_GOOGLE_CLIENT_SECRET"].every(
-    (name) => Env.getString(name, "").trim() !== "",
-  );
-  return new ApplicationError(mailLimitText(limit, google), { status: 503 });
+  return new ApplicationError(mailLimitText(limit, canUseGoogle()), {
+    status: 503,
+  });
 }
 
 /**

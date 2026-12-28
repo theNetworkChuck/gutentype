@@ -195,6 +195,24 @@ test("after consent the email door sends the birth year and the consent", async 
   r.unmount();
 });
 
+test("the page names the address the link was asked for, not one typed since", async () => {
+  const { service } = fakeService();
+  const { promise: sent, resolve: answer } = Promise.withResolvers<void>();
+  const r = await renderSignedOut({ ...service, registerEmail: () => sent });
+  enterBirthYear(r, "1990");
+  fireEvent.click(r.getByRole("checkbox", { name: /I agree/ }));
+  const email = r.getByRole("textbox", { name: "Email" });
+  fireEvent.change(email, { target: { value: " first@example.com " } });
+  fireEvent.click(doors(r)[1]);
+  fireEvent.change(email, { target: { value: "second@example.com" } });
+  await act(async () => {
+    answer();
+  });
+  isNotNull(r.queryByText("first@example.com"));
+  isNull(r.queryByText("second@example.com"));
+  r.unmount();
+});
+
 test("after consent the Google door carries the birth year and the consent", async () => {
   const { service, calls } = fakeService();
   const r = await renderSignedOut(service);
