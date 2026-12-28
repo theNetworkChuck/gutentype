@@ -44,6 +44,16 @@ test("an account without settings is given this browser's, once", async () => {
   equal((await storage.load()).isNew, false);
 });
 
+test("settings another tab saved while the account was given the older ones stay in the browser", async () => {
+  const newer = JSON.stringify({ "lesson.dailyGoal": 20 });
+  localStorage.setItem(STORAGE_KEY, guests);
+  fakeAdapter.on.PUT(url).replyWith("", { status: 200 });
+  const loading = openSettingsStorage("someone", null).load();
+  localStorage.setItem(STORAGE_KEY, newer);
+  equal(JSON.stringify((await loading).toJSON()), guests);
+  equal(localStorage.getItem(STORAGE_KEY), newer);
+});
+
 test("an account's own settings win and leave the browser's alone", async () => {
   localStorage.setItem(STORAGE_KEY, guests);
   const own = { "lesson.dailyGoal": 45 };

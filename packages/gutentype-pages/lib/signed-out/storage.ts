@@ -60,7 +60,10 @@ export function openSettingsStorage(
       const settings = new Settings(value);
       try {
         await send(settings);
-        storage.set(STORAGE_KEY, null);
+        // Another tab may have saved newer ones while these were on their way.
+        if (JSON.stringify(kept()) === JSON.stringify(value)) {
+          storage.set(STORAGE_KEY, null);
+        }
       } catch (err) {
         if (!isSignedOut(err)) {
           throw err;
