@@ -13,6 +13,7 @@ import { Application } from "@fastr/core";
 import { sweepSessions, sweepSessionsDaily } from "@gutentype/server";
 import { DataDir } from "@keybr/config";
 import { LockFile } from "@sosimple/fsx-lockfile";
+import { exponentialDelay } from "@sosimple/retry";
 import { kMain, startApp, TestContext } from "./server-harness.ts";
 
 const context = new TestContext();
@@ -85,6 +86,7 @@ test("a session being saved is left alone, and the sweep leaves no lock behind",
   await put(dir, "abExpired", session(inSeconds(-3600)));
   const saving = await LockFile.lock(join(dir, "aa", "Saving"), {
     retryLimit: 1,
+    delayer: exponentialDelay(10),
   });
   equal(await sweepSessions(dir), 1);
   await saving.writeFile(session(inSeconds(1209600)));

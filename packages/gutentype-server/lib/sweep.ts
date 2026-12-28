@@ -2,6 +2,7 @@ import { readFile, rm } from "node:fs/promises";
 import { Logger } from "@keybr/logger";
 import { File } from "@sosimple/fsx-file";
 import { LockFile } from "@sosimple/fsx-lockfile";
+import { exponentialDelay } from "@sosimple/retry";
 import { listFiles } from "./purge.ts";
 
 /*
@@ -29,7 +30,7 @@ async function isExpired(path: string, now: number): Promise<boolean> {
 async function removeIfExpired(path: string, now: number): Promise<boolean> {
   return await LockFile.withLock(
     new File(path),
-    { retryLimit: 1 },
+    { retryLimit: 1, delayer: exponentialDelay(10) },
     async (lock) => {
       const expired = await isExpired(path, now);
       if (expired) {
