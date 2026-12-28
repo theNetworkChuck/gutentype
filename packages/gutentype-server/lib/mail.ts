@@ -1,7 +1,6 @@
 import { ApplicationError } from "@fastr/errors";
 import { type MailLimit, mailLimitText } from "@gutentype/content";
 import { type DataDir, Env } from "@keybr/config";
-import { User } from "@keybr/database";
 import { type Knex } from "knex";
 import { Model } from "objection";
 import { dayOf, hashedCount, hashedCountName, takeOne } from "./counter.ts";
@@ -45,7 +44,7 @@ export function deadLinkText(proof: string | null): string {
       ? "If you pressed the button twice just now, you may already be signed in: look at the account page. If not, enter"
       : "Enter";
   return (
-    "This sign-in link was already used or is more than 15 minutes old. " +
+    "This sign-in link was already used, was replaced by a newer one, or is more than 15 minutes old. " +
     (canSendMail()
       ? `${twice} your email again to get a new link.`
       : canUseGoogle()
@@ -85,15 +84,6 @@ export async function takeDailyMail({
 }: { now?: number; knex?: Knex } = {}): Promise<boolean> {
   return await takeOne(mailCounter, dayOf(now), mailPerDay, knex);
 }
-
-/**
- * How many of the day's emails may go to addresses with no account. Anyone can make those up, from as many networks as
- * they like, so the other 30 are out of their reach: people who already have an account keep their door.
- */
-export const newAddressMailPerDay = 60;
-
-/** Its row in the counter table, a number and nothing else, like `mailCounter`. */
-export const newAddressMailCounter = "sign-in-email-new";
 
 /** One network's share of requests, whether or not their addresses have accounts. */
 export const networkMailPerDay = 10;
@@ -159,41 +149,20 @@ export async function takeSignInMail(
   return await takeMail(dataDir, email, ip, { now });
 }
 
-/**
- * Count every request against its network before testing the address or looking up an account.
- * Otherwise a later network refusal can reveal which requests were for existing accounts.
- * Only null permits a send. "suppressed" gets the ordinary success response without creating a link.
- */
+/** Charge the network, the address and then the site, without looking up an account (ISC-139). */
 export async function takeMail(
   dataDir: DataDir,
   email: string,
   ip: string,
   { now = Date.now(), knex = Model.knex() }: { now?: number; knex?: Knex } = {},
-): Promise<MailLimit | "suppressed" | null> {
+): Promise<MailLimit | null> {
   if (!(await takeNetworkMail(dataDir, ip, { now, knex }))) {
     return "network";
   }
-  const address = normalizeEmail(email);
-  const own = toAddress(address);
-  if (!(await takeHashed(dataDir, own, addressMailPerDay, now, knex))) {
-    return "address";
-  }
-  const day = dayOf(now);
-  // The public cap wins even when the private share is also spent. The atomic update below still guards races.
-  const full = await knex(counterTable)
-    .where({ name: mailCounter, day })
-    .where("count", ">=", mailPerDay)
-    .first("count");
-  if (full != null) return "site";
-
-  const account = await User.query(knex)
-    .findOne({ email: address })
-    .select("id");
   if (
-    account == null &&
-    !(await takeOne(newAddressMailCounter, day, newAddressMailPerDay, knex))
+    !(await takeHashed(dataDir, toAddress(email), addressMailPerDay, now, knex))
   ) {
-    return "suppressed";
+    return "address";
   }
   return (await takeDailyMail({ now, knex })) ? null : "site";
 }
