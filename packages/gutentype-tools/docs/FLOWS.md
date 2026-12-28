@@ -559,6 +559,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Typed letters have dots, corrections a solid underline and upcoming letters no mark. The cursor has a single outline and a wrong key has a double one.
 - **Capture:** `typing-line-forced-1440.png`, `typing-line-forced-390.png`
 
+### account-two-tabs (new browser, signed in)
+
+- **Address:** `/account`
+- **Reached by:** Sign in with a day typed and do not agree yet. In a second tab of the same browser follow another person's sign-in link, on a connection so slow that no script of that page has run.
+- **A person can:** Press I agree in the first tab, read that the page is out of date, and load it again.
+- **Proof:** The first person's day is not stored for the second one, neither then nor after the second page has run and its person has agreed. The first tab says that the browser is no longer signed in as its person; loaded again, it shows the second one.
+- **Capture:** `account-two-tabs-1440.png`, `account-two-tabs-390.png`
+
 ### challenge-sync (new browser, signed in)
 
 - **Address:** `/account`

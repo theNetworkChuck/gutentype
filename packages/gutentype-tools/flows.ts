@@ -31,7 +31,7 @@ const { values } = parseArgs({
   },
 });
 
-async function newToken(): Promise<string> {
+async function newToken(email?: string): Promise<string> {
   const { stdout } = await promisify(execFile)(
     "node",
     [
@@ -41,6 +41,7 @@ async function newToken(): Promise<string> {
       "--import",
       "@keybr/test-env-bundler",
       `${import.meta.dirname}/sign-in-link.ts`,
+      ...(email == null ? [] : [email]),
     ],
     { timeout: 30_000 },
   );
