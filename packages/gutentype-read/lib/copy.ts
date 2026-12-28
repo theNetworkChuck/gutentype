@@ -50,6 +50,8 @@ export const readCopy = {
   verseLabel: "Verse",
   verseNumber: (verse: number) => `Verse ${verse}`,
   tapToType: "Tap here to type",
+  /** While it is not known which verse is next. */
+  pickVerse: "Press a verse’s number to type it now.",
   typeVerse: (verse: number) => `Type verse ${verse}`,
   typed: "Typed",
   notInTranslation: "Not in this translation",

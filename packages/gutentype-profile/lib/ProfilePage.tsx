@@ -231,7 +231,7 @@ function SummaryBlock({
             id: "t_Top_accuracy",
             defaultMessage: "Top accuracy",
           })}
-          value={accuracy.max > 0 ? formatPercents(accuracy.max) : "N/A"}
+          value={count > 0 ? formatPercents(accuracy.max) : "N/A"}
         />
         <Readout
           large={large}
@@ -239,7 +239,7 @@ function SummaryBlock({
             id: "t_Average_accuracy",
             defaultMessage: "Average accuracy",
           })}
-          value={accuracy.avg > 0 ? formatPercents(accuracy.avg) : "N/A"}
+          value={count > 0 ? formatPercents(accuracy.avg) : "N/A"}
         />
       </Readouts>
     </section>

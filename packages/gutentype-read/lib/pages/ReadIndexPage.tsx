@@ -32,7 +32,7 @@ import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link } from "react-router";
 import { readCopy } from "../copy.ts";
-import { summarize } from "../progress/rows.ts";
+import { countedRows, summarize } from "../progress/rows.ts";
 import { readProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
 import { bookRows, markState, Page, stateSym, usePack } from "./parts.tsx";
@@ -162,7 +162,9 @@ function NextBook({
 }): ReactNode {
   const count = view.count.books.find((count) => count.book.id === book.id)!;
   // Not of some of the rows.
-  const summary = view.complete ? summarize(bookRows(book.id)) : null;
+  const summary = view.complete
+    ? summarize(countedRows(bookRows(book.id), view.count.pack))
+    : null;
   const { typed, total } = count.chapters[chapter - 1];
   const frames = count.chapters.map(({ mark }) => mark);
   const chaptersDone = challengeCopy.chaptersDone(

@@ -125,8 +125,8 @@ test("the whole-Bible standing is in the picture and in the links", async () => 
 });
 
 test("the strip of all 66 books is on the page's card and in the picture", async () => {
-  // John is the 43rd book.
-  const books = `2${"0".repeat(41)}9${"0".repeat(23)}`;
+  // John is the 43rd book: its 878 verses, and 994 of Genesis's 1,533.
+  const books = `6${"0".repeat(41)}9${"0".repeat(23)}`;
   const counted = `${card}&typed=1872&total=31086`;
   const query = `${counted}&books=${books}`;
   const page = async (q: string) =>

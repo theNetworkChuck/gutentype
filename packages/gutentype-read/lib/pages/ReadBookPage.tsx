@@ -26,7 +26,12 @@ import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { readCopy, summaryText } from "../copy.ts";
-import { bookProgress, isBookDone, summarize } from "../progress/rows.ts";
+import {
+  bookProgress,
+  countedRows,
+  isBookDone,
+  summarize,
+} from "../progress/rows.ts";
 import { readProgress, useReadProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
 import { shareCardFor } from "../share/card.ts";
@@ -72,7 +77,7 @@ export function ReadBookPage(): ReactNode {
   const { complete = false, pending } = view;
   const progress = bookProgress(rows, pack, info);
   const typedRows = complete ? bookRows(info.id) : [];
-  const summary = summarize(typedRows);
+  const summary = summarize(countedRows(typedRows, pack));
   const { speed, accuracy } = summaryText(summary);
   const card =
     complete && progress.done

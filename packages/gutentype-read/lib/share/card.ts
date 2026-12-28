@@ -2,7 +2,6 @@ import {
   type BibleCount,
   type BookCount,
   countBible,
-  readStrip,
   type ShareStanding,
   standingText,
   type VerseTally,
@@ -13,6 +12,7 @@ import {
   maxShareWpm,
   parseShareLink,
   shareCardFields,
+  standingOf,
 } from "@gutentype/challenge/lib/share-link.ts";
 import {
   countOnce,
@@ -63,27 +63,21 @@ export function shareCardFor(
   rows: readonly VerseRow[],
   pack: Pack,
   bookId: string,
-  {
-    typed,
-    total,
-    books,
-  }: VerseTally & { readonly books?: readonly BookCount[] },
+  { typed, books }: VerseTally & { readonly books?: readonly BookCount[] },
 ): ShareCard | null {
   const info = pack.book(bookId);
   if (info == null || !isBookDone(rows, pack, bookId, info)) return null;
   const bookRows = rowsOf(rows, pack, bookId);
   const summary = summarize(bookRows)!;
   const last = Math.max(...bookRows.map((r) => r.ts));
-  // The server's count can be older than this book's last verse: a strip without the book finished is left out.
-  const strip = books && readStrip(writeStrip(books), pack, bookId);
   return {
     pack: pack.id,
     book: bookId,
     wpm: Math.min(maxShareWpm, Math.round(summary.speed / 5)),
     acc: Math.max(0, Math.min(100, Math.floor(summary.accuracy * 100 + 1e-9))),
     date: localDate(last),
-    // A book is finished, so none typed is a count not known yet: the card then does without.
-    bible: typed > 0 ? { typed, total, ...(strip && { books: strip }) } : null,
+    // The count may not be known yet, or be older than this book's last verse: the card then does without.
+    bible: standingOf(typed, books ? writeStrip(books) : null, pack, bookId),
   };
 }
 

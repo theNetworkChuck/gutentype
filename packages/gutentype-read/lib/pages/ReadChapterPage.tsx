@@ -1,8 +1,10 @@
 import {
   type BibleView,
   ContinueLink,
+  ProgressFailed,
   useBibleView,
   verseFromQuery,
+  waitText,
 } from "@gutentype/challenge";
 import {
   type BookInfo,
@@ -42,6 +44,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -139,6 +142,10 @@ function ChapterLoader({
 }): ReactNode {
   const text = useBookText(pack, info.id);
   const bible = useBibleView(readProgress, pack);
+  // Once open it stays open: Try again reads the verses anew, and must not take away what is being typed.
+  const [opened, setOpened] = useState(false);
+  const opens = opened || !rowsLoading();
+  if (opens && !opened) setOpened(true);
   if (text.state === "failed") {
     return (
       <Page>
@@ -146,8 +153,8 @@ function ChapterLoader({
       </Page>
     );
   }
-  // The cursor is placed once, so it waits for the verses of every translation.
-  if (text.state === "loading" || rowsLoading()) {
+  // The cursor waits for the verses of every translation, or for word that they cannot be read.
+  if (text.state === "loading" || !opens) {
     return (
       <Page>
         <LoadingProgress />
@@ -232,11 +239,41 @@ export function Chapter({
 
   // On arrival the cursor sits on the verse the address names, or on the first untyped one of the chapter (CONTRACTS § 2
   // cursor rule). A reload keeps the address, so a named verse typed since is stepped over.
-  const [active, setActive] = useState<number | null>(() =>
-    nextVerse(verses, typedAnywhere(info.id, chapter), (named ?? 1) - 1),
-  );
+  const start = (named ?? 1) - 1;
+  const { complete = false, pending } = bible;
+  // While some verses could not be read, the first one with no row may be typed: only a verse that somebody named will do.
+  const [active, setActive] = useState<number | null>(() => {
+    const typed = typedAnywhere(info.id, chapter);
+    if (complete) return nextVerse(verses, typed, start);
+    const { next } = bible;
+    const told =
+      named ??
+      (next?.book.id === info.id && next.chapter === chapter
+        ? next.verse
+        : null);
+    return verses.some((v) => v.verse === told && !v.omitted) &&
+      !typed.has(told!)
+      ? told
+      : null;
+  });
+  // When the rest arrive the cursor goes where it belongs: on from here, or null to leave it on a verse that the person
+  // has picked or begun to type.
+  const goesFrom = useRef<number | null>(complete ? null : start);
+  const place = useEffectEvent(() => {
+    if (goesFrom.current != null) {
+      const typed = typedAnywhere(info.id, chapter);
+      setActive(nextVerse(verses, typed, goesFrom.current));
+    }
+  });
+  useEffect(() => {
+    if (complete) place();
+  }, [complete]);
+  const handleType = useCallback(() => {
+    goesFrom.current = null;
+  }, []);
 
   const handleSelect = useCallback((verse: number) => {
+    goesFrom.current = null;
     setActive(verse);
   }, []);
 
@@ -250,6 +287,7 @@ export function Chapter({
       const here = typedVerses(
         rowsOf(readProgress.rows(pack.id), pack, info.id, chapter),
       );
+      goesFrom.current = row.verse;
       setActive(next ?? (again ? nextVerse(verses, here, row.verse) : null));
     },
     [pack, info.id, chapter, verses],
@@ -261,15 +299,21 @@ export function Chapter({
   );
   const counted = bible.count.books.find(({ book }) => book.id === info.id)!
     .chapters[chapter - 1];
-  // The challenge has more of this chapter than this translation does: the count says whose it is.
-  const versesTypedText =
-    counted.typed === progress.typed
-      ? readCopy.versesTyped(progress.typed, progress.total)
-      : readCopy.typedInPack(progress.typed, progress.total, pack.info.short);
-  const elsewhere = bible.complete
+  // The challenge has more of this chapter than this translation does: the count says whose it is. Until every verse is
+  // read it is the server's count, or none.
+  const shown = complete ? progress : counted;
+  const versesTypedText = pending
+    ? waitText(bible)
+    : counted.typed === shown.typed
+      ? readCopy.versesTyped(shown.typed, shown.total)
+      : readCopy.typedInPack(shown.typed, shown.total, pack.info.short);
+  const elsewhere = complete
     ? typedElsewhere(bookRows(info.id), pack, info, counted)
     : null;
-  const summary = useMemo(() => summarize(chapterRows), [chapterRows]);
+  const summary = useMemo(
+    () => (complete ? summarize(chapterRows) : null),
+    [complete, chapterRows],
+  );
   const { speed, accuracy } = useMemo(() => summaryText(summary), [summary]);
   const card = useMemo(
     () =>
@@ -285,16 +329,25 @@ export function Chapter({
     [active, verses],
   );
   const activeVerse = active == null ? null : (verses[active - 1] ?? null);
+  const done =
+    active == null &&
+    nextVerse(verses, typedAnywhere(info.id, chapter), 0) == null;
 
   return (
     <Page>
       <PageName>{readCopy.chapterTitle(info.name, chapter)}</PageName>
       <BandAside>
         <p className="gt-band__stats">
-          <b>{progress.typed}</b>
-          {versesTypedText.slice(String(progress.typed).length)}
-          <br />
-          <BibleStanding view={bible} />
+          {pending ? (
+            versesTypedText
+          ) : (
+            <>
+              <b>{shown.typed}</b>
+              {versesTypedText.slice(String(shown.typed).length)}
+              <br />
+              <BibleStanding view={bible} />
+            </>
+          )}
           <br />
           No timer
         </p>
@@ -311,7 +364,13 @@ export function Chapter({
           </p>
         </div>
 
-        {active == null && (
+        <ProgressFailed view={bible} />
+
+        {active == null && !done && (
+          <p className="gt-hint">{readCopy.pickVerse}</p>
+        )}
+
+        {done && (
           <div className={clsx("gt-notice", styles.doneNotice)} role="status">
             <span data-gt-mark="done">
               <Sym name="tick" /> {readCopy.chapterDone(info.name, chapter)}
@@ -347,6 +406,7 @@ export function Chapter({
               textInput={textInput}
               textDisplay={textDisplay}
               versesTypedText={versesTypedText}
+              onType={handleType}
               onFinish={handleFinish}
             />
           )}
@@ -416,6 +476,7 @@ const ActiveVerse = memo(function ActiveVerse({
   textInput,
   textDisplay,
   versesTypedText,
+  onType,
   onFinish,
 }: {
   readonly pack: Pack;
@@ -425,6 +486,7 @@ const ActiveVerse = memo(function ActiveVerse({
   readonly textInput: TextInputSettings;
   readonly textDisplay: TextDisplaySettings;
   readonly versesTypedText: string;
+  readonly onType: () => void;
   readonly onFinish: (row: VerseRow) => void;
 }): ReactNode {
   const begin = (): Typing => {
@@ -465,6 +527,7 @@ const ActiveVerse = memo(function ActiveVerse({
 
   const handleInput = useCallback(
     (event: IInputEvent) => {
+      onType();
       const { feedback, row } = session.onInput(event);
       setTyping({
         session,
@@ -480,7 +543,7 @@ const ActiveVerse = memo(function ActiveVerse({
         );
       }
     },
-    [session, onFinish],
+    [session, onType, onFinish],
   );
 
   /*

@@ -64,8 +64,8 @@ function renderProfile(
   resultCount: number,
   labels?: readonly string[],
   settings = new Settings(),
+  keyStatsMap = fakeKeyStatsMap(resultCount, labels),
 ) {
-  const keyStatsMap = fakeKeyStatsMap(resultCount, labels);
   return render(
     <FakeIntlProvider>
       <PageDataContext.Provider value={{ publicUser: {} } as PageData}>
@@ -154,6 +154,27 @@ test("ProfileContent keeps real letters unlocked count when key group switches t
   } finally {
     r.unmount();
   }
+});
+
+test("a lesson with no key right shows 0% accuracy, and no lesson shows N/A", () => {
+  const accuracies = (count: number) => {
+    const map = fakeKeyStatsMap(count);
+    const results = map.results.map(
+      (result) =>
+        Object.create(result, { accuracy: { value: 0 } }) as typeof result,
+    );
+    const r = renderProfile(count, undefined, undefined, { ...map, results });
+    try {
+      return [...r.container.querySelectorAll(".gt-readout")]
+        .slice(0, 6) // All time.
+        .filter((e) => /accuracy/i.test(e.querySelector("small")!.textContent!))
+        .map((e) => e.querySelector("b")!.textContent);
+    } finally {
+      r.unmount();
+    }
+  };
+  deepEqual(accuracies(1), ["0%", "0%"]);
+  deepEqual(accuracies(0), ["N/A", "N/A"]);
 });
 
 test("top and average speed say the unit the person picked", () => {

@@ -1,7 +1,7 @@
 import { type BookInfo, Pack } from "@gutentype/content";
 import { countBible } from "./bible-count.ts";
 import { type ShareStanding } from "./contract.ts";
-import { readStrip } from "./strip.ts";
+import { readStrip, stripAgrees } from "./strip.ts";
 
 /*
  * The one reader of a share link (ISC-109): the server's page, its picture and the browser all take the card from here,
@@ -54,6 +54,25 @@ export function isShareDate(value: string): boolean {
   );
 }
 
+/**
+ * What a finished book's card says of the whole Bible, for the card and for its link alike. Null when fewer verses are
+ * typed than the book itself has; without the strip when it is not one, or when it and the number typed contradict.
+ */
+export function standingOf(
+  typed: number,
+  strip: string | null,
+  pack: Pack,
+  book: string,
+): ShareStanding | null {
+  const { total, books } = countBible([], pack);
+  const finished = books.find((count) => count.book.id === book);
+  if (finished == null || typed < finished.total || typed > total) return null;
+  const code = readStrip(strip, pack, book);
+  return code != null && stripAgrees(code, typed, pack)
+    ? { typed, total, books: code }
+    : { typed, total };
+}
+
 function parseStanding(
   query: URLSearchParams,
   pack: Pack,
@@ -61,11 +80,8 @@ function parseStanding(
 ): ShareStanding | null {
   const typed = query.get("typed") ?? "";
   const { total } = countBible([], pack);
-  const books = readStrip(query.get("books"), pack, book.id);
-  return query.get("total") === String(total) &&
-    /^\d{1,5}$/.test(typed) &&
-    Number(typed) <= total
-    ? { typed: Number(typed), total, ...(books && { books }) }
+  return query.get("total") === String(total) && /^\d{1,5}$/.test(typed)
+    ? standingOf(Number(typed), query.get("books"), pack, book.id)
     : null;
 }
 

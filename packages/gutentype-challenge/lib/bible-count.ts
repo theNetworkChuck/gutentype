@@ -154,14 +154,14 @@ export const findNextVerse: FindNextVerse = (rows, pack) => {
   const verses = versesOf(pack);
   const typed = markTyped(rows, verses);
 
-  /** The verse typed last in each book; of two typed at the same time, the one further on. */
+  /** The verse typed last in each book, of those that count (ISC-100); of two typed at the same time, the one further on. */
   const last = new Map<
     string,
     { readonly row: TypedVerse; readonly at: number }
   >();
   for (const row of rows) {
     const at = placeOf(row, verses);
-    if (at == null) continue;
+    if (at == null || verses.omitted[at] === 1) continue;
     const have = last.get(row.book);
     if (
       have == null ||
