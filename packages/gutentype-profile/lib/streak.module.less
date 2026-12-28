@@ -81,6 +81,13 @@
     box-shadow: 0 0 0 2.5px var(--ink);
     font-weight: 600;
   }
+
+  /* Outside today's own frame, so the two are told apart on the same day. */
+  &:focus-visible {
+    z-index: 1;
+    outline: 3px solid var(--ink);
+    outline-offset: 4px;
+  }
 }
 
 .words {
