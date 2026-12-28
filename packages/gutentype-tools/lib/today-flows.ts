@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Page } from "./browser.ts";
-import { inDatabase } from "./challenge-sync.ts";
+import { inDatabase, removeOldAccount, signIn } from "./challenge-sync.ts";
 import { type Flow, Visit } from "./flows.ts";
 import { pictures } from "./front-flows.ts";
 
@@ -299,7 +299,89 @@ async function runPersists(visit: Visit, out: string): Promise<void> {
   }
 }
 
+const chapter = "/read/3-john/1";
+
+/** A tab the browser opens again from its own copy: made for someone who has signed out since. */
+async function runKeptPage(
+  visit: Visit,
+  out: string,
+): Promise<() => Promise<void>> {
+  const { page } = visit;
+  const token = () => visit.newToken!("kept.page@example.com");
+  const zone = await atNoon(page);
+  await signIn(visit, await token());
+  const copies = new Map<string, string>();
+  for (const path of [chapter, "/learn"]) {
+    copies.set(
+      path,
+      await page.evaluate(`fetch("${path}").then((r) => r.text())`),
+    );
+  }
+  await visit.goTo("/account");
+  await visit.pressButton("Sign out");
+  await visit.sees("You do not need an account to type");
+
+  await putDays(visit, zone, 12);
+  const guests = says("12 of 30 minutes today Streak: 1 day");
+  for (const [path, html] of copies) {
+    await visit.goTo(path);
+    await visit.check("the days are a guest's", guests);
+    await page.call("Fetch.enable", {
+      patterns: [{ urlPattern: `*${path}`, resourceType: "Document" }],
+    });
+    const stop = page.listen(({ method, params }) => {
+      if (method === "Fetch.requestPaused") {
+        void page.call("Fetch.fulfillRequest", {
+          requestId: params.requestId,
+          responseCode: 200,
+          responseHeaders: [
+            { name: "content-type", value: "text/html; charset=UTF-8" },
+          ],
+          body: Buffer.from(html).toString("base64"),
+        });
+      }
+    });
+    await page.reload();
+    await visit.check("it is the old page", `__PAGE_DATA__.user != null`);
+    await visit.sees("This page is out of date");
+    await visit.check("it shows the guest's day", guests);
+    await visit.check(
+      "the days and the settings are still the guest's",
+      `(async () => localStorage.getItem("settings") != null && await ${inDatabase(
+        "readonly",
+        `(store, settings) => {
+          const days = store.count(), owner = settings.get("owner"), saved = settings.get("savedAccount");
+          return () => days.result === 2 && owner.result == null && saved.result == null;
+        }`,
+      )})()`,
+    );
+    await pictures(visit, out, `kept-page${path.replaceAll("/", "-")}`);
+    stop();
+    await page.call("Fetch.disable");
+    await visit.pressButton("Load the page again");
+    await visit.check(
+      "the new page is a guest's and says nothing of it",
+      `globalThis.__PAGE_DATA__?.user === null && document.querySelector('[data-gt="days-moved"]') == null && ${guests}`,
+    );
+  }
+  return async () => {
+    await removeOldAccount(visit, await token());
+  };
+}
+
 export const todayFlows: readonly Flow[] = [
+  {
+    id: "kept-page",
+    address: chapter,
+    reach:
+      "Sign in, open a chapter or Learn, and sign out. Type signed out, then have the browser show the page from its own copy, made while you were signed in.",
+    can: "Read under the text that the page is out of date, and load it again.",
+    proof:
+      "The days typed signed out stay as they are and are not taken for the account. The page shows them, says that it is out of date, and is a signed-out one when loaded again.",
+    fresh: true,
+    signsIn: true,
+    run: runKeptPage,
+  },
   {
     id: "goal-met-learn",
     address: "/learn",

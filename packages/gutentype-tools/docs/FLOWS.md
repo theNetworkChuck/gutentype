@@ -783,6 +783,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Every page says that the progress could not be loaded. The front page, Read and the book page still show the server's 67; Profile shows no number. Try again brings 67 on each.
 - **Capture:** `progress-failed-1440.png`, `progress-failed-390.png`
 
+### kept-page (new browser, signed in)
+
+- **Address:** `/read/3-john/1`
+- **Reached by:** Sign in, open a chapter or Learn, and sign out. Type signed out, then have the browser show the page from its own copy, made while you were signed in.
+- **A person can:** Read under the text that the page is out of date, and load it again.
+- **Proof:** The days typed signed out stay as they are and are not taken for the account. The page shows them, says that it is out of date, and is a signed-out one when loaded again.
+- **Capture:** `kept-page-1440.png`, `kept-page-390.png`
+
 ### goal-met-learn (new browser)
 
 - **Address:** `/learn`

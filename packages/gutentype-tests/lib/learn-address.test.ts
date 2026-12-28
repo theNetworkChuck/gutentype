@@ -15,6 +15,7 @@ import {
 } from "./server-harness.ts";
 
 const { GutentypeHome } = await import("@gutentype/pages");
+const { FakeSettingsContext } = await import("@keybr/settings");
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { MemoryRouter } = await import("react-router");
@@ -53,7 +54,13 @@ test("the front page links to Learn before the app is there, in the app's own wo
   // What the app draws first: it does not know yet whether the person is new.
   const app = load(
     renderToStaticMarkup(
-      createElement(MemoryRouter, null, createElement(GutentypeHome)),
+      createElement(FakeSettingsContext, {
+        children: createElement(
+          MemoryRouter,
+          null,
+          createElement(GutentypeHome),
+        ),
+      }),
     ),
   );
   app("a").removeAttr("data-discover"); // The router's own mark on its links.
