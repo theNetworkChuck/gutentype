@@ -49,12 +49,7 @@ import {
 import { Link, useLocation, useParams } from "react-router";
 import { readCopy, summaryText } from "../copy.ts";
 import { keepVisible, lastTypedChar, useKeepVisible } from "../keep-visible.ts";
-import {
-  chapterProgress,
-  rowsOf,
-  summarize,
-  type VerseRow,
-} from "../progress/rows.ts";
+import { summarize, type VerseRow } from "../progress/rows.ts";
 import { readProgress, useReadProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
 import { finishVerse, shareCardFor } from "../share/card.ts";
@@ -175,17 +170,23 @@ function nextVerse(
   return (open.find((v) => v.verse > from) ?? open[0])?.verse ?? null;
 }
 
-function typedVerses(rows: readonly VerseRow[]): Map<number, VerseRow> {
-  return new Map(rows.map((row) => [row.verse, row]));
+/** The verses of a chapter typed in any translation, each with its row: the active translation's when it has one. */
+function typedVerses(
+  pack: Pack,
+  bookId: string,
+  chapter: number,
+): Map<number, VerseRow> {
+  const typed = new Map<number, VerseRow>();
+  for (const row of bookRows(bookId)) {
+    if (
+      row.chapter === chapter &&
+      (row.pack === pack.id || !typed.has(row.verse))
+    ) {
+      typed.set(row.verse, row);
+    }
+  }
+  return typed;
 }
-
-/** The verses of a chapter typed in any translation, as the whole-Bible counter takes them: the cursor's own set. */
-const typedAnywhere = (bookId: string, chapter: number): Set<number> =>
-  new Set(
-    bookRows(bookId)
-      .filter((row) => row.chapter === chapter)
-      .map(({ verse }) => verse),
-  );
 
 const finePointer = () => {
   try {
@@ -218,12 +219,7 @@ export function Chapter({
   );
   const textInput = useMemo(() => toTextInputSettings(settings), [settings]);
   const { rows } = useReadProgress(pack);
-  // The marks, the numbers and the card are the active translation's; only the cursor goes by every translation's verses.
-  const chapterRows = useMemo(
-    () => rowsOf(rows, pack, info.id, chapter),
-    [rows, pack, info.id, chapter],
-  );
-  const typed = useMemo(() => typedVerses(chapterRows), [chapterRows]);
+  const typed = typedVerses(pack, info.id, chapter);
   const verses = useMemo(
     () => chapterVerses(book, pack, chapter),
     [book, pack, chapter],
@@ -232,7 +228,7 @@ export function Chapter({
   // On arrival the cursor sits on the verse the address names, or on the first untyped one of the chapter (CONTRACTS § 2
   // cursor rule). A reload keeps the address, so a named verse typed since is stepped over.
   const [active, setActive] = useState<number | null>(() =>
-    nextVerse(verses, typedAnywhere(info.id, chapter), (named ?? 1) - 1),
+    nextVerse(verses, typed, (named ?? 1) - 1),
   );
 
   const handleSelect = useCallback((verse: number) => {
@@ -241,32 +237,22 @@ export function Chapter({
 
   const handleFinish = useCallback(
     (row: VerseRow) => {
-      const again = typedAnywhere(info.id, chapter).has(row.verse);
+      const again = typedVerses(pack, info.id, chapter).has(row.verse);
       finishVerse(readProgress, row, pack);
-      const done = typedAnywhere(info.id, chapter);
+      const done = typedVerses(pack, info.id, chapter);
       const next = nextVerse(verses, done, row.verse);
       // With the chapter done, someone who types a verse again goes on with those not typed in this translation.
-      const here = typedVerses(
-        rowsOf(readProgress.rows(pack.id), pack, info.id, chapter),
-      );
+      const here = {
+        has: (verse: number) => done.get(verse)?.pack === pack.id,
+      };
       setActive(next ?? (again ? nextVerse(verses, here, row.verse) : null));
     },
     [pack, info.id, chapter, verses],
   );
 
-  const progress = useMemo(
-    () => chapterProgress(rows, pack, info.id, chapter, info),
-    [rows, pack, info, chapter],
-  );
-  const counted = bible.count.books.find(({ book }) => book.id === info.id)!
+  const progress = bible.count.books.find(({ book }) => book.id === info.id)!
     .chapters[chapter - 1];
-  // The challenge has more of this chapter than this translation does: the count says whose it is.
-  const versesTypedText =
-    counted.typed === progress.typed
-      ? readCopy.versesTyped(progress.typed, progress.total)
-      : readCopy.typedInPack(progress.typed, progress.total, pack.info.short);
-  const summary = useMemo(() => summarize(chapterRows), [chapterRows]);
-  const { speed, accuracy } = useMemo(() => summaryText(summary), [summary]);
+  const { speed, accuracy } = summaryText(summarize([...typed.values()]));
   const card = useMemo(
     () =>
       active == null ? shareCardFor(rows, pack, info.id, bible.count) : null,
@@ -281,14 +267,17 @@ export function Chapter({
     [active, verses],
   );
   const activeVerse = active == null ? null : (verses[active - 1] ?? null);
+  const versesTypedText = useMemo(
+    () => readCopy.versesTyped(progress.typed, progress.total),
+    [progress.typed, progress.total],
+  );
 
   return (
     <Page>
       <PageName>{readCopy.chapterTitle(info.name, chapter)}</PageName>
       <BandAside>
         <p className="gt-band__stats">
-          <b>{progress.typed}</b>
-          {versesTypedText.slice(String(progress.typed).length)}
+          <b>{progress.typed}</b> of {progress.total} verses typed
           <br />
           <BibleStanding view={bible} />
           <br />
