@@ -256,7 +256,7 @@ export async function pressSignIn(
       }
     } catch (err: any) {
       const back =
-        live != null && (await putLoginTokenBack({ ...live, token }));
+        live != null && (await putLoginTokenBack({ dataDir, ...live, token }));
       throw notFinished(err, back);
     }
     return true;
