@@ -481,10 +481,11 @@ test("/privacy says what is stored and for how long", async () => {
 
 test("ISC-128: /privacy names the mail service, what it is given and the log it keeps", async () => {
   const text = (await page("/privacy")).$("[data-gt=page]").text();
-  match(text, /Sign-in emails are carried by Mailgun/);
+  match(text, /Sign-in emails are carried by Cloudflare/);
   match(text, /We give it your email address and the sign-in link/);
   match(text, /keeps a delivery log that holds your address/);
-  match(text, /key .* is kept only in a settings file on our server/);
+  match(text, /mail key lives only in the server's env file/);
+  ok(!/mailgun/i.test(text));
 });
 
 test("ISC-126: /privacy says what opening a sign-in link stores, and for how long", async () => {
