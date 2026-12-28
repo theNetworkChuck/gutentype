@@ -10,7 +10,10 @@ import {
   dayOf,
   mailCounter,
   mailPerDay,
+  newAddressMailCounter,
+  newAddressMailPerDay,
 } from "@gutentype/server";
+import { UserLoginRequest } from "@keybr/database";
 import { Model } from "objection";
 import {
   adultSignIn,
@@ -96,4 +99,23 @@ test("a link that still works stays", async () => {
     ).length,
     1,
   );
+});
+
+test("a suppressed request clears expired rows without replacing a working link", async () => {
+  await plant();
+  const email = "reader@example.com";
+  const token = await createLoginToken(email);
+  const day = dayOf(Date.now());
+  await Model.knex()("gutentype_counter").insert([
+    { name: mailCounter, day, count: newAddressMailPerDay },
+    { name: newAddressMailCounter, day, count: newAddressMailPerDay },
+  ]);
+  context.mailer.dump();
+  const status = await ask();
+  deepEqual(await old(), []);
+  const links = await UserLoginRequest.query().where({ email });
+  equal(links.length, 1);
+  equal(links[0].accessToken === token, true);
+  deepEqual(context.mailer.dump(), []);
+  equal(status, 200);
 });
