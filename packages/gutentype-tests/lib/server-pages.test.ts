@@ -477,6 +477,14 @@ test("/privacy says what is stored and for how long", async () => {
   match(text, /anonymous count/);
   match(text, /14 days/);
   match(text, /15 minutes/);
+  match(
+    text,
+    /the time of each valid request and a salted SHA-256 hash of your network for at least one hour\./,
+  );
+  match(
+    text,
+    /Once the record is more than an hour old, we delete it the next time anyone asks for a sign-in email, even if we refuse that request\./,
+  );
 });
 
 test("ISC-128: /privacy names the mail service, what it is given and the log it keeps", async () => {
@@ -515,7 +523,15 @@ test("ISC-130:/privacy says where a Google picture loads from and when unused li
   match(text, /your Google profile picture .* loads from Google/);
   match(
     text,
-    /not used .* deleted the next time anyone asks for a sign-in email, not on a timer/,
+    /Before we try to send a sign-in email, we store your email address, the link code and the time we created the link\./,
+  );
+  match(
+    text,
+    /The link stops working after 15 minutes\. We delete the record when you use the link\. A new link for the same address replaces the old one\./,
+  );
+  match(
+    text,
+    /Once an unused link is more than 15 minutes old, we delete its record the next time anyone asks for a sign-in email, even if we refuse that request\./,
   );
   ok(!/deleted after 15 minutes/.test(text));
 });

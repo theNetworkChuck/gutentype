@@ -31,7 +31,7 @@ test("/privacy says what becomes of day records typed signed out, on signing out
       .paragraphs.join(" ");
   const says = {
     "If you never sign in": [
-      /As long as nobody signs in in this browser, nothing about you is stored on our server/,
+      /As long as nobody signs in or asks for a sign-in email in this browser, nothing about you is stored on our server apart from the error log/,
       /become part of that person's account, whoever typed them/,
     ],
     "If you sign in": [
@@ -49,7 +49,7 @@ test("/privacy says what becomes of day records typed signed out, on signing out
       /If you open the sign-out address yourself, without the button, nothing is sent and nothing is deleted\. The copy stays in that browser, as it does when a session runs out\./,
     ],
     "Children": [
-      /as long as nobody signs in in that browser, nothing about you is stored/,
+      /As long as nobody signs in or asks for a sign-in email in that browser, nothing about you is stored on our server apart from the error log/,
       /go to that account and are stored on our server with it/,
     ],
     "Deleting your account": [/A copy in another browser .* stays there/],
@@ -58,6 +58,7 @@ test("/privacy says what becomes of day records typed signed out, on signing out
     for (const phrase of phrases) match(section(heading), phrase);
   }
   ok(!/nothing is stored on our server/.test(privacyText));
+  ok(!privacyText.includes("the only things that leave a signed-out browser"));
   ok(!/cookie named signed-out/.test(privacyText));
 });
 
