@@ -2,6 +2,7 @@ import {
   GutentypeAccountPage,
   GutentypeHome,
   gutentypeRoutes,
+  ServerPage,
 } from "@gutentype/pages";
 import { ErrorHandler } from "@keybr/debug";
 import { loadIntl } from "@keybr/intl";
@@ -14,7 +15,7 @@ import {
 } from "@keybr/pages-shared";
 import { SettingsLoader } from "@keybr/settings-loader";
 import { querySelector } from "@keybr/widget";
-import { lazy, Suspense } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { useIntl } from "react-intl";
 import { BrowserRouter, Route, Routes } from "react-router";
@@ -25,9 +26,12 @@ import { Title } from "./Title.tsx";
 
 // Gutentype: the server's page stays until the language file is here. The app draws no words without it, so on a slow
 // network it would leave the page blank for seconds. If the file cannot be loaded the app starts anyway and says so.
+// The loaders below draw nothing of their own at first, even with everything here, so they show the server's page too.
 export function main() {
   const start = () => {
-    createRoot(querySelector(Root.selector)).render(<App />);
+    const root = querySelector(Root.selector);
+    const serverPage = <ServerPage nodes={[...root.childNodes]} />;
+    createRoot(root).render(<App fallback={serverPage} />);
   };
   loadIntl(getPageData().locale).then(start, start);
 }
@@ -43,12 +47,12 @@ const TypingTestPage = lazy(() => import("./pages/typing-test.tsx"));
 const TermsOfServicePage = lazy(() => import("./pages/terms-of-service.tsx"));
 const PrivacyPolicyPage = lazy(() => import("./pages/privacy-policy.tsx"));
 
-export function App() {
+export function App({ fallback }: { readonly fallback?: ReactNode }) {
   return (
     <PageDataContext.Provider value={getPageData()}>
       <ErrorHandler>
-        <IntlLoader>
-          <SettingsLoader>
+        <IntlLoader fallback={fallback}>
+          <SettingsLoader fallback={fallback}>
             <ThemeProvider>
               <PageRoutes />
             </ThemeProvider>

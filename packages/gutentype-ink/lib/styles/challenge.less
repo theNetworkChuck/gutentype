@@ -290,7 +290,6 @@
  */
 
 .gt-ribbon {
-  --least: 3px;
   --line: 1px;
 
   display: flex;
@@ -299,17 +298,20 @@
   block-size: 30px;
 
   @media (max-width: 760px) {
-    --least: 2px;
     --line: 0.75px;
 
     gap: 1px;
+  }
+
+  @media (max-width: 319px) {
+    gap: 0.5px;
   }
 
   i {
     position: relative;
     flex: var(--grow, 1) 1 0;
     box-sizing: border-box;
-    min-inline-size: var(--least);
+    min-inline-size: 3px; /* A line is never drawn thinner than a pixel: any less, and an empty book looks filled. */
     border: var(--line) solid var(--edge);
     border-radius: 1px;
     overflow: hidden;
@@ -371,10 +373,13 @@
   .gt-ribbon {
     gap: 0.22cqi;
     block-size: 4.6cqi;
+
+    @media (max-width: 319px) {
+      gap: 0.1cqi;
+    }
   }
 
   i {
-    min-inline-size: 0;
     border-color: color-mix(in srgb, var(--screen-dim) 65%, transparent);
   }
 
