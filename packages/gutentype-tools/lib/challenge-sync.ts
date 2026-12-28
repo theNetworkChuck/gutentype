@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { accountHeader } from "@gutentype/content";
 import { openPage, Page } from "./browser.ts";
 import { type Flow, Visit } from "./flows.ts";
+import { same, type StreakStanding, streakStanding } from "./profile-streak.ts";
 
 /*
  * ISC-112 and ISC-131 in real browsers: one account, two browser contexts. The day records are put in the first
@@ -22,9 +23,9 @@ const launch = "2026-12-28";
 const goal = 20;
 
 /** Both browsers are where the date changes first, whatever the zone of the computer this runs on. */
-const timezoneId = "Pacific/Kiritimati";
+export const timezoneId = "Pacific/Kiritimati";
 
-const day = (daysAgo: number, minutes: number): Day => ({
+export const day = (daysAgo: number, minutes: number): Day => ({
   date: new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString(
     "sv-SE", // Year, month and day, with dashes.
     { timeZone: timezoneId },
@@ -52,7 +53,7 @@ export const inDatabase = (mode: "readonly" | "readwrite", use: string) =>
     };
   })`;
 
-const typed = (days: readonly Day[]) =>
+export const typed = (days: readonly Day[]) =>
   inDatabase(
     "readwrite",
     `(store) => { for (const day of ${JSON.stringify(days)}) store.put(day); }`,
@@ -71,8 +72,8 @@ const shown = inDatabase(
 );
 
 /** The account the page was loaded for, as the page's own requests name it. */
-const named = `headers: { "${accountHeader}": __PAGE_DATA__.user?.id ?? "" }`;
-const kept = `fetch("/_/gutentype/days", { ${named} }).then((r) => r.json()).then(({ days }) => days.length)`;
+export const named = `headers: { "${accountHeader}": __PAGE_DATA__.user?.id ?? "" }`;
+export const kept = `fetch("/_/gutentype/days", { ${named} }).then((r) => r.json()).then(({ days }) => days.length)`;
 const verses = `fetch("/_/gutentype/read?pack=bsb").then((r) => r.json()).then(({ rows }) => rows.length)`;
 const sentence = `document.querySelector('[data-gt="days-sentence"]')`;
 
@@ -85,7 +86,7 @@ export async function signIn(visit: Visit, token: string): Promise<void> {
   });
 }
 
-const deleteAccount = `fetch("/_/account", { method: "DELETE", ${named} }).then((r) => r.status)`;
+export const deleteAccount = `fetch("/_/account", { method: "DELETE", ${named} }).then((r) => r.status)`;
 
 /** Every flow signs in with one address, and an earlier one leaves finished books in its account: start without. */
 export async function removeOldAccount(
@@ -101,6 +102,46 @@ export async function removeOldAccount(
   } finally {
     await page.close();
   }
+}
+
+/** The calendar and the three numbers on Profile, the same in both browsers (ISC-112). */
+async function sameOnProfile(
+  [first, second]: readonly [Visit, Visit],
+  before: Day,
+  long: Day,
+  out: string,
+): Promise<void> {
+  // Until the second day after the launch, yesterday is no day the account can hold, and only the first browser has it.
+  const early = before.date < launch;
+  await first.goTo("/robots.txt");
+  if (early) {
+    await first.page.evaluate(
+      inDatabase("readwrite", `(store) => void store.delete("${before.date}")`),
+    );
+  }
+  const seen: StreakStanding[] = [];
+  for (const visit of [first, second]) {
+    await visit.goTo("/profile");
+    seen.push(await visit.page.until<StreakStanding>(streakStanding));
+  }
+  same("Profile is the same in both browsers", seen[1], seen[0]);
+  same(
+    "the larger minutes are in both calendars",
+    seen[0].days.at(-1),
+    `${long.date} met ${Math.floor(long.minutes)}`,
+  );
+  const met = early ? 1 : 2;
+  const days = met === 1 ? "1 day" : "2 days";
+  same("the numbers", seen[0].numbers, [days, days, `${met} in total`]);
+  for (const [i, { page, width }] of [first, second].entries()) {
+    await writeFile(
+      join(out, `challenge-sync-profile-${i + 1}-${width}.png`),
+      await page.screenshot({ full: true }),
+    );
+  }
+  await first.goTo("/robots.txt");
+  if (early) await first.page.evaluate(typed([before]));
+  await first.goTo("/account");
 }
 
 async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
@@ -171,6 +212,7 @@ async function run(visit: Visit, out: string): Promise<() => Promise<void>> {
     await other.check("it has the verse", `${verses}.then((n) => n === 1)`);
     await visit.goTo("/account");
     await visit.check("the first browser has the same", has(before, long));
+    await sameOnProfile([visit, other], before, long, out);
 
     await other.goTo("/account");
     await other.sees("reading progress and typing days");
@@ -341,7 +383,7 @@ export const syncFlows: readonly Flow[] = [
       "Sign in on two browsers with one account that agreed to the sentence before it named days, with days typed on both.",
     can: "Read the sentence, agree, and find the same days and the same daily goal on the other browser.",
     proof:
-      "No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse; the second is not asked. With no connection, signing out of one says that today's typing has not reached the account and erases nothing; with one, it sends that first, leaves none of the days there, and the other page shows it without a reload. Deleting the account removes them from the server.",
+      "No day leaves the browser before I agree is pressed. Then both browsers hold the same days, the larger minutes for a day they share, and the same goal and verse, and Profile shows the same calendar and the same three numbers in both; the second is not asked. With no connection, signing out of one says that today's typing has not reached the account and erases nothing; with one, it sends that first, leaves none of the days there, and the other page shows it without a reload. Deleting the account removes them from the server.",
     fresh: true,
     signsIn: true,
     run: async (visit, out) => {

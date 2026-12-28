@@ -4,7 +4,13 @@ import { type UserDetails } from "@keybr/pages-shared";
 import { clsx } from "clsx";
 import { useEffect, useRef, useState } from "react";
 import * as styles from "./account.module.less";
-import { type AccountService, consentSentence, syncMarkKey } from "./signin.ts";
+import {
+  type AccountService,
+  consentSentence,
+  forget,
+  notDeleted,
+  syncMarkKey,
+} from "./signin.ts";
 
 /**
  * Signed in: who you are, sign out, delete the account (ISC-24), and the one Read merge after signing in. A person who
@@ -20,7 +26,8 @@ export function SignedIn({
   useFirstSync(user.id, service);
   const { unasked, moved, pending } = useDays(service.days);
   const [busy, setBusy] = useState(false);
-  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  /** "refused": the server did not take this page's word for whose account to delete, and deleted nothing. */
+  const [leaving, setLeaving] = useState<Leaving | "refused" | null>(null);
   /** Where to go once the person has read that the browser kept its copy. */
   const [next, setNext] = useState<string | null>(null);
 
@@ -56,7 +63,7 @@ export function SignedIn({
     } catch (error: unknown) {
       setBusy(false);
       if ((error as { status?: number } | null)?.status === 409) {
-        setLeaving("moved");
+        setLeaving("refused");
       } else {
         window.alert("The account could not be deleted. Try again.");
       }
@@ -90,7 +97,7 @@ export function SignedIn({
     );
   }
 
-  if (moved || leaving === "moved") {
+  if (moved || leaving === "moved" || leaving === "refused") {
     return (
       <section
         className={clsx("gt-card", styles.card)}
@@ -98,7 +105,10 @@ export function SignedIn({
         role="alert"
       >
         <Heading small={true}>{goalCopy.movedTitle}</Heading>
-        <p className="gt-notice">{goalCopy.moved(user.email)}</p>
+        <p className="gt-notice">
+          {leaving === "refused" && `${notDeleted} `}
+          {goalCopy.moved(user.email)}
+        </p>
         <div className={styles.actions}>
           <button
             className="gt-btn gt-btn--main"
@@ -251,13 +261,5 @@ function remember(key: string): void {
     localStorage.setItem(key, "1");
   } catch {
     // Private mode: the merge simply runs again next time, which is harmless.
-  }
-}
-
-function forget(key: string): void {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // Nothing to forget.
   }
 }

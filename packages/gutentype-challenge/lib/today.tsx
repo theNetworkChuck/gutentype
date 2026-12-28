@@ -92,7 +92,7 @@ export function DaysNotice({
       {moved && (
         <p className="gt-today__note" data-gt="days-moved">
           <b>{goalCopy.movedTitle}.</b>{" "}
-          {email == null ? goalCopy.movedGuest : goalCopy.moved(email)}{" "}
+          {email == null ? goalCopy.movedGuest : goalCopy.movedTyping(email)}{" "}
           <button
             type="button"
             className="gt-chipbtn"

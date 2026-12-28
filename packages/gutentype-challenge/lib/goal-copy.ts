@@ -55,6 +55,9 @@ export const goalCopy = {
   /** The page was loaded for one person, and another tab has signed in or out since. */
   movedTitle: "This page is out of date",
   moved: (email: string) =>
+    `Either this browser is no longer signed in as ${email}, because another tab signed in or out, or the site was updated after this page was loaded. Load the page again to go on.`,
+  /** The same on the typing screens, where only another tab can be the cause. */
+  movedTyping: (email: string) =>
     `This browser is no longer signed in as ${email}: another tab signed in or out. Load the page again to see who is signed in now.`,
   movedGuest:
     "Someone has signed in in another tab since this page was loaded. Load the page again to see who is signed in now.",

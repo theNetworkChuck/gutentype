@@ -3,10 +3,12 @@ import { BandAside, PageName } from "@gutentype/ink";
 import { syncReadProgress } from "@gutentype/read";
 import { usePageData } from "@keybr/pages-shared";
 import { clsx } from "clsx";
+import { useEffect } from "react";
 import * as styles from "./account.module.less";
 import { SignedIn } from "./SignedIn.tsx";
 import {
   type AccountService,
+  clearAfterSignOut,
   deleteAccountRequest,
   getEmailDoor,
   postSignInBody,
@@ -29,6 +31,7 @@ export const accountService: AccountService = {
   syncReadProgress,
   days: daysStore,
   forgetDays: daysAgreement.forget,
+  signedOut: () => clearAfterSignOut(),
 };
 
 /** `/account`, in place of Keybr's account page and its checkout (ISC-45). */
@@ -40,6 +43,10 @@ export function AccountView({
   readonly thisYear?: number;
 }) {
   const { user } = usePageData();
+  const guest = user == null;
+  useEffect(() => {
+    if (guest) void service.signedOut();
+  }, [guest, service]);
   return (
     <div className="gt-wrap gt-main">
       <article className={clsx("gt-stack", styles.page)} data-gt="page">

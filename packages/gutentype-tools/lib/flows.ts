@@ -2,13 +2,16 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { accountFlows } from "./account-flows.ts";
 import { type Browser, type Page } from "./browser.ts";
 import { syncFlows } from "./challenge-sync.ts";
 import { firstPaintFlows } from "./first-paint-flows.ts";
 import { frontFlows } from "./front-flows.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
 import { nextVerseFlows } from "./next-verse-flows.ts";
+import { profileAccountFlows } from "./profile-account.ts";
 import { profileBibleFlows } from "./profile-bible.ts";
+import { profileStreakFlows } from "./profile-streak.ts";
 import { readCounterFlows } from "./read-counter-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
@@ -1364,6 +1367,9 @@ export const flows: readonly Flow[] = [
   ...syncFlows,
   ...leadCounterFlows,
   ...profileBibleFlows,
+  ...profileStreakFlows,
+  ...accountFlows,
+  ...profileAccountFlows,
   ...readCounterFlows,
   ...stripFlows,
   ...nextVerseFlows,
