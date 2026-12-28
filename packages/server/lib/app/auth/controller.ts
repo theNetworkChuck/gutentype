@@ -120,8 +120,9 @@ export class Controller {
     try {
       const mailer = ctx.container.get(Mailer);
       await gt.sendInTime(mailer.sendMail(gt.signInMessage({ email, link })));
-    } catch (err: any) {
-      Logger.warn(err, "Error sending e-mail message");
+    } catch {
+      // Gutentype: without the error, because a mail service's own words can hold the address.
+      Logger.warn("A sign-in email was not sent");
       throw gt.mailNotSent();
     }
     ctx.response.body = { email };

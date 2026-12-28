@@ -222,9 +222,9 @@ test("a failed send says so in plain words, offers Google and shows nothing of t
   ok(!/401|Unauthorized/.test(await response.body.text()));
 });
 
-test("a failed send is logged without the address it was for", async () => {
+test("a failed send is logged in fixed words, without the error or the address it was for", async () => {
   context.mailer.sendMail = async () => {
-    throw new Error("Unable to send email: 401 Unauthorized");
+    throw new Error("400 'to' some.reader@example.com is not valid");
   };
   const lines: unknown[] = [];
   const names = ["debug", "info", "warn", "error"] as const;
@@ -237,7 +237,8 @@ test("a failed send is logged without the address it was for", async () => {
     for (const m of mocks) m.mock.restore();
   }
   const text = lines.join("\n");
-  match(text, /Unable to send email: 401 Unauthorized/);
+  match(text, /A sign-in email was not sent/);
+  ok(!/not valid/.test(text), text);
   ok(!/some\.reader|example\.com|@example/i.test(text), text);
 });
 
