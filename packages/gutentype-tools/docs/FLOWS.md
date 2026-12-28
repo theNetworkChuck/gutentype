@@ -678,3 +678,27 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** See how much of the Bible they have typed, on the page and in the picture.
 - **Proof:** The card says 1,872 of 31,086 verses; `/share.png` with the same fields is a PNG, another one than for a link made before the card had the count, which still answers.
 - **Capture:** `share-standing-1440.png`, `share-standing-390.png`
+
+### next-verse-address (new browser)
+
+- **Address:** `/read/john/1?verse=2`
+- **Reached by:** Type John 1:1 and 1:3 in the King James Version, go back to the Berean Standard Bible, and open Continue's address by itself.
+- **A person can:** Open Continue in a new tab, or keep its address, and be at the verse it names.
+- **Proof:** The front page, Read and John's page all link to /read/john/1?verse=2. The address opens verse 2, and so does the chapter's own; typing it goes on at verse 4, past verse 3. Under /de the link stays there.
+- **Capture:** `next-verse-address-1440.png`, `next-verse-address-390.png`
+
+### next-verse-everywhere (new browser)
+
+- **Address:** `/, /read, /read/{book}, /read/{book}/{chapter}`
+- **Reached by:** Type John 1:1, then John 5:1, then the whole of Jude.
+- **A person can:** Go on at the same verse from whichever page they are on.
+- **Proof:** The front page, Read, John's page and the finished chapter of Jude all say Continue at John 5:2 and link to it.
+- **Capture:** `next-verse-everywhere-1440.png`, `next-verse-everywhere-390.png`
+
+### book-finished-across (new browser)
+
+- **Address:** `/read/jude`
+- **Reached by:** Type Jude 1:1 in the King James Version and the rest of Jude in the Berean Standard Bible, then open Jude.
+- **A person can:** See that the book is finished, why it has no share card, and go on with the challenge.
+- **Proof:** The page says Jude is finished, across translations, that the card is for a book typed in one, and offers Continue at John 1:1. Captured in Night and Kraft, each in grayscale too.
+- **Capture:** `book-finished-across-1440.png`, `book-finished-across-390.png`

@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { type Browser, type Page } from "./browser.ts";
 import { frontFlows } from "./front-flows.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
+import { nextVerseFlows } from "./next-verse-flows.ts";
 import { profileBibleFlows } from "./profile-bible.ts";
 import { readCounterFlows } from "./read-counter-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
@@ -1343,6 +1344,7 @@ export const flows: readonly Flow[] = [
   ...leadCounterFlows,
   ...profileBibleFlows,
   ...readCounterFlows,
+  ...nextVerseFlows,
 ];
 
 export type Outcome = {
