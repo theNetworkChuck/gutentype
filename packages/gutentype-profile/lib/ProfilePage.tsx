@@ -7,7 +7,7 @@ import {
   Readouts,
 } from "@gutentype/ink";
 import * as styles from "@gutentype/profile/lib/profile.module.less";
-import { WholeBible } from "@gutentype/profile/lib/WholeBible.tsx";
+import { VersesTyped, WholeBible } from "@gutentype/profile/lib/WholeBible.tsx";
 import { useIntlNumbers } from "@keybr/intl";
 import { type Keyboard, useKeyboard } from "@keybr/keyboard";
 import { useFormatter } from "@keybr/lesson-ui";
@@ -106,6 +106,8 @@ export function ProfileContent({
 
       <BandAside>
         <p className="gt-band__stats">
+          <VersesTyped />
+          <br />
           <b>{formatNumber(stats.count)}</b> lessons ·{" "}
           <b>{formatTypedTime(stats.time)}</b> typed
           <br />

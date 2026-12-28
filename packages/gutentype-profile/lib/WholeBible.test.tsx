@@ -123,12 +123,33 @@ test("the counter is the one count, broken down by testament and by all 66 books
   for (const part of parts) {
     deepEqual(
       sum(rowsOf(part).map((row) => outOf(row.textContent!))),
-      outOf(part.querySelector(".gt-label")!.textContent!),
+      outOf(part.querySelector(".gt-bybook__n")!.textContent!),
     );
   }
   deepEqual(
     sum(rowsOf(page).map((row) => outOf(row.textContent!))),
     counter(page),
+  );
+});
+
+test("the counter stands under its name with the strip of all 66 books, and leads the band", async () => {
+  const page = await openProfile();
+  const bible = page.querySelector('[data-gt="whole-bible"]')!;
+  equal(bible.querySelector("h2")!.textContent, "The whole Bible");
+  equal(
+    bible
+      .querySelector('.gt-tally [data-gt="bible-strip"]')!
+      .getAttribute("aria-label"),
+    "5 of 66 books finished, 4 in progress",
+  );
+  deepEqual(
+    [...bible.querySelectorAll(".gt-bybook__n b")].map((b) => b.textContent),
+    ["674", "1,198"],
+  );
+  isTrue(
+    page
+      .querySelector(".gt-band__stats")!
+      .textContent!.startsWith("1,872 of 31,086 verses typed"),
   );
 });
 

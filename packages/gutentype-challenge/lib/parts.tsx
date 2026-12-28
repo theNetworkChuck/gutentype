@@ -222,9 +222,10 @@ function TestamentList({
   const shown = open ? books : books.filter(({ mark }) => mark !== "new");
   return (
     <section className="gt-bybook__part" data-gt-testament={id}>
-      <Heading small={true} level="h3" label={versesText(view, testament)}>
+      <Heading small={true} level="h3">
         {name}
       </Heading>
+      <TestamentTotal view={view} testament={testament} />
       <Bar value={typed / total} />
       {shown.length > 0 ? (
         <ul className="gt-bybook__books" aria-label={name}>
@@ -252,6 +253,27 @@ function TestamentList({
         </button>
       )}
     </section>
+  );
+}
+
+/** A testament's own number, large, on its own line. */
+function TestamentTotal({
+  view: { pending },
+  testament: { typed, total },
+}: {
+  readonly view: BibleView;
+  readonly testament: TestamentCount;
+}): ReactNode {
+  return (
+    <div className="gt-bybook__n">
+      {pending ? (
+        "\u00a0"
+      ) : (
+        <>
+          <b>{formatCount(typed)}</b> {challengeCopy.ofVerses(total)}
+        </>
+      )}
+    </div>
   );
 }
 
