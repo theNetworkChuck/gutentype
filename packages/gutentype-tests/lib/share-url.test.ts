@@ -118,6 +118,12 @@ test("a finished book yields a card with book, translation, average speed, accur
   isNull(shareCardFor([], Pack.BSB, "john", standing));
 });
 
+test("a card made before the whole Bible is counted says nothing of it", () => {
+  const nothing = { typed: 0, total: 31_086 };
+  const card = shareCardFor(judeRows(), Pack.BSB, "jude", nothing)!;
+  isNull(card.bible);
+});
+
 test("the card averages over every verse and dates the last verse typed", () => {
   const rows = judeRows().map((r, i) => ({
     ...r,

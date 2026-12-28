@@ -71,7 +71,8 @@ export function shareCardFor(
     wpm: Math.min(maxShareWpm, Math.round(summary.speed / 5)),
     acc: Math.max(0, Math.min(100, Math.floor(summary.accuracy * 100 + 1e-9))),
     date: localDate(last),
-    bible: { typed, total },
+    // A book is finished, so none typed is a count not known yet: the card then does without.
+    bible: typed > 0 ? { typed, total } : null,
   };
 }
 
