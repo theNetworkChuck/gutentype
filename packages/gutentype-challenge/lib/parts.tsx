@@ -13,7 +13,9 @@ import {
   type BookMarkLegendProps,
   type ByBookListProps,
   type ContinueLinkProps,
+  type ProgressFailedProps,
   type TestamentCount,
+  type WaitingProps,
 } from "./contract.ts";
 import { challengeCopy, formatCount } from "./copy.ts";
 
@@ -23,11 +25,43 @@ const symOf: Record<BookMark, SymName> = {
   new: "ring",
 };
 
+/** The words alone, for a label. */
+export const waitText = ({ failed }: WaitingProps["view"]): string =>
+  failed ? challengeCopy.notLoaded : challengeCopy.loading;
+
+/** The one waiting state: words where a number will be. */
+export function Waiting({ view }: WaitingProps): ReactNode {
+  return <span className="gt-wait">{waitText(view)}</span>;
+}
+
+/** The progress could not be loaded, and the way to try again. */
+export function ProgressFailed({ view }: ProgressFailedProps): ReactNode {
+  return (
+    view.failed && (
+      <div className="gt-failed" role="status" data-gt="progress-failed">
+        <span>
+          {view.pending ? challengeCopy.failed : challengeCopy.failedLatest}
+        </span>
+        <button
+          type="button"
+          className="gt-btn"
+          onClick={() => {
+            view.retry?.();
+          }}
+        >
+          {challengeCopy.retry}
+        </button>
+      </div>
+    )
+  );
+}
+
 /** The whole-Bible counter: the number, what it is out of, and the books and chapters finished. */
 export function BibleCounter({
-  view: { count, pending },
+  view,
   size = "lead",
 }: BibleCounterProps): ReactNode {
+  const { count, pending, failed } = view;
   const { typed, total } = count;
   // The front page of a person who has typed nothing leads with what there is to type.
   const start = size === "lead" && typed === 0;
@@ -37,14 +71,11 @@ export function BibleCounter({
       data-gt="bible-counter"
       data-typed={pending ? undefined : typed}
       data-total={total}
-      aria-busy={pending || undefined}
+      aria-busy={(pending && !failed) || undefined}
     >
       <div className="gt-bible__n">
         {pending ? (
-          <>
-            <b aria-hidden="true">{"\u00a0"}</b>{" "}
-            <span className="gt-sr">{challengeCopy.loading}</span>
-          </>
+          <b aria-hidden="true">{"\u00a0"}</b>
         ) : (
           <>
             <b>{formatCount(start ? total : typed)}</b>{" "}
@@ -56,7 +87,7 @@ export function BibleCounter({
       </div>
       <div className="gt-bible__parts">
         {pending ? (
-          "\u00a0"
+          <Waiting view={view} />
         ) : (
           <>
             {start && <>{challengeCopy.nothingTyped} · </>}
@@ -65,6 +96,7 @@ export function BibleCounter({
           </>
         )}
       </div>
+      <ProgressFailed view={view} />
     </div>
   );
 }
@@ -82,7 +114,7 @@ export function ContinueLink({
   if (pending || next == null) {
     return (
       <Link className={classes} to={GutentypePaths.read} data-gt="continue">
-        {challengeCopy.allBooks}
+        {pending ? challengeCopy.anyBook : challengeCopy.allBooks}
       </Link>
     );
   }
@@ -137,7 +169,7 @@ export function BibleShelf({ view }: BibleShelfProps): ReactNode {
             aria-label={challengeCopy.testament[testament.id]}
           >
             {testament.books.map((book) => (
-              <Spine key={book.book.id} count={book} />
+              <Spine key={book.book.id} view={view} count={book} />
             ))}
           </ul>
         </section>
@@ -147,18 +179,40 @@ export function BibleShelf({ view }: BibleShelfProps): ReactNode {
 }
 
 const versesText = (
-  { pending }: BibleView,
+  view: BibleView,
   { typed, total }: TestamentCount,
-): string => (pending ? "\u00a0" : challengeCopy.verses(typed, total));
+): ReactNode =>
+  view.pending ? <Waiting view={view} /> : challengeCopy.verses(typed, total);
 
 /** One book: the longer it is, the wider and the taller it stands. */
-function Spine({ count }: { readonly count: BookCount }): ReactNode {
+function Spine({
+  view,
+  count,
+}: {
+  readonly view: BibleView;
+  readonly count: BookCount;
+}): ReactNode {
   const { book, mark, typed, total, chaptersDone, chaptersTotal } = count;
   const chapters = challengeCopy.chaptersDone(chaptersDone, chaptersTotal);
   const size = {
     "--grow": Math.round(total ** 0.55),
     "--tall": `${Math.round(136 + 44 * Math.min(1, Math.sqrt(total / 1600)))}px`,
   } as CSSProperties;
+  if (view.pending) {
+    return (
+      <li style={size} data-gt-book={book.id}>
+        <Link
+          className="gt-spine"
+          data-state="wait"
+          to={readBookPath(book.id)}
+          title={book.name}
+          aria-label={`${book.name}, ${waitText(view)}`}
+        >
+          <b>{book.name}</b>
+        </Link>
+      </li>
+    );
+  }
   return (
     <li style={size} data-gt-book={book.id}>
       <Link
@@ -205,24 +259,23 @@ function TestamentList({
   const { id, typed, total, books } = testament;
   const name = challengeCopy.testament[id];
   const shown = open ? books : books.filter(({ mark }) => mark !== "new");
+  const { pending } = view;
   return (
     <section className="gt-bybook__part" data-gt-testament={id}>
       <Heading small={true} level="h3" label={versesText(view, testament)}>
         {name}
       </Heading>
-      <Bar value={typed / total} />
+      {!pending && <Bar value={typed / total} />}
       {shown.length > 0 ? (
         <ul className="gt-bybook__books" aria-label={name}>
           {shown.map((count) => (
-            <BookRow key={count.book.id} count={count} />
+            <BookRow key={count.book.id} view={view} count={count} />
           ))}
         </ul>
       ) : (
-        !view.pending && (
-          <p className="gt-hint">{challengeCopy.noBookStarted}</p>
-        )
+        !pending && <p className="gt-hint">{challengeCopy.noBookStarted}</p>
       )}
-      {!all && (
+      {!all && !pending && (
         <button
           type="button"
           className="gt-btn"
@@ -240,8 +293,32 @@ function TestamentList({
   );
 }
 
-function BookRow({ count }: { readonly count: BookCount }): ReactNode {
+function BookRow({
+  view,
+  count,
+}: {
+  readonly view: BibleView;
+  readonly count: BookCount;
+}): ReactNode {
   const { book, mark, typed, total } = count;
+  if (view.pending) {
+    return (
+      <li data-gt-book={book.id}>
+        <Link
+          className="gt-bybook__book"
+          data-state="wait"
+          to={readBookPath(book.id)}
+        >
+          <span />
+          <b>{book.name}</b>
+          <span />
+          <small>
+            <Waiting view={view} />
+          </small>
+        </Link>
+      </li>
+    );
+  }
   return (
     <li data-gt-book={book.id}>
       <Link

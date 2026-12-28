@@ -7,6 +7,7 @@
  * `gutentype-read`, store `rows`, and nothing ever leaves the browser. Signed in: GET then PUT only the new rows.
  */
 import { afterEach, beforeEach, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { Pack } from "@gutentype/content";
 import { deepEqual, equal, isNull, isTrue } from "rich-assert";
 import { read, type RemoteReadRows, type VerseRow } from "./read-lane.ts";
@@ -267,6 +268,70 @@ test("signed in: a failing server is quiet and local progress still works", asyn
   await store.settled();
   equal(store.rows("bsb").length, 2);
   equal((await new IdbReadRows().read("bsb")).length, 2);
+});
+
+test("signed in: a view is loading until the account answers, whatever this browser holds", async () => {
+  await new IdbReadRows().put([row("john", 1, 1)]);
+  let answer = (_: VerseRow[] | null) => {};
+  let sent = () => {};
+  const remote: RemoteReadRows = {
+    get: () => new Promise((resolve) => (answer = resolve)),
+    put: () => new Promise((resolve) => (sent = () => resolve(true))),
+  };
+  const store = new ReadProgressStore({ remote, signedIn: () => true });
+  const seen: string[] = [];
+  store.subscribe(() => {
+    const { rows, loading, failed } = store.view("bsb");
+    seen.push(
+      `${rows.length} ${loading ? "loading" : failed ? "failed" : "read"}`,
+    );
+  });
+  const loaded = store.load("bsb");
+  while (store.rows("bsb").length === 0) await delay(1);
+  isTrue(store.view("bsb").loading);
+
+  await delay(1);
+  answer(null);
+  await loaded;
+  equal(store.view("bsb").failed, true);
+
+  // Asked again, it answers. Sending the browser's own row takes its time and holds nothing up.
+  store.retry();
+  isTrue(store.view("bsb").loading);
+  await delay(1);
+  answer([row("john", 1, 2)]);
+  while (store.view("bsb").loading) await delay(1);
+  deepEqual(seen, [
+    "1 loading",
+    "1 failed",
+    "1 loading",
+    "2 loading",
+    "2 read",
+  ]);
+  while (sent.toString() === "() => {}") await delay(1);
+  sent();
+  await store.settled();
+});
+
+test("signed in: an account that fails once it was read takes nothing away", async () => {
+  let down = false;
+  const remote: RemoteReadRows = {
+    get: async () => (down ? null : [row("john", 1, 1)]),
+    put: async () => true,
+  };
+  const store = new ReadProgressStore({ remote, signedIn: () => true });
+  await store.load("bsb");
+  down = true;
+  await store.sync("bsb");
+  equal(store.view("bsb").failed, false);
+  equal(store.rows("bsb").length, 1);
+});
+
+test("the server's count is given to a signed-in person only", () => {
+  const served = "{}";
+  equal(new ReadProgressStore({ served, signedIn: () => true }).served(), "{}");
+  isNull(new ReadProgressStore({ served, signedIn: () => false }).served());
+  isNull(new ReadProgressStore({ signedIn: () => true }).served());
 });
 
 test("HTTP shape: GET ?pack=, PUT {rows} with only VerseRow fields, 403 is quiet", async () => {

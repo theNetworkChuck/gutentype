@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { type Browser, type Page } from "./browser.ts";
+import { firstPaintFlows } from "./first-paint-flows.ts";
 import { frontFlows } from "./front-flows.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
 import { nextVerseFlows } from "./next-verse-flows.ts";
@@ -876,7 +877,7 @@ export const flows: readonly Flow[] = [
     reach: "Open a finished book.",
     can: "See its card, download the card as a picture, copy or read its link.",
     proof:
-      "Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's five fields.",
+      "Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's seven fields, `pack, book, wpm, acc, date, typed, total`, and nothing else.",
     run: async (visit) => {
       await visit.goTo("/read/3-john");
       await visit.sees(
@@ -889,7 +890,13 @@ export const flows: readonly Flow[] = [
       );
       await visit.check(
         "the link carries the card",
-        `${one('[data-gt="share-card"] input')}.value.includes("/share?pack=bsb&book=3-john&wpm=")`,
+        `(() => {
+          const { pathname, searchParams } = new URL(${one('[data-gt="share-card"] input')}.value);
+          const { pack, book, wpm, acc, date, typed, total, ...more } = Object.fromEntries(searchParams);
+          return pathname === "/share" && pack === "bsb" && book === "3-john" && /^[1-9]\\d{0,2}$/.test(wpm) &&
+            acc === "97" && /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && typed === "67" && total === "31086" &&
+            Object.keys(more).length === 0 && [...searchParams].length === 7;
+        })()`,
       );
     },
   },
@@ -1345,6 +1352,7 @@ export const flows: readonly Flow[] = [
   ...profileBibleFlows,
   ...readCounterFlows,
   ...nextVerseFlows,
+  ...firstPaintFlows,
 ];
 
 export type Outcome = {

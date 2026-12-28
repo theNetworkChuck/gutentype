@@ -7,7 +7,7 @@ import {
 } from "@gutentype/read";
 import { LoadingProgress, type PageInfo } from "@keybr/pages-shared";
 import { type ComponentType, type ReactNode, Suspense } from "react";
-import { Route } from "react-router";
+import { Navigate, Route, useLocation } from "react-router";
 import { LearnPage } from "./learn/LearnPage.tsx";
 import { DonatePage } from "./pages/DonatePage.tsx";
 import { HelpPage } from "./pages/HelpPage.tsx";
@@ -112,6 +112,19 @@ export const switchedOffPaths: readonly string[] = [
   "/terms-of-service",
 ];
 
+/** Where Learn was before the front page became the challenge. The server sends it on too. */
+export const oldLearnPath = "/index";
+
+function ToLearn(): ReactNode {
+  const { search, hash } = useLocation();
+  return (
+    <Navigate
+      to={{ pathname: GutentypePaths.learn, search, hash }}
+      replace={true}
+    />
+  );
+}
+
 const notFound = page("*", "notFound", "Page not found");
 
 /**
@@ -137,6 +150,7 @@ export function gutentypeRoutes(
           }
         />
       ))}
+      <Route path={oldLearnPath} element={<ToLearn />} />
       {switchedOffPaths.map((path) => (
         <Route
           key={path}

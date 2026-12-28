@@ -397,6 +397,19 @@ test("a book's page says where a chapter done in another translation was typed",
   const own = link(whole(BSB, "jude", 1));
   equal(own.getAttribute("title"), null);
   equal(own.querySelector("small")!.textContent, "Done");
+  cleanup();
+  mock.restoreAll();
+
+  // The server's count is shown first, and does not tell in which translation: nothing is said of it.
+  mock.method(readProgress, "served", () =>
+    JSON.stringify({ pack: BSB.id, typed: { jude: [25] }, next: null }),
+  );
+  holds(mock, [], [BSB, KJV]);
+  const served = app("/read/jude").container.querySelector(
+    '[data-gt-chapter="1"] a',
+  )!;
+  equal(served.getAttribute("title"), null);
+  equal(served.querySelector("small")!.textContent, "Done");
 });
 
 test.after(async () => {

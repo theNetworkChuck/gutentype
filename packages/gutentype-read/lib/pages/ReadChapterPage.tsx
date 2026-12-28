@@ -266,7 +266,9 @@ export function Chapter({
     counted.typed === progress.typed
       ? readCopy.versesTyped(progress.typed, progress.total)
       : readCopy.typedInPack(progress.typed, progress.total, pack.info.short);
-  const elsewhere = typedElsewhere(bookRows(info.id), pack, info, counted);
+  const elsewhere = bible.complete
+    ? typedElsewhere(bookRows(info.id), pack, info, counted)
+    : null;
   const summary = useMemo(() => summarize(chapterRows), [chapterRows]);
   const { speed, accuracy } = useMemo(() => summaryText(summary), [summary]);
   const card = useMemo(

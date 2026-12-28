@@ -8,6 +8,8 @@ import {
   type NextVerse,
   type TestamentCount,
   useBibleView,
+  Waiting,
+  waitText,
 } from "@gutentype/challenge";
 import {
   type BookInfo,
@@ -59,16 +61,22 @@ export function ReadIndexPage(): ReactNode {
 
       <OfferCard pack={pack} view={view} />
 
-      <Testament testament={oldTestament} legend={<BookMarkLegend />} />
-      <Testament testament={newTestament} />
+      <Testament
+        view={view}
+        testament={oldTestament}
+        legend={<BookMarkLegend />}
+      />
+      <Testament view={view} testament={newTestament} />
     </Page>
   );
 }
 
 function Testament({
+  view,
   testament: { id, typed, total, books },
   legend,
 }: {
+  readonly view: BibleView;
   readonly testament: TestamentCount;
   readonly legend?: ReactNode;
 }): ReactNode {
@@ -77,7 +85,13 @@ function Testament({
     <div className="gt-stack" data-gt-testament={id}>
       <div className="gt-row">
         <Heading
-          label={`${books.length} books · ${challengeCopy.versesTyped(typed, total)}`}
+          label={
+            view.pending ? (
+              <Waiting view={view} />
+            ) : (
+              `${books.length} books · ${challengeCopy.versesTyped(typed, total)}`
+            )
+          }
         >
           {name}
         </Heading>
@@ -85,7 +99,7 @@ function Testament({
       </div>
       <ul className={clsx("gt-books", styles.books)} aria-label={name}>
         {books.map((count) => (
-          <BookItem key={count.book.id} count={count} />
+          <BookItem key={count.book.id} view={view} count={count} />
         ))}
       </ul>
     </div>
@@ -101,6 +115,24 @@ function OfferCard({
   readonly view: BibleView;
 }): ReactNode {
   const { next } = view;
+  if (view.pending) {
+    return (
+      <article className="gt-card gt-keep">
+        <div>
+          <span className="gt-label">{"\u00a0"}</span>
+          <p className="gt-keep__name" aria-hidden="true">
+            {"\u00a0"}
+          </p>
+          <p className="gt-hint">
+            <Waiting view={view} />
+          </p>
+        </div>
+        <div className={clsx("gt-keep__side", styles.keepSide)}>
+          <ContinueLink view={view} className={styles.resumeBtn} />
+        </div>
+      </article>
+    );
+  }
   if (next == null) {
     return (
       <article className="gt-card gt-keep">
@@ -125,7 +157,8 @@ function NextBook({
   readonly next: NextVerse;
 }): ReactNode {
   const count = view.count.books.find((count) => count.book.id === book.id)!;
-  const summary = summarize(bookRows(book.id));
+  // Not of some of the rows.
+  const summary = view.complete ? summarize(bookRows(book.id)) : null;
   const { typed, total } = count.chapters[chapter - 1];
   const frames = count.chapters.map(({ mark }) => mark);
   const chaptersDone = challengeCopy.chaptersDone(
@@ -165,10 +198,28 @@ function NextBook({
 }
 
 function BookItem({
+  view,
   count: { book, mark, typed, total, chaptersDone, chaptersTotal },
 }: {
+  readonly view: BibleView;
   readonly count: BookCount;
 }): ReactNode {
+  if (view.pending) {
+    return (
+      <li data-gt-book={book.id}>
+        <Link className="gt-book" data-state="wait" to={readBookPath(book.id)}>
+          <span />
+          <b>{book.name}</b>
+          <small>
+            <span className={styles.srOnly}>{waitText(view)}</span>
+            {"\u00a0"}
+            <br />
+            {"\u00a0"}
+          </small>
+        </Link>
+      </li>
+    );
+  }
   const state = markState(typed, total);
   return (
     <li data-gt-book={book.id}>
