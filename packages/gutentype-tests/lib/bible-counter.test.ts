@@ -308,6 +308,30 @@ test("ISC-102: a finished chapter goes on to the book's next open chapter, then 
   );
 });
 
+test("a book taken up again goes on in the chapter typed last there, whatever was finished since", () => {
+  const john = [row("john", 1, 1, BSB, 1), row("john", 5, 1, BSB, 2)];
+  const jude = everyVerse(BSB)
+    .filter((r) => r.book === "jude")
+    .map((r) => ({ ...r, ts: 3 }));
+  equal(next(john), "continue john 5:2");
+  equal(next([...john, ...jude]), "continue john 5:2");
+});
+
+test("the order of the rows never changes where Continue goes", () => {
+  // The database gives rows in no order, the browser in its key's: three typed at one time must not depend on it.
+  const same = [row("john", 1, 1), row("john", 5, 1), row("acts", 2, 1)];
+  for (const [a, b, c] of [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ]) {
+    equal(next([same[a], same[b], same[c]]), "continue john 5:2");
+  }
+});
+
 test("the counter that lead-counter-fits measures in Chrome is the one the pages draw", () => {
   const lead = (rows: readonly VerseRow[], pack: Pack) => {
     const view = {

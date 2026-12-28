@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { countBible } from "@gutentype/challenge/lib/bible-count.ts";
 import { type ShareStanding } from "@gutentype/challenge/lib/contract.ts";
+import {
+  parseShareLink,
+  shareCardFields,
+} from "@gutentype/challenge/lib/share-link.ts";
 import {
   cardLayout,
   type Polygon,
-  readStrip,
   standingText,
   stripBox,
   stripFrom,
@@ -33,9 +35,9 @@ import {
 export type ShareCard = {
   readonly pack: Pack;
   readonly book: BookInfo;
-  /** Words per minute, as the browser sent it. */
+  /** Whole words per minute. */
   readonly wpm: number;
-  /** Accuracy 0..1 (the query may say `0.98` or `98`). */
+  /** Accuracy 0..1, a whole percent. */
   readonly acc: number;
   /** `YYYY-MM-DD`. */
   readonly date: string;
@@ -50,64 +52,21 @@ type CardPicture = Pick<ShareCard, "pack" | "book" | "wpm" | "acc" | "date"> & {
   readonly bible?: ShareStanding | null;
 };
 
-const numberPattern = /^\d{1,4}(\.\d{1,4})?$/;
-
-/** The standing, or null when a number is missing or wrong: the card then shows without it, as an older link's does. */
-function parseStanding(
-  params: URLSearchParams,
-  pack: Pack,
-  book: BookInfo,
-): ShareStanding | null {
-  const typed = params.get("typed") ?? "";
-  const { total } = countBible([], pack);
-  const books = readStrip(params.get("books"), pack, book.id);
-  return params.get("total") === String(total) &&
-    /^\d{1,5}$/.test(typed) &&
-    Number(typed) <= total
-    ? { typed: Number(typed), total, ...(books && { books }) }
-    : null;
-}
-
 /** The card in a share query, or null when any of its first five fields is missing or wrong. */
 export function parseShareCard(params: URLSearchParams): ShareCard | null {
-  const raw = {
-    pack: params.get("pack"),
-    book: params.get("book"),
-    wpm: params.get("wpm"),
-    acc: params.get("acc"),
-    date: params.get("date"),
-  };
-  const pack = Pack.ALL.find((p) => p.id === raw.pack);
-  const book = pack != null && raw.book != null ? pack.book(raw.book) : null;
-  if (pack == null || book == null) return null;
-  if (raw.wpm == null || !numberPattern.test(raw.wpm)) return null;
-  const wpm = Number(raw.wpm);
-  if (!(wpm >= 0 && wpm <= 400)) return null;
-  if (raw.acc == null || !numberPattern.test(raw.acc)) return null;
-  let acc = Number(raw.acc);
-  if (acc > 1) acc /= 100; // A percent.
-  if (!(acc >= 0 && acc <= 1)) return null;
-  if (raw.date == null || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) return null;
-  const date = new Date(`${raw.date}T00:00:00Z`);
-  if (
-    Number.isNaN(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== raw.date
-  )
-    return null;
-  const bible = parseStanding(params, pack, book);
-  const query = new URLSearchParams({
-    pack: pack.id,
-    book: book.id,
-    wpm: raw.wpm,
-    acc: raw.acc,
-    date: raw.date,
-    ...(bible != null && {
-      typed: String(bible.typed),
-      total: String(bible.total),
-    }),
-    ...(bible?.books != null && { books: bible.books }),
-  }).toString();
-  return { pack, book, wpm, acc, date: raw.date, bible, query };
+  const card = parseShareLink(params);
+  if (card == null) return null;
+  const { typed, total, books } = card.bible ?? {};
+  const dropped = Object.entries({ typed, total, books }).flatMap(
+    ([field, value]) => (value == null ? [field] : []),
+  );
+  const query = new URLSearchParams();
+  for (const field of shareCardFields) {
+    if (!dropped.includes(field)) {
+      query.set(field, params.get(field)!);
+    }
+  }
+  return { ...card, acc: card.acc / 100, query: query.toString() };
 }
 
 /** The card's lines, shared by the page and the image so they always say the same thing. */

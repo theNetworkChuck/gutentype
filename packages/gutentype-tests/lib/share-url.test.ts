@@ -119,6 +119,12 @@ test("a finished book yields a card with book, translation, average speed, accur
   isNull(shareCardFor([], Pack.BSB, "john", standing));
 });
 
+test("a card made before the whole Bible is counted says nothing of it", () => {
+  const nothing = { typed: 0, total: 31_086 };
+  const card = shareCardFor(judeRows(), Pack.BSB, "jude", nothing)!;
+  isNull(card.bible);
+});
+
 test("the card averages over every verse and dates the last verse typed", () => {
   const rows = judeRows().map((r, i) => ({
     ...r,
@@ -199,6 +205,13 @@ test("a new card's link also carries the strip of all 66 books, and the picture 
     const query = sharePath(card).slice("/share".length).replace(books, bad);
     deepEqual(parseShareCard(query)!.bible, { typed: 25, total: 31086 });
   }
+});
+
+test("a count older than the finished book gives the card no strip", () => {
+  const { books } = countBible(judeRows().slice(1), Pack.BSB);
+  const count = { typed: 24, total: 31_086, books };
+  const card = shareCardFor(judeRows(), Pack.BSB, "jude", count)!;
+  deepEqual(card.bible, { typed: 24, total: 31_086 });
 });
 
 test("a standing that is not one is dropped, and the card stays", () => {

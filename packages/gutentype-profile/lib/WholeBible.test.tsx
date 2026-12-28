@@ -153,6 +153,26 @@ test("the counter stands under its name with the strip of all 66 books, and lead
   );
 });
 
+for (const [state, words] of [
+  [{ loading: true }, "Counting verses"],
+  [{ loading: false, failed: true }, "Not loaded"],
+] as const) {
+  test(`while the verses are not known, the band, the strip and the testaments say "${words}" and no number`, async () => {
+    const view = { rows: [], ...state };
+    mock.method(readProgress, "view", () => view);
+    const page = await openProfile();
+    const bible = page.querySelector('[data-gt="whole-bible"]')!;
+    equal(bible.querySelectorAll('.gt-ribbon [data-state="wait"]').length, 66);
+    deepEqual(
+      [...bible.querySelectorAll(".gt-bybook__n")].map((n) => n.textContent),
+      [words, words],
+    );
+    const band = page.querySelector(".gt-band__stats")!.textContent!;
+    isTrue(band.startsWith(words));
+    isTrue(!/\d of [\d,]+ verses/.test(band + bible.textContent));
+  });
+}
+
 test("a new verse raises the counter by one at once, and a verse typed again does not", async () => {
   const page = await openProfile();
   const { typed } = counter(page);

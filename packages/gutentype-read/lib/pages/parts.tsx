@@ -20,6 +20,10 @@ export function bookRows(bookId: string): VerseRow[] {
   );
 }
 
+/** True until the rows of every translation are read. */
+export const rowsLoading = (): boolean =>
+  [...Pack.ALL].some(({ id }) => readProgress.view(id).loading);
+
 export type MarkState = "done" | "partial" | "none";
 
 export function markState(typed: number, total: number): MarkState {

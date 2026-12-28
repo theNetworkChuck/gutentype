@@ -81,6 +81,33 @@
   animation: gt-go-pending 400ms steps(1) both;
 }
 
+/*
+ * The waiting state, before it is known what a person typed: words where a number will be, and a dashed outline for a
+ * book or a chapter in place of its mark. The words come after a moment, so a page that knows at once never shows them,
+ * and not at all where no script will ever count.
+ */
+.gt-wait {
+  animation: gt-go-pending 400ms steps(1) both;
+
+  @media (scripting: none) {
+    display: none;
+  }
+}
+
+:is(.gt-spine, .gt-book, .gt-chap)[data-state="wait"] {
+  border-style: dashed;
+  border-color: var(--ink-3);
+  background: transparent;
+}
+
+.gt-failed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  font: 500 15px / 1.4 var(--sans);
+}
+
 @keyframes gt-go-pending {
   from {
     visibility: hidden;

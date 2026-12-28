@@ -8,12 +8,17 @@ import {
 } from "@gutentype/challenge/lib/bible-count.ts";
 import { BookStrip } from "@gutentype/challenge/lib/BookStrip.tsx";
 import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
+import {
+  servedAttribute,
+  writeServed,
+} from "@gutentype/challenge/lib/served.ts";
 import { stripFrom, titleLetters } from "@gutentype/challenge/lib/strip.ts";
 import {
   activePackFromJson,
   type BookInfo,
   challengeLine,
   donateCopy,
+  GutentypePaths,
   helpCopy,
   learnLine,
   loadBook,
@@ -55,7 +60,7 @@ import {
   type IntlShape,
   RawIntlProvider,
 } from "react-intl";
-import { FrontBand, FrontShelf } from "./front.tsx";
+import { FrontBand, FrontShelf, LearnLink } from "./front.tsx";
 import { loadReadProgress, type VerseRow } from "./read.ts";
 import { markOf, ReadIndexBody, symOf } from "./read-index.tsx";
 import {
@@ -106,6 +111,12 @@ function preferredLocale(ctx: Ctx): LocaleId {
   );
 }
 
+/** `/de` on a page under a language, otherwise nothing: what a link of the page starts with to stay in it. */
+function localeBase(ctx: Ctx): string {
+  const { locale } = ctx.state.params;
+  return locale == null ? "" : `/${locale}`;
+}
+
 function themePrefs(ctx: Ctx): ThemePrefs {
   let cookie = ctx.cookies.get(ThemePrefs.cookieKey) || null;
   if (cookie) {
@@ -141,6 +152,8 @@ type Rendered = {
   readonly body: ReactNode;
   readonly meta?: readonly Meta[];
   readonly noindex?: boolean;
+  /** A signed-in person's rows from every translation: the app shows their count until it has read them itself. */
+  readonly rows?: readonly VerseRow[] | null;
 };
 
 type Page = {
@@ -207,7 +220,7 @@ async function renderPage(
               page={info}
               headers={ctx.request.headers}
               body={
-                <main data-gt="page">
+                <main data-gt="page" {...servedProgress(rendered.rows, pack)}>
                   <div className="gt-band gt-screen">
                     {rendered.band ?? (
                       <div className="gt-wrap">
@@ -244,6 +257,24 @@ async function loadProgressRows(
   return await loadReadProgress(user.id!, pack);
 }
 
+function servedProgress(rows: readonly VerseRow[] | null = null, pack: Pack) {
+  return (
+    rows && {
+      [servedAttribute]: writeServed(
+        countBible(rows, pack),
+        findNextVerse(rows, pack),
+      ),
+    }
+  );
+}
+
+/** The signed-in person's rows from every translation, as the whole-Bible counter takes them; null when signed out. */
+async function loadAllRows(ctx: Ctx): Promise<readonly VerseRow[] | null> {
+  if (ctx.state.user == null) return null;
+  const packs = [...Pack.ALL].map((pack) => loadProgressRows(ctx, pack));
+  return (await Promise.all(packs)).flat();
+}
+
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
@@ -256,16 +287,13 @@ const plural = (n: number, one: string, many: string) =>
 const home: Page = {
   path: "/",
   render: async (ctx, pack) => {
-    const rows = (
-      await Promise.all(
-        [...Pack.ALL].map((pack) => loadProgressRows(ctx, pack)),
-      )
-    ).flat();
-    const count = countBible(rows, pack);
-    const known = ctx.state.user != null;
+    const rows = await loadAllRows(ctx);
+    const count = countBible(rows ?? [], pack);
+    const known = rows != null;
     const description = challengeLine(pack, formatCount(count.total));
     return {
       title: challengeCopy.title,
+      rows,
       meta: [
         { name: "description", content: description },
         { property: "og:description", content: description },
@@ -274,11 +302,19 @@ const home: Page = {
       band: (
         <FrontBand
           count={count}
-          next={findNextVerse(rows, pack)}
+          next={findNextVerse(rows ?? [], pack)}
           known={known}
         />
       ),
-      body: <FrontShelf count={count} known={known} />,
+      body: (
+        <>
+          <FrontShelf count={count} known={known} />
+          <LearnLink
+            isNew={known && count.typed === 0}
+            href={localeBase(ctx) + learn.path}
+          />
+        </>
+      ),
     };
   },
 };
@@ -298,19 +334,16 @@ const learn: Page = {
   }),
 };
 
-/** The signed-in person's rows from every translation, as the whole-Bible counter takes them; null when signed out. */
-async function loadAllRows(ctx: Ctx): Promise<readonly VerseRow[] | null> {
-  if (ctx.state.user == null) return null;
-  const packs = [...Pack.ALL].map((pack) => loadProgressRows(ctx, pack));
-  return (await Promise.all(packs)).flat();
-}
-
 const readIndex: Page = {
   path: "/read",
-  render: async (ctx, pack) => ({
-    title: "Read",
-    body: <ReadIndexBody rows={await loadAllRows(ctx)} pack={pack} />,
-  }),
+  render: async (ctx, pack) => {
+    const rows = await loadAllRows(ctx);
+    return {
+      title: "Read",
+      rows,
+      body: <ReadIndexBody rows={rows} pack={pack} />,
+    };
+  },
 };
 
 function bookParam(ctx: Ctx, pack: Pack) {
@@ -330,15 +363,17 @@ const readBook: Page = {
   path: "/read/{book}",
   render: async (ctx, pack) => {
     const book = bookParam(ctx, pack);
-    const count = countBible((await loadAllRows(ctx)) ?? [], pack);
+    const rows = await loadAllRows(ctx);
+    const count = countBible(rows ?? [], pack);
     const { chapters } = count.books.find((b) => b.book.id === book.id)!;
     return {
       title: book.name,
+      rows,
       body: (
         <>
           <h1>{book.name}</h1>
           <nav className="gt-crumbs" aria-label="Breadcrumb">
-            <a href="/read">
+            <a href={localeBase(ctx) + GutentypePaths.read}>
               <span className="gt-sym" data-sym="left" aria-hidden="true" />
               All books
             </a>
@@ -351,6 +386,30 @@ const readBook: Page = {
           </div>
           <ol className="gt-chaps" data-gt="chapters">
             {chapters.map(({ chapter, typed, total, mark }) => {
+              if (rows == null) {
+                return (
+                  <li
+                    key={chapter}
+                    data-gt="chapter"
+                    data-gt-chapter={chapter}
+                    data-chapter={chapter}
+                  >
+                    <a
+                      className="gt-chap"
+                      data-state="wait"
+                      href={localeBase(ctx) + readChapterPath(book.id, chapter)}
+                    >
+                      <span className="gt-chap__top">
+                        <b>{chapter}</b>
+                      </span>
+                      <small>
+                        <span className="gt-sr">{challengeCopy.loading}</span>
+                        {"\u00a0"}
+                      </small>
+                    </a>
+                  </li>
+                );
+              }
               const done = mark === "done";
               return (
                 <li
@@ -364,7 +423,7 @@ const readBook: Page = {
                   <a
                     className="gt-chap"
                     data-state={mark}
-                    href={readChapterPath(book.id, chapter)}
+                    href={localeBase(ctx) + readChapterPath(book.id, chapter)}
                   >
                     <span className="gt-chap__top">
                       <b>{chapter}</b>
@@ -410,12 +469,12 @@ const readChapter: Page = {
           </h1>
           <div className="gt-chapter gt-stack">
             <nav className="gt-crumbs" aria-label="Breadcrumb">
-              <a href="/read">
+              <a href={localeBase(ctx) + GutentypePaths.read}>
                 <span className="gt-sym" data-sym="left" aria-hidden="true" />
                 All books
               </a>
               <span>/</span>
-              <a href={readBookPath(info.id)}>{info.name}</a>
+              <a href={localeBase(ctx) + readBookPath(info.id)}>{info.name}</a>
             </nav>
             <div data-gt="verses">
               {verses.map((verse, i) =>
@@ -690,7 +749,16 @@ const sharePngRoute: Middleware<RouterState & AuthState> = async (ctx) => {
   ctx.response.body = png;
 };
 
-/** GET routes for every Gutentype page, each also under `/{locale}`, plus `/share.png`. */
+/** Learn's address before the front page became the challenge (ISC-98): it goes to Learn, in the same language. */
+const oldLearnRoute: Middleware<RouterState & AuthState> = (ctx) => {
+  const { querystring } = ctx.request;
+  ctx.response.redirect(
+    localeBase(ctx as Ctx) + learn.path + (querystring && `?${querystring}`),
+    301,
+  );
+};
+
+/** GET routes for every Gutentype page, each also under `/{locale}`, plus `/share.png` and Learn's old address. */
 export function pageRoutes(): RouteOptions[] {
   const routes: RouteOptions[] = [];
   for (const page of gutentypePages) {
@@ -719,5 +787,8 @@ export function pageRoutes(): RouteOptions[] {
     method: "GET",
     middleware: sharePngRoute as any,
   });
+  for (const path of ["/index", localized("/index")]) {
+    routes.push({ path, method: "GET", middleware: oldLearnRoute as any });
+  }
   return routes;
 }

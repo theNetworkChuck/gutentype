@@ -1,14 +1,12 @@
+import { versePath } from "@gutentype/challenge/lib/bible-count.ts";
 import {
   type BibleCount,
   type BookCount,
   type NextVerse,
 } from "@gutentype/challenge/lib/contract.ts";
 import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
-import {
-  readBookPath,
-  readChapterPath,
-  translationLabel,
-} from "@gutentype/content";
+import { readBookPath, translationLabel } from "@gutentype/content";
+import { Pages, usePageData } from "@keybr/pages-shared";
 import { type CSSProperties, type ReactNode } from "react";
 
 /*
@@ -16,8 +14,9 @@ import { type CSSProperties, type ReactNode } from "react";
  * load, so their markup is written out here; server-pages.test.ts holds the two to the same HTML, and nothing jumps
  * when the app takes over.
  *
- * `known` is false when signed out: only the browser knows what was typed there. The number and the button then wait for
- * the app (`gt-front--held`), and no count of what was typed is claimed: its line says that the verses are being counted.
+ * `known` is false when signed out: only the browser knows what was typed there, and in which translation. The page then
+ * waits as the app does. The size of the challenge is on it for whoever runs no script, and otherwise unseen
+ * (`gt-front--held`).
  */
 type FrontProps = {
   readonly count: BibleCount;
@@ -53,7 +52,7 @@ export function FrontBand({ count, next, known }: FrontProps): ReactNode {
                 )}
               </>
             ) : (
-              <span className="gt-front__wait">{challengeCopy.loading}</span>
+              <Waiting />
             )}
           </div>
         </div>
@@ -62,18 +61,31 @@ export function FrontBand({ count, next, known }: FrontProps): ReactNode {
         </p>
       </div>
       <div className="gt-front__go">
-        <Go next={known ? next : null} />
+        <Go next={next} known={known} />
       </div>
     </div>
   );
 }
 
-function Go({ next }: { readonly next: NextVerse | null }): ReactNode {
+/** The words of the waiting state, as the app draws them. */
+export const Waiting = () => (
+  <span className="gt-wait">{challengeCopy.loading}</span>
+);
+
+/** Continue, Start or, while it is not known which, the way to every book. */
+export function Go({
+  next,
+  known,
+}: Pick<FrontProps, "next" | "known">): ReactNode {
+  const { locale } = usePageData();
   const classes = "gt-btn gt-btn--main gt-btn--lg gt-go";
-  if (next == null) {
+  if (!known || next == null) {
     return (
-      <a className={classes} href="/read">
-        {challengeCopy.allBooks}
+      <a
+        className={known ? classes : `${classes} gt-go--pending`}
+        href={Pages.intlPath("/read", locale)}
+      >
+        {known ? challengeCopy.allBooks : challengeCopy.anyBook}
       </a>
     );
   }
@@ -81,7 +93,10 @@ function Go({ next }: { readonly next: NextVerse | null }): ReactNode {
   const text =
     kind === "start" ? challengeCopy.startAt : challengeCopy.continueAt;
   return (
-    <a className={classes} href={readChapterPath(book.id, chapter)}>
+    <a
+      className={classes}
+      href={Pages.intlPath(versePath(book.id, chapter, verse), locale)}
+    >
       {text(book.name, chapter, verse)}
     </a>
   );
@@ -99,7 +114,7 @@ export function FrontShelf({
             <div className="gt-head">
               <h2 className="gt-h2">{challengeCopy.testament[id]}</h2>
               <span className="gt-label">
-                {known ? challengeCopy.verses(typed, total) : "\u00a0"}
+                {known ? challengeCopy.verses(typed, total) : <Waiting />}
               </span>
             </div>
             {i === 0 && (
@@ -121,7 +136,7 @@ export function FrontShelf({
           </div>
           <ul className="gt-shelf" aria-label={challengeCopy.testament[id]}>
             {books.map((book) => (
-              <Spine key={book.book.id} count={book} />
+              <Spine key={book.book.id} count={book} known={known} />
             ))}
           </ul>
         </section>
@@ -130,14 +145,54 @@ export function FrontShelf({
   );
 }
 
+/** The way to Learn, as the app draws it, there from the first moment. */
+export function LearnLink({
+  isNew,
+  href,
+}: {
+  readonly isNew: boolean;
+  readonly href: string;
+}): ReactNode {
+  return (
+    <div className="gt-front__learn" data-gt="learn-link">
+      <p>{isNew ? challengeCopy.learnIfNew : challengeCopy.learn}</p>
+      <a className="gt-btn gt-btn--lg" href={href}>
+        {isNew ? challengeCopy.startLearn : challengeCopy.openLearn}
+      </a>
+    </div>
+  );
+}
+
 /** One book, as wide and as tall as the app's shelf draws it. */
-function Spine({ count }: { readonly count: BookCount }): ReactNode {
+function Spine({
+  count,
+  known,
+}: {
+  readonly count: BookCount;
+  readonly known: boolean;
+}): ReactNode {
+  const { locale } = usePageData();
   const { book, mark, typed, total, chaptersDone, chaptersTotal } = count;
   const chapters = challengeCopy.chaptersDone(chaptersDone, chaptersTotal);
   const size = {
     "--grow": Math.round(total ** 0.55),
     "--tall": `${Math.round(136 + 44 * Math.min(1, Math.sqrt(total / 1600)))}px`,
   } as CSSProperties;
+  if (!known) {
+    return (
+      <li style={size} data-gt-book={book.id}>
+        <a
+          className="gt-spine"
+          data-state="wait"
+          title={book.name}
+          aria-label={`${book.name}, ${challengeCopy.loading}`}
+          href={Pages.intlPath(readBookPath(book.id), locale)}
+        >
+          <b>{book.name}</b>
+        </a>
+      </li>
+    );
+  }
   return (
     <li style={size} data-gt-book={book.id}>
       <a
@@ -146,7 +201,7 @@ function Spine({ count }: { readonly count: BookCount }): ReactNode {
         style={{ "--c": typed / total } as CSSProperties}
         title={`${book.name}: ${chapters}`}
         aria-label={`${book.name}, ${challengeCopy.mark[mark]}, ${chapters}`}
-        href={readBookPath(book.id)}
+        href={Pages.intlPath(readBookPath(book.id), locale)}
       >
         <b>{book.name}</b>
         {mark !== "new" && <Sym name={mark === "done" ? "tick" : "half"} />}

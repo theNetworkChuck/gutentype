@@ -1,5 +1,8 @@
 import { type BookMark, type TestamentId } from "./contract.ts";
 
+const learn =
+  "Learn teaches the keys a few at a time, with words from the Bible.";
+
 /*
  * Every string the challenge's shared parts show, in one place for the string audits (ISC-115, ISC-116). Facts only.
  */
@@ -52,9 +55,21 @@ export const challengeCopy = {
     `Start at ${book} ${chapter}:${verse}`,
   continueAt: (book: string, chapter: number, verse: number) =>
     `Continue at ${book} ${chapter}:${verse}`,
-  /** The Continue control before the rows are read, and once every verse is typed. */
+  /** The Continue control once every verse is typed. */
   allBooks: "All 66 books",
+  /** The same before the rows are read: it names no number, as nothing does then. */
+  anyBook: "All books",
   loading: "Counting verses",
+  notLoaded: "Not loaded",
+  failed: "Your progress could not be loaded.",
+  /** The same, beside the numbers the server gave. */
+  failedLatest: "Your latest progress could not be loaded.",
+  retry: "Try again",
+  /** The front page's way to Learn; a person who has typed no verse is asked first. */
+  learn,
+  learnIfNew: `Can’t touch-type yet? ${learn}`,
+  openLearn: "Open Learn",
+  startLearn: "Start with Learn",
   testament: {
     old: "Old Testament",
     new: "New Testament",

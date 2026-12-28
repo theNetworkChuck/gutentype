@@ -63,7 +63,13 @@ const checkWidth = (visit: Visit) =>
   );
 
 /** The whole page in both skins, and in gray, where a state must still be told by its word or shape. */
-async function pictures(visit: Visit, out: string, name: string) {
+export async function pictures(
+  visit: Visit,
+  out: string,
+  name: string,
+  /** False on the server's page, which has no switch yet. */
+  bySwitch = true,
+) {
   const { page, width } = visit;
   const picture = async (look: string) =>
     writeFile(
@@ -71,7 +77,11 @@ async function pictures(visit: Visit, out: string, name: string) {
       await page.screenshot({ full: true }),
     );
   for (const skin of ["kraft", "night"]) {
-    await wearSkin(visit, skin);
+    if (bySwitch) {
+      await wearSkin(visit, skin);
+    } else {
+      await page.evaluate(`document.documentElement.dataset.color = "${skin}"`);
+    }
     await delay(300);
     await picture(skin);
     await page.call("Emulation.setEmulatedVisionDeficiency", {
@@ -242,36 +252,21 @@ export const frontFlows: readonly Flow[] = [
       "Open the address signed out, before the app is here; then with it. First with nothing typed, then with forty days of typing in this browser.",
     can: "Look at the page from the first moment, and see nothing jump and no number that is not theirs.",
     proof:
-      'On the server\'s page the number and the button keep their place unseen for two seconds, and the line under them says "Counting verses". The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.',
+      'On the server\'s page no number, translation or mark is shown: the line under it says "Counting verses", the books have a dashed outline, and the button says "All books". The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.',
     fresh: true,
     run: async (visit, out) => {
       const before = await serverFront(visit, out, "front-first-paint-server");
-      // Put at the start of the wait, and at its end, however long the machine took to get here.
-      const shownAt = (ms: number) => `(() => {
-        const waits = document.getAnimations().filter((a) => a.animationName === "gt-front-held");
-        for (const wait of waits) { wait.pause(); wait.currentTime = ${ms}; }
-        return waits.length === 3 && [".gt-bible__n", ".gt-go", ".gt-front__wait"].map((e) =>
-          getComputedStyle(document.querySelector(e)).visibility).join();
-      })()`;
+      const waits = `[".gt-bible__n", ".gt-front__pack"].every((e) =>
+          getComputedStyle(document.querySelector(e)).visibility === "hidden") &&
+        document.querySelectorAll('.gt-spine[data-state="wait"]').length === 66 &&
+        document.querySelector(".gt-go").textContent === "All books"`;
       await visit.check(
-        "at first nothing is said",
-        `${shownAt(300)} === "hidden,hidden,hidden"`,
-      );
-      await visit.check(
-        "the number and the button wait, and the page says for what",
-        `${shownAt(1900)} === "hidden,hidden,visible"`,
+        "no number, no translation and no mark is claimed",
+        waits,
       );
       await visit.sees("Counting verses");
       await writeFile(
         join(out, `front-first-paint-waiting-${visit.width}.png`),
-        await visit.page.screenshot({ full: false }),
-      );
-      await visit.check(
-        "on a slow network they show, still counting",
-        `${shownAt(2000)} === "visible,visible,visible"`,
-      );
-      await writeFile(
-        join(out, `front-first-paint-slow-${visit.width}.png`),
         await visit.page.screenshot({ full: false }),
       );
       await appTakesOver(visit, before);
@@ -283,10 +278,7 @@ export const frontFlows: readonly Flow[] = [
         out,
         "front-first-paint-server-forty-days",
       );
-      await visit.check(
-        "the number waits",
-        `${shownAt(0)} === "hidden,hidden,hidden"`,
-      );
+      await visit.check("the same is said to everyone", waits);
       if (visit.width >= 640) {
         await appTakesOver(visit, back);
       } else {

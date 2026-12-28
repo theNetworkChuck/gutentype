@@ -6,6 +6,7 @@ import {
   challengeCopy,
   formatCount,
   useBibleView,
+  Waiting,
 } from "@gutentype/challenge";
 import { activePack } from "@gutentype/content";
 import { Heading } from "@gutentype/ink";
@@ -38,9 +39,10 @@ export function WholeBible(): ReactNode {
 /** The whole Bible's number as the band says it, before the Learn numbers. */
 export function VersesTyped(): ReactNode {
   const { settings } = useSettings();
-  const { count, pending } = useBibleView(readProgress, activePack(settings));
+  const view = useBibleView(readProgress, activePack(settings));
+  const { count, pending } = view;
   return pending ? (
-    "\u00a0"
+    <Waiting view={view} />
   ) : (
     <>
       <b>{formatCount(count.typed)}</b>{" "}

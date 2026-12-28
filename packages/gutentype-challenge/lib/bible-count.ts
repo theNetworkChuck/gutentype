@@ -1,4 +1,4 @@
-import { offeredBook, type Pack } from "@gutentype/content";
+import { offeredBook, type Pack, readChapterPath } from "@gutentype/content";
 import {
   type BookCount,
   type BookMark,
@@ -145,26 +145,38 @@ const markOf = (typed: number, total: number): BookMark =>
   typed === total ? "done" : typed > 0 ? "work" : "new";
 
 /**
- * Where Continue goes (ISC-102): the first verse not typed yet of the chapter typed last. When that chapter is
- * finished, the next open chapter of its book, back round to its first; then the book `/read` offers. Null when every
- * verse is typed. `rows` holds every pack's rows.
+ * Where Continue goes (ISC-102): the book typed last, or the one `/read` offers once that is finished, and in it the
+ * first verse not typed yet of the chapter typed last. When that chapter is finished, the next open chapter of the
+ * book, back round to its first. So the rows of one book alone name the same verse of it. Null when every verse is
+ * typed. `rows` holds every pack's rows, in any order.
  */
 export const findNextVerse: FindNextVerse = (rows, pack) => {
   const verses = versesOf(pack);
   const typed = markTyped(rows, verses);
 
-  let last: TypedVerse | null = null;
+  /** The verse typed last in each book; of two typed at the same time, the one further on. */
+  const last = new Map<
+    string,
+    { readonly row: TypedVerse; readonly at: number }
+  >();
   for (const row of rows) {
-    if ((last == null || row.ts >= last.ts) && placeOf(row, verses) != null) {
-      last = row;
+    const at = placeOf(row, verses);
+    if (at == null) continue;
+    const have = last.get(row.book);
+    if (
+      have == null ||
+      row.ts > have.row.ts ||
+      (row.ts === have.row.ts && at > have.at)
+    ) {
+      last.set(row.book, { row, at });
     }
   }
 
-  /** The first open verse of a book, looking from one chapter on and then from the first. */
-  const openIn = (bookId: string, fromChapter: number) => {
+  const openIn = (bookId: string) => {
     const chapters = verses.books.get(bookId)!;
+    const first = last.get(bookId)?.row.chapter ?? 1;
     for (let k = 0; k < chapters.length; k++) {
-      const c = (fromChapter - 1 + k) % chapters.length;
+      const c = (first - 1 + k) % chapters.length;
       const { from, verses: n } = chapters[c];
       for (let v = 0; v < n; v++) {
         if (typed[from + v] === 0 && verses.omitted[from + v] === 0) {
@@ -175,16 +187,34 @@ export const findNextVerse: FindNextVerse = (rows, pack) => {
     return null;
   };
 
-  const kind = last == null ? "start" : "continue";
-  if (last != null) {
-    const open = openIn(last.book, last.chapter);
-    if (open != null) return { kind, book: pack.book(last.book)!, ...open };
-  }
   // The offer looks at one pack's rows; a verse typed in any of them is typed here.
   const book = offeredBook(
     pack,
-    rows.map(({ book, ts }) => ({ pack: pack.id, book, ts })),
-    ({ id }) => openIn(id, 1) == null,
+    [...last.values()].map(({ row: { book, ts } }) => ({
+      pack: pack.id,
+      book,
+      ts,
+    })),
+    ({ id }) => openIn(id) == null,
   );
-  return book == null ? null : { kind, book, ...openIn(book.id, 1)! };
+  return book == null
+    ? null
+    : {
+        kind: last.size === 0 ? "start" : "continue",
+        book,
+        ...openIn(book.id)!,
+      };
 };
+
+/** The address that opens Read at one verse: a new tab, a copied link and the server's own page all lead to it. */
+export const versePath = (
+  book: string,
+  chapter: number,
+  verse: number,
+): string => `${readChapterPath(book, chapter)}?verse=${verse}`;
+
+/** The verse a `versePath` names, from the address's query, or null. */
+export function verseFromQuery(query: string): number | null {
+  const verse = new URLSearchParams(query).get("verse") ?? "";
+  return /^[1-9][0-9]{0,2}$/.test(verse) ? Number(verse) : null;
+}
