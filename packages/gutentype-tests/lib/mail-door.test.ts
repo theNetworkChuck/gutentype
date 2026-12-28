@@ -60,6 +60,23 @@ const app = () => startApp(context.get(Application, kMain));
 const ask = (email = "reader@example.com") =>
   app().POST("/auth/login/register-email").send(adultSignIn(email));
 
+async function answer(email: string) {
+  const response = await ask(email);
+  return {
+    status: response.status,
+    type: response.headers.get("Content-Type"),
+    body: await response.body.text(),
+  };
+}
+
+// Success echoes the address. Use exactly the same input on either side of account creation.
+async function sameAnswer(email: string) {
+  const first = await answer(email);
+  await User.login(email);
+  deepEqual(await answer(email), first);
+  return first;
+}
+
 const sentToday = async () =>
   (
     await Model.knex()("gutentype_counter").where({
@@ -180,14 +197,6 @@ test("with mail off an address with an account and one without get the same refu
   const before = await stored();
   ok(before["gutentype_counter"] != null);
   ok(before["gutentype_sign_in_attempt"] != null);
-  const answer = async (email: string) => {
-    const response = await ask(email);
-    return {
-      status: response.status,
-      type: response.headers.get("Content-Type"),
-      body: await response.body.text(),
-    };
-  };
   // More often than any limit allows: each answer is still the first one.
   for (let i = 0; i < 12; i++) {
     const member = await answer("member@example.com");
@@ -242,7 +251,19 @@ test("a failed send is logged in fixed words, without the error or the address i
   ok(!/some\.reader|example\.com|@example/i.test(text), text);
 });
 
-test("the send after the daily cap says why, and when it opens again", async () => {
+test("before any limit the same address gets the same answer and mail with or without an account", async () => {
+  const email = "reader@example.com";
+  const response = await sameAnswer(email);
+  equal(response.status, 200);
+  deepEqual(JSON.parse(response.body), { email });
+  deepEqual(
+    context.mailer.dump().map(({ to }) => to),
+    [email, email],
+  );
+  deepEqual(await sentToday(), [2]);
+});
+
+test("the daily cap gives the same refusal with or without an account and says when it opens again", async () => {
   await Model.knex()("gutentype_counter").insert({
     name: mailCounter,
     day: dayOf(Date.now()),
@@ -252,6 +273,9 @@ test("the send after the daily cap says why, and when it opens again", async () 
   deepEqual(await sentToday(), [mailPerDay]);
   equal(context.mailer.dump().length, 1);
 
+  const refusal = await sameAnswer("reader@example.com");
+  equal(refusal.status, 503);
+  match(refusal.body, /on this site today/);
   const r = await openDoors();
   await askOnPage(r);
   match(
@@ -335,7 +359,6 @@ test("a link that is no good names only a door this server has: the email form, 
 for (const on of [true, false]) {
   test(`past a limit the page says whose, when it opens again, and Google ${on ? "when it is on" : "not when it is off"}`, async () => {
     await withGoogle(on, async () => {
-      const today = dayOf(Date.now());
       // The network's share: what the tenth new address used up.
       for (let i = 0; i < 10; i++) {
         equal((await ask(`new${i}@example.com`)).status, 200);
@@ -349,23 +372,27 @@ for (const on of [true, false]) {
       );
       match(network, /after midnight UTC/);
       equal(/Continue with Google works now/.test(network), on);
-      cleanup();
-
-      // The address's own: its hourly 3 are cleared, as an hour would.
-      await User.login("reader@example.com");
-      for (let i = 0; i < 5; i++) {
-        await Model.knex()("gutentype_sign_in_attempt").delete();
-        equal((await ask()).status, 200);
-      }
-      await Model.knex()("gutentype_sign_in_attempt").delete();
-      const r2 = await openDoors();
-      await askOnPage(r2);
-      match(
-        r2.getByRole("alert").textContent!,
-        /^Too many sign-in emails were asked for to this address today\./,
-      );
-      deepEqual(await sentToday(), [15]);
-      equal(today, dayOf(Date.now()));
+      deepEqual(await sentToday(), [10]);
     });
   });
 }
+
+test("the sixth request to one address gets the same refusal with or without an account", async () => {
+  for (let i = 0; i < 5; i++) {
+    // Clear the hourly limit as an hour passing would.
+    await Model.knex()("gutentype_sign_in_attempt").delete();
+    equal((await ask()).status, 200);
+  }
+  await Model.knex()("gutentype_sign_in_attempt").delete();
+  const refusal = await sameAnswer("reader@example.com");
+  equal(refusal.status, 503);
+  match(refusal.body, /to this address today/);
+  const r = await openDoors();
+  await askOnPage(r);
+  match(
+    r.getByRole("alert").textContent!,
+    /^Too many sign-in emails were asked for to this address today\./,
+  );
+  deepEqual(await sentToday(), [5]);
+  equal(context.mailer.dump().length, 5);
+});
