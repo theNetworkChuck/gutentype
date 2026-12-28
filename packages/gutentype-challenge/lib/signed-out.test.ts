@@ -1,6 +1,6 @@
 /* The day records of someone who signed out by opening the sign-out address, which no page of theirs has seen. */
 import { test } from "node:test";
-import { deepEqual, equal } from "rich-assert";
+import { deepEqual, equal, isFalse, isTrue } from "rich-assert";
 import { type DayRecord } from "./daily/contract.ts";
 import { IdbDays } from "./daily/local.ts";
 import { type Erasures } from "./days/erasures.ts";
@@ -41,7 +41,7 @@ for (const seen of [false, true]) {
   test(`the account's days go, ${seen ? "once a page without a session has hidden them" : "before any page has read them"}, and nobody else's`, async () => {
     const { factory, local } = await browser({ seen });
     const erasures = noted();
-    deepEqual(await eraseSignedOut(factory, erasures), ["u1"]);
+    isTrue(await eraseSignedOut("u1", factory, erasures));
     deepEqual(erasures.list(), []);
     const guest = await local.setOwner(null);
     deepEqual(guest.days, seen ? [guests] : []);
@@ -52,15 +52,28 @@ for (const seen of [false, true]) {
   });
 }
 
-test("a browser nobody signed in to keeps its days", async () => {
-  const factory = new IDBFactory();
-  const local = new IdbDays(factory);
-  await local.setOwner(null);
-  await local.put([guests], null);
-  deepEqual(await eraseSignedOut(factory, noted()), []);
-  deepEqual((await local.read()).days, [guests]);
-});
+for (const seen of [false, true]) {
+  test(`another account's days stay, ${seen ? "put away" : "on show"}`, async () => {
+    const { factory, local } = await browser({ seen });
+    isTrue(await eraseSignedOut("u2", factory, noted()));
+    const { days } = await local.setOwner("u1", 30);
+    deepEqual(days, seen ? [theirs, guests] : [theirs]);
+  });
+}
 
 test("without storage there is nothing to erase, and nothing fails", async () => {
-  deepEqual(await eraseSignedOut(null, noted()), []);
+  isTrue(await eraseSignedOut("u1", null, noted()));
+});
+
+test("a browser whose storage does not open is told apart, and erases the days as the next page loads", async () => {
+  const { factory } = await browser({ seen: false });
+  const stuck = {
+    open: () => ({}), // Never answers.
+  } as unknown as IDBFactory;
+  const erasures = noted();
+  isFalse(await eraseSignedOut("u1", stuck, erasures));
+  deepEqual(erasures.list(), ["u1"]);
+  const next = new IdbDays(factory);
+  await next.setOwner(null, null, erasures.list());
+  deepEqual((await next.setOwner("u1", 30)).days, []);
 });

@@ -18,6 +18,8 @@ export const streakCopy = {
   notRead:
     "The server did not answer, so the days and the streak kept with your account cannot be shown.",
   askAgain: "Try again",
+  signedOut:
+    "You are signed out in this browser, so the days and the streak kept with your account cannot be shown. Load the page again and sign in to see them.",
   calendar: "The last twelve weeks",
   weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
   today: "Today",

@@ -5,7 +5,7 @@ import { HttpDays, type RemoteDays } from "./days/remote.ts";
 import { type DaysStore, type DaysView } from "./days/store.ts";
 
 type Answer = {
-  readonly state: "asking" | "answered" | "failed";
+  readonly state: "asking" | "answered" | "failed" | "signed out";
   readonly days: readonly DayRecord[];
 };
 
@@ -41,11 +41,13 @@ export class AccountDays {
     this.#set(nothing);
     try {
       const days = await this.#remote.get(accountId);
-      // A word in place of the days is a session that is not this account's any more.
+      // "refused" is another account's session: the store hears it too, and says that the page is out of date.
       this.#set(
-        days == null || typeof days === "string"
-          ? { state: "failed", days: [] }
-          : { state: "answered", days },
+        days === "signed out"
+          ? { state: days, days: [] }
+          : days == null || days === "refused"
+            ? { state: "failed", days: [] }
+            : { state: "answered", days },
       );
     } finally {
       this.#asking = false;
@@ -68,6 +70,8 @@ export type KnownDays = {
    */
   readonly state: "known" | "reading" | "unknown";
   readonly days: readonly DayRecord[];
+  /** Why they are unknown: the server says that nobody is signed in in this browser. Asking again will not help. */
+  readonly signedOut?: boolean;
 };
 
 /** The days to count for the person the page is for; `accountId` is null when nobody is signed in. */
@@ -93,8 +97,9 @@ export function useKnownDays(
       window.removeEventListener("focus", ask);
     };
   }, [account, accountId]);
-  if (accountId != null && (view.moved || state === "failed")) {
-    return { state: "unknown", days: [] };
+  const signedOut = state === "signed out";
+  if (accountId != null && (view.moved || state === "failed" || signedOut)) {
+    return { state: "unknown", days: [], signedOut };
   }
   if (view.pending || (accountId != null && state === "asking")) {
     return { state: "reading", days: [] };

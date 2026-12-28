@@ -82,14 +82,15 @@ export function untilSignedOut(
 ): ResultStorage {
   let storage = account;
   const run = async <T>(step: (storage: ResultStorage) => Promise<T>) => {
+    const asked = storage; // Another step may be refused, and go over, while this one is under way.
     try {
-      return await step(storage);
+      return await step(asked);
     } catch (err) {
-      if (storage === guest || !isSignedOut((err as Error).cause)) {
+      if (asked === guest || !isSignedOut((err as Error).cause)) {
         throw err;
       }
       storage = guest;
-      return await step(storage);
+      return await step(guest);
     }
   };
   return {

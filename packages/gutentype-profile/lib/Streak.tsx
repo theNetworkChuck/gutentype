@@ -44,18 +44,16 @@ export function StreakSection({
       {view.moved && user != null && (
         <div className={styles.notice} role="status">
           <p className="gt-notice">{goalCopy.moved(user.email)}</p>
-          <button
-            type="button"
-            className="gt-btn"
-            onClick={() => {
-              window.location.reload();
-            }}
-          >
-            {goalCopy.reload}
-          </button>
+          <LoadAgain />
         </div>
       )}
-      {!view.moved && known.state === "unknown" && user != null && (
+      {!view.moved && known.signedOut && (
+        <div className={styles.notice} role="status">
+          <p className="gt-notice">{streakCopy.signedOut}</p>
+          <LoadAgain />
+        </div>
+      )}
+      {!view.moved && known.state === "unknown" && !known.signedOut && user && (
         <div className={styles.notice} role="status">
           <p className="gt-notice">{streakCopy.notRead}</p>
           <button
@@ -79,6 +77,20 @@ export function StreakSection({
         <Numbers known={known} goal={goal} />
       </div>
     </section>
+  );
+}
+
+function LoadAgain(): ReactNode {
+  return (
+    <button
+      type="button"
+      className="gt-btn"
+      onClick={() => {
+        window.location.reload();
+      }}
+    >
+      {goalCopy.reload}
+    </button>
   );
 }
 

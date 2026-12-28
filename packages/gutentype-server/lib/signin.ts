@@ -4,7 +4,7 @@ import { isIPv6 } from "node:net";
 import { dirname } from "node:path";
 import { type Context } from "@fastr/core";
 import { BadRequestError, createError, ForbiddenError } from "@fastr/errors";
-import { siteName } from "@gutentype/content";
+import { signedOutCookie, siteName } from "@gutentype/content";
 import { type DataDir, Env } from "@keybr/config";
 import { User, UserLoginRequest } from "@keybr/database";
 import { type Knex } from "knex";
@@ -362,22 +362,46 @@ It works once and expires in 15 minutes. If you did not ask for it, you can igno
 }
 
 /**
- * Whether a link or a picture on another site asked for this address, and not the person: signing out is a plain GET,
- * and the page after it takes days that were not sent yet out of the browser. Typed by hand or from a bookmark it is
- * `Sec-Fetch-Site: none`. A browser too old for that header names the page the link was on, unless that page forbids it.
+ * Who opened the sign-out address, which is a plain GET: the person ("own"), or a link or a picture on another site
+ * ("other"). Typed by hand or from a bookmark it is `Sec-Fetch-Site: none`. A browser too old for that header names the
+ * page the link was on; when it names none, that page may have forbidden it, and nobody can tell ("unknown").
  */
-export function askedByAnotherSite(
+function whoAsked(
   ctx: Context,
   canonicalUrl: string,
-): boolean {
+): "own" | "other" | "unknown" {
   const site = ctx.request.headers.get("Sec-Fetch-Site");
-  if (site != null) return site !== "same-origin" && site !== "none";
+  if (site != null) {
+    return site === "same-origin" || site === "none" ? "own" : "other";
+  }
   const page = ctx.request.headers.get("Referer");
-  return (
-    page != null &&
-    (!URL.canParse(page) ||
-      new URL(page).origin !== new URL(canonicalUrl).origin)
-  );
+  if (page == null) return "unknown";
+  return URL.canParse(page) &&
+    new URL(page).origin === new URL(canonicalUrl).origin
+    ? "own"
+    : "other";
+}
+
+/**
+ * Whether the sign-out address ends the session: not for a link on another site. When it does, the person provably
+ * asked and somebody was signed in, the account page is told whose days to take out of the browser, and only then:
+ * days that were not sent yet go with them. In every other case they stay, as after a session that ran out.
+ */
+export function endsSession(
+  ctx: Context,
+  user: User | null,
+  canonicalUrl: string,
+): boolean {
+  const asked = whoAsked(ctx, canonicalUrl);
+  if (asked === "own" && user != null) {
+    ctx.cookies.set(signedOutCookie, user.toDetails().id, {
+      path: "/account",
+      maxAge: 60,
+      sameSite: "Strict",
+      secure: Env.getBoolean("COOKIE_SECURE", true),
+    });
+  }
+  return asked !== "other";
 }
 
 /**

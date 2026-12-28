@@ -15,7 +15,7 @@ import {
   goalCopy,
   IdbDays,
 } from "@gutentype/challenge";
-import { mailLimitText } from "@gutentype/content";
+import { mailLimitText, signedOutCookie } from "@gutentype/content";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
   act,
@@ -114,7 +114,7 @@ function fakeService({
     forgetDays: (id) => {
       calls.push(`forgetDays ${id}`);
     },
-    signedOut: async () => {},
+    signedOut: async () => true,
   };
   return { service, calls, bodies, server };
 }
@@ -518,28 +518,37 @@ test("a page from before the site was updated: Delete account says so, that noth
   r.unmount();
 });
 
-test("only a page the sign-out address led to erases the days of who was signed in, and only once", async () => {
+test("only the sign-out address's own word erases days, those of the account it names, and only once", async () => {
   localStorage.clear();
   localStorage.setItem("gutentype.read-synced.u1", "1");
-  let erased = 0;
-  const open = (path: string, redirectCount: number) =>
-    clearAfterSignOut(
-      { name: `https://example.com${path}`, redirectCount },
-      async () => {
-        erased++;
-        return ["u1"];
-      },
-    );
-  await open("/account", 0); // A session that ran out: the days wait for their person.
-  await open("/", 1);
-  await clearAfterSignOut(null);
-  equal(erased, 0);
+  const erased: string[] = [];
+  const open = () =>
+    clearAfterSignOut(async (id) => {
+      erased.push(id);
+      return true;
+    });
+  // Led here by a link, or after a session that ran out: the days wait for their person.
+  isTrue(await open());
+  deepEqual(erased, []);
   isNotNull(localStorage.getItem("gutentype.read-synced.u1"));
-  await open("/account", 1);
-  equal(erased, 1);
+  // The browser of these tests is at the root, where a cookie for the account page is not seen.
+  document.cookie = `${signedOutCookie}=u1`;
+  isTrue(await open());
+  deepEqual(erased, ["u1"]);
   isNull(localStorage.getItem("gutentype.read-synced.u1"));
-  await open("/account", 1); // The same page, looked at again after another tab signed in.
-  equal(erased, 1);
+  document.cookie = `${signedOutCookie}=; Max-Age=0`;
+  isTrue(await open());
+  deepEqual(erased, ["u1"]);
+});
+
+test("signed out by the address, a browser that would not remove its copy is not said to have", async () => {
+  const { service } = fakeService();
+  const told = await renderSignedOut(service);
+  isNull(told.queryByText(goalCopy.eraseAgain));
+  told.unmount();
+  const r = await renderSignedOut({ ...service, signedOut: async () => false });
+  equal(r.getByRole("alert").textContent, goalCopy.eraseAgain);
+  r.unmount();
 });
 
 test("the page is asked about a sign-out with nobody signed in, and not with somebody", async () => {
@@ -549,6 +558,7 @@ test("the page is asked about a sign-out with nobody signed in, and not with som
     ...service,
     signedOut: async () => {
       asked++;
+      return true;
     },
   };
   (await renderSignedIn(watched)).unmount();
