@@ -14,6 +14,7 @@ import {
   type TextDisplaySettings,
   views,
 } from "@gutentype/ink/lib/practice-kit.ts";
+import { showTypingScreen } from "@gutentype/pages/lib/learn/helpers.ts";
 import {
   LettersIndicators,
   TopIndicators,
@@ -140,6 +141,9 @@ export class Presenter extends PureComponent<Props, State> {
   static displayName = "GutentypeInkPresenter";
 
   readonly focusRef = createRef<Focusable>();
+
+  /** The whole typing screen was brought into view since the text was taken up. */
+  shown = false;
 
   override state: State = {
     view: Preferences.get(propView),
@@ -287,11 +291,17 @@ export class Presenter extends PureComponent<Props, State> {
 
   handleInput = (ev: IInputEvent) => {
     if (this.state.focus) {
+      if (!this.shown) {
+        // The first key since the text was taken up: measured once, not at every key (ISC-89).
+        this.shown = true;
+        showTypingScreen(document.getElementById(names.textInput));
+      }
       this.props.onInput(ev);
     }
   };
 
   handleFocus = () => {
+    this.shown = false;
     this.setState(
       {
         focus: true,

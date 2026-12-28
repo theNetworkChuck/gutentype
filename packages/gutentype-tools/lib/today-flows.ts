@@ -96,6 +96,12 @@ const leavesTextFree = (height: number) => `(() => {
   return Math.abs(notice.height - ${height}) <= 1 && caret.bottom <= notice.top;
 })()`;
 
+/** All of the line and the caret are on the screen, wherever the page is scrolled to. */
+const onScreen = `[${line}, document.querySelector('.gt-type [style*="--textinput-cursor"]')].every((e) => {
+  const { top, bottom } = e.getBoundingClientRect();
+  return top >= 0 && bottom <= innerHeight;
+})`;
+
 const heightOf = `${line}.getBoundingClientRect().height`;
 
 /** The goal has just been met by typing here: what the page says and does, then the same after a reload. */
@@ -121,6 +127,7 @@ async function checkNotice(
     `document.activeElement === ${box}`,
   );
   await visit.check("the line covers nothing", leavesTextFree(height));
+  await visit.check("the line and the caret are on the screen", onScreen);
   await visit.check(
     "it is the only notice",
     `document.querySelectorAll('[data-now="true"], [class*="toast" i], [class*="alert" i]').length === 1`,
@@ -174,6 +181,17 @@ async function runRead(visit: Visit, out: string): Promise<void> {
     await typeApart(page, keys.slice(5, 12), 100);
     await visit.checkLetters(12, 0);
   });
+
+  await putDays(visit, await atNoon(page), 10);
+  await visit.goTo("/read/john/1");
+  await visit.keys();
+  await visit.startTyping();
+  await typeApart(page, keys.slice(0, 13), 10_000);
+  await page.reload();
+  await visit.check(
+    "a reload right after the last key keeps all twelve gaps",
+    `${bar}?.dataset.minutes === "12"`,
+  );
 }
 
 async function runOneGoal(visit: Visit, out: string): Promise<void> {
