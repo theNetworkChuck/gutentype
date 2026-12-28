@@ -1,4 +1,4 @@
-import { deepEqual, equal, ok, rejects } from "node:assert/strict";
+import { deepEqual, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
 import {
   checkSignInRate,
@@ -7,7 +7,6 @@ import {
   linkLifetimeMs,
   liveLink,
   putLoginTokenBack,
-  TooManyRequestsError,
 } from "@gutentype/server";
 import { DataDir } from "@keybr/config";
 import { UserLoginRequest } from "@keybr/database";
@@ -26,16 +25,32 @@ async function usedLink(madeAt = Date.now() - 60_000) {
 const ask = (now: number, address = email) =>
   checkSignInRate(context.get(DataDir), address, "192.0.2.1", { now });
 
-test("ISC-140: only a newer accepted request for this address prevents restoring its link", async () => {
+test("ISC-140: no retained request for the address means no restore", async () => {
+  const old = await usedLink();
+  equal(await putLoginTokenBack(old), false);
+  equal(await liveLink(old.token), null);
+});
+
+test("ISC-140: another address and a refused request do not count as a second send", async () => {
   const madeAt = Date.now() - 60_000;
-  await ask(madeAt - 2);
   await ask(madeAt - 1);
-  await ask(madeAt); // Its own request and issuance can share a millisecond.
   const old = await usedLink(madeAt);
   await ask(madeAt + 1, "another@example.com");
-  await rejects(ask(madeAt + 2), TooManyRequestsError);
+  await checkSignInRate(old.dataDir, email, "192.0.2.1", {
+    now: madeAt + 2,
+    takeDaily: async () => false,
+  });
   equal(await putLoginTokenBack(old), true);
   equal((await liveLink(old.token))?.madeAt, madeAt);
+});
+
+test("ISC-140: all retained records count until they are deleted", async () => {
+  const madeAt = Date.now() - 60_000;
+  await ask(madeAt - 60 * 60 * 1000);
+  await ask(madeAt - 1);
+  const old = await usedLink(madeAt);
+  equal(await putLoginTokenBack(old), false);
+  equal(await liveLink(old.token), null);
 });
 
 test("ISC-140: even one millisecond later, a new request wins before its link is written", async () => {
@@ -59,6 +74,7 @@ test("ISC-140: two accepted requests in the issuance millisecond leave the older
 });
 
 test("a save that stalls past the link's lifetime cannot restore it", async (t) => {
+  await ask(Date.now() - 61_000);
   const old = await usedLink();
   t.mock.method(Date, "now", () => old.madeAt + linkLifetimeMs);
   equal(await putLoginTokenBack(old), false);
@@ -66,6 +82,7 @@ test("a save that stalls past the link's lifetime cannot restore it", async (t) 
 });
 
 test("two simultaneous restores of a spent link put it back only once", async () => {
+  await ask(Date.now() - 61_000);
   const old = await usedLink();
   const restored = await Promise.all([
     putLoginTokenBack(old),
@@ -77,6 +94,7 @@ test("two simultaneous restores of a spent link put it back only once", async ()
 });
 
 test("a fresh link wins a race with restoring a used one in either order", async () => {
+  await ask(Date.now() - 61_000);
   for (const restoreFirst of [true, false]) {
     const old = await usedLink();
     const restore = () => putLoginTokenBack(old);

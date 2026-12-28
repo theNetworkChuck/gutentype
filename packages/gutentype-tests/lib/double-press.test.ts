@@ -13,6 +13,7 @@ import { type HttpResponse } from "@fastr/client";
 import { Application } from "@fastr/core";
 import { type SessionOptions, type Store } from "@fastr/middleware-session";
 import {
+  checkSignInRate,
   consumeLoginToken,
   createLoginToken,
   liveLink,
@@ -595,7 +596,25 @@ async function requestLink() {
 }
 
 test("ISC-140: a stalled save cannot restore a link after its replacement was used", async () => {
-  const token = await requestLink();
+  await checkStalledSave(await requestLink(), requestLink);
+});
+
+test("ISC-140: both requests reserve before either link is made, then the replacement is used during the first save", async () => {
+  const email = "reader@example.com";
+  const dataDir = context.get(DataDir);
+  const madeAt = Date.now() - 1000;
+  await Promise.all([
+    checkSignInRate(dataDir, email, "192.0.2.1", { now: madeAt - 2 }),
+    checkSignInRate(dataDir, email, "192.0.2.2", { now: madeAt - 1 }),
+  ]);
+  const token = await createLoginToken(email, madeAt);
+  await checkStalledSave(token, () => createLoginToken(email));
+});
+
+async function checkStalledSave(
+  token: string,
+  issueReplacement: () => Promise<string>,
+) {
   const page = await open(token);
   const store = context.get<SessionOptions>("sessionOptions").store as Store;
   const save = store.store;
@@ -621,7 +640,7 @@ test("ISC-140: a stalled save cannot restore a link after its replacement was us
       }),
     ]);
     equal(await liveLink(token), null);
-    const newer = await requestLink();
+    const newer = await issueReplacement();
     const signed = await press(await open(newer));
     signedIn(signed);
     equal(await who(sessionOf(signed)), "reader@example.com");
@@ -638,9 +657,27 @@ test("ISC-140: a stalled save cannot restore a link after its replacement was us
   equal(await liveLink(token), null);
   equal(await who(page.session), null);
   ok(text.includes("This link no longer works"));
+}
+
+test("ISC-140: after two requests in the hour a failed save leaves even the latest link spent", async (t) => {
+  await requestLink();
+  const token = await requestLink();
+  const page = await open(token);
+  const store = context.get<SessionOptions>("sessionOptions").store as Store;
+  const save = t.mock.method(store, "store", async () => {
+    throw new Error("Session save failed");
+  });
+  const failed = await press(page);
+  save.mock.restore();
+  equal(failed.status, 503);
+  const text = await failed.body.text();
+  equal((await press(page)).status, 403);
+  equal(await who(page.session), null);
+  equal(await liveLink(token), null);
+  ok(text.includes("This link no longer works"));
 });
 
-test("when no session can be saved the page says the link still works, and it does", async () => {
+test("ISC-140: after a single request the failed save leaves the link usable once", async () => {
   const token = await requestLink();
   const page = await open(token);
   const store = context.get<SessionOptions>("sessionOptions").store as Store;
@@ -671,6 +708,12 @@ test("when no session can be saved the page says the link still works, and it do
 
 test("a link put back is as old as it was, and never beside a newer one", async () => {
   const madeAt = Date.now() - 14 * 60 * 1000;
+  await checkSignInRate(
+    context.get(DataDir),
+    "reader@example.com",
+    "192.0.2.1",
+    { now: madeAt - 1 },
+  );
   const token = await createLoginToken("reader@example.com", madeAt);
   await consumeLoginToken(token);
   const old = {
