@@ -159,6 +159,49 @@ for (const name of Object.keys(settings)) {
   });
 }
 
+test("with mail off an address with an account and one without get the same refusal, and nothing is stored, sent or counted", async () => {
+  await User.login("member@example.com");
+  for (const name of Object.keys(settings)) process.env[name] = "";
+  const stored = async () => {
+    const knex = Model.knex();
+    const tables = await knex("sqlite_master").where({ type: "table" });
+    return Object.fromEntries(
+      await Promise.all(
+        tables.map(async ({ name }: { name: string }) => [
+          name,
+          await knex(name).select(),
+        ]),
+      ),
+    );
+  };
+  const before = await stored();
+  ok(before["gutentype_counter"] != null);
+  ok(before["gutentype_sign_in_attempt"] != null);
+  const answer = async (email: string) => {
+    const response = await ask(email);
+    return {
+      status: response.status,
+      type: response.headers.get("Content-Type"),
+      body: await response.body.text(),
+    };
+  };
+  // More often than any limit allows: each answer is still the first one.
+  for (let i = 0; i < 12; i++) {
+    const member = await answer("member@example.com");
+    equal(member.status, 503);
+    match(member.body, /The email could not be sent\./);
+    deepEqual(await answer("stranger@example.com"), member);
+  }
+  equal(context.mailer.dump().length, 0);
+  deepEqual(await UserLoginRequest.query(), []);
+  deepEqual(await stored(), before);
+
+  const r = await openDoors();
+  ok(r.queryByRole("textbox", { name: "Email" }) == null);
+  ok(r.container.querySelector("form") == null);
+  ok(r.queryByRole("button", { name: /sign-in link/ }) == null);
+});
+
 test("a failed send says so in plain words, offers Google and shows nothing of the error", async () => {
   context.mailer.sendMail = async () => {
     throw new Error("Unable to send email: 401 Unauthorized");
