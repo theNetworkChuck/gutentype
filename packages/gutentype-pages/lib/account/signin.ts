@@ -3,6 +3,7 @@ import {
   accountHeader,
   mailLimits,
   mailLimitText,
+  signedOutCookie,
   type SignInDoors,
   signInDoorsPath,
 } from "@gutentype/content";
@@ -69,8 +70,8 @@ export type AccountService = {
   readonly days: DaysStore;
   /** After the account is deleted: whoever signs in next is asked about their days again. */
   readonly forgetDays: (userId: string) => void;
-  /** The page is open with nobody signed in. */
-  readonly signedOut: () => Promise<void>;
+  /** The page is open with nobody signed in. False when it was to erase someone's days and the browser would not. */
+  readonly signedOut: () => Promise<boolean>;
 };
 
 /** Before the words that say the page is out of date, when that is why the server did not delete the account. */
@@ -132,34 +133,28 @@ export async function deleteAccountRequest(userId: string): Promise<void> {
   await response.blob(); // Ignore.
 }
 
-let cleared = false;
-
 /**
  * Sign out on the page takes the person's days out of this browser before it goes to the sign-out address. Someone who
- * opens that address by hand is sent straight here by it, and nothing else sends anyone here with nobody signed in:
- * their days go now. After a session that only ran out nobody is sent here, and the days wait for their person.
+ * opens that address by hand is sent straight here by it, and it leaves a cookie that says whose session it ended: that
+ * account's days go now. Without the cookie nothing does, whatever led here: after a session that only ran out the days
+ * wait for their person. False when the browser would not erase them.
  */
 export async function clearAfterSignOut(
-  opened: PageOpened | null = howOpened(),
-  erase: () => Promise<readonly string[]> = eraseSignedOut,
-): Promise<void> {
-  if (
-    cleared || // Once a page: another tab may have signed in since.
-    opened == null ||
-    opened.redirectCount === 0 ||
-    new URL(opened.name).pathname !== "/account"
-  ) {
-    return;
-  }
-  cleared = true;
-  for (const id of await erase()) forget(syncMarkKey(id));
+  erase: (accountId: string) => Promise<boolean> = eraseSignedOut,
+): Promise<boolean> {
+  const id = signedOutAccount();
+  if (id == null) return true;
+  const erased = erase(id); // Notes the account first, so that a page closed now leaves the rest to the next one.
+  document.cookie = `${signedOutCookie}=; Path=/account; Max-Age=0`;
+  forget(syncMarkKey(id));
+  return await erased;
 }
 
-type PageOpened = Pick<PerformanceNavigationTiming, "name" | "redirectCount">;
-
-function howOpened(): PageOpened | null {
-  const [entry] = globalThis.performance?.getEntriesByType("navigation") ?? [];
-  return (entry as PerformanceNavigationTiming | undefined) ?? null;
+/** The account whose session the sign-out address has just ended at the person's own word. */
+function signedOutAccount(): string | null {
+  const start = `${signedOutCookie}=`;
+  const cookie = document.cookie.split("; ").find((c) => c.startsWith(start));
+  return cookie?.slice(start.length) || null;
 }
 
 /** Takes a mark out of this browser. */

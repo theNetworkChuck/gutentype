@@ -1,9 +1,9 @@
-import { daysAgreement, daysStore } from "@gutentype/challenge";
+import { daysAgreement, daysStore, goalCopy } from "@gutentype/challenge";
 import { BandAside, PageName } from "@gutentype/ink";
 import { syncReadProgress } from "@gutentype/read";
 import { usePageData } from "@keybr/pages-shared";
 import { clsx } from "clsx";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import * as styles from "./account.module.less";
 import { SignedIn } from "./SignedIn.tsx";
 import {
@@ -44,8 +44,12 @@ export function AccountView({
 }) {
   const { user } = usePageData();
   const guest = user == null;
+  const [leftBehind, setLeftBehind] = useState(false);
   useEffect(() => {
-    if (guest) void service.signedOut();
+    if (!guest) return;
+    void service.signedOut().then((erased) => {
+      if (!erased) setLeftBehind(true);
+    });
   }, [guest, service]);
   return (
     <div className="gt-wrap gt-main">
@@ -62,6 +66,11 @@ export function AccountView({
           <SignedIn user={user} service={service} />
         ) : (
           <>
+            {leftBehind && (
+              <p className="gt-notice" data-gt="days-left-behind" role="alert">
+                {goalCopy.eraseAgain}
+              </p>
+            )}
             <p className="gt-lead">
               You do not need an account to type. Signing in only carries your
               progress to your other devices.
