@@ -26,10 +26,11 @@ start='(^|[^0-9A-Za-z_])'
 end='([^0-9A-Za-z_]|$)'
 status=0
 found="$(git -C "$root" grep -lE \
-  -e "${start}cf(at|ut)_[0-9A-Za-z_-]{20,}" \
+  -e "${start}cf(at|ut|k)_[0-9A-Za-z_-]{20,}" \
   -e "${start}[Bb]earer[[:space:]]+[0-9A-Za-z_-]{20,}" \
   -e "^[[:space:]]*['\"]?[0-9A-Za-z_-]{40}['\"]?[[:space:]]*$" \
   -e "[=:][[:space:]]*['\"][0-9A-Za-z_-]{40}['\"]" \
+  -e '[=:][[:space:]]*[0-9A-Za-z_-]{40}([[:space:],;}]|$)' \
   -e "${start}key-[0-9a-f]{32}${end}" \
   -e "${start}[0-9a-f]{32}-[0-9a-f]{8}-[0-9a-f]{8}${end}" \
   -e '(^|[[:space:]])MAIL_KEY=[^[:space:]]' \
