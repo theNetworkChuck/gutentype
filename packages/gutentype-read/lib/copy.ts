@@ -17,13 +17,26 @@ export const readCopy = {
   allBooks: "All books",
   punctuationHint:
     "Type a plain ' or \" for curly quotes and a plain - for any dash.",
-  continueAt: (book: string, chapter: number, verse: number) =>
-    `Continue at ${book} ${chapter}:${verse}`,
   startAt: (book: string) => `Start ${book}`,
-  chaptersDone: (done: number, total: number) =>
-    `${done} of ${total} chapters done`,
+  /** On a book's tile, where there is no room for "done": a screen reader is told it. */
+  chapters: (done: number, total: number) =>
+    `${done} of ${total} ${total === 1 ? "chapter" : "chapters"}`,
   versesTyped: (typed: number, total: number) =>
     `${typed} of ${total} verses typed`,
+  /** On a book page, when some of the book was typed in the other translation. */
+  typedInPack: (typed: number, total: number, short: string) =>
+    `${typed} of ${total} verses typed in the ${short}`,
+  /** On the page of a book the counter has as finished and the active translation does not: why there is no card. */
+  finishedAcross: (book: string) =>
+    `${book} is finished, across translations. The share card is for a book typed in one translation.`,
+  finishedIn: (book: string, translation: string) =>
+    `${book} is finished in the ${translation}. The share card shows when you read in that translation.`,
+  /** Of a chapter the counter has as finished and the active translation does not: its page, and the book's page. */
+  chapterTypedIn: (chapter: string, translation: string) =>
+    `${chapter} is already typed in the ${translation} and counts toward the whole Bible.`,
+  chapterTypedAcross: (chapter: string) =>
+    `${chapter} is already typed, across translations, and counts toward the whole Bible.`,
+  doneIn: (shorts: readonly string[]) => `Done in ${shorts.join(" + ")}`,
   done: "Done",
   notStarted: "Not started",
   verseCount: (total: number) => `${total} ${total === 1 ? "verse" : "verses"}`,
@@ -65,7 +78,8 @@ export const readCopy = {
   linkCopied: "Link copied",
   copyFailed: "Copy the link below",
   shareLink: "Share link",
-  shareLinkNote: "The link holds only what the card shows: no name, no email.",
+  shareLinkNote:
+    "The link holds only what the card shows, how far along each book is included: no name, no email, no account.",
   shareInvalid:
     "This share link is missing something, so there is no card to show.",
   typeABook: "Type a book",

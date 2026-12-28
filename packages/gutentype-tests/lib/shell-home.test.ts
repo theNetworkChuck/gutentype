@@ -1,17 +1,19 @@
 /*
- * The homepage's pure helpers: phones go to Read (ISC-43), the tour never renders (ISC-69), and the lesson-ten
- * counter fires on the crossing only (CONTRACTS § 4).
+ * Learn's pure helpers: the tour never renders (ISC-69), and the lesson-ten counter fires on the crossing only
+ * (CONTRACTS § 4). And the README's first line, which says what the front page says (ISC-98).
  */
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { crossesLessonTen, isPhoneWidth, withoutTour } from "@gutentype/pages";
+import { crossesLessonTen, withoutTour } from "@gutentype/pages";
 import { Settings } from "@keybr/settings";
 import { equal, isFalse, isTrue } from "rich-assert";
 
-test("a 390 px phone is a phone; a 1440 px desktop is not", () => {
-  isTrue(isPhoneWidth(390));
-  isTrue(isPhoneWidth(639));
-  isFalse(isPhoneWidth(640));
-  isFalse(isPhoneWidth(1440));
+test("the README opens with the challenge", () => {
+  const readme = readFileSync(
+    new URL("../../../README.md", import.meta.url),
+    "utf-8",
+  );
+  equal(readme.split("\n")[0], "# Gutentype: type the whole Bible");
 });
 
 test("the lesson-ten counter fires only when the count crosses ten", () => {

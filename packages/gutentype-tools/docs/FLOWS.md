@@ -47,9 +47,57 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ## The list
 
-### learn-first-frame (new browser)
+### front-challenge (new browser)
 
 - **Address:** `/`
+- **Reached by:** Open the address: in a browser that has never been here, and in one with forty days of typing.
+- **A person can:** See how many verses the Bible has and how many are typed, press Start or Continue, open any of the 66 books, or go to Learn.
+- **Proof:** The address stays `/` at both widths. The first heading, the number and the button are on the screen without scrolling. New: 31,086 verses and Start at John 1:1. Forty days in: 1,872 typed and Continue at Genesis 13:11. All 66 books are links, and the Learn button opens a lesson at `/learn`.
+- **Capture:** `front-challenge-1440.png`, `front-challenge-390.png`
+
+### front-challenge-phone (new browser)
+
+- **Address:** `/, /read/john/1`
+- **Reached by:** Open the address with nothing typed and press Start, then the verse. At 390 px it is a phone, with a finger.
+- **A person can:** Type the first letter of John 1:1 two presses after landing, with no sign-in.
+- **Proof:** The front page does not send a phone away. The first press opens John 1 at verse 1; after the second at most, the first letter typed is marked right.
+- **Capture:** `front-challenge-phone-1440.png`, `front-challenge-phone-390.png`
+
+### front-first-paint (new browser)
+
+- **Address:** `/`
+- **Reached by:** Open the address signed out, before the app is here; then with it. First with nothing typed, then with forty days of typing in this browser.
+- **A person can:** Look at the page from the first moment, and see nothing jump and no number that is not theirs.
+- **Proof:** On the server's page no number, translation or mark is shown: the line under it says "Counting verses", the books have a dashed outline, and the button says "All books". The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.
+- **Capture:** `front-first-paint-1440.png`, `front-first-paint-390.png`
+
+### front-signed-in (signed in)
+
+- **Address:** `/`
+- **Reached by:** Sign in with 67 verses typed, the last one John 5:2, and open the front page before the app is here; then with it.
+- **A person can:** Read their own count and go on from the first moment.
+- **Proof:** The server's page says 67 of 31,086 verses typed and Continue at John 5:3, a link to John 5. The app says the same, and nothing moves when it takes over.
+- **Capture:** `front-signed-in-1440.png`, `front-signed-in-390.png`
+
+### any-order (new browser)
+
+- **Address:** `/read/{book}, /read/{book}/{chapter}`
+- **Reached by:** With nothing typed, open every book from the front page, and a chapter in the middle of each.
+- **A person can:** Type any chapter of any book, in any order.
+- **Proof:** All 66 books and all their chapters answer 200. The chapter opened in each book has a verse to type, and no page says that another book or chapter comes first.
+- **Capture:** `any-order-1440.png`, `any-order-390.png`
+
+### continue
+
+- **Address:** `/, /read/{book}/{chapter}`
+- **Reached by:** Press Continue on the front page, the last verse typed being John 5:2; then press Start with nothing typed.
+- **A person can:** Go on at the next verse not typed yet, without looking for it.
+- **Proof:** The button says Continue at John 5:3 and the caret is on verse 3. With nothing typed it says Start at John 1:1 and the caret is on verse 1.
+- **Capture:** `continue-1440.png`, `continue-390.png`
+
+### learn-first-frame (new browser)
+
+- **Address:** `/learn`
 - **Reached by:** Open the address with scripts off: what the server sends.
 - **A person can:** Read what the site is and follow the links in the page and the footer.
 - **Proof:** The server's own `main` is there with words in it, before any script runs.
@@ -65,7 +113,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-new (new browser)
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Open the address in a browser that has never been here. At 390 px, through the nav's Learn.
 - **A person can:** Read the one line about the site, press Start typing, see the six starting letters and the keyboard.
 - **Proof:** Start typing puts the keys into the lesson; no tour opens by itself; with no results yet the offer is John 1:1.
@@ -73,15 +121,15 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-phone (new browser)
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Open the address on a screen narrower than 640 px.
-- **A person can:** Land on Read instead: Learn needs a real keyboard.
-- **Proof:** At 390 px the address becomes `/read`; at 1440 px it stays `/`.
+- **A person can:** Stay on Learn, with a note that it is made for a real keyboard and a link to Read.
+- **Proof:** The address stays `/learn` at both widths. The note and its link to Read show at 390 px and not at 1440 px.
 - **Capture:** `learn-phone-1440.png`, `learn-phone-390.png`
 
 ### learn-typed
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** With thirty lessons behind you, press Start typing and type: eight letters right, one wrong key, then the right one, then four more.
 - **A person can:** Type the lesson. Letters right and letters typed after a miss look different; the keyboard shows the next key. Ten seconds without a key, Escape, or leaving the window starts the lesson over.
 - **Proof:** Twelve letters are marked right and one as typed after a miss. A wrong key leaves the caret where it is.
@@ -89,7 +137,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-readouts
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** With thirty lessons behind you, open Learn.
 - **A person can:** Read speed, accuracy and score with the change since the last lesson, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.
 - **Proof:** Every one of those rows has its numbers.
@@ -97,7 +145,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-finished-lesson
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Type a lesson to its end.
 - **A person can:** Go straight on: the next lesson appears and the numbers move. A top speed or a top score shows a trophy for a moment.
 - **Proof:** The text changes, the streak counts 31 lessons, and the Top speed trophy appears.
@@ -105,7 +153,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-paused
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Type three letters, then click beside the lesson.
 - **A person can:** Click the lesson or press Enter to take it up again from its start.
 - **Proof:** The text blurs, a message says how to go on and two hands show on the keyboard; a click on the text takes all that away and no letter is marked.
@@ -113,7 +161,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-key-details
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Point at a letter in the row of all letters and wait.
 - **A person can:** See that letter's speed, its history and how soon it will be learned.
 - **Proof:** A popup with the letter's last speed and a chart opens, and closes when the pointer leaves.
@@ -121,7 +169,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-view-compact
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the Switch layout button once.
 - **A person can:** Type on a bigger line with the numbers above it and no keyboard.
 - **Proof:** The practice text grows, and the choice survives a reload.
@@ -129,7 +177,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-view-bare
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the Switch layout button twice. A third press comes back to the first view.
 - **A person can:** Type on the biggest line with nothing else around it.
 - **Proof:** The practice text grows again; three presses come back round.
@@ -137,7 +185,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-move-and-zoom
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** On a wide window, turn the mouse wheel over the keyboard, then drag it.
 - **A person can:** Make the keyboard, or the text, bigger or smaller and put it anywhere; it stays so until the page is loaded again. Alt + click puts it back.
 - **Proof:** The keyboard is scaled to 1.1 and moved by 60 pixels; Alt + click undoes both.
@@ -145,7 +193,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-controls
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Type a few letters, then press Reset lesson; press Skip lesson.
 - **A person can:** Start the lesson over (also Ctrl + Left Arrow) or take another one (also Ctrl + Right Arrow).
 - **Proof:** Reset clears the typed letters; skip changes the text.
@@ -153,7 +201,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-tour
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the guided tour button.
 - **A person can:** Read what each part of the practice screen is, slide by slide.
 - **Proof:** The first slide opens, and Next goes to another.
@@ -161,7 +209,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### practice-settings
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the Settings button on Learn.
 - **A person can:** Pick guided lessons or your own text, the speed goal, the daily goal, typing help, the typing font, the space mark, the caret's shape and movement, sounds, the keyboard layout and its picture; Reset or Done.
 - **Proof:** The block caret and the bar space mark are kept: after Done and a reload the settings still have them chosen.
@@ -169,7 +217,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### practice-settings-custom-text
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** In the practice settings, press Custom text.
 - **A person can:** Paste your own text to type, or take one of the samples.
 - **Proof:** The sample sentence is the lesson after Done and after a reload.
@@ -177,7 +225,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### practice-settings-fonts
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** In the practice settings, open the Font menu.
 - **A person can:** Pick the font the lesson is typed in, each shown in itself.
 - **Proof:** The picked font (Roboto Mono) is the font of the lesson after Done and after a reload.
@@ -185,7 +233,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### fullscreen
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the full-screen button in the nav. It is on every page.
 - **A person can:** Fill the screen with the page's main part; press again to come back.
 - **Proof:** The browser reports a full-screen element, and the button now offers to leave.
@@ -193,7 +241,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### theme-menu (leaves on purpose)
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the light and dark button in the nav.
 - **A person can:** Pick one of Keybr's colour themes, or design one.
 - **Proof:** The menu lists the themes.
@@ -201,7 +249,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### site-font-menu (leaves on purpose)
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the font button in the nav.
 - **A person can:** Pick the font of the whole site.
 - **Proof:** The menu lists the fonts.
@@ -220,7 +268,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/john`
 - **Reached by:** Press John on the Read page.
 - **A person can:** See the book's speed, accuracy, chapters and verses done; continue; open any chapter.
-- **Proof:** Chapter 1 is done, chapter 5 is 2 of 46 verses, the rest are not started, and the offer is John 2:1.
+- **Proof:** Chapter 1 is done, chapter 5 is 2 of 46 verses, the rest are not started, and the offer is John 5:3, as on Read.
 - **Capture:** `book-1440.png`, `book-390.png`
 
 ### book-not-started
@@ -292,7 +340,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/3-john`
 - **Reached by:** Open a finished book.
 - **A person can:** See its card, download the card as a picture, copy or read its link.
-- **Proof:** Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's five fields.
+- **Proof:** Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's seven fields, `pack, book, wpm, acc, date, typed, total`, and nothing else.
 - **Capture:** `book-finished-1440.png`, `book-finished-390.png`
 
 ### book-finished-chapter
@@ -529,7 +577,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### typing-line (new browser)
 
-- **Address:** `/, /read/john/1, /typing-test`
+- **Address:** `/learn, /read/john/1, /typing-test`
 - **Reached by:** Type through a mistake on Learn, Read and the Typing Test in Night and Kraft.
 - **A person can:** Follow a light block that jumps, with no dots between words.
 - **Proof:** All three lines dim typed letters, underline only the correction once and add no motion. The legend matches.
@@ -537,7 +585,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### typing-line-gray (new browser)
 
-- **Address:** `/, /read/john/1`
+- **Address:** `/learn, /read/john/1`
 - **Reached by:** In grayscale, mistype one letter of John 1:1 and correct it in both skins.
 - **A person can:** Tell the wrong key, cursor, upcoming, typed and corrected letters apart without hue.
 - **Proof:** The wrong key has a double box. The ordinary cursor is filled, the correction has one line and the captured words differ in brightness.
@@ -545,7 +593,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### typing-line-previews (new browser)
 
-- **Address:** `/, /typing-test`
+- **Address:** `/learn, /typing-test`
 - **Reached by:** Open both Text appearance examples, change the cursor, then finish a 100-character test with a correction.
 - **A person can:** See the same marks in settings, during typing and in Replay.
 - **Proof:** Both skins show quiet marks and plain spaces. The examples switch between a jumping block and a sliding line. Replay underlines the correction once.
@@ -558,3 +606,163 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Follow the cursor and tell progress from a correction even when the browser replaces the colors.
 - **Proof:** Typed letters have dots, corrections a solid underline and upcoming letters no mark. The cursor has a single outline and a wrong key has a double one.
 - **Capture:** `typing-line-forced-1440.png`, `typing-line-forced-390.png`
+
+### lead-counter-fits (new browser)
+
+- **Address:** `/read`
+- **Reached by:** Nothing to press: the check puts the front page's counter in the band, at 1440 and at four phone widths (390, 375, 360, 320), in both skins.
+- **A person can:** Read the whole number of verses and the two lines under it.
+- **Proof:** The letters of all three lines end inside the band's padding, for a new person, 40 days in, all of KJV and the widest count from 1 to 31,102, found by measuring each one. At 1440 the number is 176 px tall.
+- **Capture:** `lead-counter-fits-1440.png`, `lead-counter-fits-390.png`
+
+### profile-bible
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in the nav, with 67 verses typed.
+- **A person can:** See how much of the whole Bible is typed, by testament and by book, and show the books not started yet.
+- **Proof:** 67 of 31,086; the started books are John, half-marked, and 3 John, ticked; Show all lists 66 books in Bible order whose verses sum to the testaments and to the whole.
+- **Capture:** `profile-bible-1440.png`, `profile-bible-390.png`
+
+### profile-bible-new (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** Press Profile in a browser that has never typed.
+- **A person can:** See the whole Bible still to type.
+- **Proof:** 0 of 31,086, and no book started in either testament.
+- **Capture:** `profile-bible-new-1440.png`, `profile-bible-new-390.png`
+
+### read-start (new browser)
+
+- **Address:** `/read`
+- **Reached by:** Open Read in a browser that has never been here.
+- **A person can:** Press Start, or open any book.
+- **Proof:** The counter is 0 of 31,086, the button reads Start at John 1:1 and opens that verse, and every book is a link.
+- **Capture:** `read-start-1440.png`, `read-start-390.png`
+
+### read-continue
+
+- **Address:** `/read, /read/john/5`
+- **Reached by:** Press Continue on Read, type the verse it opens, reload, then type that verse again.
+- **A person can:** Go on in the chapter typed last, and see each new verse counted.
+- **Proof:** Continue opens John 5:3. Typing it takes the counter from 67 to 68 on the chapter and on Read; typing it again leaves 68. After a reload the next open verse is current.
+- **Capture:** `read-continue-1440.png`, `read-continue-390.png`
+
+### read-continue-other-translation
+
+- **Address:** `/read`
+- **Reached by:** Type in the Berean Standard Bible, switch to the King James Version, and press Continue on Read.
+- **A person can:** Go on where the other translation left off.
+- **Proof:** The counter keeps its 67 verses, now of 31,102, and Continue opens John 5:3, though John 5:1 is not typed in the King James Version. John's own page goes on at John 5:3 too, with chapter 1 finished and chapter 5 in progress.
+- **Capture:** `read-continue-other-translation-1440.png`, `read-continue-other-translation-390.png`
+
+### read-all-typed (new browser)
+
+- **Address:** `/read`
+- **Reached by:** Open Read with every verse of the Bible typed.
+- **A person can:** See that the whole Bible is done, and open any book.
+- **Proof:** The counter is 31,086 of 31,086 with 66 of 66 books; the top card says every book is finished and has no button; no book is left open.
+- **Capture:** `read-all-typed-1440.png`, `read-all-typed-390.png`
+
+### read-forty-days (new browser)
+
+- **Address:** `/read, /read/genesis, /read/genesis/13, /read/james`
+- **Reached by:** Open Read, a book, a chapter and a finished book forty days in.
+- **A person can:** See the whole-Bible count, each testament's and each book's, and the finished book's card with the count on it.
+- **Proof:** Every page says 1,872 of 31,086; the books' verses add up to it; the card and its link carry it. Captured in Night and Kraft, each in grayscale too.
+- **Capture:** `read-forty-days-1440.png`, `read-forty-days-390.png`
+
+### share-standing (new browser)
+
+- **Address:** `/share?pack=bsb&book=james&wpm=52&acc=97&date=2026-12-27&typed=1872&total=31086`
+- **Reached by:** Open the link someone copied from their card.
+- **A person can:** See how much of the Bible they have typed, on the page and in the picture.
+- **Proof:** The card says 1,872 of 31,086 verses; `/share.png` with the same fields is a PNG, another one than for a link made before the card had the count, which still answers.
+- **Capture:** `share-standing-1440.png`, `share-standing-390.png`
+
+### strip-read (new browser)
+
+- **Address:** `/read`
+- **Reached by:** Open Read forty days in.
+- **A person can:** See all 66 books in one line under the counter: which are finished, which are started and how far, and which are still to come.
+- **Proof:** The strip says 5 of 66 books finished, 4 in progress; the three marks are filled, hatched and empty; at 1440 the books and chapters stand on the number's line and end where the strip does; it fits at 320.
+- **Capture:** `strip-read-1440.png`, `strip-read-390.png`
+
+### strip-profile (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** Open Profile forty days in.
+- **A person can:** Read the verses typed first, in the band, and the same strip over each testament's own number.
+- **Proof:** The band starts with 1,872 of 31,086 verses typed; under The whole Bible stand the strip and the two testaments with 674 and 1,198 printed large; it fits at 320.
+- **Capture:** `strip-profile-1440.png`, `strip-profile-390.png`
+
+### strip-card (new browser)
+
+- **Address:** `/read/james, /share?pack=bsb&book=james&wpm=52&acc=97&date=2026-12-27&typed=1872&total=31086&books=200000090000000000110000000000090000000010900000090000000090000000`
+- **Reached by:** Open a finished book forty days in, then the link its card gives, then a link made before the card had the strip.
+- **A person can:** See the finished book marked among all 66, on the card, on the shared page and in the picture.
+- **Proof:** Card, page and picture say "5 of 66 books · 1,872 of 31,086 verses" over the strip with James marked. An older link shows its card without the line and the strip.
+- **Capture:** `strip-card-1440.png`, `strip-card-390.png`
+
+### strip-waiting (new browser)
+
+- **Address:** `/read`
+- **Reached by:** Open Read signed out with scripts off: what the server sends.
+- **A person can:** See the strip's place, and no mark that is not known yet.
+- **Proof:** 66 dashed outlines, none filled, and nothing said about them.
+- **Capture:** `strip-waiting-1440.png`, `strip-waiting-390.png`
+
+### strip-long-name (new browser)
+
+- **Address:** `/share?pack=bsb&book=2-thessalonians&wpm=52&acc=97&date=2026-12-27&typed=47&total=31086&books=000000000000000000000000000000000000000000000000000090000000000000`
+- **Reached by:** Open the card of the book with the longest name.
+- **A person can:** Read the whole name over the strip.
+- **Proof:** 2 Thessalonians ends inside the card, above the line and the strip; the picture is kept beside this capture.
+- **Capture:** `strip-long-name-1440.png`, `strip-long-name-390.png`
+
+### next-verse-address (new browser)
+
+- **Address:** `/read/john/1?verse=2`
+- **Reached by:** Type John 1:1 and 1:3 in the King James Version, go back to the Berean Standard Bible, and open Continue's address by itself.
+- **A person can:** Open Continue in a new tab, or keep its address, and be at the verse it names.
+- **Proof:** The front page, Read and John's page all link to /read/john/1?verse=2. The address opens verse 2, and so does the chapter's own; typing it goes on at verse 4, past verse 3. Under /de the link stays there.
+- **Capture:** `next-verse-address-1440.png`, `next-verse-address-390.png`
+
+### next-verse-everywhere (new browser)
+
+- **Address:** `/, /read, /read/{book}, /read/{book}/{chapter}, /learn`
+- **Reached by:** Type John 1:1, then John 5:1, then the whole of Jude.
+- **A person can:** Go on at the same verse from whichever page they are on.
+- **Proof:** The front page, Read, John's page and the finished chapter of Jude all say Continue at John 5:2 and link to it; Learn offers the same verse. With John finished too and Genesis 13:1-10 typed last, the front page and Learn both go to Genesis 13:11.
+- **Capture:** `next-verse-everywhere-1440.png`, `next-verse-everywhere-390.png`
+
+### book-finished-across (new browser)
+
+- **Address:** `/read/jude`
+- **Reached by:** Type Jude 1:1 in the King James Version and the rest of Jude in the Berean Standard Bible, then open Jude.
+- **A person can:** See that the book is finished, why it has no share card, and go on with the challenge.
+- **Proof:** The page says Jude is finished, across translations, that the card is for a book typed in one, and offers Continue at John 1:1. The chapter keeps the count of the translation in use and says where it was typed; so do John's page and John 1, typed in the King James Version alone. Captured in Night and Kraft, each in grayscale too.
+- **Capture:** `book-finished-across-1440.png`, `book-finished-across-390.png`
+
+### progress-signed-out
+
+- **Address:** `/, /read, /read/john, /profile`
+- **Reached by:** Come back signed out, with 67 verses typed in this browser: with the app's scripts not here, then on a slow network, then with scripts off.
+- **A person can:** Read that the verses are being counted, then their own number; never that nothing is typed.
+- **Proof:** Without the app the front page, Read and the book page show dashed outlines and "All books", and no number, no Start and no mark. On a slow network every page ends at 67 and never says the size of the Bible as something to start, 0 of it, or Start at John 1:1.
+- **Capture:** `progress-signed-out-1440.png`, `progress-signed-out-390.png`
+
+### progress-slow (signed in)
+
+- **Address:** `/, /read, /read/john, /profile`
+- **Reached by:** Come back signed in, with 67 verses kept with the account and none in this browser, while the account takes its time.
+- **A person can:** Read their own numbers, or that the verses are being counted; never zero.
+- **Proof:** The front page, Read and the book page keep the server's 67 the whole time. Profile says "Counting verses" with no number. Once the account answers, every page says 67. No page ever said 0, the size of the Bible as something to start, or Start.
+- **Capture:** `progress-slow-1440.png`, `progress-slow-390.png`
+
+### progress-failed (signed in)
+
+- **Address:** `/, /read, /read/john, /profile`
+- **Reached by:** The same, while the account cannot be read.
+- **A person can:** Read that the progress could not be loaded, and press Try again.
+- **Proof:** Every page says that the progress could not be loaded. The front page, Read and the book page still show the server's 67; Profile shows no number. Try again brings 67 on each.
+- **Capture:** `progress-failed-1440.png`, `progress-failed-390.png`

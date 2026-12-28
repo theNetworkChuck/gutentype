@@ -1,3 +1,10 @@
+import {
+  cardLayout,
+  type Polygon,
+  stripBox,
+  stripFrom,
+  stripShapes,
+} from "@gutentype/challenge";
 import { type BookInfo, Pack } from "@gutentype/content";
 import { type ShareCard, type ShareCardText, shareCardText } from "./card.ts";
 
@@ -9,6 +16,7 @@ const accent = "#F0A119";
 const screenText = "#F3C77A";
 const screenHi = "#FFE2A8";
 const screenDim = "#C2B08A";
+const screenLine = "rgba(194, 176, 138, 0.65)";
 const edge = "#BCB49E";
 const glowAccent = "rgba(241, 162, 26, 0.55)";
 
@@ -87,6 +95,39 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function trace(
+  ctx: CanvasRenderingContext2D,
+  polygons: readonly Polygon[],
+): void {
+  ctx.beginPath();
+  for (const [[x, y], ...rest] of polygons) {
+    ctx.moveTo(x, y);
+    for (const [x, y] of rest) ctx.lineTo(x, y);
+    ctx.closePath();
+  }
+}
+
+/** All 66 books in one line, the card's own marked. */
+function drawStrip(
+  ctx: CanvasRenderingContext2D,
+  code: string,
+  pack: Pack,
+  book: string,
+): void {
+  const shapes = stripShapes(stripFrom(code, pack), book, stripBox);
+  ctx.fillStyle = accent;
+  trace(ctx, [...shapes.solid, ...shapes.hatch]);
+  ctx.fill();
+  ctx.strokeStyle = screenLine;
+  ctx.lineWidth = 1.5;
+  trace(ctx, shapes.outline);
+  ctx.stroke();
+  ctx.strokeStyle = screenHi;
+  ctx.lineWidth = 3;
+  trace(ctx, shapes.here);
+  ctx.stroke();
+}
+
 /** Draws the dark finished-book card onto a 2D context of `shareCardSize`. */
 export function drawShareCard(
   ctx: CanvasRenderingContext2D,
@@ -132,6 +173,8 @@ export function drawShareCard(
   const chapters = book?.chapters.length ?? 0;
   const verses = pack != null && book != null ? bookVerseCount(pack, book) : 0;
   const dateParts = shortDateParts(card.date);
+  const strip = card.bible?.books;
+  const layout = cardLayout(strip != null);
 
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";
@@ -146,13 +189,29 @@ export function drawShareCard(
 
   ctx.textAlign = "left";
   ctx.fillStyle = accent;
-  const titleSize = fit(ctx, text.book, "700", handFamily, 180, maxWidth);
-  const titleY = 205 + Math.round(titleSize * 0.78);
+  const titleSize = fit(
+    ctx,
+    text.book,
+    "700",
+    handFamily,
+    layout.titleSize,
+    maxWidth,
+  );
+  const titleY = layout.titleTop + Math.round(titleSize * 0.78);
   ctx.save?.();
   ctx.shadowColor = glowAccent;
   ctx.shadowBlur = 24;
   ctx.fillText(text.book, pad, titleY);
   ctx.restore?.();
+
+  if (text.standing != null) {
+    ctx.fillStyle = screenHi;
+    ctx.font = `700 34px ${handFamily}`;
+    ctx.fillText(text.standing, pad, layout.lineY);
+  }
+  if (strip != null && pack != null) {
+    drawStrip(ctx, strip, pack, card.book);
+  }
 
   const readouts: readonly {
     readonly value: string;

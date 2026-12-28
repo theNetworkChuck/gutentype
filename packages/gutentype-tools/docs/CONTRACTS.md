@@ -24,7 +24,7 @@ Dependency lines in Keybr `package.json` files and `bun.lock` have one writer: t
 - `loadWords(pack)`: `[word, count][]`, every distinct lowercase `[a-z]+` run, most frequent first.
 - `loadLearn(pack): LearnData` `{fragments: string[][], blocklist: string[], divineNames: string[]}`. Placeholder today; the Learn lane's `gutentype-tools/lib/build-learn.ts` writes the real `learn.json` for each pack (run after `build-packs.ts`, which resets it).
 - `gutentypeProps.pack` (`itemProp("gutentype.pack", Pack.ALL, Pack.BSB)`), `activePack(settings)`, `activePackFromJson(json)`.
-- Copy: `siteName`, `tagline`, `translationLabel(pack)` ("Berean Standard Bible (BSB)"), `homeLine(pack)`.
+- Copy: `siteName`, `tagline`, `translationLabel(pack)` ("Berean Standard Bible (BSB)"), `learnLine(pack)`, `challengeLine(pack, verses)`.
 - Links: `GutentypePaths`, `readBookPath`, `readChapterPath`, `footerLinks(sha?)`, `sourceUrl(sha?)`, `gitSha` (from `process.env.GIT_SHA`, defined by the stub's `webpack-env.js`), `flaggedRoutes`.
 - Counters: `countOnce(name, key?)`, `counterPath(name)`, `counterNames`.
 
@@ -35,17 +35,21 @@ Text rule: verses are stored exactly as the source has them. Keybr's text input 
 - Row: `VerseRow = {pack, book, chapter, verse, speed, accuracy, ts}`; speed in characters per minute as Keybr's `makeStats` gives it, accuracy 0..1, `ts` epoch ms.
 - Signed out: IndexedDB database `gutentype-read`, store `rows`, key `[pack, book, chapter, verse]`.
 - Signed in: `GET /_/gutentype/read?pack=<id>` returns `{rows: VerseRow[]}`; `PUT /_/gutentype/read` with body `{rows: VerseRow[]}` (only new rows) returns 204. Both 403 without a session.
-- Merge: union by `(pack, book, chapter, verse)`, newest `ts` wins. Cursor: the first verse that is not omitted and has no row. Chapter done: every non-omitted verse has a row. Book done: every chapter done.
+- Merge: union by `(pack, book, chapter, verse)`, newest `ts` wins. Cursor: the address of Start and Continue names its verse (`/read/<book>/<chapter>?verse=<n>`), and the chapter page opens there; with no verse named, or when that one is typed, at the next verse of the chapter that is not omitted and has no row in any translation, back round to its first. A finished verse goes on by the same rule. Chapter done in a translation: every non-omitted verse has a row in it. Book done: every chapter done.
 - First sign-in: GET, merge, PUT the local-only rows. No PUT happens without a session, and no session exists without consent (server-enforced): that is ISC-63.
 - `@gutentype/read` exports, consumed by `@gutentype/pages`:
   - `ReadIndexPage`, `ReadBookPage`, `ReadChapterPage`, `SharePage`: React components taking no props (they read route params with react-router `useParams` and the pack from settings).
-  - `NextVerseOffer`: no props; renders a one-click link to the next untyped verse of John in the active pack, or nothing.
+  - `NextVerseOffer`: no props; renders a one-click link to the next verse of John not typed in any translation, or nothing.
   - `useReadProgress(pack): {rows: VerseRow[], loading: boolean}`, `nextUntypedVerse(rows, pack, bookId, bookInfo?)`.
   - `syncReadProgress(): Promise<void>`: the first-sign-in merge, called by the account page after sign-in.
 
 ## 3. Routes
 
-One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share` (card fields in the query: `pack, book, wpm, acc, date`; nothing else), `/share.png` (same query, PNG; the pages add `v`, the drawing's version, which the server ignores), `/translations`, `/privacy`, `/donate`, `/account`, each also under `/{locale}`.
+One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, each also under `/{locale}`.
+
+- Learn lives at `/learn`. Its old address `/index` (and `/{locale}/index`) goes there, on the server and in the browser.
+- The share link carries the card in its query: `pack, book, wpm, acc, date, typed, total, books`, and nothing else. `typed` of `total` is the person's whole-Bible standing (ISC-109) and `books` the strip of all 66 books, one digit each in Bible order: 0 not started, 9 finished, 1 to 8 the ninths typed. A link made before the card had them lacks them, and its card shows without; so does one whose `books` is not a real strip. `/share.png` takes the same query and answers a PNG; the pages add `v`, the drawing's version, which the server ignores.
+- One reader, `parseShareLink` in `@gutentype/challenge/lib/share-link.ts`, for the server and the browser. A link made here gives `wpm` (up to 400) and `acc` (percent) as whole numbers. A decimal is rounded to the nearest one, an `acc` up to 1 is the fraction the first links gave (`0.98` is 98%, `1` is 100%), and `date` is any day of the calendar, `YYYY-MM-DD`. Anything else in one of the first five fields is no card: 404 from the server, a notice in the browser.
 
 - Browser: `gutentypeRoutes(Template, Title)` in `@gutentype/pages` returns a Fragment of `<Route>` elements (a function call, not a component: react-router asserts on element type). `App.tsx` renders it inside `<Routes>` before `*`, points `/` at `GutentypeHome` and `/account` at the Gutentype account page.
 - Server: `@gutentype/server` registers a controller with a GET for each path above (locale variants included) that renders Keybr's `Shell` with `body`: real content from pack metadata only (book list, license text, privacy text, home line), so curl checks see it. It copies Keybr's `renderPage`/`pageData` (`server/lib/app/page/controller.tsx:186-227`) rather than importing it.
@@ -55,7 +59,7 @@ One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`,
 
 `POST /_/count/{name}`, `name` in `book-finished`, `lesson-ten`; no body. The client is `countOnce` (`credentials: "omit"`, `keepalive`, a local once-flag). The server always answers 204, unknown names included, and never throws (Keybr's error handler logs every header, IP included). Table `gutentype_counter(name, day, count)`, primary key `(name, day)`; no id, IP or user column. `gutentype-tools/stats.ts` sums the last 90 days per name. Who sends: Read sends `book-finished` with the book id as key when a book is done; the Shell lane's home sends `lesson-ten` when the local result count first reaches ten.
 
-Lesson buckets (ISC-75, ISC-76; Chuck, 2026-11-02: compare against Gutentype's own people, everyone anonymously): after each finished Learn lesson the browser sends one `POST /_/count/lesson-s<wpm>-a<pct>` (e.g. `lesson-s40-a96`): speed in 5 wpm steps 0 to 150 (150 holds anything faster), accuracy a whole percent rounded down. The server stores only names matching `^lesson-s(0|[1-9][0-9]{0,2})-a(0|[1-9][0-9]{0,2})$` with speed a multiple of 5 up to 150 and accuracy up to 100; anything else is 204 and stored nowhere. Shared names and limits: `@gutentype/content` `lib/lesson-bucket.ts`. Client: `countLesson(lesson)` and `markLessonsCounted(ts)` in `counter.ts`; one localStorage flag `gutentype.counted.lesson` holds the newest counted lesson time, so a lesson at or before it is never sent and the results a page loads with are never sent. Sender: `LessonSpeedCounter` (`@gutentype/profile`), mounted in `gutentype-pages` `HomePractice.tsx`.
+Lesson buckets (ISC-75, ISC-76; Chuck, 2026-11-02: compare against Gutentype's own people, everyone anonymously): after each finished Learn lesson the browser sends one `POST /_/count/lesson-s<wpm>-a<pct>` (e.g. `lesson-s40-a96`): speed in 5 wpm steps 0 to 150 (150 holds anything faster), accuracy a whole percent rounded down. The server stores only names matching `^lesson-s(0|[1-9][0-9]{0,2})-a(0|[1-9][0-9]{0,2})$` with speed a multiple of 5 up to 150 and accuracy up to 100; anything else is 204 and stored nowhere. Shared names and limits: `@gutentype/content` `lib/lesson-bucket.ts`. Client: `countLesson(lesson)` and `markLessonsCounted(ts)` in `counter.ts`; one localStorage flag `gutentype.counted.lesson` holds the newest counted lesson time, so a lesson at or before it is never sent and the results a page loads with are never sent. Sender: `LessonSpeedCounter` (`@gutentype/profile`), mounted in `gutentype-pages` `LearnPractice.tsx`.
 
 `GET /_/gutentype/population` answers 200 `{days: 90, since: "YYYY-MM-DD", lessons, speed: number[31] | null, accuracy: number[101] | null}`; `speed[i]` counts lessons from `i*5` wpm to the next step, `accuracy[p]` lessons at `p`%; both null under 100 lessons. `Cache-Control: public, max-age=600`, no Set-Cookie; a database error is a 503 answered in the handler (never thrown, so Keybr's error handler never logs the request). Profile's two histograms and the Typing Test report read it (swapped in by `packages/gutentype-profile/keybr-replacements.json`); "faster than N%" counts lessons, not people.
 
@@ -73,4 +77,4 @@ Signed out: nothing on the server; in the browser, Keybr's settings and results 
 
 ## 7. Phones and layout
 
-At 390 px a phone lands on `/read` (Chuck, 2026-11-02); Learn stays desktop-first. `Template.tsx` carries `data-gt="layout"`, `data-gt="nav"` and `data-gt="main"` so a Gutentype stylesheet can stack the layout under 40rem; Read pages never use Keybr's `Screen` (60rem minimum width).
+`/` is the whole-Bible challenge at every width, and Learn lives at `/learn`; Learn stays desktop-first, and tells a phone that Read works best there. `Template.tsx` carries `data-gt="layout"`, `data-gt="nav"` and `data-gt="main"` so a Gutentype stylesheet can stack the layout under 40rem; Read pages never use Keybr's `Screen` (60rem minimum width).

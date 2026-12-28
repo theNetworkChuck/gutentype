@@ -2,6 +2,19 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type ShareStanding } from "@gutentype/challenge/lib/contract.ts";
+import {
+  parseShareLink,
+  shareCardFields,
+} from "@gutentype/challenge/lib/share-link.ts";
+import {
+  cardLayout,
+  type Polygon,
+  standingText,
+  stripBox,
+  stripFrom,
+  stripShapes,
+} from "@gutentype/challenge/lib/strip.ts";
 import { type BookInfo, Pack, translationLabel } from "@gutentype/content";
 import { type Resvg } from "@resvg/resvg-js";
 import {
@@ -14,71 +27,58 @@ import {
 
 /*
  * The finished-book card (ISC-18, ISC-55; CONTRACTS § 3). The share URL carries the card itself, so nothing is
- * stored for anyone: `pack, book, wpm, acc, date` and nothing else. Any other query field is ignored and never
- * reaches the page, the image or the og:image link.
+ * stored for anyone: `pack, book, wpm, acc, date` and the whole-Bible standing `typed, total, books` (ISC-109), which a
+ * link made before the card had it lacks. Any other query field is ignored and never reaches the page, the image or the
+ * og:image link.
  */
 
 export type ShareCard = {
   readonly pack: Pack;
   readonly book: BookInfo;
-  /** Words per minute, as the browser sent it. */
+  /** Whole words per minute. */
   readonly wpm: number;
-  /** Accuracy 0..1 (the query may say `0.98` or `98`). */
+  /** Accuracy 0..1, a whole percent. */
   readonly acc: number;
   /** `YYYY-MM-DD`. */
   readonly date: string;
-  /** The five fields exactly as they came, in order, for the og:image link. */
+  /** Verses typed out of the whole Bible's total, and the strip; null on an older link. */
+  readonly bible: ShareStanding | null;
+  /** The card's fields exactly as they came, in order, for the og:image link. */
   readonly query: string;
 };
 
-const numberPattern = /^\d{1,4}(\.\d{1,4})?$/;
+/** What the picture draws. */
+type CardPicture = Pick<ShareCard, "pack" | "book" | "wpm" | "acc" | "date"> & {
+  readonly bible?: ShareStanding | null;
+};
 
-/** The card in a share query, or null when any of the five fields is missing or wrong. */
+/** The card in a share query, or null when any of its first five fields is missing or wrong. */
 export function parseShareCard(params: URLSearchParams): ShareCard | null {
-  const raw = {
-    pack: params.get("pack"),
-    book: params.get("book"),
-    wpm: params.get("wpm"),
-    acc: params.get("acc"),
-    date: params.get("date"),
-  };
-  const pack = Pack.ALL.find((p) => p.id === raw.pack);
-  const book = pack != null && raw.book != null ? pack.book(raw.book) : null;
-  if (pack == null || book == null) return null;
-  if (raw.wpm == null || !numberPattern.test(raw.wpm)) return null;
-  const wpm = Number(raw.wpm);
-  if (!(wpm >= 0 && wpm <= 400)) return null;
-  if (raw.acc == null || !numberPattern.test(raw.acc)) return null;
-  let acc = Number(raw.acc);
-  if (acc > 1) acc /= 100; // A percent.
-  if (!(acc >= 0 && acc <= 1)) return null;
-  if (raw.date == null || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) return null;
-  const date = new Date(`${raw.date}T00:00:00Z`);
-  if (
-    Number.isNaN(date.getTime()) ||
-    date.toISOString().slice(0, 10) !== raw.date
-  )
-    return null;
-  const query = new URLSearchParams({
-    pack: pack.id,
-    book: book.id,
-    wpm: raw.wpm,
-    acc: raw.acc,
-    date: raw.date,
-  }).toString();
-  return { pack, book, wpm, acc, date: raw.date, query };
+  const card = parseShareLink(params);
+  if (card == null) return null;
+  const { typed, total, books } = card.bible ?? {};
+  const dropped = Object.entries({ typed, total, books }).flatMap(
+    ([field, value]) => (value == null ? [field] : []),
+  );
+  const query = new URLSearchParams();
+  for (const field of shareCardFields) {
+    if (!dropped.includes(field)) {
+      query.set(field, params.get(field)!);
+    }
+  }
+  return { ...card, acc: card.acc / 100, query: query.toString() };
 }
 
 /** The card's lines, shared by the page and the image so they always say the same thing. */
-export function shareLines(
-  card: Pick<ShareCard, "pack" | "book" | "wpm" | "acc" | "date">,
-) {
+export function shareLines(card: CardPicture) {
   return {
     book: card.book.name,
     translation: translationLabel(card.pack),
     speed: `${Math.round(card.wpm)} WPM`,
     accuracy: `${Math.round(card.acc * 100)}% accuracy`,
     date: card.date,
+    /** The whole-Bible standing (ISC-109); null on an older link's card. */
+    standing: card.bible != null ? standingText(card.bible) : null,
   };
 }
 
@@ -145,16 +145,34 @@ export function shareCardReadouts(
   ];
 }
 
-export function shareSvg(
-  card: Pick<ShareCard, "pack" | "book" | "wpm" | "acc" | "date">,
-): string {
+const pathOf = (polygons: readonly Polygon[]) =>
+  polygons
+    .map(
+      (points) =>
+        `M${points.map((p) => p.map((n) => n.toFixed(2)).join(" ")).join("L")}Z`,
+    )
+    .join("");
+
+/** All 66 books in one line, the card's own marked, as the browser draws it. */
+function stripSvg({ pack, book }: CardPicture, code: string): string {
+  const shapes = stripShapes(stripFrom(code, pack), book.id, stripBox);
+  return [
+    `<path d="${pathOf([...shapes.solid, ...shapes.hatch])}" fill="#F0A119"/>`,
+    `<path d="${pathOf(shapes.outline)}" fill="none" stroke="#C2B08A" stroke-opacity="0.65" stroke-width="1.5"/>`,
+    `<path d="${pathOf(shapes.here)}" fill="none" stroke="#FFE2A8" stroke-width="3"/>`,
+  ].join("");
+}
+
+export function shareSvg(card: CardPicture): string {
   const { width, height } = shareImageSize;
   const lines = shareLines(card);
+  const strip = card.bible?.books;
+  const layout = cardLayout(strip != null);
   const titleSize = Math.min(
-    180,
+    layout.titleSize,
     Math.floor(1060 / (lines.book.length * 0.62)),
   );
-  const titleY = 205 + Math.round(titleSize * 0.78);
+  const titleY = layout.titleTop + Math.round(titleSize * 0.78);
   const readouts = shareCardReadouts(card);
   const cardWidth = 203;
   const cardGap = 14;
@@ -194,6 +212,10 @@ export function shareSvg(
     `<text x="64" y="82" font-family="${monoFontFamily}" font-weight="500" font-size="19" letter-spacing="2.4" fill="#F3C77A">&gt; FINISHED · ${escapeXml(lines.translation.toUpperCase())}</text>`,
     `<text x="1136" y="86" text-anchor="end" font-family="${handFontFamily}" font-size="35" font-weight="700" fill="#FFE2A8">gutentype.app</text>`,
     `<text x="64" y="${titleY}" font-family="${handFontFamily}" font-size="${titleSize}" font-weight="700" letter-spacing="4" fill="#F0A119" filter="url(#gt-title-glow)">${escapeXml(lines.book)}</text>`,
+    lines.standing == null
+      ? ""
+      : `<text x="64" y="${layout.lineY}" font-family="${handFontFamily}" font-size="34" font-weight="700" fill="#FFE2A8">${escapeXml(lines.standing)}</text>`,
+    strip == null ? "" : stripSvg(card, strip),
     readoutMarkup,
     `</svg>`,
   ].join("");
@@ -282,21 +304,18 @@ export async function renderShareSvg(
 }
 
 /** Renders the card to a PNG with the shipped font only (system fonts off). */
-export async function renderShareImage(card: {
-  pack: string;
-  book: string;
-  wpm: number;
-  acc: number;
-  date: string;
-}): Promise<ShareImage> {
+export async function renderShareImage(
+  card: Omit<CardPicture, "pack" | "book"> & {
+    readonly pack: string;
+    readonly book: string;
+  },
+): Promise<ShareImage> {
   const pack = Pack.ALL.get(card.pack);
   const book = pack.book(card.book);
   if (book == null) {
     throw new TypeError(`Unknown book ${card.book}`);
   }
-  return await renderShareSvg(
-    shareSvg({ pack, book, wpm: card.wpm, acc: card.acc, date: card.date }),
-  );
+  return await renderShareSvg(shareSvg({ ...card, pack, book }));
 }
 
 const cache = new Map<string, Buffer>();
@@ -306,15 +325,7 @@ const cacheSize = 200;
 export async function sharePng(card: ShareCard): Promise<Buffer> {
   let png = cache.get(card.query);
   if (png == null) {
-    png = (
-      await renderShareImage({
-        pack: card.pack.id,
-        book: card.book.id,
-        wpm: card.wpm,
-        acc: card.acc,
-        date: card.date,
-      })
-    ).png;
+    png = (await renderShareSvg(shareSvg(card))).png;
     if (cache.size >= cacheSize) {
       cache.delete(cache.keys().next().value!);
     }

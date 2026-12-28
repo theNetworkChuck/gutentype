@@ -84,6 +84,7 @@ test("under 13 continues without an account: no form, no door, a way back to typ
   enterBirthYear(r, "2015");
   equal(r.container.querySelectorAll("input").length, 0);
   equal(doors(r).length, 0);
+  // The front page has both ways on: Continue at the next verse, and Learn.
   equal(r.getByRole("link", { name: "Keep typing" }).getAttribute("href"), "/");
   deepEqual(calls, []);
   r.unmount();

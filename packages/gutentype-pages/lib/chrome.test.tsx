@@ -5,7 +5,14 @@ import { PageDataContext } from "@keybr/pages-shared";
 import { Settings } from "@keybr/settings";
 import { act, fireEvent, render, within } from "@testing-library/react";
 import { MemoryRouter, type NavigateFunction, useNavigate } from "react-router";
-import { equal, isFalse, isNotNull, isNull, isTrue } from "rich-assert";
+import {
+  deepEqual,
+  equal,
+  isFalse,
+  isNotNull,
+  isNull,
+  isTrue,
+} from "rich-assert";
 import { GutentypeFooter, GutentypeNav } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
 
@@ -26,8 +33,22 @@ test("the nav has Learn, Read and the Keybr pages that stay; never multiplayer o
   ]) {
     isNotNull(r.queryByRole("link", { name }), name);
   }
-  equal(r.getByRole("link", { name: "Learn" }).getAttribute("href"), "/");
-  equal(r.getByRole("link", { name: "Read" }).getAttribute("href"), "/read");
+  // Read comes first, and the wordmark is the way home.
+  deepEqual(
+    [...r.container.querySelectorAll(".gt-nav a")]
+      .slice(0, 2)
+      .map((a) => [a.textContent, a.getAttribute("href")]),
+    [
+      ["Read", "/read"],
+      ["Learn", "/learn"],
+    ],
+  );
+  equal(
+    r
+      .getByRole("link", { name: "Gutentype by NetworkChuck" })
+      .getAttribute("href"),
+    "/",
+  );
   isNull(r.queryByText(/multiplayer/i));
   isNull(r.queryByText(/high scores/i));
   r.unmount();

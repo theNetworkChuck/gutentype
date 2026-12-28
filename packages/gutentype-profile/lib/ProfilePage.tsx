@@ -7,6 +7,7 @@ import {
   Readouts,
 } from "@gutentype/ink";
 import * as styles from "@gutentype/profile/lib/profile.module.less";
+import { VersesTyped, WholeBible } from "@gutentype/profile/lib/WholeBible.tsx";
 import { useIntlNumbers } from "@keybr/intl";
 import { type Keyboard, useKeyboard } from "@keybr/keyboard";
 import { useFormatter } from "@keybr/lesson-ui";
@@ -57,15 +58,17 @@ const propTargetSpeed = numberProp("lesson.targetSpeed", 175, {
 
 /*
  * Replaces `@keybr/page-profile/lib/ProfilePage.tsx` at bundle time (keybr-replacements.json, ISC-74).
- * Dresses Profile in the ink look (mockup screen 6): band stats in `<BandAside>`, All Time and Today `<Readouts>`,
- * the Speed & accuracy SVG chart beside Speed by key bars, followed by all of Keybr's detailed charts and controls
- * so every interaction stays intact (ISC-93).
+ * The whole-Bible counter by testament and book comes first (ISC-99, ISC-108). Then the Learn numbers in the ink look
+ * (mockup screen 6): band stats in `<BandAside>`, All Time and Today `<Readouts>`, the Speed & accuracy SVG chart
+ * beside Speed by key bars, followed by all of Keybr's detailed charts and controls so every interaction stays intact
+ * (ISC-93).
  */
 export function ProfilePage(): ReactNode {
   return (
     <Screen>
       <ExplainerBoundary>
         <div className="gt-stack">
+          <WholeBible />
           <ResultGrouper>
             {(keyStatsMap) => <ProfileContent keyStatsMap={keyStatsMap} />}
           </ResultGrouper>
@@ -103,6 +106,8 @@ export function ProfileContent({
 
       <BandAside>
         <p className="gt-band__stats">
+          <VersesTyped />
+          <br />
           <b>{formatNumber(stats.count)}</b> lessons ·{" "}
           <b>{formatTypedTime(stats.time)}</b> typed
           <br />

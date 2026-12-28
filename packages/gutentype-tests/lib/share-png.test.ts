@@ -1,7 +1,7 @@
 /*
  * ISC-18, server side (and ISC-55's server half): `/share` carries an og:image pointing at `/share.png` with the
  * same card fields, and `/share.png` returns a PNG of the card. The URL carries the card itself (pack, book, wpm,
- * acc, date), so nothing is stored; any other query field (a name, an email) is dropped, never shown.
+ * acc, date, typed, total, books), so nothing is stored; any other query field (a name, an email) is dropped, never shown.
  * The card's text renders from a font shipped with the server, with system fonts off.
  */
 import { deepEqual, equal, match, notDeepEqual, ok } from "node:assert/strict";
@@ -78,6 +78,83 @@ test("/share.png returns a 1200 by 630 PNG that can be cached", async () => {
   match(response.headers.get("Cache-Control")!, /public/);
   const png = await response.body.buffer();
   deepEqual(pngSize(png), { width: 1200, height: 630 });
+});
+
+// ISC-109: the card also shows verses typed out of the whole Bible's total; the links above were made before it did.
+test("the whole-Bible standing is in the picture and in the links", async () => {
+  const query = `${card}&typed=1872&total=31086`;
+  const $ = load(await (await get(`/share?${query}`)).body.text());
+  for (const [property, more] of [
+    ["og:image", `&v=${sharePictureVersion}`],
+    ["og:url", ""],
+  ]) {
+    const url = new URL($(`meta[property="${property}"]`).attr("content")!);
+    equal(url.search, `?${query}${more}`);
+  }
+  // On the card and in the words under it, before any script runs.
+  const words = "1,872 of 31,086 verses of the Bible typed";
+  equal($("[data-gt=share] .gt-share [data-gt=share-standing]").text(), words);
+  ok($("[data-gt=share] .gt-hint").text().includes(words));
+  ok($("[data-gt=share] img").attr("alt")!.includes(words));
+  const older = load(await (await get(`/share?${card}`)).body.text());
+  ok(!older("[data-gt=share]").html()!.includes("of the Bible"));
+
+  const picture = async (q: string) => {
+    const response = await get(`/share.png?${q}`);
+    equal(response.status, 200);
+    return await response.body.buffer();
+  };
+  const png = await picture(query);
+  deepEqual(pngSize(png), { width: 1200, height: 630 });
+  const plain = await picture(card);
+  notDeepEqual(png, plain);
+  notDeepEqual(await picture(`${card}&typed=1873&total=31086`), png);
+  // Numbers that are no standing are left out, and the card still draws.
+  for (const bad of ["typed=5", "typed=5&total=7", "typed=x&total=31086"]) {
+    deepEqual(await picture(`${card}&${bad}`), plain);
+  }
+
+  const john = { pack: Pack.BSB, book: Pack.BSB.book("john")!, wpm: 72 };
+  const svg = (bible?: { typed: number; total: number }) =>
+    shareSvg({ ...john, acc: 0.98, date: "2026-11-02", bible });
+  match(
+    svg({ typed: 1872, total: 31086 }),
+    />1,872 of 31,086 verses of the Bible typed</,
+  );
+  ok(!svg().includes("of the Bible"));
+});
+
+test("the strip of all 66 books is on the page's card and in the picture", async () => {
+  // John is the 43rd book.
+  const books = `2${"0".repeat(41)}9${"0".repeat(23)}`;
+  const counted = `${card}&typed=1872&total=31086`;
+  const query = `${counted}&books=${books}`;
+  const page = async (q: string) =>
+    load(await (await get(`/share?${q}`)).body.text());
+  const $ = await page(query);
+  const words = "1 of 66 books · 1,872 of 31,086 verses";
+  equal($("[data-gt=share] .gt-share [data-gt=share-standing]").text(), words);
+  ok($("[data-gt=share] img").attr("alt")!.includes(words));
+  const strip = $("[data-gt=share] .gt-share [data-gt=bible-strip]");
+  equal(strip.attr("aria-label"), "1 of 66 books finished, 1 in progress");
+  equal(strip.find("[data-here]").attr("data-book"), "john");
+  equal(
+    new URL($('meta[property="og:image"]').attr("content")!).search,
+    `?${query}&v=${sharePictureVersion}`,
+  );
+
+  const picture = async (q: string) =>
+    await (await get(`/share.png?${q}`)).body.buffer();
+  const png = await picture(query);
+  deepEqual(pngSize(png), { width: 1200, height: 630 });
+  const plain = await picture(counted);
+  notDeepEqual(png, plain);
+  // Broken, it is left out of the page, the picture and the links.
+  const broken = `${counted}&books=${books.slice(1)}`;
+  deepEqual(await picture(broken), plain);
+  const without = await page(broken);
+  equal(without("[data-gt=bible-strip]").length, 0);
+  ok(!without.html().includes("books="));
 });
 
 // The picture is kept for a year wherever it was seen, so a new drawing needs a new address.
