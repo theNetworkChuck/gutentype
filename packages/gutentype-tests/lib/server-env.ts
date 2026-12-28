@@ -7,8 +7,8 @@ process.env.DATABASE_CLIENT = process.env.GUTENTYPE_TEST_DATABASE ?? "sqlite";
 process.env.DATABASE_FILENAME = ":memory:";
 process.env.APP_URL = "https://gutentype.app/";
 // The tests replace the mailer; these only say that mail is set up (ISC-124). A test without mail empties them.
-process.env.MAIL_DOMAIN = "mail.example.com";
-process.env.MAIL_KEY = "test";
+process.env.MAIL_ACCOUNT = "test-account";
+process.env.MAIL_KEY = "test-key-not-real";
 process.env.MAIL_FROM_ADDRESS = "signin@example.com";
 process.env.MAIL_FROM_NAME = "Gutentype";
 
