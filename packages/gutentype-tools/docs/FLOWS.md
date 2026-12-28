@@ -340,7 +340,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/3-john`
 - **Reached by:** Open a finished book.
 - **A person can:** See its card, download the card as a picture, copy or read its link.
-- **Proof:** Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's seven fields, `pack, book, wpm, acc, date, typed, total`, and nothing else.
+- **Proof:** Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's eight fields, `pack, book, wpm, acc, date, typed, total, books`, and nothing else.
 - **Capture:** `book-finished-1440.png`, `book-finished-390.png`
 
 ### book-finished-chapter

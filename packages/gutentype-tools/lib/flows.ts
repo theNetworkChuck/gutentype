@@ -878,7 +878,7 @@ export const flows: readonly Flow[] = [
     reach: "Open a finished book.",
     can: "See its card, download the card as a picture, copy or read its link.",
     proof:
-      "Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's seven fields, `pack, book, wpm, acc, date, typed, total`, and nothing else.",
+      "Download the card saves a 1200 by 630 PNG named for the book, the translation and the day (saved beside this capture), and the link is `/share` with the card's eight fields, `pack, book, wpm, acc, date, typed, total, books`, and nothing else.",
     run: async (visit) => {
       await visit.goTo("/read/3-john");
       await visit.sees(
