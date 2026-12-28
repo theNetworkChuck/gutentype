@@ -490,8 +490,23 @@ test("ISC-128: /privacy names the mail service, what it is given and the log it 
 
 test("ISC-126: /privacy says what opening a sign-in link stores, and for how long", async () => {
   const text = (await page("/privacy")).$("[data-gt=page]").text();
-  match(text, /Opening a sign-in link that still works starts a session/);
-  match(text, /adds nothing to it about the link or you/);
+  match(
+    text,
+    /If you are signed in, opening a valid sign-in link leaves your session unchanged and starts no new one\./,
+  );
+  match(
+    text,
+    /Each time you open a valid sign-in link while signed out, your browser gets a fresh session cookie\./,
+  );
+  match(
+    text,
+    /The first five times anyone does this with the same link, the server saves an empty session file\./,
+  );
+  match(
+    text,
+    /From the sixth time on, it saves a file only when you press the button and sign in\./,
+  );
+  ok(!text.includes("One link starts at most five sessions"));
   match(text, /stops working after 14 days.* by a daily clean-up/);
 });
 

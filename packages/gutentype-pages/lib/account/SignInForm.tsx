@@ -213,7 +213,8 @@ function Doors({
             <>
               <p className={styles.copy}>
                 We sent a sign-in link to <strong>{send.to}</strong>. It works
-                once and expires in 15 minutes.
+                once and expires in 15 minutes. If the email does not arrive,
+                try again later.
               </p>
               <div className={styles.actions}>
                 <button
