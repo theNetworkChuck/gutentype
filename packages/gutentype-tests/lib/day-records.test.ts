@@ -2,7 +2,7 @@
  * ISC-112 and ISC-133, server side: `GET /_/gutentype/days` and `PUT /_/gutentype/days` with `{days}`. Records merge
  * by the daily module's rule, and a submission with one record outside the bounds is refused whole.
  */
-import { deepEqual, equal, rejects } from "node:assert/strict";
+import { deepEqual, equal, match, rejects } from "node:assert/strict";
 import { mock, test } from "node:test";
 import { Application } from "@fastr/core";
 import {
@@ -12,6 +12,7 @@ import {
   maxDayRecords,
 } from "@gutentype/challenge/lib/daily/index.ts";
 import { latestDay } from "@gutentype/challenge/lib/days/bounds.ts";
+import { accountHeader } from "@gutentype/content";
 import { createGutentypeSchema, saveDays } from "@gutentype/server";
 import { Level, Logger, type Message } from "@keybr/logger";
 import { Model } from "objection";
@@ -36,11 +37,23 @@ const day = (over: Partial<DayRecord> = {}): DayRecord => ({
   ...over,
 });
 
+/** A page of the person: every request names the account, as the page's own do. */
 async function signedIn(email = "user1@keybr.com") {
   const request = startApp(context.get(Application, kMain));
-  await request.become((await findUser(email)).id!);
-  return request;
+  const user = await findUser(email);
+  await request.become(user.id!);
+  const { id } = user.toDetails();
+  return {
+    id,
+    become: request.become,
+    GET: (path: string) => request.GET(path).header(accountHeader, id),
+    PUT: (path: string) => request.PUT(path).header(accountHeader, id),
+    unnamed: request,
+  };
 }
+
+const list = async (request: Awaited<ReturnType<typeof signedIn>>) =>
+  (await request.GET(path).send()).body.json<{ days: DayRecord[] }>();
 
 const stored = () => Model.knex()("gutentype_day").select();
 
@@ -51,6 +64,74 @@ test("without a session both answer 403 and nothing is stored", async () => {
   deepEqual(await stored(), []);
 });
 
+test("a page of one account, with another signed in since, is refused: it reads nothing and stores nothing", async () => {
+  const page = await signedIn("user1@keybr.com");
+  equal((await page.PUT(path).send({ days: [day()] })).status, 200);
+  const before = await stored();
+  await page.become((await findUser("user2@keybr.com")).id!); // In another tab: one cookie for both.
+
+  const get = await page.GET(path).send();
+  equal(get.status, 409);
+  equal("days" in (await get.body.json<any>()), false);
+  const put = await page.PUT(path).send({ days: [day({ minutes: 25 })] });
+  equal(put.status, 409);
+  deepEqual(await stored(), before);
+});
+
+test("a request that names no account is refused", async () => {
+  const { unnamed } = await signedIn();
+  equal((await unnamed.GET(path).send()).status, 409);
+  equal((await unnamed.PUT(path).send({ days: [day()] })).status, 409);
+  deepEqual(await stored(), []);
+});
+
+test("no answer about day records is ever stored by a cache", async () => {
+  const me = await signedIn();
+  const anon = startApp(context.get(Application, kMain));
+  const text = (body: string) =>
+    me.PUT(path).header("Content-Type", "application/json").send(body);
+  const answers = {
+    200: () => me.GET(path).send(),
+    2000: () => me.PUT(path).send({ days: [day()] }),
+    400: () => me.PUT(path).send({ days: [null] }),
+    4000: () => text("{"),
+    403: () => anon.GET(path).send(),
+    4030: () => anon.PUT(path).send({ days: [day()] }),
+    409: () => me.unnamed.GET(path).send(),
+    4090: () => me.unnamed.PUT(path).send({ days: [day()] }),
+    413: () => text(" ".repeat(512 * 1024 + 1)),
+    415: () => me.PUT(path).header("Content-Type", "text/plain").send("x"),
+  };
+  for (const [what, ask] of Object.entries(answers)) {
+    const response = await ask();
+    equal(response.status, Number(what.slice(0, 3)), what);
+    match(String(response.headers.get("Cache-Control")), /\bno-store\b/, what);
+  }
+});
+
+test("a body of 512 KiB is read; one byte more is refused before it is parsed", async () => {
+  const me = await signedIn();
+  const send = async (body: string) =>
+    (await me.PUT(path).header("Content-Type", "application/json").send(body))
+      .status;
+  const limit = 512 * 1024;
+  const good = JSON.stringify({ days: [day()] });
+  equal(await send(good.padEnd(limit + 1)), 413);
+  equal(await send("{".padEnd(limit + 1)), 413, "parsed before it was refused");
+  deepEqual(await stored(), []);
+  equal(await send("{".padEnd(limit)), 400);
+  equal(await send(good.padEnd(limit)), 200);
+  equal((await stored()).length, 1);
+});
+
+test("a PUT answers with what the account now holds for the days it sent", async () => {
+  const me = await signedIn();
+  const early = day({ date: "2027-01-19", minutes: 40, met: true });
+  await me.PUT(path).send({ days: [early, day({ minutes: 24 })] });
+  const response = await me.PUT(path).send({ days: [day({ minutes: 10 })] });
+  deepEqual(await response.body.json(), { days: [day({ minutes: 24 })] });
+});
+
 test("a day record reads back as it was sent, only for its own person", async () => {
   const me = await signedIn();
   const them = await signedIn("user2@keybr.com");
@@ -59,13 +140,10 @@ test("a day record reads back as it was sent, only for its own person", async ()
     day({ minutes: 30, met: true }),
   ];
 
-  equal((await me.PUT(path).send({ days })).status, 204);
+  equal((await me.PUT(path).send({ days })).status, 200);
 
-  const response = await me.GET(path).send();
-  equal(response.status, 200);
-  equal(response.headers.get("Cache-Control"), "private, no-cache");
-  deepEqual(await response.body.json(), { days });
-  deepEqual(await (await them.GET(path).send()).body.json(), { days: [] });
+  deepEqual(await list(me), { days });
+  deepEqual(await list(them), { days: [] });
 });
 
 test("the larger minutes win and a met day stays met, whichever comes first", async () => {
@@ -79,7 +157,7 @@ test("the larger minutes win and a met day stays met, whichever comes first", as
     const me = await signedIn();
     await me.PUT(path).send({ days: [first] });
     await me.PUT(path).send({ days: [second] });
-    deepEqual(await (await me.GET(path).send()).body.json(), {
+    deepEqual(await list(me), {
       days: [day({ minutes: 40, goal: 20, met: true })],
     });
     equal((await stored()).length, 1, "one row per person and date");
@@ -92,7 +170,7 @@ test("the bounds themselves are accepted", async () => {
     day({ date: firstDailyDate, minutes: 0, goal: 1 }),
     day({ date: "2027-01-02", minutes: 1440, goal: 120, met: true }),
   ];
-  equal((await me.PUT(path).send({ days })).status, 204);
+  equal((await me.PUT(path).send({ days })).status, 200);
   equal((await stored()).length, 2);
 });
 
@@ -108,7 +186,7 @@ test("a record outside the bounds is refused with everything sent beside it", as
     "a goal of 121": day({ goal: 121 }),
     "half a minute of goal": day({ goal: 1.5 }),
     "a date that is not one": day({ date: "2027-02-30" }),
-    "the day before the launch": day({ date: "2026-12-26" }),
+    "the day before the launch": day({ date: "2026-12-27" }),
     "a date with a time": day({ date: "2027-01-20T00:00:00Z" }),
     "met in words": { ...day(), met: "yes" },
     "a field too many": { ...day(), note: "x" },
@@ -134,24 +212,36 @@ test("a body that is not a list of days, or is too long, is refused", async () =
   deepEqual(await stored(), []);
   equal(
     (await me.PUT(path).send({ days: many.slice(0, maxDayRecords) })).status,
-    204,
+    200,
   );
 });
 
-test("tomorrow in UTC is the last date that is not the future", async () => {
-  // Somewhere it is already tomorrow (UTC+14), and nowhere is it the day after.
-  const now = new Date("2026-12-27T23:59:59.999Z");
-  equal(latestDay(now), "2026-12-28");
-  equal(latestDay(new Date("2026-12-28T00:00:00Z")), "2026-12-29");
-  equal(localDate(now, "Pacific/Kiritimati"), "2026-12-28");
+test("today where the date changes first (UTC+14) is the last date that is not the future", async () => {
+  for (const [now, latest] of [
+    ["2027-01-15T00:01:00Z", "2027-01-15"],
+    ["2027-01-15T09:59:59.999Z", "2027-01-15"],
+    ["2027-01-15T10:00:00Z", "2027-01-16"],
+    ["2027-01-15T23:59:59.999Z", "2027-01-16"],
+    ["2027-01-16T00:00:00Z", "2027-01-16"],
+  ]) {
+    equal(latestDay(new Date(now)), latest, now);
+    equal(localDate(new Date(now), "Pacific/Kiritimati"), latest, now);
+  }
 
   const me = await signedIn();
   const put = async (days: number) =>
     (await me.PUT(path).send({ days: [day({ date: utcDate(days) })] })).status;
-  equal(await put(2), 400);
-  deepEqual(await stored(), []);
-  equal(await put(1), 204);
-  equal(await put(0), 204);
+  mock.timers.setTime(Date.parse("2037-03-01T09:59:00Z"));
+  try {
+    equal(await put(1), 400, "it is tomorrow nowhere yet");
+    deepEqual(await stored(), []);
+    equal(await put(0), 200);
+    mock.timers.setTime(Date.parse("2037-03-01T10:00:00Z"));
+    equal(await put(2), 400);
+    equal(await put(1), 200);
+  } finally {
+    mock.timers.setTime(Date.parse("2037-03-01T12:00:00Z"));
+  }
 });
 
 test("two devices sending at once both count", async () => {
@@ -167,8 +257,8 @@ test("two devices sending at once both count", async () => {
         ).status,
     ),
   );
-  deepEqual(statuses, [204, 204, 204, 204]);
-  deepEqual(await (await me.GET(path).send()).body.json(), {
+  deepEqual(statuses, [200, 200, 200, 200]);
+  deepEqual(await list(me), {
     days: [day({ minutes: 25, met: true })],
   });
 });
@@ -181,8 +271,9 @@ test("no day, account id or email reaches the log, even when the database fails"
   });
   const me = await signedIn();
   const days = [day({ minutes: 12.75 })];
-  equal((await me.PUT(path).send({ days })).status, 204);
+  equal((await me.PUT(path).send({ days })).status, 200);
   equal((await me.PUT(path).send({ days: [...days, ...days] })).status, 400);
+  equal((await me.unnamed.PUT(path).send({ days })).status, 409);
   equal(
     (
       await me
@@ -216,7 +307,19 @@ test("no day, account id or email reaches the log, even when the database fails"
   }
 });
 
-test("a request that outlives its account stores nothing", async () => {
+test("a request that outlives its account stores nothing and is answered 403", async () => {
   await rejects(saveDays(999_999, [day()]), { status: 403 });
+  deepEqual(await stored(), []);
+
+  // Deleted between the look at the session and the write.
+  const me = await signedIn();
+  await Model.knex().raw(
+    "CREATE TRIGGER gone AFTER INSERT ON gutentype_day BEGIN DELETE FROM user WHERE id = NEW.user_id; END",
+  );
+  try {
+    equal((await me.PUT(path).send({ days: [day()] })).status, 403);
+  } finally {
+    await Model.knex().raw("DROP TRIGGER gone");
+  }
   deepEqual(await stored(), []);
 });

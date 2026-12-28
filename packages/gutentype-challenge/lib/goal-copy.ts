@@ -19,4 +19,30 @@ export const goalCopy = {
   askNow:
     "Until you agree, the days you typed and your minutes stay in this browser, and signing out removes them from it.",
   agree: "I agree",
+  /** On the account page while the server has not said whether this person has agreed. */
+  notKnown:
+    "The server has not told us yet whether your typing days are kept with it too.",
+  /** On the account page when `leave` has erased nothing: why, then what the two buttons do. */
+  unsent: {
+    "unsent today":
+      "Today's typing from this browser has not reached your account.",
+    "unsent":
+      "Some of your typing from this browser has not reached your account.",
+    "unsure":
+      "The server did not answer, so we cannot tell whether your typing from this browser has reached your account.",
+  },
+  ifYouSignOut:
+    "If you sign out now, it is removed from this browser and cannot be brought back. If you stay signed in, this browser keeps it and sends it when it can.",
+  ifYouSignOutUnasked:
+    "If you sign out now, it is removed from this browser and cannot be brought back. If you stay signed in, this browser keeps it, and sends it once you agree below.",
+  stay: "Stay signed in",
+  signOutAnyway: "Sign out anyway",
+  /** After signing out or deleting the account, when the browser would not remove its copy. */
+  eraseAgain:
+    "This browser did not let us remove its copy of your typing days. We try again the next time you open this site here, before any day is shown. To remove it now, clear this site's data in your browser's settings.",
+  /** The page was loaded for one person, and another tab has signed in or out since. */
+  movedTitle: "This page is out of date",
+  moved: (email: string) =>
+    `This browser is no longer signed in as ${email}: another tab signed in or out. Load the page again to see who is signed in now.`,
+  reload: "Load the page again",
 } as const;

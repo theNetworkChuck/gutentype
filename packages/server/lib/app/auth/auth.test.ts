@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import { Application } from "@fastr/core";
+import { accountHeader } from "@gutentype/server"; // Gutentype
 import { User } from "@keybr/database";
 import { PublicId } from "@keybr/publicid";
 import { ResultFaker } from "@keybr/result";
@@ -109,7 +110,10 @@ test("delete account", async () => {
 
   // Act.
 
-  const response = await request.DELETE("/_/account").send();
+  const response = await request
+    .DELETE("/_/account")
+    .header(accountHeader, user.toDetails().id) // Gutentype: the page names its account.
+    .send();
 
   // Assert.
 

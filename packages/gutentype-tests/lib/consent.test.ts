@@ -15,6 +15,7 @@ import {
   localDate,
   streak,
 } from "@gutentype/challenge";
+import { accountHeader } from "@gutentype/content";
 import { consentSentence } from "@gutentype/pages";
 import { IDBFactory } from "fake-indexeddb";
 import { Model } from "objection";
@@ -44,7 +45,7 @@ async function browser(days: readonly DayRecord[]) {
   const user = await findUser("user1@keybr.com");
   const request = startApp(context.get(Application, kMain));
   await request.become(user.id!);
-  const account: DaysAccount = { id: String(user.id), goal: 30 };
+  const account: DaysAccount = { id: user.toDetails().id, goal: 30 };
   const storage = new IDBFactory();
   await new IdbDays(storage).put(days); // Typed signed out.
   const local = new IdbDays(storage);
@@ -52,19 +53,28 @@ async function browser(days: readonly DayRecord[]) {
   const store = new DaysStore({
     local,
     remote: {
-      get: async () => {
-        const response = await request.GET(daysPath).send();
+      get: async (id) => {
+        const response = await request
+          .GET(daysPath)
+          .header(accountHeader, id)
+          .send();
         equal(response.status, 200);
         return (await response.body.json<{ days: DayRecord[] }>()).days;
       },
-      put: async (rows) => {
+      put: async (id, rows) => {
         sent.push(...rows);
-        return (
-          (await request.PUT(daysPath).send({ days: rows })).status === 204
-        );
+        const response = await request
+          .PUT(daysPath)
+          .header(accountHeader, id)
+          .send({ days: rows });
+        equal(response.status, 200);
+        return (await response.body.json<{ days: DayRecord[] }>()).days;
       },
     },
-    agreement: browserAgreement(() => null),
+    agreement: browserAgreement(
+      () => null,
+      () => null,
+    ),
     account: () => account,
     sendEveryMs: 1,
   });

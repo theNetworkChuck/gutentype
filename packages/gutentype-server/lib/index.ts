@@ -2,6 +2,7 @@ import { type RouteOptions } from "@fastr/middleware-router";
 import { apiRoutes } from "./api.ts";
 import { pageRoutes } from "./pages.tsx";
 
+export * from "./account.ts";
 export * from "./confirm.tsx";
 export * from "./counter.ts";
 export * from "./days.ts";
