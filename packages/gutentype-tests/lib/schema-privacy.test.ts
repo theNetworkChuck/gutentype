@@ -39,7 +39,7 @@ test("/privacy says what becomes of day records typed signed out, on signing out
       /goal switched off is never sent/,
       /If that does not work, the page says so, and you choose/,
       /does not let us delete it, the page says so, and it is deleted when the site is next opened there/,
-      /A page that is still open goes on showing it/,
+      /A page that is still open can go on showing it/,
       /minutes typed there in the meantime without an account added to it/,
       /your copy is deleted, together with anything in it that had not been sent/,
       /that counts for 15 minutes/,
