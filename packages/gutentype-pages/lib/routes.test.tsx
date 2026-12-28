@@ -57,8 +57,14 @@ test("Keybr's switched-off pages render Gutentype's not-found page", () => {
   }
 });
 
-test("the Read routes render inside the Template", () => {
-  for (const path of ["/read", "/read/john", "/read/john/1", "/share"]) {
+test("Learn and the Read routes render inside the Template", () => {
+  for (const path of [
+    "/learn",
+    "/read",
+    "/read/john",
+    "/read/john/1",
+    "/share",
+  ]) {
     const r = renderAt(path);
     isNotNull(r.queryByTestId("template"), path);
     isNull(r.queryByText("Keybr fallback"), path);

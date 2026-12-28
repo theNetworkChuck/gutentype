@@ -47,9 +47,57 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ## The list
 
-### learn-first-frame (new browser)
+### front-challenge (new browser)
 
 - **Address:** `/`
+- **Reached by:** Open the address: in a browser that has never been here, and in one with forty days of typing.
+- **A person can:** See how many verses the Bible has and how many are typed, press Start or Continue, open any of the 66 books, or go to Learn.
+- **Proof:** The address stays `/` at both widths. The first heading, the number and the button are on the screen without scrolling. New: 31,086 verses and Start at John 1:1. Forty days in: 1,872 typed and Continue at Genesis 13:11. All 66 books are links, and the Learn button opens a lesson at `/learn`.
+- **Capture:** `front-challenge-1440.png`, `front-challenge-390.png`
+
+### front-challenge-phone (new browser)
+
+- **Address:** `/, /read/john/1`
+- **Reached by:** Open the address with nothing typed and press Start, then the verse. At 390 px it is a phone, with a finger.
+- **A person can:** Type the first letter of John 1:1 two presses after landing, with no sign-in.
+- **Proof:** The front page does not send a phone away. The first press opens John 1 at verse 1; after the second at most, the first letter typed is marked right.
+- **Capture:** `front-challenge-phone-1440.png`, `front-challenge-phone-390.png`
+
+### front-first-paint (new browser)
+
+- **Address:** `/`
+- **Reached by:** Open the address signed out, before the app is here; then with it. First with nothing typed, then with forty days of typing in this browser.
+- **A person can:** Look at the page from the first moment, and see nothing jump and no number that is not theirs.
+- **Proof:** On the server's page the number and the button keep their place unseen for two seconds, and the line under them says "Counting verses". The heading, the number, the counts, the button and all 66 books stand on the same pixels when the app takes over; on a phone, for a person with nothing typed only, whose words take a line more.
+- **Capture:** `front-first-paint-1440.png`, `front-first-paint-390.png`
+
+### front-signed-in (signed in)
+
+- **Address:** `/`
+- **Reached by:** Sign in with 67 verses typed, the last one John 5:2, and open the front page before the app is here; then with it.
+- **A person can:** Read their own count and go on from the first moment.
+- **Proof:** The server's page says 67 of 31,086 verses typed and Continue at John 5:3, a link to John 5. The app says the same, and nothing moves when it takes over.
+- **Capture:** `front-signed-in-1440.png`, `front-signed-in-390.png`
+
+### any-order (new browser)
+
+- **Address:** `/read/{book}, /read/{book}/{chapter}`
+- **Reached by:** With nothing typed, open every book from the front page, and a chapter in the middle of each.
+- **A person can:** Type any chapter of any book, in any order.
+- **Proof:** All 66 books and all their chapters answer 200. The chapter opened in each book has a verse to type, and no page says that another book or chapter comes first.
+- **Capture:** `any-order-1440.png`, `any-order-390.png`
+
+### continue
+
+- **Address:** `/, /read/{book}/{chapter}`
+- **Reached by:** Press Continue on the front page, the last verse typed being John 5:2; then press Start with nothing typed.
+- **A person can:** Go on at the next verse not typed yet, without looking for it.
+- **Proof:** The button says Continue at John 5:3 and the caret is on verse 3. With nothing typed it says Start at John 1:1 and the caret is on verse 1.
+- **Capture:** `continue-1440.png`, `continue-390.png`
+
+### learn-first-frame (new browser)
+
+- **Address:** `/learn`
 - **Reached by:** Open the address with scripts off: what the server sends.
 - **A person can:** Read what the site is and follow the links in the page and the footer.
 - **Proof:** The server's own `main` is there with words in it, before any script runs.
@@ -65,7 +113,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-new (new browser)
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Open the address in a browser that has never been here. At 390 px, through the nav's Learn.
 - **A person can:** Read the one line about the site, press Start typing, see the six starting letters and the keyboard.
 - **Proof:** Start typing puts the keys into the lesson; no tour opens by itself; with no results yet the offer is John 1:1.
@@ -73,15 +121,15 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-phone (new browser)
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Open the address on a screen narrower than 640 px.
-- **A person can:** Land on Read instead: Learn needs a real keyboard.
-- **Proof:** At 390 px the address becomes `/read`; at 1440 px it stays `/`.
+- **A person can:** Stay on Learn, with a note that it is made for a real keyboard and a link to Read.
+- **Proof:** The address stays `/learn` at both widths. The note and its link to Read show at 390 px and not at 1440 px.
 - **Capture:** `learn-phone-1440.png`, `learn-phone-390.png`
 
 ### learn-typed
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** With thirty lessons behind you, press Start typing and type: eight letters right, one wrong key, then the right one, then four more.
 - **A person can:** Type the lesson. Letters right and letters typed after a miss look different; the keyboard shows the next key. Ten seconds without a key, Escape, or leaving the window starts the lesson over.
 - **Proof:** Twelve letters are marked right and one as typed after a miss. A wrong key leaves the caret where it is.
@@ -89,7 +137,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-readouts
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** With thirty lessons behind you, open Learn.
 - **A person can:** Read speed, accuracy and score with the change since the last lesson, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.
 - **Proof:** Every one of those rows has its numbers.
@@ -97,7 +145,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-finished-lesson
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Type a lesson to its end.
 - **A person can:** Go straight on: the next lesson appears and the numbers move. A top speed or a top score shows a trophy for a moment.
 - **Proof:** The text changes, the streak counts 31 lessons, and the Top speed trophy appears.
@@ -105,7 +153,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-paused
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Type three letters, then click beside the lesson.
 - **A person can:** Click the lesson or press Enter to take it up again from its start.
 - **Proof:** The text blurs, a message says how to go on and two hands show on the keyboard; a click on the text takes all that away and no letter is marked.
@@ -113,7 +161,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-key-details
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Point at a letter in the row of all letters and wait.
 - **A person can:** See that letter's speed, its history and how soon it will be learned.
 - **Proof:** A popup with the letter's last speed and a chart opens, and closes when the pointer leaves.
@@ -121,7 +169,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-view-compact
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the Switch layout button once.
 - **A person can:** Type on a bigger line with the numbers above it and no keyboard.
 - **Proof:** The practice text grows, and the choice survives a reload.
@@ -129,7 +177,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-view-bare
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the Switch layout button twice. A third press comes back to the first view.
 - **A person can:** Type on the biggest line with nothing else around it.
 - **Proof:** The practice text grows again; three presses come back round.
@@ -137,7 +185,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-move-and-zoom
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** On a wide window, turn the mouse wheel over the keyboard, then drag it.
 - **A person can:** Make the keyboard, or the text, bigger or smaller and put it anywhere; it stays so until the page is loaded again. Alt + click puts it back.
 - **Proof:** The keyboard is scaled to 1.1 and moved by 60 pixels; Alt + click undoes both.
@@ -145,7 +193,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-controls
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Type a few letters, then press Reset lesson; press Skip lesson.
 - **A person can:** Start the lesson over (also Ctrl + Left Arrow) or take another one (also Ctrl + Right Arrow).
 - **Proof:** Reset clears the typed letters; skip changes the text.
@@ -153,7 +201,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### learn-tour
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the guided tour button.
 - **A person can:** Read what each part of the practice screen is, slide by slide.
 - **Proof:** The first slide opens, and Next goes to another.
@@ -161,7 +209,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### practice-settings
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the Settings button on Learn.
 - **A person can:** Pick guided lessons or your own text, the speed goal, the daily goal, typing help, the typing font, the space mark, the caret's shape and movement, sounds, the keyboard layout and its picture; Reset or Done.
 - **Proof:** The block caret and the bar space mark are kept: after Done and a reload the settings still have them chosen.
@@ -169,7 +217,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### practice-settings-custom-text
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** In the practice settings, press Custom text.
 - **A person can:** Paste your own text to type, or take one of the samples.
 - **Proof:** The sample sentence is the lesson after Done and after a reload.
@@ -177,7 +225,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### practice-settings-fonts
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** In the practice settings, open the Font menu.
 - **A person can:** Pick the font the lesson is typed in, each shown in itself.
 - **Proof:** The picked font (Roboto Mono) is the font of the lesson after Done and after a reload.
@@ -185,7 +233,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### fullscreen
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the full-screen button in the nav. It is on every page.
 - **A person can:** Fill the screen with the page's main part; press again to come back.
 - **Proof:** The browser reports a full-screen element, and the button now offers to leave.
@@ -193,7 +241,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### theme-menu (leaves on purpose)
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the light and dark button in the nav.
 - **A person can:** Pick one of Keybr's colour themes, or design one.
 - **Proof:** The menu lists the themes.
@@ -201,7 +249,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### site-font-menu (leaves on purpose)
 
-- **Address:** `/`
+- **Address:** `/learn`
 - **Reached by:** Press the font button in the nav.
 - **A person can:** Pick the font of the whole site.
 - **Proof:** The menu lists the fonts.
@@ -529,7 +577,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### typing-line (new browser)
 
-- **Address:** `/, /read/john/1, /typing-test`
+- **Address:** `/learn, /read/john/1, /typing-test`
 - **Reached by:** Type through a mistake on Learn, Read and the Typing Test in Night and Kraft.
 - **A person can:** Follow a light block that jumps, with no dots between words.
 - **Proof:** All three lines dim typed letters, underline only the correction once and add no motion. The legend matches.
@@ -537,7 +585,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### typing-line-gray (new browser)
 
-- **Address:** `/, /read/john/1`
+- **Address:** `/learn, /read/john/1`
 - **Reached by:** In grayscale, mistype one letter of John 1:1 and correct it in both skins.
 - **A person can:** Tell the wrong key, cursor, upcoming, typed and corrected letters apart without hue.
 - **Proof:** The wrong key has a double box. The ordinary cursor is filled, the correction has one line and the captured words differ in brightness.
@@ -545,7 +593,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 ### typing-line-previews (new browser)
 
-- **Address:** `/, /typing-test`
+- **Address:** `/learn, /typing-test`
 - **Reached by:** Open both Text appearance examples, change the cursor, then finish a 100-character test with a correction.
 - **A person can:** See the same marks in settings, during typing and in Replay.
 - **Proof:** Both skins show quiet marks and plain spaces. The examples switch between a jumping block and a sliding line. Replay underlines the correction once.

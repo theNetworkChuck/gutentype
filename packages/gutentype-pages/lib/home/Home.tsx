@@ -1,86 +1,62 @@
 import {
-  activePack,
-  GutentypePaths,
-  homeLine,
-  siteName,
-} from "@gutentype/content";
-import { BandAside, PageName } from "@gutentype/ink";
-import { LoadingProgress } from "@keybr/pages-shared";
-import { useSettings } from "@keybr/settings";
-import {
-  lazy,
-  type ReactNode,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { Link, Navigate, useLocation } from "react-router";
-import { focusPracticeText, isPhoneWidth, withoutTour } from "./helpers.ts";
-import * as styles from "./Home.module.less";
+  BibleCounter,
+  BibleShelf,
+  type BibleView,
+  challengeCopy,
+  ContinueLink,
+  useBibleView,
+} from "@gutentype/challenge";
+import { GutentypePaths, siteName, translationLabel } from "@gutentype/content";
+import { readProgress } from "@gutentype/read";
+import { type ReactNode, useEffect } from "react";
+import { Link } from "react-router";
+import { useActivePack } from "../pack.ts";
 
-const HomePractice = lazy(() => import("./HomePractice.tsx"));
-
-/** `/`: what the site is in one line, one button, and Keybr's practice right under it. */
-export function GutentypeHome() {
-  return <HomeView practice={<HomePractice />} />;
+/** `/`: the whole-Bible challenge, on a phone too (ISC-98, ISC-135). Learn is a link here and lives at `/learn`. */
+export function GutentypeHome(): ReactNode {
+  const view = useBibleView(readProgress, useActivePack());
+  useEffect(() => {
+    document.title = `${challengeCopy.title} · ${siteName}`;
+  }, []);
+  return <HomeView view={view} />;
 }
 
-export function HomeView({ practice }: { readonly practice: ReactNode }) {
-  const { settings, updateSettings } = useSettings();
-  const location = useLocation();
-  const [phone] = useState(
-    () =>
-      location.key === "default" &&
-      typeof window !== "undefined" &&
-      // The screen width too (0 means unknown): before the viewport meta applies a phone reports 980px.
-      isPhoneWidth(
-        Math.min(window.innerWidth, window.screen?.width || Infinity),
-      ),
-  );
-  const practiceRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (settings.isNew) {
-      updateSettings(withoutTour(settings));
-    }
-  }, [settings, updateSettings]);
-
-  useEffect(() => {
-    document.title = `${siteName}: typing practice`;
-  }, []);
-
-  if (phone) {
-    // A phone that lands here goes to Read; Learn stays desktop-first (ISC-43).
-    return <Navigate to={GutentypePaths.read} replace={true} />;
-  }
-
+/** The counter leads, with Start or Continue beside it; then the 66 books on their shelves, then the way to Learn. */
+export function HomeView({ view }: { readonly view: BibleView }): ReactNode {
   return (
-    <div className={styles.home} data-gt="home">
-      <PageName>Learn</PageName>
-      <BandAside>
-        <p>{homeLine(activePack(settings))}</p>
-        <button
-          type="button"
-          className="gt-btn gt-btn--main gt-btn--lg"
-          onClick={() => {
-            focusPracticeText(practiceRef.current);
-          }}
-        >
-          Start typing
-        </button>
-      </BandAside>
-      <div className={styles.phoneNote}>
-        <p className="gt-notice" data-gt="phone-note">
-          Learn is made for a physical keyboard. On a phone,{" "}
-          <Link to={GutentypePaths.read}>Read</Link> works best.
-        </p>
+    <div data-gt="home">
+      <div className="gt-band gt-screen" data-gt="band">
+        <div className="gt-wrap gt-front">
+          <div className="gt-front__count">
+            <h1 className="gt-kicker">{challengeCopy.title}</h1>
+            <BibleCounter view={view} />
+            <p className="gt-front__pack">
+              {translationLabel(view.count.pack)}
+            </p>
+          </div>
+          <div className="gt-front__go">
+            <ContinueLink view={view} />
+          </div>
+        </div>
       </div>
-      <div ref={practiceRef} data-gt="practice">
-        {settings.isNew ? null : (
-          <Suspense fallback={<LoadingProgress />}>{practice}</Suspense>
-        )}
+      <div className="gt-wrap gt-main gt-stack">
+        <BibleShelf view={view} />
+        <LearnLink isNew={!view.pending && view.count.typed === 0} />
       </div>
+    </div>
+  );
+}
+
+function LearnLink({ isNew }: { readonly isNew: boolean }): ReactNode {
+  return (
+    <div className="gt-front__learn" data-gt="learn-link">
+      <p>
+        {isNew && "Can’t touch-type yet? "}
+        Learn teaches the keys a few at a time, with words from the Bible.
+      </p>
+      <Link className="gt-btn gt-btn--lg" to={GutentypePaths.learn}>
+        {isNew ? "Start with Learn" : "Open Learn"}
+      </Link>
     </div>
   );
 }

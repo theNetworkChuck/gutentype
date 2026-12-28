@@ -13,12 +13,24 @@ const wrong = `s => s.outlineStyle === "double" && s.outlineWidth === "3px" &&
 
 async function start(visit: Visit, path: string, skin: string) {
   const { page } = visit;
-  if (path === "/") {
+  if (path === "/learn") {
     await visit.learn();
   } else {
     await visit.goTo(path);
     await visit.check("text to type", currentText);
   }
+  await wearSkin(visit, skin);
+  await visit.startTyping();
+  await page.until(`document.querySelector('${caret}') != null`);
+  await page.evaluate(
+    `document.querySelector('${caret}').scrollIntoView({block: "center", behavior: "instant"})`,
+  );
+  return visit.keys();
+}
+
+/** Puts the page in a skin with its own switch, which a narrow screen keeps in the menu. */
+export async function wearSkin(visit: Visit, skin: string): Promise<void> {
+  const { page } = visit;
   if (
     (await page.evaluate("document.documentElement.dataset.color")) !== skin
   ) {
@@ -35,12 +47,6 @@ async function start(visit: Visit, path: string, skin: string) {
     skin,
     `document.documentElement.dataset.color === "${skin}"`,
   );
-  await visit.startTyping();
-  await page.until(`document.querySelector('${caret}') != null`);
-  await page.evaluate(
-    `document.querySelector('${caret}').scrollIntoView({block: "center", behavior: "instant"})`,
-  );
-  return visit.keys();
 }
 
 // The wrong key and the ordinary cursor occupy the same place. Keep both
@@ -115,7 +121,7 @@ async function typeLine(
   await visit.typeKeys([...keys.slice(1, at), "#", ...keys.slice(at, end)]);
   await visit.checkLetters(end - 1, 1);
   await capture(visit, out, `${name}-${skin}`);
-  const errors = await checkLine(visit, path === "/");
+  const errors = await checkLine(visit, path === "/learn");
   if (moving) errors.push("first key slides");
   if (path === "/read/john/1") {
     // Read keeps the letters but removes the cursor when paused.
@@ -172,7 +178,7 @@ async function preview(
 ) {
   await start(visit, path, skin);
   const { page } = visit;
-  if (path === "/") {
+  if (path === "/learn") {
     await visit.pressIcon("Change lesson settings");
   } else {
     await page.click('[...document.querySelectorAll("main button")].at(-1)');
@@ -260,7 +266,7 @@ async function replay(visit: Visit, out: string, skin: string) {
 export const typingFlows: readonly Flow[] = [
   {
     id: "typing-line",
-    address: "/, /read/john/1, /typing-test",
+    address: "/learn, /read/john/1, /typing-test",
     reach:
       "Type through a mistake on Learn, Read and the Typing Test in Night and Kraft.",
     can: "Follow a light block that jumps, with no dots between words.",
@@ -272,7 +278,7 @@ export const typingFlows: readonly Flow[] = [
       const failures: string[] = [];
       for (const skin of ["night", "kraft"]) {
         for (const [name, path] of [
-          ["learn", "/"],
+          ["learn", "/learn"],
           ["read", "/read/john/1"],
           ["test", "/typing-test"],
         ]) {
@@ -286,7 +292,7 @@ export const typingFlows: readonly Flow[] = [
   },
   {
     id: "typing-line-gray",
-    address: "/, /read/john/1",
+    address: "/learn, /read/john/1",
     reach:
       "In grayscale, mistype one letter of John 1:1 and correct it in both skins.",
     can: "Tell the wrong key, cursor, upcoming, typed and corrected letters apart without hue.",
@@ -301,7 +307,13 @@ export const typingFlows: readonly Flow[] = [
       const failures: string[] = [];
       for (const skin of ["night", "kraft"]) {
         failures.push(
-          ...(await typeLine(visit, out, skin, "typing-line-gray-legend", "/")),
+          ...(await typeLine(
+            visit,
+            out,
+            skin,
+            "typing-line-gray-legend",
+            "/learn",
+          )),
         );
         const keys = await start(visit, "/read/john/1", skin);
         await visit.typeKeys([...keys.slice(0, 11), "#"]);
@@ -326,7 +338,7 @@ export const typingFlows: readonly Flow[] = [
   },
   {
     id: "typing-line-previews",
-    address: "/, /typing-test",
+    address: "/learn, /typing-test",
     reach:
       "Open both Text appearance examples, change the cursor, then finish a 100-character test with a correction.",
     can: "See the same marks in settings, during typing and in Replay.",
@@ -337,7 +349,7 @@ export const typingFlows: readonly Flow[] = [
     run: async (visit, out) => {
       const failures: string[] = [];
       for (const skin of ["night", "kraft"]) {
-        failures.push(...(await preview(visit, out, skin, "learn", "/")));
+        failures.push(...(await preview(visit, out, skin, "learn", "/learn")));
         failures.push(
           ...(await preview(visit, out, skin, "test", "/typing-test")),
         );

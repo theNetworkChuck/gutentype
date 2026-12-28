@@ -2,13 +2,21 @@ import { readFile } from "node:fs/promises";
 import { type Context, type Middleware } from "@fastr/core";
 import { NotFoundError } from "@fastr/errors";
 import { type RouteOptions, type RouterState } from "@fastr/middleware-router";
-import { countBible } from "@gutentype/challenge/lib/bible-count.ts";
+import {
+  countBible,
+  findNextVerse,
+} from "@gutentype/challenge/lib/bible-count.ts";
+import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
 import {
   activePackFromJson,
+  type BookInfo,
+  challengeLine,
   donateCopy,
   helpCopy,
-  homeLine,
+  learnLine,
   loadBook,
+  offerCopy,
+  offeredBook,
   Pack,
   privacyCopy,
   readBookPath,
@@ -45,6 +53,7 @@ import {
   type IntlShape,
   RawIntlProvider,
 } from "react-intl";
+import { FrontBand, FrontShelf } from "./front.tsx";
 import { loadReadProgress, type VerseRow } from "./read.ts";
 import { markOf, ReadIndexBody, symOf } from "./read-index.tsx";
 import {
@@ -125,6 +134,8 @@ async function userSettings(ctx: Ctx): Promise<unknown> {
 
 type Rendered = {
   readonly title: string;
+  /** What the dark band holds, when it is not the translation and the page's name. */
+  readonly band?: ReactNode;
   readonly body: ReactNode;
   readonly meta?: readonly Meta[];
   readonly noindex?: boolean;
@@ -145,8 +156,7 @@ async function renderPage(
   const settings = await userSettings(ctx);
   const pack = activePackFromJson(settings);
   const rendered = await page.render(ctx, pack);
-  const title =
-    rendered.title === siteName ? siteName : `${rendered.title} · ${siteName}`;
+  const title = `${rendered.title} · ${siteName}`;
   const titleId = `gutentype.title.${page.path}`;
   const intl = await pageIntl(locale, titleId, title);
   const url = String(new URL(ctx.request.path, canonicalUrl));
@@ -197,16 +207,16 @@ async function renderPage(
               body={
                 <main data-gt="page">
                   <div className="gt-band gt-screen">
-                    <div className="gt-wrap">
-                      <div>
-                        <p className="gt-kicker" data-gt="label">
-                          {translationLabel(pack)}
-                        </p>
-                        <p className="gt-band__title">
-                          {page.path === "/" ? "Learn" : rendered.title}
-                        </p>
+                    {rendered.band ?? (
+                      <div className="gt-wrap">
+                        <div>
+                          <p className="gt-kicker" data-gt="label">
+                            {translationLabel(pack)}
+                          </p>
+                          <p className="gt-band__title">{rendered.title}</p>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                   <div className="gt-wrap gt-main gt-firstpaint gt-stack">
                     {rendered.body}
@@ -237,21 +247,50 @@ const plural = (n: number, one: string, many: string) =>
 
 // The pages.
 
+/**
+ * The front page (ISC-98). Signed out, the server knows nothing of what a person typed: it says how much there is to
+ * type and links to every book, and the browser puts the person's own count and Continue in its place.
+ */
 const home: Page = {
   path: "/",
-  render: (ctx, pack) => ({
-    title: siteName,
+  render: async (ctx, pack) => {
+    const rows = (
+      await Promise.all(
+        [...Pack.ALL].map((pack) => loadProgressRows(ctx, pack)),
+      )
+    ).flat();
+    const count = countBible(rows, pack);
+    const known = ctx.state.user != null;
+    const description = challengeLine(pack, formatCount(count.total));
+    return {
+      title: challengeCopy.title,
+      meta: [
+        { name: "description", content: description },
+        { property: "og:description", content: description },
+        { name: "twitter:card", content: "summary_large_image" },
+      ],
+      band: (
+        <FrontBand
+          count={count}
+          next={findNextVerse(rows, pack)}
+          known={known}
+        />
+      ),
+      body: <FrontShelf count={count} known={known} />,
+    };
+  },
+};
+
+const learn: Page = {
+  path: "/learn",
+  render: (_, pack) => ({
+    title: "Learn",
     body: (
       <>
-        <h1>{siteName}</h1>
+        <h1>Learn</h1>
         <p className="gt-lead" data-gt="intro">
-          {homeLine(pack)}
+          {learnLine(pack)}
         </p>
-        <div className="gt-row">
-          <a className="gt-btn gt-btn--main gt-btn--lg" href="/read">
-            Read
-          </a>
-        </div>
       </>
     ),
   }),
@@ -610,6 +649,7 @@ const account: Page = {
 
 export const gutentypePages: readonly Page[] = [
   home,
+  learn,
   readIndex,
   readBook,
   readChapter,
@@ -654,14 +694,6 @@ export function pageRoutes(): RouteOptions[] {
       },
     });
   }
-  // Learn lives at /; a visitor who guesses /learn lands there (acceptance, 2026-11-02).
-  routes.push({
-    path: "/learn",
-    method: "GET",
-    middleware: (ctx: any) => {
-      ctx.response.redirect("/");
-    },
-  });
   routes.push({
     path: "/share.png",
     method: "GET",

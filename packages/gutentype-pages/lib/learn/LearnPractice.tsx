@@ -3,8 +3,8 @@ import { PracticePage } from "@keybr/page-practice";
 import { ResultLoader } from "@keybr/result-loader";
 import { LessonTenCounter } from "./LessonTenCounter.tsx";
 
-/** Keybr's practice page as it runs on the homepage; the swapped Presenter places NextVerseOffer in its bottom row. */
-export default function HomePractice() {
+/** Keybr's practice page as it runs on `/learn`; the swapped Presenter places NextVerseOffer in its bottom row. */
+export default function LearnPractice() {
   return (
     <ResultLoader>
       <LessonTenCounter />

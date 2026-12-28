@@ -13,7 +13,7 @@ import { useActivePack } from "../pack.ts";
 
 /** Gutentype's own pages by the path their route has. A book's and a chapter's name come from the translation. */
 const names: Readonly<Record<string, string>> = {
-  [GutentypePaths.home]: "Learn",
+  [GutentypePaths.learn]: "Learn",
   [GutentypePaths.read]: "Read",
   [GutentypePaths.share]: "Finished",
   [GutentypePaths.translations]: "Translations",
@@ -30,11 +30,17 @@ const keybrPages: readonly PageInfo[] = [
   Pages.layouts,
 ];
 
-/** The dark band under the top bar: where you are, and whatever the page adds through `<BandAside>`. */
+/**
+ * The dark band under the top bar: where you are, and whatever the page adds through `<BandAside>`. The front page draws
+ * its own, with the counter in it.
+ */
 export function GutentypeBand({ path }: { readonly path: string }): ReactNode {
   const { formatMessage } = useIntl();
   const pack = useActivePack();
   const params = useParams();
+  if (path === GutentypePaths.home) {
+    return null;
+  }
   const label = translationLabel(pack);
   const { kicker, title } = bookBand(pack, params) ?? {
     kicker: null,

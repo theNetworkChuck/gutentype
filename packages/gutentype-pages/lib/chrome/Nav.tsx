@@ -158,11 +158,11 @@ function useFold(mastRef: RefObject<HTMLElement | null>): void {
 function PageLinks({ onClick }: { readonly onClick?: () => void }): ReactNode {
   return (
     <>
-      <NavLink to={GutentypePaths.home} end={true} onClick={onClick}>
-        Learn
-      </NavLink>
       <NavLink to={GutentypePaths.read} onClick={onClick}>
         Read
+      </NavLink>
+      <NavLink to={GutentypePaths.learn} onClick={onClick}>
+        Learn
       </NavLink>
       <KeybrLink page={Pages.typingTest} onClick={onClick} />
       <KeybrLink page={Pages.layouts} onClick={onClick} />

@@ -7,6 +7,7 @@
 import { deepEqual, equal, match, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { Application } from "@fastr/core";
+import { type TypedVerse } from "@gutentype/challenge";
 import {
   donateCopy,
   Pack,
@@ -21,6 +22,12 @@ import {
   TestContext,
   viaProxy,
 } from "./server-harness.ts";
+
+const { BibleCounter, BibleShelf, ContinueLink, countBible, findNextVerse } =
+  await import("@gutentype/challenge");
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { MemoryRouter } = await import("react-router");
 
 const context = new TestContext();
 
@@ -44,6 +51,7 @@ async function page(path: string, as: string | null = null) {
 
 const gutentypePages = [
   "/",
+  "/learn",
   "/read",
   "/read/john",
   "/read/john/1",
@@ -70,11 +78,96 @@ for (const path of gutentypePages) {
   });
 }
 
-test("the homepage names the Bible and the translation in its first lines", async () => {
+test("the front page's band, title, description and card state the challenge and its size", async () => {
   const { $ } = await page("/");
-  const first = $("[data-gt=page]").text();
-  match(first, /Bible/);
-  match(first, /Berean Standard Bible \(BSB\)/);
+  equal($("h1").length, 1);
+  equal($("h1, h2, h3").first().text(), "Type the whole Bible");
+  const band = $("[data-gt=page] .gt-band").text();
+  match(band, /31,086 verses to type, any book in any order/);
+  match(band, /Berean Standard Bible \(BSB\)/);
+  const title = "Type the whole Bible \u00B7 Gutentype";
+  equal($("title").text(), title);
+  equal($('meta[property="og:title"]').attr("content"), title);
+  const line =
+    "Type the whole Bible: 31,086 verses in the Berean Standard Bible (BSB), any book in any order.";
+  for (const meta of ['[name="description"]', '[property="og:description"]']) {
+    equal($("meta" + meta).length, 1);
+    equal($("meta" + meta).attr("content"), line);
+  }
+  match(
+    $('meta[property="og:image"]').attr("content") ?? "",
+    /^https?:\/\/[^/]+\/assets\/[0-9a-f]{16}\.png$/,
+  );
+  // Every book is a link, and none is said to come first.
+  deepEqual(
+    $("[data-gt=bible-shelf] a")
+      .map((_, a) => $(a).attr("href"))
+      .get(),
+    Pack.BSB.info.books.map(({ id }) => "/read/" + id),
+  );
+});
+
+/** What the browser app draws for these verses. `pending` is its first moment, before it has read any. */
+function appParts(rows: readonly TypedVerse[], pending = false) {
+  const view = {
+    count: countBible(rows, Pack.BSB),
+    next: findNextVerse(rows, Pack.BSB),
+    pending,
+  };
+  const $ = load(
+    renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(BibleCounter, { view }),
+        createElement(ContinueLink, { view }),
+        createElement(BibleShelf, { view }),
+      ),
+    ),
+  );
+  $("a").removeAttr("data-discover"); // The router's own mark on its links.
+  return $;
+}
+
+test("signed out, the front page's shelves are the app's own, and its number waits for the app", async () => {
+  const { $ } = await page("/");
+  const app = appParts([], true);
+  equal($.html("[data-gt=bible-shelf]"), app.html("[data-gt=bible-shelf]"));
+  // The server cannot know what this browser holds: "to type" would be untrue for a person who comes back.
+  equal($(".gt-front--held").length, 1);
+  equal(
+    $(".gt-front .gt-bible__parts").text(),
+    app(".gt-bible__n .gt-sr").text(),
+    "the line of the counts says what the page waits for, in the app's words",
+  );
+});
+
+test("signed in, the front page counts the verses of every translation and says where to go on", async () => {
+  const request = startApp(context.get(Application, kMain));
+  await request.become((await findUser("user3@keybr.com")).id!);
+  const row = { speed: 200, accuracy: 1 };
+  const rows = [
+    { ...row, pack: "bsb", book: "genesis", chapter: 1, verse: 1, ts: 1 },
+    { ...row, pack: "kjv", book: "ruth", chapter: 1, verse: 1, ts: 2 },
+    { ...row, pack: "bsb", book: "ruth", chapter: 1, verse: 1, ts: 3 },
+  ];
+  equal((await request.PUT("/_/gutentype/read").send({ rows })).status, 204);
+  const { $ } = await page("/", "user3@keybr.com");
+  match($(".gt-band").text(), /2\s*of 31,086 verses typed/);
+  const go = $(".gt-band a");
+  equal(go.text(), "Continue at Ruth 1:2");
+  equal(go.attr("href"), "/read/ruth/1");
+  const app = appParts(rows);
+  equal($.html("[data-gt=bible-shelf]"), app.html("[data-gt=bible-shelf]"));
+  equal($(".gt-front .gt-bible").html(), app(".gt-bible").html());
+  equal(go.text(), app(".gt-go").text());
+  equal($(".gt-front--held").length, 0, "nothing waits: the account knows");
+});
+
+test("Learn has an address of its own, and says what it is", async () => {
+  const { $ } = await page("/learn");
+  equal($("title").text(), "Learn \u00B7 Gutentype");
+  match($("[data-gt=intro]").text(), /^Learn to touch-type\./);
 });
 
 test("/read lists Old and New Testament shelves in Bible order, with John first through the top card", async () => {
