@@ -274,7 +274,7 @@ test("Learn's offer links to the next untyped verse of John", async () => {
   const r = app("/");
   const link = await r.findByRole("link");
   includes(link.textContent!, "Next verse to type: John 2:1");
-  equal(link.getAttribute("href"), "/read/john/2");
+  equal(link.getAttribute("href"), "/read/john/2?verse=1");
 });
 
 /*
@@ -466,7 +466,7 @@ test("the top card offers a book with verses left to type", ({ mock }) => {
   equal(next.name, "Acts");
   includes(next.text, "0 of 28 chapters done");
   equal(next.link, "Continue at Acts 1:1");
-  equal(next.href, "/read/acts/1");
+  equal(next.href, "/read/acts/1?verse=1");
   equal(card(typed("john", 1), typed("2-john", 2)).name, "3 John");
   equal(card(typed("john", 1), typed("revelation", 2)).name, "Genesis");
 

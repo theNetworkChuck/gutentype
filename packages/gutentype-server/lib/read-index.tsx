@@ -1,6 +1,7 @@
 import {
   countBible,
   findNextVerse,
+  versePath,
 } from "@gutentype/challenge/lib/bible-count.ts";
 import {
   type BibleCount,
@@ -11,12 +12,8 @@ import {
   type TypedVerse,
 } from "@gutentype/challenge/lib/contract.ts";
 import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
-import {
-  offerCopy,
-  type Pack,
-  readBookPath,
-  readChapterPath,
-} from "@gutentype/content";
+import { offerCopy, type Pack, readBookPath } from "@gutentype/content";
+import { Pages, usePageData } from "@keybr/pages-shared";
 import { type CSSProperties, type ReactNode } from "react";
 import { Go, Waiting } from "./front.tsx";
 
@@ -139,6 +136,7 @@ function NextBook({
   readonly count: BibleCount;
   readonly next: NextVerse | null;
 }): ReactNode {
+  const { locale } = usePageData();
   if (next == null) {
     return (
       <article className="gt-card gt-keep" data-gt="keep">
@@ -173,7 +171,7 @@ function NextBook({
       <div className="gt-keep__side">
         <a
           className="gt-btn gt-btn--main gt-btn--lg gt-go"
-          href={readChapterPath(book.id, chapter)}
+          href={Pages.intlPath(versePath(book.id, chapter, verse), locale)}
         >
           {text(book.name, chapter, verse)}
         </a>
@@ -237,10 +235,15 @@ function Book({
   readonly count: BookCount;
   readonly known: boolean;
 }): ReactNode {
+  const { locale } = usePageData();
   if (!known) {
     return (
       <li data-gt="book" data-gt-book={book.id} data-book={book.id}>
-        <a className="gt-book" data-state="wait" href={readBookPath(book.id)}>
+        <a
+          className="gt-book"
+          data-state="wait"
+          href={Pages.intlPath(readBookPath(book.id), locale)}
+        >
           <span />
           <b>{book.name}</b>
           <small>
@@ -260,7 +263,11 @@ function Book({
       data-book={book.id}
       data-done={String(mark === "done")}
     >
-      <a className="gt-book" data-state={mark} href={readBookPath(book.id)}>
+      <a
+        className="gt-book"
+        data-state={mark}
+        href={Pages.intlPath(readBookPath(book.id), locale)}
+      >
         <span data-gt-mark={markOf[mark]}>
           <Sym mark={mark} />
         </span>

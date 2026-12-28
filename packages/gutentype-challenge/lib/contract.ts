@@ -84,7 +84,8 @@ export type BibleCount = VerseTally & {
 
 /**
  * Where Continue goes (ISC-102): the first verse not typed yet, in any translation, of the chapter typed last. When
- * that chapter is finished, the next open chapter of the same book, then the book `offeredBook` offers.
+ * that chapter is finished, the next open chapter of the same book, then the book `offeredBook` offers, from the
+ * chapter typed last there.
  */
 export type NextVerse = {
   /** "start" for a person who has typed nothing: John 1:1. */
@@ -154,9 +155,8 @@ export type BibleCounterProps = {
 };
 
 /**
- * The Continue control, a link to the chapter, root `data-gt="continue"`. It also carries the verse in the router's
- * location state: the chapter page reads it with `verseFromState(location.state)` and opens there, because the first
- * verse open in the active translation can be one already typed in another.
+ * The Continue control, a link to the verse, root `data-gt="continue"`. The verse is in the address (`versePath`), so
+ * the server's link, a new tab and a copied one open it too: the chapter page reads it with `verseFromQuery`.
  */
 export type ContinueLinkProps = {
   readonly view: BibleView;

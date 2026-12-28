@@ -100,7 +100,7 @@ test("a new person sees nothing typed and Start at John 1:1", () => {
   equal(find(r, '[data-gt="bible-counter"]').dataset.total, "31086");
   const go = find(r, '[data-gt="continue"]');
   equal(go.textContent, "Start at John 1:1");
-  equal(go.getAttribute("href"), "/read/john/1");
+  equal(go.getAttribute("href"), "/read/john/1?verse=1");
 });
 
 test("Continue opens the verse it names, past verses typed in the other translation", async () => {
@@ -139,18 +139,16 @@ test("Continue opens the verse it names, past verses typed in the other translat
   equal(typedOn(app("/read")), 4);
 });
 
-test("a chapter opened again under the same link steps over the verse typed since", async () => {
-  for (const [verse, opens] of [
-    [4, "5"], // Typed.
-    [7, "7"],
-    [51, "51"],
-    [52, "2"], // No such verse: the first one open in this translation.
-    ["7", "2"],
+test("the address alone opens the verse it names, and steps over one typed since", async () => {
+  for (const [query, opens] of [
+    ["?verse=4", "5"], // Typed.
+    ["?verse=7", "7"],
+    ["?verse=51", "51"],
+    ["?verse=52", "5"], // No such verse: the first one open.
+    ["?verse=x", "5"],
+    ["", "5"], // An older link, to the chapter.
   ] as const) {
-    const r = app({
-      pathname: "/read/john/1",
-      state: { gutentypeVerse: verse },
-    });
+    const r = app(`/read/john/1${query}`);
     await r.findByRole("textbox", { name: "Verse" });
     equal(activeVerse(r), opens);
     cleanup();
@@ -249,7 +247,10 @@ test("a book typed in the other translation goes on where Read does, and its cha
   equal(find(r, '[data-gt-chapter="5"] a').dataset.state, "work");
   includes(find(r, '[data-gt-chapter="5"]').textContent!, "3 of 46 verses");
   includes(find(r, ".gt-row").textContent!, "50.0");
-  equal(r.getByRole("link", { name: go }).getAttribute("href"), "/read/john/5");
+  equal(
+    r.getByRole("link", { name: go }).getAttribute("href"),
+    "/read/john/5?verse=5",
+  );
   cleanup();
 
   // Finished in the other translation: every chapter done, and nothing to start.
@@ -264,7 +265,7 @@ test("a book typed in the other translation goes on where Read does, and its cha
     app("/read/luke")
       .getByRole("link", { name: "Start Luke" })
       .getAttribute("href"),
-    "/read/luke/1",
+    "/read/luke/1?verse=1",
   );
 });
 

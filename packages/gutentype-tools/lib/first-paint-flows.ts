@@ -128,6 +128,59 @@ async function saidNothingFalse(visit: Visit): Promise<void> {
 
 export const firstPaintFlows: readonly Flow[] = [
   {
+    id: "progress-signed-out",
+    address: "/, /read, /read/john, /profile",
+    reach:
+      "Come back signed out, with 67 verses typed in this browser: with the app's scripts not here, then on a slow network, then with scripts off.",
+    can: "Read that the verses are being counted, then their own number; never that nothing is typed.",
+    proof:
+      'Without the app the front page, Read and the book page show dashed outlines and "All books", and no number, no Start and no mark. On a slow network every page ends at 67 and never says the size of the Bible as something to start, 0 of it, or Start at John 1:1.',
+    run: async (visit, out) => {
+      const { page } = visit;
+      await page.call("Page.addScriptToEvaluateOnNewDocument", {
+        source: keepWhatWasSaid,
+      });
+      await page.call("Network.enable");
+      await page.call("Network.setCacheDisabled", { cacheDisabled: true });
+      const waits = `document.querySelector('[data-state="wait"]') != null &&
+        document.querySelector("[data-gt-mark], .gt-spine [data-sym]") == null &&
+        !/Start at|Continue at|\\b0 of/i.test(document.body.innerText)`;
+      for (const { name, path, served } of pages) {
+        await page.call("Network.setBlockedURLs", { urls: ["*.js"] });
+        await visit.goTo(path);
+        if (served) {
+          await visit.check(`the server's ${path} waits`, waits);
+          await delay(500); // The words come after a moment.
+          await pictures(visit, out, `progress-signed-out-${name}`, false);
+        }
+        await page.call("Network.setBlockedURLs", { urls: [] });
+        await page.call("Network.emulateNetworkConditions", {
+          offline: false,
+          latency: 300,
+          downloadThroughput: 400_000,
+          uploadThroughput: 400_000,
+        });
+        await visit.goTo(path);
+        await page.until(known, 30_000);
+        await saidNothingFalse(visit);
+        await page.call("Network.emulateNetworkConditions", {
+          offline: false,
+          latency: 0,
+          downloadThroughput: -1,
+          uploadThroughput: -1,
+        });
+        await page.call("Emulation.setScriptExecutionDisabled", {
+          value: true,
+        });
+        await page.goTo(visit.url(path));
+        if (served) await visit.check(`${path} without scripts`, waits);
+        await page.call("Emulation.setScriptExecutionDisabled", {
+          value: false,
+        });
+      }
+    },
+  },
+  {
     id: "progress-slow",
     address: "/, /read, /read/john, /profile",
     reach:

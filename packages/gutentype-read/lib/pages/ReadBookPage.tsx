@@ -4,11 +4,13 @@ import {
   formatCount,
   ProgressFailed,
   useBibleView,
+  versePath,
   Waiting,
   waitText,
 } from "@gutentype/challenge";
 import {
   GutentypePaths,
+  Pack,
   readChapterPath,
   translationLabel,
 } from "@gutentype/content";
@@ -24,7 +26,7 @@ import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { readCopy, summaryText } from "../copy.ts";
-import { bookProgress, summarize } from "../progress/rows.ts";
+import { bookProgress, isBookDone, summarize } from "../progress/rows.ts";
 import { readProgress, useReadProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
 import { shareCardFor } from "../share/card.ts";
@@ -76,8 +78,17 @@ export function ReadBookPage(): ReactNode {
       ? shareCardFor(rows, pack, info.id, view.count)
       : null;
   const count = view.count.books.find(({ book }) => book.id === info.id)!;
-  // From the chapter of this book typed last, so it names the verse `/read` names.
-  const next = count.mark === "work" ? findNextVerse(typedRows, pack) : null;
+  // Where the front page goes on, when that is in this book; else where this book does.
+  const next =
+    view.next?.book.id === info.id
+      ? view.next
+      : complete && count.mark === "work"
+        ? findNextVerse(typedRows, pack)
+        : null;
+  // Finished for the counter, with no card: verses of it were typed in another translation.
+  const finished = complete && card == null && count.mark === "done";
+  const finishedIn =
+    [...Pack.ALL].find((pack) => isBookDone(typedRows, pack, info.id)) ?? null;
 
   return (
     <Page>
@@ -118,29 +129,41 @@ export function ReadBookPage(): ReactNode {
             <Readout large={true} name={readCopy.speed} value={speed} />
             <Readout large={true} name={readCopy.accuracy} value={accuracy} />
           </Readouts>
-          {!complete && (
+          {!complete && next == null && (
             <ContinueLink
               view={{ ...view, pending: true }}
               className={styles.resumeBtn}
             />
           )}
-          {complete && next != null && (
+          {next != null && (
             <ContinueLink
               view={{ ...view, next }}
               className={styles.resumeBtn}
             />
           )}
-          {complete && count.mark === "new" && (
+          {complete && next == null && count.mark === "new" && (
             <Link
               className={clsx(
                 "gt-btn gt-btn--main gt-btn--lg",
                 styles.resumeBtn,
               )}
-              to={readChapterPath(info.id, 1)}
+              to={versePath(info.id, 1, 1)}
             >
               {readCopy.startAt(info.name)}
             </Link>
           )}
+        </div>
+      )}
+
+      {finished && (
+        <div className={clsx("gt-notice", styles.doneNotice)} role="status">
+          <span>
+            <Sym name="tick" />{" "}
+            {finishedIn != null
+              ? readCopy.finishedIn(info.name, translationLabel(finishedIn))
+              : readCopy.finishedAcross(info.name)}
+          </span>
+          <ContinueLink view={view} className={styles.resumeBtn} />
         </div>
       )}
 

@@ -63,7 +63,13 @@ const checkWidth = (visit: Visit) =>
   );
 
 /** The whole page in both skins, and in gray, where a state must still be told by its word or shape. */
-export async function pictures(visit: Visit, out: string, name: string) {
+export async function pictures(
+  visit: Visit,
+  out: string,
+  name: string,
+  /** False on the server's page, which has no switch yet. */
+  bySwitch = true,
+) {
   const { page, width } = visit;
   const picture = async (look: string) =>
     writeFile(
@@ -71,7 +77,11 @@ export async function pictures(visit: Visit, out: string, name: string) {
       await page.screenshot({ full: true }),
     );
   for (const skin of ["kraft", "night"]) {
-    await wearSkin(visit, skin);
+    if (bySwitch) {
+      await wearSkin(visit, skin);
+    } else {
+      await page.evaluate(`document.documentElement.dataset.color = "${skin}"`);
+    }
     await delay(300);
     await picture(skin);
     await page.call("Emulation.setEmulatedVisionDeficiency", {

@@ -14,7 +14,7 @@ import {
   findNextVerse,
   type TypedVerse,
   useBibleView,
-  verseFromState,
+  verseFromQuery,
   type VerseSource,
 } from "./index.ts";
 import { writeServed } from "./served.ts";
@@ -71,8 +71,8 @@ function Parts({ from, pack }: { from: VerseSource; pack: Pack }): ReactNode {
 }
 
 function Verse(): ReactNode {
-  const { pathname, state } = useLocation();
-  return <output>{`${pathname} ${verseFromState(state)}`}</output>;
+  const { pathname, search } = useLocation();
+  return <output>{`${pathname} ${verseFromQuery(search)}`}</output>;
 }
 
 function show(
@@ -270,18 +270,24 @@ test("a verse finished while the page is open raises the number by one", () => {
   equal(text(one('[data-gt="continue"]')), "Continue at John 1:2");
 });
 
-test("Continue opens the chapter and brings the verse along", () => {
+test("Continue's address names the verse, so it opens however the link is followed", () => {
   const { one } = show(fortyDaysRows());
+  equal(
+    one('[data-gt="continue"]').getAttribute("href"),
+    "/read/genesis/13?verse=11",
+  );
   fireEvent.click(one('[data-gt="continue"]'));
   equal(text(one("output")), "/read/genesis/13 11");
 });
 
-test("a location state from anywhere else names no verse", () => {
-  for (const state of [null, undefined, 3, "x", {}, { gutentypeVerse: "3" }]) {
-    isNull(verseFromState(state));
+test("an address without a verse, or with something else there, names none", () => {
+  for (const query of ["", "?x=3", "?verse=", "?verse=0", "?verse=-3"]) {
+    isNull(verseFromQuery(query));
   }
-  isNull(verseFromState({ gutentypeVerse: 0 }));
-  equal(verseFromState({ gutentypeVerse: 3 }), 3);
+  for (const query of ["?verse=1.5", "?verse=3x", "?verse=1000"]) {
+    isNull(verseFromQuery(query));
+  }
+  equal(verseFromQuery("?verse=176"), 176);
 });
 
 test("the by-book list shows the started books, then all of them, in Bible order", () => {
