@@ -45,7 +45,11 @@ Text rule: verses are stored exactly as the source has them. Keybr's text input 
 
 ## 3. Routes
 
-One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share` (card fields in the query: `pack, book, wpm, acc, date`; nothing else), `/share.png` (same query, PNG; the pages add `v`, the drawing's version, which the server ignores), `/translations`, `/privacy`, `/donate`, `/account`, each also under `/{locale}`.
+One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, each also under `/{locale}`.
+
+- Learn lives at `/learn`. Its old address `/index` (and `/{locale}/index`) goes there, on the server and in the browser.
+- The share link carries the card in its query: `pack, book, wpm, acc, date, typed, total`, and nothing else. `typed` of `total` is the person's whole-Bible standing (ISC-109); a link made before the card had it lacks both, and its card shows without it. `/share.png` takes the same query and answers a PNG; the pages add `v`, the drawing's version, which the server ignores.
+- One reader, `parseShareLink` in `@gutentype/challenge/lib/share-link.ts`, for the server and the browser. A link made here gives `wpm` (up to 400) and `acc` (percent) as whole numbers. A decimal is rounded to the nearest one, an `acc` up to 1 is the fraction the first links gave (`0.98` is 98%, `1` is 100%), and `date` is any day of the calendar, `YYYY-MM-DD`. Anything else in one of the first five fields is no card: 404 from the server, a notice in the browser.
 
 - Browser: `gutentypeRoutes(Template, Title)` in `@gutentype/pages` returns a Fragment of `<Route>` elements (a function call, not a component: react-router asserts on element type). `App.tsx` renders it inside `<Routes>` before `*`, points `/` at `GutentypeHome` and `/account` at the Gutentype account page.
 - Server: `@gutentype/server` registers a controller with a GET for each path above (locale variants included) that renders Keybr's `Shell` with `body`: real content from pack metadata only (book list, license text, privacy text, home line), so curl checks see it. It copies Keybr's `renderPage`/`pageData` (`server/lib/app/page/controller.tsx:186-227`) rather than importing it.
