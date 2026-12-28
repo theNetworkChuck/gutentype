@@ -700,5 +700,5 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/jude`
 - **Reached by:** Type Jude 1:1 in the King James Version and the rest of Jude in the Berean Standard Bible, then open Jude.
 - **A person can:** See that the book is finished, why it has no share card, and go on with the challenge.
-- **Proof:** The page says Jude is finished, across translations, that the card is for a book typed in one, and offers Continue at John 1:1. Captured in Night and Kraft, each in grayscale too.
+- **Proof:** The page says Jude is finished, across translations, that the card is for a book typed in one, and offers Continue at John 1:1. The chapter keeps the count of the translation in use and says where it was typed; so do John's page and John 1, typed in the King James Version alone. Captured in Night and Kraft, each in grayscale too.
 - **Capture:** `book-finished-across-1440.png`, `book-finished-across-390.png`

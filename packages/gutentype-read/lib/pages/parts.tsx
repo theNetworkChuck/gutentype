@@ -1,9 +1,21 @@
-import { type BibleView, challengeCopy } from "@gutentype/challenge";
-import { activePack, type BookText, loadBook, Pack } from "@gutentype/content";
+import {
+  type BibleView,
+  challengeCopy,
+  type ChapterCount,
+} from "@gutentype/challenge";
+import {
+  activePack,
+  type BookInfo,
+  type BookText,
+  loadBook,
+  Pack,
+  translationLabel,
+} from "@gutentype/content";
 import { type Frame, Sym, type SymName } from "@gutentype/ink";
 import { useSettings } from "@keybr/settings";
 import { clsx } from "clsx";
 import { type ReactNode, useEffect, useState } from "react";
+import { readCopy } from "../copy.ts";
 import { rowsOf, type VerseRow } from "../progress/rows.ts";
 import { readProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
@@ -23,6 +35,38 @@ export function bookRows(bookId: string): VerseRow[] {
 /** True until the rows of every translation are read. */
 export const rowsLoading = (): boolean =>
   [...Pack.ALL].some(({ id }) => readProgress.view(id).loading);
+
+/**
+ * Where a chapter the counter has as finished was typed, when the active translation does not have all of it: a line for
+ * its page and a mark for the book's page. Null for any other chapter. Takes the book's rows as `bookRows` gives them.
+ */
+export function typedElsewhere(
+  typedRows: readonly VerseRow[],
+  pack: Pack,
+  info: BookInfo,
+  { chapter, typed, total }: ChapterCount,
+): { readonly line: string; readonly mark: string } | null {
+  if (typed < total) return null;
+  const rows = typedRows.filter(
+    (row) =>
+      row.chapter === chapter && !pack.isOmitted(info.id, chapter, row.verse),
+  );
+  const has = ({ id }: Pack) => rows.filter((row) => row.pack === id).length;
+  if (has(pack) >= total) return null;
+  const name = readCopy.chapterTitle(info.name, chapter);
+  const whole = [...Pack.ALL].find((pack) => has(pack) >= total);
+  return whole != null
+    ? {
+        line: readCopy.chapterTypedIn(name, translationLabel(whole)),
+        mark: readCopy.doneIn([whole.info.short]),
+      }
+    : {
+        line: readCopy.chapterTypedAcross(name),
+        mark: readCopy.doneIn(
+          [...Pack.ALL].filter(has).map(({ info }) => info.short),
+        ),
+      };
+}
 
 export type MarkState = "done" | "partial" | "none";
 

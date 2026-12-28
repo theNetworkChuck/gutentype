@@ -35,6 +35,17 @@ const jude = (from: number, ts: number): ReadRow[] =>
     row(Pack.BSB, "jude", 1, from + i, ts),
   );
 
+/** Every verse of a book that a translation has. */
+const whole = (pack: Pack, book: string, ts: number): ReadRow[] =>
+  pack
+    .book(book)!
+    .chapters.flatMap((count, c) =>
+      Array.from({ length: count }, (_, v) =>
+        row(pack, book, c + 1, v + 1, ts),
+      ),
+    )
+    .filter((r) => !pack.isOmitted(r.book, r.chapter, r.verse));
+
 /** Puts these verses in a browser that has none, or adds them to the ones it has. */
 async function holds(
   visit: Visit,
@@ -160,11 +171,7 @@ export const nextVerseFlows: readonly Flow[] = [
       await holds(
         visit,
         [
-          ...Pack.BSB.book("john")!.chapters.flatMap((count, c) =>
-            Array.from({ length: count }, (_, v) =>
-              row(Pack.BSB, "john", c + 1, v + 1, 4),
-            ),
-          ),
+          ...whole(Pack.BSB, "john", 4),
           ...Array.from({ length: 10 }, (_, i) =>
             row(Pack.BSB, "genesis", 13, i + 1, 5),
           ),
@@ -183,7 +190,7 @@ export const nextVerseFlows: readonly Flow[] = [
       "Type Jude 1:1 in the King James Version and the rest of Jude in the Berean Standard Bible, then open Jude.",
     can: "See that the book is finished, why it has no share card, and go on with the challenge.",
     proof:
-      "The page says Jude is finished, across translations, that the card is for a book typed in one, and offers Continue at John 1:1. Captured in Night and Kraft, each in grayscale too.",
+      "The page says Jude is finished, across translations, that the card is for a book typed in one, and offers Continue at John 1:1. The chapter keeps the count of the translation in use and says where it was typed; so do John's page and John 1, typed in the King James Version alone. Captured in Night and Kraft, each in grayscale too.",
     fresh: true,
     run: async (visit, out) => {
       await holds(visit, [row(Pack.KJV, "jude", 1, 1, 1), ...jude(2, 2)]);
@@ -200,8 +207,22 @@ export const nextVerseFlows: readonly Flow[] = [
       );
       await pictures(visit, out, "book-finished-across");
       await visit.goTo("/read/jude/1");
-      await visit.sees("Jude 1 is done.", "24 of 25 verses typed in the BSB");
+      await visit.sees(
+        "Jude 1 is done.",
+        "24 of 25 verses typed in the BSB",
+        "Jude 1 is already typed, across translations, and counts toward the whole Bible.",
+      );
       await pictures(visit, out, "chapter-finished-across");
+      await holds(visit, whole(Pack.KJV, "john", 3), { overHistory: true });
+      await visit.goTo("/read/john");
+      await visit.sees("Done in KJV");
+      await pictures(visit, out, "book-finished-elsewhere");
+      await visit.goTo("/read/john/1");
+      await visit.sees(
+        "0 of 51 verses typed in the BSB",
+        "John 1 is already typed in the King James Version (KJV) and counts toward the whole Bible.",
+      );
+      await pictures(visit, out, "chapter-finished-elsewhere");
       await visit.goTo("/read/jude");
     },
   },

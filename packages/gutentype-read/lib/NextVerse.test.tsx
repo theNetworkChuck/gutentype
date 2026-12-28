@@ -330,6 +330,75 @@ test("Learn's offer names and opens the verse the front page names, whatever was
   }
 });
 
+/** Jude 1 done for the counter and not in the Berean Standard Bible: what its own page and its book's page say. */
+const elsewhere: readonly (readonly [
+  rows: readonly VerseRow[],
+  own: number,
+  line: string,
+  mark: string,
+])[] = [
+  [
+    whole(KJV, "jude", 1),
+    0,
+    "Jude 1 is already typed in the King James Version (KJV) and counts toward the whole Bible.",
+    "Done in KJV",
+  ],
+  [
+    [row(KJV, "jude", 1, 1, 1), ...whole(BSB, "jude", 2).slice(1)],
+    24,
+    "Jude 1 is already typed, across translations, and counts toward the whole Bible.",
+    "Done in BSB + KJV",
+  ],
+];
+
+test("a chapter done in another translation keeps its own count and says where it was typed", async ({
+  mock,
+}) => {
+  await loadBook(BSB, "jude");
+  for (const [rows, own, line] of elsewhere) {
+    holds(mock, rows);
+    const r = app("/read/jude/1");
+    isNotNull(await r.findByText(line));
+    includes(r.container.textContent!, `${own} of 25 verses typed`);
+    // Still said while a verse is typed again.
+    act(() => {
+      fireEvent.click(r.getByRole("button", { name: "Type verse 1" }));
+    });
+    isNotNull(r.getByText(line));
+    cleanup();
+    mock.restoreAll();
+  }
+  for (const rows of [whole(BSB, "jude", 1), whole(KJV, "jude", 1).slice(1)]) {
+    holds(mock, rows);
+    const r = app("/read/jude/1");
+    await r.findAllByRole("listitem");
+    equal(r.queryByText(/already typed/), null);
+    cleanup();
+    mock.restoreAll();
+  }
+});
+
+test("a book's page says where a chapter done in another translation was typed", ({
+  mock,
+}) => {
+  const link = (rows: readonly VerseRow[]): HTMLElement => {
+    holds(mock, rows);
+    return app("/read/jude").container.querySelector<HTMLElement>(
+      '[data-gt-chapter="1"] a',
+    )!;
+  };
+  for (const [rows, , line, mark] of elsewhere) {
+    const chapter = link(rows);
+    equal(chapter.getAttribute("title"), line);
+    equal(chapter.querySelector("small")!.textContent, mark);
+    cleanup();
+    mock.restoreAll();
+  }
+  const own = link(whole(BSB, "jude", 1));
+  equal(own.getAttribute("title"), null);
+  equal(own.querySelector("small")!.textContent, "Done");
+});
+
 test.after(async () => {
   await readProgress.settled();
   await new IdbReadRows().clear();

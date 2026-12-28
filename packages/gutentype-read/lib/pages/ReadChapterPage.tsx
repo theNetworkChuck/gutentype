@@ -69,6 +69,7 @@ import {
   bookRows,
   Page,
   rowsLoading,
+  typedElsewhere,
   useBookText,
   usePack,
 } from "./parts.tsx";
@@ -265,6 +266,7 @@ export function Chapter({
     counted.typed === progress.typed
       ? readCopy.versesTyped(progress.typed, progress.total)
       : readCopy.typedInPack(progress.typed, progress.total, pack.info.short);
+  const elsewhere = typedElsewhere(bookRows(info.id), pack, info, counted);
   const summary = useMemo(() => summarize(chapterRows), [chapterRows]);
   const { speed, accuracy } = useMemo(() => summaryText(summary), [summary]);
   const card = useMemo(
@@ -315,6 +317,8 @@ export function Chapter({
             <ContinueLink view={bible} className={styles.resumeBtn} />
           </div>
         )}
+
+        {elsewhere != null && <p className="gt-hint">{elsewhere.line}</p>}
 
         {card != null && <ShareCardView card={card} />}
 
