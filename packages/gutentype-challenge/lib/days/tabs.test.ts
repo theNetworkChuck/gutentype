@@ -242,7 +242,7 @@ test("whether the person agreed is not known until the server answers, and is fo
   server.down = true;
   const { page } = browser(server);
   const c = page("c");
-  isFalse(c.view().unasked);
+  isNull(c.view().unasked);
   isTrue(c.view().pending);
   await c.load();
   isNull(c.view().unasked);
@@ -298,6 +298,7 @@ test("the goal of a merged day is the same whichever side held which row", async
   for (const x of rows) {
     for (const y of rows) {
       const goals = [];
+      const kept = [];
       for (const [here, there] of [
         [x, y],
         [y, x],
@@ -310,8 +311,11 @@ test("the goal of a merged day is the same whichever side held which row", async
         const store = page("a");
         await store.load();
         goals.push(store.view().days);
+        kept.push(server.of("a"));
       }
-      deepEqual(goals[0], goals[1], JSON.stringify([x, y]));
+      const which = JSON.stringify([x, y]);
+      deepEqual(goals[0], goals[1], which);
+      if (goals[0][0].met) deepEqual(kept, [goals[0], goals[0]], which);
     }
   }
 });
@@ -401,6 +405,28 @@ test("days this browser would not erase are not called erased, and go before any
   const later = page("a", { local: reopened() });
   await later.load();
   deepEqual(later.view().days, [day(2)]);
+});
+
+test("storage that works again does not sign a page back in", async () => {
+  const server = new Server();
+  server.session = "a";
+  const { page, storage } = browser(server);
+  const full = mock.method(IDBObjectStore.prototype, "put", () => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  const a = page("a");
+  await a.load();
+  isTrue(a.view().temporary);
+  await a.add(5 * minute);
+  await a.leave({ send: true });
+  full.mock.restore();
+  for (let i = 0; i < 30 && a.view().temporary; i++) await settle(100);
+  isFalse(a.view().temporary);
+  await a.add(2 * minute); // The page is still there for a moment.
+  await settle(20);
+  deepEqual(a.view().days, [{ ...day(2), goal: 0 }]);
+  deepEqual(await onDisk(storage), [{ ...day(2), goal: 0 }]);
+  deepEqual(server.of("a"), [day(5)]);
 });
 
 test("deleting an account takes its hidden days too, and leaves those of whoever is signed in now", async () => {

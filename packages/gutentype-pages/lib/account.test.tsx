@@ -391,7 +391,16 @@ const press = async (r: RenderResult, name: string) => {
 test("while the server does not say whether the person agreed, the page does not say that days are kept", async () => {
   const { service, calls, server } = fakeService({ agreed: false });
   server.down = true;
-  await service.days.add(60_000);
+  localStorage.clear();
+  const first = render(
+    <TestProviders user={user} path="/account">
+      <AccountView service={service} thisYear={2026} />
+    </TestProviders>,
+  );
+  isNull(first.queryByText(/and typing days/), "before anything is known");
+  await settle();
+  first.unmount();
+  calls.length = 0;
   const r = await renderSignedIn(service);
   isNull(r.queryByText(/and typing days/));
   isNotNull(r.queryByText(/has not told us yet whether your typing days/));

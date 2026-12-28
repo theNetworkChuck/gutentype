@@ -123,7 +123,7 @@ export class DaysStore {
     goal: null,
     days: [],
     pending: true,
-    unasked: false,
+    unasked: null,
     moved: false,
     temporary: false,
   };
@@ -281,7 +281,8 @@ export class DaysStore {
     );
     this.#bound = { id: null, done: erase.then(() => {}) };
     const erased = await erase;
-    if (erased) this.#erasures.remove(id);
+    // Crossed off once storage works: until then what this page could not save would come back with it.
+    this.#erasing = [id];
     this.#show(await this.#local.read());
     return erased ? "left" : "erase again";
   }
@@ -409,8 +410,9 @@ export class DaysStore {
     await this.#bind();
     const bound = this.#bound;
     const state = await this.#local.follow(refused);
-    if (this.#left || this.#bound !== bound) return; // Changed meanwhile, and shown by what changed it.
+    if (this.#bound !== bound) return; // Changed meanwhile, and shown by what changed it.
     const { owner } = state;
+    if (this.#left && owner != null) return; // Someone signed in elsewhere as this page was being left.
     if (owner !== (this.#who()?.id ?? null)) {
       this.#followed = owner == null ? null : { id: owner, goal: null };
       this.#bound = { id: owner, done: Promise.resolve() };

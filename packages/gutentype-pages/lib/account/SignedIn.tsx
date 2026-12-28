@@ -18,7 +18,7 @@ export function SignedIn({
   readonly service: AccountService;
 }) {
   useFirstSync(user.id, service);
-  const { unasked, moved } = useDays(service.days);
+  const { unasked, moved, pending } = useDays(service.days);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   /** Where to go once the person has read that the browser kept its copy. */
@@ -126,7 +126,7 @@ export function SignedIn({
             ? ", reading progress and typing days"
             : " and reading progress"}{" "}
           are kept with your account, so they follow you to your other devices.
-          {unasked == null && ` ${goalCopy.notKnown}`}
+          {unasked == null && !pending && ` ${goalCopy.notKnown}`}
         </p>
         {leaving != null && leaving in goalCopy.unsent ? (
           <div className="gt-stack" data-gt="days-unsent" role="alert">

@@ -68,9 +68,9 @@ export type LocalDays = {
   signOut(): Promise<DailyState>;
   /**
    * As signOut, for the account named, bound, hidden or neither. False when its
-   * rows on disk could not be removed. The page then keeps trying while it is
-   * open, each time only if `wanted` still says so: the same person may have
-   * signed in again in another tab.
+   * rows on disk could not be removed. While storage does not work the page keeps
+   * trying as long as it is open, each time only if `wanted` still says so: the
+   * same person may have signed in again in another tab.
    */
   erase(owner: string, wanted?: () => boolean): Promise<boolean>;
   read(): Promise<DailyState>;

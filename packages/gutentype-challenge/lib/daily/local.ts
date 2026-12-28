@@ -119,10 +119,13 @@ export class IdbDays implements LocalDays {
     if (accountGoal != null && !isGoal(accountGoal)) throw new RangeError();
     const date = this.today();
     this.#owner = owner;
+    // A write that failed is run again when storage recovers, long after this.
+    let again = false;
     const state = await this.#store.run("readwrite", null, (data) => {
       for (const gone of unerased) eraseRows(data, gone);
       bind(data, owner, date, accountGoal);
-      this.#owner = owner; // A `follow` queued before this one may have changed it.
+      if (!again) this.#owner = owner; // A `follow` queued before this one may have changed it.
+      again = true;
       return snapshot(data, owner, date);
     });
     return { ...state, temporary: this.#store.temporary };
@@ -132,6 +135,7 @@ export class IdbDays implements LocalDays {
     const before = this.#owner;
     const date = this.today();
     const mode = refused == null ? "readonly" : "readwrite";
+    let again = false;
     const state = await this.#store.run(mode, null, (data) => {
       if (refused != null && data.owner === refused) {
         const { goal } = data;
@@ -139,7 +143,8 @@ export class IdbDays implements LocalDays {
         data.goal = goal;
       }
       // Unless `setOwner` or `signOut` was called meanwhile: that one is newer.
-      if (this.#owner === before) this.#owner = data.owner;
+      if (!again && this.#owner === before) this.#owner = data.owner;
+      again = true;
       return snapshot(data, this.#owner, date);
     });
     return { ...state, temporary: this.#store.temporary };
