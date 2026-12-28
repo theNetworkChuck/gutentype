@@ -4,6 +4,7 @@
  */
 import { equal, match, ok } from "node:assert/strict";
 import { mock, test } from "node:test";
+import { formatWithOptions } from "node:util";
 import { Application } from "@fastr/core";
 import { type SessionOptions, type Store } from "@fastr/middleware-session";
 import { createLoginToken, hideSecrets } from "@gutentype/server";
@@ -53,6 +54,78 @@ test("a live link whose session cannot be saved leaves neither the link nor the 
     ok(!text.includes("cretSessionId12345"), "the session file");
   } finally {
     store.store = save;
+  }
+});
+
+const credentials = [
+  "Authorization",
+  "Proxy-Authorization",
+  "Cookie",
+  "Set-Cookie",
+  "X-CSRF-Token",
+  "X-Auth-Token",
+  "X-API-Key",
+  "Api-Key",
+  "Ocp-Apim-Subscription-Key",
+  "X-Client-Secret",
+  "Cf-Access-Jwt-Assertion",
+];
+
+test("a request that fails leaves no credential of its headers in the log", async () => {
+  const store = context.get<SessionOptions>("sessionOptions").store as Store;
+  const { load } = store;
+  store.load = async () => {
+    throw new Error("Boom");
+  };
+  try {
+    for (const name of credentials) {
+      const text = await logged(async () => {
+        const request = startApp(context.get(Application, kMain))
+          .GET("/account")
+          .header("Cookie", "session=CookieSessionId12345")
+          .header("Accept", "text/html");
+        equal((await request.header(name, "a=Secret1").send()).status, 500);
+      });
+      match(text, new RegExp(`${name}['"]?: .*\\[hidden\\]`, "i"), name);
+      ok(!text.includes("Secret1"), text);
+      match(text, /accept: .*text\/html/);
+    }
+  } finally {
+    store.load = load;
+  }
+});
+
+test("credentials are hidden however a header is printed", () => {
+  for (const name of credentials.flatMap((name) => [
+    name,
+    name.toLowerCase(),
+    name.toUpperCase(),
+  ])) {
+    const long = "Secret1; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=9";
+    for (const value of [
+      { [name]: "Bearer Secret1" },
+      { [name]: `it's "Secret1"` },
+      { [name]: ["a=Secret1; Path=/", "b=[Secret1]", "c=Secret1"] },
+      { [name]: [long, long, long, long] },
+      new Map([[name, "Secret1"]]),
+      { rawHeaders: ["Accept", "*/*", name, "Secret1"] },
+      { sent: `GET / HTTP/1.1\r\n${name}: Basic Secret1==\r\nAccept: */*` },
+    ]) {
+      for (const colors of [false, true]) {
+        const line = formatWithOptions({ colors }, "Failed", {
+          before: "kept1",
+          value,
+          after: "kept2",
+        });
+        ok(line.includes("Secret1"));
+        const shown = hideSecrets(line);
+        ok(!shown.includes("Secret1"), shown);
+        match(shown, /\[hidden\]/);
+        match(shown, /kept1/);
+        match(shown, /kept2/);
+      }
+    }
+    ok(!hideSecrets(JSON.stringify({ [name]: "Secret1" })).includes("Secret1"));
   }
 });
 
