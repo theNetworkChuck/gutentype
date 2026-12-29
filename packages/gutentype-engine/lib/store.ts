@@ -318,20 +318,26 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
     snapshot.temporary && current.owner === owner ? current : null;
 
   // The check and the write must be atomic. A sync in another tab can outlive sign-out.
-  async function write(view: History, run: (store: IDBObjectStore) => void) {
+  // `late` runs in place of `run` when the account was erased here since the view was read. True: storage took it.
+  async function write(
+    view: History,
+    run: (store: IDBObjectStore) => void,
+    late?: (store: IDBObjectStore) => void,
+  ): Promise<boolean> {
     const { owner, binding } = view;
     if (owner == null) return save(run);
     if (binding == null) return false;
     let expired = false;
-    await save((store) => {
+    const saved = await save((store) => {
       const check = store.transaction.objectStore(bindings).get(owner);
       check.onsuccess = () => {
-        if (check.result === binding) run(store);
-        else expired = true;
+        expired = check.result !== binding;
+        if (expired) late?.(store);
+        else run(store);
       };
     });
     if (expired && current === view) void setOwner(null);
-    return !expired;
+    return saved;
   }
 
   function setOwner(owner: string | null): Promise<void> {
@@ -388,16 +394,20 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
     const { owner, records } = target;
     if (records.has(verse.finishedAt)) return;
     records.set(verse.finishedAt, verse);
+    const put = (store: IDBObjectStore, owner: Stored["owner"]) =>
+      store.put({ ...compactVerse(verse), owner, sent: false });
     void queue(async () => {
-      const saved = await write(target, (store) =>
-        store.put({
-          ...compactVerse(verse),
-          owner: owner ?? guest,
-          sent: false,
-        }),
+      let signedOut = owner == null;
+      const saved = await write(
+        target,
+        (store) => put(store, owner ?? guest),
+        (store) => {
+          // Another tab signed out before this verse was finished, so it was typed signed out.
+          signedOut = true;
+          put(store, guest);
+        },
       );
-      if (owner == null && !saved)
-        temporaryGuests.set(verse.finishedAt, { verse });
+      if (signedOut && !saved) temporaryGuests.set(verse.finishedAt, { verse });
     });
     publish({ records: [...snapshot.records, verse] });
   }

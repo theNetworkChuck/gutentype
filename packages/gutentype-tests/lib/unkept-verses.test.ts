@@ -23,7 +23,7 @@ import {
 } from "@gutentype/engine";
 import { saveKeys } from "@gutentype/server/lib/keys.ts";
 import { keystrokesTable } from "@gutentype/server/lib/schema.ts";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { Model } from "objection";
 import { findUser, kMain, startApp, TestContext } from "./server-harness.ts";
 
@@ -91,6 +91,8 @@ async function site(
       await openKeys({ id }, store);
       return store;
     },
+    signIn: () => request.become(user.id!),
+    signOut: () => request.become(null),
     /** What the server holds, by finish time. */
     kept: async () =>
       (
@@ -300,4 +302,125 @@ test("ISC-172: an account keeps verses up to its ceiling and no further, and say
   equal(server.keyboardVerses, 28);
   equal(server.score, score(verses.slice(0, 28)).score);
   ok(server.score != null);
+});
+
+/** Finishes verses in a tab left open, whose view changes hands once it finds the account gone. */
+async function typeLate(store: KeysLedger, verses: readonly TypedVerse[]) {
+  await type(store, verses);
+  await store.settled();
+}
+
+/** Every row of the browser, whoever's it is. */
+async function rows(db: IDBFactory) {
+  const { promise, resolve, reject } =
+    Promise.withResolvers<{ owner: string | number; finishedAt: number }[]>();
+  const opening = db.open("gutentype-keystrokes");
+  opening.onerror = () => reject(opening.error);
+  opening.onsuccess = () => {
+    const request = opening.result
+      .transaction("verses")
+      .objectStore("verses")
+      .getAll();
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      opening.result.close();
+      resolve(request.result);
+    };
+  };
+  return promise;
+}
+
+const finishes = (verses: readonly { readonly finishedAt: number }[]) =>
+  verses.map(({ finishedAt }) => finishedAt);
+
+test("ISC-168: verses finished in a tab left open after a sign-out in another are kept as signed-out ones", async (t) => {
+  const { id, db, tab, kept, signIn, signOut } = await site(t);
+  const pressing = await tab();
+  const left = await tab();
+  await type(pressing, [typed(0)]);
+  equal(await settleKeys(id, pressing), "sent");
+  equal(await eraseKeys(id, pressing), true);
+  await signOut();
+  const verses = [typed(1), typed(2), typed(3)];
+  for (const [i, verse] of verses.entries()) {
+    await typeLate(left, [verse]);
+    equal(left.getSnapshot().owner, null);
+    deepEqual(
+      finishes(left.getSnapshot().records),
+      finishes(verses.slice(0, i + 1)),
+    );
+  }
+  deepEqual(
+    (await rows(db)).map(({ owner, finishedAt }) => [owner, finishedAt]),
+    verses.map(({ finishedAt }) => [0, finishedAt]),
+    "nothing is written under the erased account's id",
+  );
+  await signIn();
+  await tab();
+  deepEqual(await kept(), finishes([typed(0), ...verses]));
+});
+
+test("ISC-168: two verses finished at once in a left-open tab are both kept", async (t) => {
+  const { id, tab, kept } = await site(t);
+  const pressing = await tab();
+  const left = await tab();
+  equal(await eraseKeys(id, pressing), true);
+  const verses = [typed(1), typed(2)];
+  await typeLate(left, verses);
+  deepEqual(finishes(left.getSnapshot().records), finishes(verses));
+  await tab();
+  deepEqual(await kept(), finishes(verses));
+});
+
+test("ISC-168: after a sign-out and a sign-in as the same account in another tab, the left-open tab loses none", async (t) => {
+  const { id, tab, kept, signIn, signOut } = await site(t);
+  const pressing = await tab();
+  const left = await tab();
+  equal(await eraseKeys(id, pressing), true);
+  await signOut();
+  await openKeys(null, pressing);
+  await signIn();
+  await openKeys({ id }, pressing);
+  const verses = [typed(1), typed(2)];
+  for (const verse of verses) await typeLate(left, [verse]);
+  const next = await tab();
+  deepEqual(await kept(), finishes(verses));
+  deepEqual(finishes(next.getSnapshot().records), finishes(verses));
+});
+
+test("ISC-167, ISC-168: the same for an account that never agreed: its erased rows stay gone, the new verse is held and not sent", async (t) => {
+  const { id, db, tab, kept, network } = await site(t, { agreed: false });
+  const pressing = await tab();
+  const left = await tab();
+  await type(left, [typed(0)]);
+  equal(await eraseKeys(id, pressing, 1), true);
+  await typeLate(left, [typed(1), typed(2)]);
+  deepEqual(
+    (await rows(db)).map(({ owner, finishedAt }) => [owner, finishedAt]),
+    [typed(1), typed(2)].map(({ finishedAt }) => [0, finishedAt]),
+  );
+  const next = await tab();
+  deepEqual(
+    finishes(next.getSnapshot().records),
+    finishes([typed(1), typed(2)]),
+  );
+  deepEqual(await next.unsent(id), []);
+  deepEqual(network.puts, []);
+  deepEqual(await kept(), []);
+});
+
+test("ISC-168: where the browser refuses that row, the tab still has the verse and gives it to the next account", async (t) => {
+  const { id, tab, kept } = await site(t);
+  const pressing = await tab();
+  const left = await tab();
+  equal(await eraseKeys(id, pressing), true);
+  const full = mock.method(IDBObjectStore.prototype, "put", () => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  t.after(() => full.mock.restore());
+  await typeLate(left, [typed(1)]);
+  full.mock.restore();
+  deepEqual(finishes(left.getSnapshot().records), [typed(1).finishedAt]);
+  equal(await openKeys({ id }, left), "synced");
+  deepEqual(await kept(), [typed(1).finishedAt]);
 });
