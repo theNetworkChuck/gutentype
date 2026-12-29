@@ -24,14 +24,18 @@ export type KeysStore = {
   subscribe(listener: () => void): () => void;
   /** Read only. Append synchronously, including repeat readings. */
   record(verse: TypedVerse): void;
-  /** Bind local history before a first sync. Never expose a previous owner's records. */
+  /**
+   * Whose record this browser shows. Verses typed signed out are held for the first account that signs in after them:
+   * in its view at once, its own once it has agreed, and never in the view of another.
+   */
   setOwner(owner: string | null): Promise<void>;
-  /** Only this owner's local finishes that have not been sent yet. */
+  /** This owner's local finishes that have not been sent yet, without those only held for it. */
   unsent(owner: string): Promise<readonly TypedVerse[]>;
   /** After a 204, mark every finish in that batch sent, including any the server skipped. */
   markSent(owner: string, rows: readonly TypedVerse[]): Promise<void>;
   /** Merge server records only for the active owner and mark the merged finishes sent. */
   merge(owner: string, rows: readonly TypedVerse[]): Promise<void>;
+  /** Erases the account's own rows. What is held for it stays, for when it signs in again. */
   clear(owner: string): Promise<void>;
   settled(): Promise<void>;
 };
@@ -42,8 +46,8 @@ const bindings = "bindings";
 type Stored = CompactVerse & {
   owner: string | typeof guest;
   sent: boolean;
-  /** Still a guest finish. A different sign-in cannot claim it later. */
-  guestBinding?: string;
+  /** On a guest row: the account that signed in after it. It outlives a sign-out, and no other account gets the row. */
+  heldFor?: string;
 };
 
 function open(factory: IDBFactory): Promise<IDBDatabase> {
@@ -91,7 +95,7 @@ async function transaction(
   }
 }
 
-/** Transfer guest rows and read the account inside one transaction, even with two tabs signing in. */
+/** Hold or move the guest rows and read the account inside one transaction, even with two tabs signing in. */
 function read(store: IDBObjectStore, view: History, rows: Stored[]) {
   const { owner } = view;
   const index = store.index("owner");
@@ -111,12 +115,13 @@ function read(store: IDBObjectStore, view: History, rows: Stored[]) {
   };
   const request = index.getAll(guest);
   request.onsuccess = () => {
-    for (const { guestBinding, ...row } of request.result as Stored[]) {
-      if (guestBinding && guestBinding !== view.binding) continue;
+    for (const { heldFor, ...row } of request.result as Stored[]) {
+      if (heldFor != null && heldFor !== owner) continue;
       if (!view.agreed) {
-        // Remember only the existing opaque binding. The row remains under
-        // guest and cannot be read or sent as part of either account.
-        if (!guestBinding) store.put({ ...row, guestBinding: view.binding });
+        // Still a guest row: it is shown to this account and not sent.
+        const held = { ...row, heldFor: owner };
+        if (heldFor == null) store.put(held);
+        rows.push(held);
         continue;
       }
       store.put({ ...row, owner });
@@ -135,6 +140,8 @@ function historyOf(owner: string | null, agreed = false) {
     binding: null as string | null,
     records: new Map<number, TypedVerse>(),
     sent: new Set<number>(),
+    /** Finishes that are not the owner's until it agrees. */
+    held: new Set<number>(),
   };
 }
 
@@ -223,6 +230,8 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
             const verse = expandVerse(row);
             next.records.set(verse.finishedAt, verse);
             if (row.sent) next.sent.add(verse.finishedAt);
+            if (owner != null && row.owner === guest)
+              next.held.add(verse.finishedAt);
           } catch {
             // An unreadable entry cannot invalidate every other verse.
           }
@@ -241,14 +250,17 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
       for (const [time, entry] of temporaryGuests) {
         if (owner != null) {
           entry.first ??= owner;
-          if (!agreed || entry.first !== owner) continue;
-          temporaryGuests.delete(time);
+          if (entry.first !== owner) continue;
+          if (agreed) temporaryGuests.delete(time);
+          else next.held.add(time);
         }
         next.records.set(time, entry.verse);
       }
       if (current === next) publish({ records: records(), pending: false });
     });
-    publish({ owner, records: [], pending: true });
+    // An agreement moves rows within one account's view, so nothing goes from it meanwhile.
+    if (previous.owner !== owner)
+      publish({ owner, records: [], pending: true });
     return ready;
   }
   const load = () => setOwner(current.owner);
@@ -315,7 +327,10 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
     async unsent(owner) {
       await tail;
       return owner === current.owner
-        ? snapshot.records.filter((row) => !current.sent.has(row.finishedAt))
+        ? snapshot.records.filter(
+            ({ finishedAt }) =>
+              !current.sent.has(finishedAt) && !current.held.has(finishedAt),
+          )
         : [];
     },
     markSent: (owner, rows) => received(owner, rows, false),
