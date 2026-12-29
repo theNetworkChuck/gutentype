@@ -105,6 +105,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@gutentype/content": "*",
+        "@gutentype/engine": "*",
         "@gutentype/ink": "*",
         "@keybr/pages-shared": "*",
       },
@@ -113,6 +114,7 @@
       "name": "@gutentype/content",
       "version": "0.0.0",
       "dependencies": {
+        "@gutentype/engine": "*",
         "@keybr/lang": "*",
         "@keybr/settings": "*",
       },
@@ -120,6 +122,14 @@
     "packages/gutentype-deploy": {
       "name": "@gutentype/deploy",
       "version": "0.0.0",
+    },
+    "packages/gutentype-engine": {
+      "name": "@gutentype/engine",
+      "version": "0.0.0",
+      "dependencies": {
+        "@keybr/rand": "*",
+        "@keybr/textinput": "*",
+      },
     },
     "packages/gutentype-ink": {
       "name": "@gutentype/ink",
@@ -149,6 +159,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@gutentype/content": "*",
+        "@gutentype/engine": "*",
         "@keybr/content": "*",
         "@keybr/keyboard": "*",
         "@keybr/lang": "*",
@@ -166,6 +177,7 @@
       "dependencies": {
         "@gutentype/challenge": "*",
         "@gutentype/content": "*",
+        "@gutentype/engine": "*",
         "@gutentype/ink": "*",
         "@gutentype/profile": "*",
         "@gutentype/read": "*",
@@ -194,6 +206,7 @@
       "dependencies": {
         "@gutentype/challenge": "*",
         "@gutentype/content": "*",
+        "@gutentype/engine": "*",
         "@gutentype/ink": "*",
         "@gutentype/read": "*",
         "@keybr/chart": "*",
@@ -218,6 +231,7 @@
       "dependencies": {
         "@gutentype/challenge": "*",
         "@gutentype/content": "*",
+        "@gutentype/engine": "*",
         "@gutentype/ink": "*",
         "@keybr/intl": "*",
         "@keybr/pages-shared": "*",
@@ -235,6 +249,7 @@
       "dependencies": {
         "@gutentype/challenge": "*",
         "@gutentype/content": "*",
+        "@gutentype/engine": "*",
         "@keybr/config": "*",
         "@keybr/database": "*",
         "@keybr/highscores": "*",
@@ -253,6 +268,7 @@
       "dependencies": {
         "@gutentype/challenge": "*",
         "@gutentype/content": "*",
+        "@gutentype/engine": "*",
         "@gutentype/lesson": "*",
         "@gutentype/pages": "*",
         "@gutentype/profile": "*",
@@ -301,6 +317,7 @@
       "dependencies": {
         "@gutentype/challenge": "*",
         "@gutentype/content": "*",
+        "@gutentype/engine": "*",
         "@gutentype/lesson": "*",
         "@keybr/content": "*",
         "@keybr/content-words": "*",
@@ -1243,6 +1260,8 @@
     "@gutentype/content": ["@gutentype/content@workspace:packages/gutentype-content"],
 
     "@gutentype/deploy": ["@gutentype/deploy@workspace:packages/gutentype-deploy"],
+
+    "@gutentype/engine": ["@gutentype/engine@workspace:packages/gutentype-engine"],
 
     "@gutentype/ink": ["@gutentype/ink@workspace:packages/gutentype-ink"],
 
