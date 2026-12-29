@@ -418,7 +418,22 @@ test("a page whose person is not the one signed in any more says so", async () =
   );
 });
 
-test("ISC-115, ISC-116: no string scolds, ranks or preaches", () => {
+test("ISC-115: a day off resets the count and keeps the longest streak without a warning", async () => {
+  const { page } = await show({
+    days: [day("2027-02-28", 30), day("2027-03-01", 30)],
+  });
+  deepEqual(numbers(page), {
+    current: "0 days",
+    longest: "2 days",
+    total: "2 in total",
+  });
+  isNull(page.querySelector('[role="status"], [role="alert"]'));
+  isFalse(
+    /\b(missed|lost|broke|broken|failed|behind)\b/i.test(page.textContent!),
+  );
+});
+
+test("ISC-115, ISC-116: no levels, badges, points, scolding or preaching in the streak", () => {
   const all = [
     ...Object.values(streakCopy).flat().map(String),
     ...calendar(history, 30, today)
@@ -427,10 +442,15 @@ test("ISC-115, ISC-116: no string scolds, ranks or preaches", () => {
   ];
   deepEqual(
     all.filter((text) =>
-      /\b(rank|level|points?|score|badge|missed|lost|broke|failed|behind|should|don't|pray|church|god|lord|bless|faith)\w*/i.test(
+      /\b(level|point|badge|missed|lost|broke|failed|behind|should|don't|pray|church|god|lord|bless|faith)\w*/i.test(
         text,
       ),
     ),
     [],
+  );
+  deepEqual(
+    all.filter((text) => /\b(rank|score|leaderboard)\w*/i.test(text)),
+    [],
+    "the score and rank belong to the Bible readout, never the streak",
   );
 });

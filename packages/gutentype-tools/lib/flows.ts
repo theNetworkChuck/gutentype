@@ -1475,6 +1475,61 @@ export const flows: readonly Flow[] = [
       });
     },
   },
+  {
+    id: "score-readout",
+    address: "/",
+    reach:
+      "The check puts the shared readout in the band and on the page with made-up scores.",
+    can: "Read the current score, the rank of the best score, a signed-out estimate and how to get a first score.",
+    proof:
+      "All three sizes link only the rank to the leaderboard. The estimate links to sign-in. The words and numbers fit at both widths, in Night, Kraft and grayscale.",
+    fresh: true,
+    run: async (visit, out) => {
+      const { scoreExamples } =
+        await import("@gutentype/challenge/lib/score/fixtures.tsx");
+      await visit.goTo("/");
+      await visit.page.evaluate(
+        `document.body.innerHTML = ${JSON.stringify(scoreExamples())}`,
+      );
+      await visit.page.evaluate("document.fonts.ready.then(() => true)");
+      await visit.sees(
+        "Gutentype score",
+        "Best 548",
+        "Would be 312th of 2,419.",
+        "1 more verse",
+        "needs a keyboard",
+      );
+      await visit.check(
+        "three linked ranks, one sign-in link, and no clipped readout",
+        `(() => {
+          const parts = [...document.querySelectorAll('[data-gt="score"]')];
+          const links = [...document.querySelectorAll("a")];
+          return parts.length === 6 && links.length === 4 &&
+            links.slice(0, 3).every(a => a.pathname === "/leaderboard" &&
+              a.textContent === "312th of 2,418 people" && a.closest('[data-score="515"]')) &&
+            links[3].pathname === "/account" && links[3].textContent === "Sign in to be ranked" &&
+            parts.every(part => {
+              const letters = document.createRange();
+              letters.selectNodeContents(part);
+              const box = letters.getBoundingClientRect();
+              return box.width > 0 && box.left >= 0 && box.right <= innerWidth;
+            });
+        })()`,
+      );
+      await visit.check(
+        "the estimated place and the sign-in link each fit on one line",
+        `(() => {
+          const link = document.querySelector('[data-gt="score"] a[href="/account"]');
+          return [link, link.parentNode.firstChild].every(words => {
+            const text = document.createRange();
+            text.selectNodeContents(words);
+            return text.getClientRects().length === 1;
+          });
+        })()`,
+      );
+      await pictures(visit, out, "score-readout", false);
+    },
+  },
 ];
 
 export type Outcome = {

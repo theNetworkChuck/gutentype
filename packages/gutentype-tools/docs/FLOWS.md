@@ -902,3 +902,11 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Finish a verse and see its speed and accuracy.
 - **Proof:** Replaying a compact record made from the test input timings gives exactly the speed and accuracy Read saved.
 - **Capture:** `engine-replay-1440.png`, `engine-replay-390.png`
+
+### score-readout (new browser)
+
+- **Address:** `/`
+- **Reached by:** The check puts the shared readout in the band and on the page with made-up scores.
+- **A person can:** Read the current score, the rank of the best score, a signed-out estimate and how to get a first score.
+- **Proof:** All three sizes link only the rank to the leaderboard. The estimate links to sign-in. The words and numbers fit at both widths, in Night, Kraft and grayscale.
+- **Capture:** `score-readout-1440.png`, `score-readout-390.png`
