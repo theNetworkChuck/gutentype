@@ -1,27 +1,95 @@
 import { type Middleware } from "@fastr/core";
+import { ForbiddenError } from "@fastr/errors";
 import { type JsonBodyState } from "@fastr/middleware-body";
+import {
+  nameMaximum,
+  nameMinimum,
+  type NameResponse,
+} from "@gutentype/engine/lib/wire.ts";
 import { type User } from "@keybr/database";
+import { Model } from "objection";
+import blocklist from "../../gutentype-thirdparties/name-blocklist.json" with { type: "json" };
+import { nameTable } from "./schema.ts";
 
 type Account = { readonly user: User };
 
-/**
- * Stub for 4e (ISC-165, ISC-166). Check length, characters, availability
- * and blocked words before saving. For each refusal write 400 and {reason}
- * directly with a plain sentence. Throwing an application error wraps the body.
- */
+const words = new Set(blocklist.words);
+
+// Check words separately so "Cassie" is allowed. Check fragments even across separators.
+function blocked(name: string): boolean {
+  const parts = name
+    .normalize("NFKC")
+    .toLowerCase()
+    .split(/[^\p{L}]+/u);
+  const joined = parts.join("");
+  return (
+    parts.some((word) => words.has(word)) ||
+    words.has(joined) ||
+    blocklist.fragments.some((word) => joined.includes(word))
+  );
+}
+
+async function chooseName(
+  userId: number,
+  input: unknown,
+): Promise<NameResponse> {
+  if (typeof input !== "string") {
+    return { reason: "Enter a display name." };
+  }
+  const name = input.normalize("NFC").replace(/^ +| +$/g, "");
+  const length = [...name].length;
+  if (length < nameMinimum || length > nameMaximum) {
+    return {
+      reason: `Choose a name with ${nameMinimum} to ${nameMaximum} characters.`,
+    };
+  }
+  if (/[^\p{L}\p{Nd} _-]/u.test(name)) {
+    return {
+      reason: "Use only letters, digits, spaces, hyphens and underscores.",
+    };
+  }
+  if (blocked(name)) {
+    return {
+      reason: "That name contains a blocked word. Choose another name.",
+    };
+  }
+
+  const values = { name, name_lower: name.toLowerCase() };
+  try {
+    await Model.knex().transaction(async (trx) => {
+      // Update by owner only. An upsert on MySQL could update whoever owns a taken name.
+      const owner = { user_id: userId };
+      const changed = await trx(nameTable).where(owner).update(values);
+      if (!changed && !(await trx(nameTable).where(owner).first("user_id"))) {
+        await trx(nameTable).insert({ ...owner, ...values });
+      }
+      // Roll back a request already in flight when the account was erased.
+      if (!(await trx("user").where({ id: userId }).first("id"))) {
+        throw new ForbiddenError();
+      }
+    });
+    return { name };
+  } catch (err) {
+    // The unique index settles simultaneous claims. Rethrow unrelated failures for engineReply.
+    const { code, errcode } = err as { code?: string; errcode?: number };
+    if (errcode === 2067 || code === "ER_DUP_ENTRY") {
+      return { reason: "That name is already taken. Choose another name." };
+    }
+    throw err;
+  }
+}
+
+/** A refusal goes directly to the name box, without an application error envelope. */
 export const putName: Middleware<
   Account & JsonBodyState<{ name?: unknown } | null>
-> = (ctx) => {
-  const name = ctx.state.body?.name;
-  if (typeof name !== "string") {
-    ctx.response.status = 400;
-    ctx.response.body = { reason: "Enter a display name." };
-    return;
-  }
-  ctx.response.body = { name };
+> = async (ctx) => {
+  const result = await chooseName(ctx.state.user.id!, ctx.state.body?.name);
+  ctx.response.status = "reason" in result ? 400 : 200;
+  ctx.response.body = result;
 };
 
-/** Stub for 4e (ISC-164): remove the listing without changing the rank. */
-export const deleteName: Middleware<Account> = (ctx) => {
-  ctx.response.body = { name: null };
+/** Voluntarily unlisting a name leaves the rank alone and creates no moderation record. */
+export const deleteName: Middleware<Account> = async (ctx) => {
+  await Model.knex()(nameTable).where({ user_id: ctx.state.user.id! }).delete();
+  ctx.response.body = { name: null } satisfies NameResponse;
 };
