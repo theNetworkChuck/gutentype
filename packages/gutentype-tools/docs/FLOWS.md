@@ -919,6 +919,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Replaying a compact record made from the test input timings gives exactly the speed and accuracy Read saved.
 - **Capture:** `engine-replay-1440.png`, `engine-replay-390.png`
 
+### engine-weak-spots (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Type the first verse in Read and correct mistakes on Word.
+- **A person can:** Finish the verse and keep typing.
+- **Proof:** Read marks the verse as typed. On simulated repeat readings of that text the engine names only Word, closes it at the usual pace and remembers the closure after a slip.
+- **Capture:** `engine-weak-spots-1440.png`, `engine-weak-spots-390.png`
+
 ### score-readout (new browser)
 
 - **Address:** `/`
