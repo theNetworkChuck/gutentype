@@ -1,17 +1,21 @@
-import { deepEqual, equal, ok } from "node:assert/strict";
+import { deepEqual, equal, notEqual, ok } from "node:assert/strict";
 import { test } from "node:test";
+import { Application } from "@fastr/core";
+import { type SessionOptions, type Store } from "@fastr/middleware-session";
 import { signInErrorText } from "@gutentype/pages/lib/account/signin.ts";
 import {
+  accountHeader,
   checkSignInRate,
   consumeLoginToken,
   createLoginToken,
   linkLifetimeMs,
   liveLink,
+  purgeUser,
   putLoginTokenBack,
 } from "@gutentype/server";
 import { DataDir } from "@keybr/config";
-import { UserLoginRequest } from "@keybr/database";
-import { TestContext } from "./server-harness.ts";
+import { User, UserLoginRequest } from "@keybr/database";
+import { kMain, startApp, TestContext } from "./server-harness.ts";
 
 const context = new TestContext();
 
@@ -34,12 +38,94 @@ test("ISC-144: all three mail errors give a next step without Google when it is 
 
 async function usedLink(madeAt = Date.now() - 60_000) {
   const token = await createLoginToken(email, madeAt);
-  ok(await consumeLoginToken(token));
-  return { dataDir: context.get(DataDir), email, token, madeAt };
+  const user = await consumeLoginToken(token);
+  ok(user);
+  return {
+    dataDir: context.get(DataDir),
+    email,
+    userId: user.id!,
+    token,
+    madeAt,
+  };
 }
 
 const ask = (now: number, address = email) =>
   checkSignInRate(context.get(DataDir), address, "192.0.2.1", { now });
+
+test("ISC-178: a stalled save cannot restore a link after deletion and sign-in to a new account at the same address", async (t) => {
+  const original = await User.login(email);
+  const app = () => startApp(context.get(Application, kMain));
+  const other = app();
+  await other.become(original.id!);
+  const issue = async () => {
+    await ask(Date.now());
+    return createLoginToken(email);
+  };
+  const press = (browser: ReturnType<typeof app>, token: string) =>
+    browser
+      .POST(`/login/${token}`)
+      .header("Sec-Fetch-Site", "same-origin")
+      .send();
+
+  // Stall only the original account's save, including its retry under a fresh session id.
+  const store = context.get<SessionOptions>("sessionOptions").store as Store;
+  const save = store.store.bind(store);
+  const stalled = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const holdSave: Store["store"] = async (id, value) => {
+    if (value.data.userId !== original.id) return save(id, value);
+    stalled.resolve();
+    await release.promise;
+    throw new Error("Session save failed");
+  };
+  const saving = t.mock.method(store, "store", holdSave);
+  const old = await issue();
+  const first = press(app(), old);
+  try {
+    await Promise.race([
+      stalled.promise,
+      first.then(() => {
+        throw new Error("First press did not reach the save");
+      }),
+    ]);
+    equal(await liveLink(old), null);
+    const deleted = await other
+      .DELETE("/_/account")
+      .header(accountHeader, original.toDetails().id)
+      .send();
+    equal(deleted.status, 204);
+    equal(await User.findById(original.id!), null);
+
+    const newer = await issue();
+    const replacement = app();
+    equal((await press(replacement, newer)).status, 303);
+    equal(await replacement.who(), email);
+    notEqual((await User.findByEmail(email))?.id, original.id);
+    equal(await liveLink(newer), null);
+  } finally {
+    release.resolve();
+  }
+  const failed = await first;
+  saving.mock.restore();
+  equal(failed.status, 503);
+  const retry = app();
+  const refused = await press(retry, old);
+  equal(refused.status, 403);
+  ok((await refused.body.text()).includes("was replaced by a newer one"));
+  equal(await retry.who(), null);
+  equal(await liveLink(old), null);
+  ok((await failed.body.text()).includes("This link no longer works"));
+});
+
+test("ISC-178: a new send reservation cannot restore a deleted account's link", async () => {
+  await ask(Date.now());
+  const old = await usedLink(Date.now());
+  await purgeUser(old.dataDir, { email, id: old.userId });
+  await ask(Date.now());
+  equal(await putLoginTokenBack(old), false);
+  equal(await liveLink(old.token), null);
+  equal(await User.findByEmail(email), null);
+});
 
 test("ISC-140: no retained request for the address means no restore", async () => {
   const old = await usedLink();

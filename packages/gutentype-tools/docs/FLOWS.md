@@ -508,7 +508,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/login/{token}`
 - **Reached by:** Press Sign in on a link that was already used or is too old.
 - **A person can:** Read why, and start over.
-- **Proof:** The server's error page says the link was used or is more than 15 minutes old.
+- **Proof:** The server's error page says the link was used or is more than 15 minutes old. The ISC-178 server test in `signin.test.ts` checks that the old link still returns 403 when a stalled save fails after account deletion and sign-in with a replacement link.
 - **Capture:** `sign-in-used-link-1440.png`, `sign-in-used-link-390.png`
 
 ### sign-in-mail-retry (new browser)

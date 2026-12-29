@@ -715,10 +715,12 @@ test("a link put back is as old as it was, and never beside a newer one", async 
     { now: madeAt - 1 },
   );
   const token = await createLoginToken("reader@example.com", madeAt);
-  await consumeLoginToken(token);
+  const user = await consumeLoginToken(token);
+  ok(user);
   const old = {
     dataDir: context.get(DataDir),
     email: "reader@example.com",
+    userId: user.id!,
     token,
     madeAt,
   };

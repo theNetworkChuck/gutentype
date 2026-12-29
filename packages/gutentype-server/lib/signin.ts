@@ -346,17 +346,19 @@ export async function consumeLoginToken(
 }
 
 /**
- * Restore the original, unexpired link after a failed save only if its address has
- * exactly one retained send attempt and no pending link.
+ * Restore the original, unexpired link after a failed save only if the same account
+ * still owns the address, with exactly one retained send attempt and no pending link.
  */
 export async function putLoginTokenBack({
   dataDir,
   email,
+  userId,
   token,
   madeAt,
 }: {
   readonly dataDir: DataDir;
   readonly email: string;
+  readonly userId: number;
   readonly token: string;
   readonly madeAt: number;
 }): Promise<boolean> {
@@ -379,6 +381,12 @@ export async function putLoginTokenBack({
       .limit(2);
     if (!isSqlite(knex)) requests.forUpdate();
     if ((await requests).length !== 1) return false;
+
+    // Deletion clears the send history. Its one remaining entry could belong to
+    // a new account at the same address, even if that link has already been used.
+    const account = User.query(trx).select("id").findOne({ email, id: userId });
+    if (!isSqlite(knex)) account.forUpdate();
+    if ((await account) == null) return false;
 
     // A pending replacement still owns the unique email, even if its request overlapped ours.
     const restore = UserLoginRequest.query(trx)
