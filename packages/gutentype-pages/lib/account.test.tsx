@@ -20,6 +20,7 @@ import {
   type SignInDoors,
   signInDoorsPath,
 } from "@gutentype/content";
+import { keysAgreement } from "@gutentype/engine";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
   act,
@@ -36,6 +37,7 @@ import {
   isTrue,
   rejects,
 } from "rich-assert";
+import { keysCopy } from "./account/keys.ts";
 import {
   type AccountService,
   accountService,
@@ -86,8 +88,9 @@ function fakeDays(
 
 function fakeService({
   agreed = true,
+  keysAgreed = agreed,
   ...options
-}: { agreed?: boolean } & DaysStoreOptions = {}) {
+}: { agreed?: boolean; keysAgreed?: boolean } & DaysStoreOptions = {}) {
   const agreement = browserAgreement(
     () => null,
     () => null,
@@ -117,8 +120,98 @@ function fakeService({
     forgetDays: (id) => {
       calls.push(`forgetDays ${id}`);
     },
+    ...fakeKeys(server, keysAgreed),
   };
-  return { service, calls, bodies, server };
+  return { service, calls, bodies, server, keys: fakeOf(service) };
+}
+
+/** What the page asks of the keystroke record and the name, with a stand-in for both. */
+class FakeKeys {
+  readonly calls: string[] = [];
+  /** Verses this browser has not sent. */
+  unsent = 0;
+  /** The browser lets us remove its copy. */
+  erases = true;
+  name: string | null = null;
+  ranked = true;
+  /** The answer to the next name, in place of taking it. */
+  answer: { reason: string } | null | undefined = undefined;
+  #agreed: boolean;
+  readonly #server: { down: boolean; session: string };
+
+  constructor(server: { down: boolean; session: string }, agreed: boolean) {
+    this.#server = server;
+    this.#agreed = agreed;
+  }
+
+  #sync(id: string) {
+    if (id !== this.#server.session) return "refused";
+    if (!this.#agreed) return "consent-required";
+    if (this.#server.down) return "unavailable";
+    this.calls.push(`sent ${this.unsent}`);
+    this.unsent = 0;
+    return "synced";
+  }
+
+  open = async ({ id }: { id: string }) => {
+    this.calls.push(`open ${id}`);
+    return this.#sync(id);
+  };
+  agreed = () => this.#agreed;
+  agree = async (id: string) => {
+    this.calls.push(`agree ${id}`);
+    this.#agreed = true;
+    return this.#sync(id);
+  };
+  settle = async (id: string) => {
+    if (this.#sync(id) === "refused") return "refused";
+    return this.unsent > 0 ? "unsent" : "sent";
+  };
+  erase = async (id: string) => {
+    this.calls.push(`erase ${id}`);
+    return this.erases;
+  };
+  forget = (id: string) => {
+    this.calls.push(`forget ${id}`);
+  };
+}
+
+const fakes = new WeakMap<AccountService["keys"], FakeKeys>();
+/** The stand-in behind a service's keys. */
+const fakeOf = ({ keys }: AccountService): FakeKeys => fakes.get(keys)!;
+
+function fakeKeys(
+  server: { down: boolean; session: string },
+  agreed: boolean,
+): Pick<AccountService, "keys" | "names"> {
+  const fake = new FakeKeys(server, agreed);
+  const keys = fake as AccountService["keys"];
+  fakes.set(keys, fake);
+  const refused = (id: string) => id !== server.session;
+  return {
+    keys,
+    names: {
+      get: async (id) =>
+        refused(id)
+          ? "refused"
+          : server.down
+            ? null
+            : { name: fake.name, ranked: fake.ranked },
+      put: async (id, name) => {
+        if (refused(id)) return "refused";
+        fake.calls.push(`name ${name}`);
+        if (fake.answer !== undefined) return fake.answer;
+        fake.name = name;
+        return { name };
+      },
+      remove: async (id) => {
+        if (refused(id)) return "refused";
+        if (server.down) return null;
+        fake.name = null;
+        return "removed";
+      },
+    },
+  };
 }
 
 async function renderSignedOut(service: AccountService) {
@@ -664,6 +757,228 @@ test("an account that already agreed is not asked again", async () => {
   r.unmount();
 });
 
+test("ISC-167: one press on the whole sentence agrees to the days and the keystrokes", async () => {
+  const { service, calls, keys } = fakeService({ agreed: false });
+  await service.days.add(60_000);
+  keys.unsent = 3;
+  const r = await renderSignedIn(service);
+  isNotNull(r.queryByText(consentSentence));
+  isNotNull(r.queryByText(keysCopy.askBoth));
+  isNull(r.queryByText(keysCopy.askTitle), "one card asks, not two");
+  deepEqual(keys.calls, ["open u1"]);
+  await press(r, "I agree");
+  deepEqual(calls, ["syncReadProgress", "putDays 1"]);
+  deepEqual(keys.calls, ["open u1", "agree u1", "sent 3"]);
+  isNull(r.queryByRole("button", { name: "I agree" }));
+  r.unmount();
+});
+
+test("ISC-167: an account that agreed before the sentence named keystrokes is asked, and sends none until it agrees", async () => {
+  const { service, keys } = fakeService({ keysAgreed: false });
+  keys.unsent = 3;
+  const r = await renderSignedIn(service);
+  const card = r.container.querySelector('[data-gt="keys-sentence"]')!;
+  equal(
+    card.textContent,
+    "Keep your keystrokes with your account" +
+      "Your account would also store every key you press in Read, with its timing and whether it was right. Key timing like this can identify a person." +
+      "Until you agree, they stay in this browser and your score is not ranked." +
+      "I agree",
+  );
+  isNull(r.queryByText(consentSentence));
+  isNull(r.queryByText(new RegExp(keysCopy.kept)));
+  isNull(
+    r.container.querySelector('[data-gt="leaderboard-name"]'),
+    "no name for someone who is not ranked",
+  );
+  deepEqual(keys.calls, ["open u1"]);
+
+  await press(r, "I agree");
+  deepEqual(keys.calls, ["open u1", "agree u1", "sent 3"]);
+  isFalse(card.isConnected);
+  isNotNull(r.queryByText(new RegExp(keysCopy.kept)));
+  isNotNull(r.queryByRole("textbox", { name: "Your name on the leaderboard" }));
+  r.unmount();
+});
+
+test("ISC-167: signing out with keystrokes the account does not have says so and erases nothing until the person chooses", async () => {
+  for (const keysAgreed of [true, false]) {
+    const { service, calls, server, keys } = fakeService({ keysAgreed });
+    const r = await renderSignedIn(service);
+    server.down = true;
+    keys.unsent = 2;
+    await press(r, "Sign out");
+    isNotNull(r.queryByText(new RegExp(keysCopy.unsent)));
+    isNotNull(
+      r.queryByText(keysAgreed ? /when it can/ : /once you agree below/),
+    );
+    isFalse(keys.calls.includes("erase u1"));
+    deepEqual(calls, ["syncReadProgress"]);
+    await press(r, "Stay signed in");
+    isNull(r.queryByText(new RegExp(keysCopy.unsent)));
+    await press(r, "Sign out");
+    await press(r, "Sign out anyway");
+    isTrue(keys.calls.includes("erase u1"));
+    deepEqual(calls, ["syncReadProgress", "goTo /auth/logout"]);
+    r.unmount();
+  }
+});
+
+test("choosing to lose the keystrokes is not choosing to lose the days", async () => {
+  const { service, calls, server, keys } = fakeService();
+  const r = await renderSignedIn(service);
+  server.down = true;
+  keys.unsent = 1;
+  await act(() => service.days.add(25 * 60_000));
+  await press(r, "Sign out");
+  await press(r, "Sign out anyway");
+  isNotNull(r.queryByText(new RegExp(goalCopy.unsent["unsent today"])));
+  isFalse(keys.calls.includes("erase u1"));
+  equal(service.days.view().days[0].minutes, 25);
+  await press(r, "Sign out anyway");
+  isTrue(keys.calls.includes("erase u1"));
+  deepEqual(calls, ["syncReadProgress", "goTo /auth/logout"]);
+  r.unmount();
+});
+
+test("ISC-168: deleting the account takes its keystrokes and its agreement out of this browser, or says that it could not", async () => {
+  const { service, calls, keys } = fakeService();
+  keys.erases = false;
+  keys.unsent = 4;
+  const r = await renderSignedIn(service);
+  keys.calls.length = 0;
+  await press(r, "Delete account");
+  deepEqual(keys.calls, ["forget u1", "erase u1"], "nothing more is sent");
+  isNotNull(r.queryByText(keysCopy.eraseAgain));
+  isNull(r.queryByText(goalCopy.eraseAgain));
+  await press(r, "Continue");
+  equal(calls.at(-1), "goTo /");
+  r.unmount();
+});
+
+const nameField = (r: RenderResult) =>
+  r.getByRole("textbox", {
+    name: "Your name on the leaderboard",
+  }) as HTMLInputElement;
+const enterName = async (r: RenderResult, name: string) => {
+  fireEvent.change(nameField(r), { target: { value: name } });
+  await press(r, "Use this name");
+};
+
+test("ISC-165, ISC-166: the name is empty until it is typed, and a refusal shows the server's reason", async () => {
+  const { service, keys } = fakeService();
+  const r = await renderSignedIn(service);
+  equal(nameField(r).value, "", "not the account's name or address");
+  isNotNull(
+    r.queryByText(
+      "Everyone can see this name with your score and your place. Your email is never shown. Without a name you are ranked, but not listed.",
+    ),
+  );
+  isTrue(
+    r.getByRole("button", { name: "Use this name" }).hasAttribute("disabled"),
+  );
+
+  const reason = "That name has a word we do not allow. Choose another name.";
+  keys.answer = { reason };
+  await enterName(r, "Bad Word");
+  equal(r.getByRole("alert").textContent, reason);
+  equal(nameField(r).getAttribute("aria-invalid"), "true");
+  equal(nameField(r).getAttribute("aria-describedby"), r.getByRole("alert").id);
+  equal(nameField(r).value, "Bad Word", "what was typed is still there");
+
+  keys.answer = null;
+  await enterName(r, "Paper Boat");
+  equal(
+    r.getByRole("alert").textContent,
+    "Your name could not be set. Try again.",
+  );
+  equal(nameField(r).getAttribute("aria-invalid"), "false");
+
+  keys.answer = undefined;
+  await enterName(r, "  Paper Boat ");
+  isNull(r.queryByRole("alert"));
+  equal(keys.calls.at(-1), "name Paper Boat");
+  equal(
+    r.getByRole("status").textContent?.trim(),
+    "You are on the leaderboard as Paper Boat.",
+  );
+  equal(
+    r.getByRole("link", { name: "See the leaderboard" }).getAttribute("href"),
+    "/leaderboard",
+  );
+  r.unmount();
+});
+
+test("ISC-164: a name can be changed and removed; without a place yet it is not said to be listed", async () => {
+  const { service, keys } = fakeService();
+  keys.name = "Paper Boat";
+  keys.ranked = false;
+  const r = await renderSignedIn(service);
+  isNotNull(r.queryByText(/You are listed once your score has a place/));
+  await press(r, "Change name");
+  equal(nameField(r).value, "Paper Boat");
+  await press(r, "Keep the old name");
+  isNotNull(r.queryByText("Paper Boat"));
+  await press(r, "Change name");
+  await enterName(r, "Tin Kite");
+  isNotNull(r.queryByText("Tin Kite"));
+  await press(r, "Remove name");
+  equal(keys.name, null);
+  equal(nameField(r).value, "");
+  r.unmount();
+});
+
+test("a name that could not be loaded is not said to be missing", async () => {
+  const { service, server, keys } = fakeService();
+  keys.name = "Paper Boat";
+  server.down = true;
+  const r = await renderSignedIn(service);
+  isNotNull(r.queryByText("Your leaderboard name could not be loaded."));
+  isNull(r.queryByRole("textbox"));
+  server.down = false;
+  await press(r, "Try again");
+  isNotNull(r.queryByText("Paper Boat"));
+  r.unmount();
+});
+
+test("the name's requests name the account; a refusal is read from the 400 body", async () => {
+  const asked: string[] = [];
+  let answer = () => Response.json({ name: "Paper Boat", place: 3 });
+  const fetching = mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, init: RequestInit) => {
+      const account = new Headers(init.headers).get("X-Gutentype-Account");
+      asked.push(`${init.method} ${path} ${account} ${init.body ?? ""}`);
+      return answer();
+    },
+  );
+  try {
+    const { names } = accountService;
+    deepEqual(await names.get("u1"), { name: "Paper Boat", ranked: true });
+    deepEqual(await names.put("u1", "Paper Boat"), { name: "Paper Boat" });
+    answer = () => Response.json({ name: null });
+    equal(await names.remove("u1"), "removed");
+    deepEqual(asked, [
+      "GET /_/gutentype/score u1 ",
+      'PUT /_/gutentype/name u1 {"name":"Paper Boat"}',
+      "DELETE /_/gutentype/name u1 ",
+    ]);
+    answer = () => Response.json({ reason: "It is taken." }, { status: 400 });
+    deepEqual(await names.put("u1", "Paper Boat"), { reason: "It is taken." });
+    answer = () => Response.json({ error: {} }, { status: 400 });
+    equal(await names.put("u1", "Paper Boat"), null);
+    answer = () => new Response("<html>", { status: 502 });
+    equal(await names.get("u1"), null);
+    for (const status of [403, 409]) {
+      answer = () => Response.json({}, { status });
+      equal(await names.put("u1", "Paper Boat"), "refused");
+    }
+  } finally {
+    fetching.mock.restore();
+  }
+});
+
 test("the sentence names what is stored: books and chapters, days and minutes", () => {
   isTrue(/email/.test(consentSentence));
   isTrue(/which books and chapters/.test(consentSentence));
@@ -688,9 +1003,17 @@ test("agreeing on the form counts for the account with that address, and for no 
     isFalse(daysAgreement.has("form-2"));
     daysAgreement.arrived({ id: "form-1", email: "person@example.com" });
     isTrue(daysAgreement.has("form-1"));
+    // The keystrokes have a mark of their own, so an older agreement never counts for them.
+    isFalse(keysAgreement.has("form-1"));
+    keysAgreement.arrived({ id: "form-2", email: "other@example.com" });
+    isFalse(keysAgreement.has("form-2"));
+    keysAgreement.arrived({ id: "form-1", email: "person@example.com" });
+    isTrue(keysAgreement.has("form-1"));
   } finally {
     fakeAdapter.reset();
     accountService.forgetDays("form-1");
+    accountService.keys.forget("form-1");
   }
   isFalse(daysAgreement.has("form-1"));
+  isFalse(keysAgreement.has("form-1"));
 });
