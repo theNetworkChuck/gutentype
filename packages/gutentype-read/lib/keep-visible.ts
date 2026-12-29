@@ -68,19 +68,20 @@ export function lastTypedChar(root: Element | null): Element | null {
 export function centerLine(
   cursor: HTMLElement,
   viewport: ViewportLike,
-  wrap: boolean,
+  move: "place" | "wrap" | "pan",
 ): void {
   const area = visibleArea(viewport);
   const origin = cursor.parentElement!.getBoundingClientRect().top;
   const { height } = cursor.getBoundingClientRect();
   const bottom = origin + parseFloat(cursor.style.top) + height;
   const lineHeight = Math.max(height, parseFloat(cursor.style.lineHeight) || 0);
+  const visible = bottom - lineHeight >= area.top && bottom <= area.bottom;
+  if (move === "pan" && visible) return;
   const top = bottom - lineHeight / 2 - (area.top + area.bottom) / 2;
   // Never slide a hidden line back into view or queue up several wraps when someone types faster than the scroll.
   const slide =
-    wrap &&
-    bottom - lineHeight >= area.top &&
-    bottom <= area.bottom &&
+    move === "wrap" &&
+    visible &&
     Math.round(Math.abs(top)) <= Math.ceil(lineHeight) &&
     !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   window.scrollBy({ top, behavior: slide ? "smooth" : "instant" });
@@ -93,7 +94,7 @@ export function useKeepVisible(
 ): (reason?: "key" | "place") => void {
   const row = useRef<string | null>(null);
   const follow = useCallback(
-    (reason: "key" | "place" = "place") => {
+    (reason: "key" | "place" | "pan" = "place") => {
       const box = ref.current;
       const viewport = globalThis.visualViewport;
       if (!enabled || box == null || viewport == null) return;
@@ -101,14 +102,17 @@ export function useKeepVisible(
       const cursor = box.querySelector<HTMLElement>(".gt-typing-line > span");
       const next = cursor?.style.top || null;
       if (reason === "key" && row.current === next) return;
-      const wrap = reason === "key" && row.current != null;
-      row.current = next;
+      const move = reason === "key" ? (row.current ? "wrap" : "place") : reason;
+      // A pan can leave the line off center. The next key resumes following, even on this same row.
+      row.current = reason === "pan" ? null : next;
       if (cursor && next) {
         // The browser also scrolls to keep the focused textarea in view. If its zero-size wrapper stays on
         // the first line, the browser pulls a long verse back up there as soon as that line passes the bar.
-        const input = box.querySelector("textarea")?.parentElement;
-        if (input) input.style.insetBlockStart = next;
-        centerLine(cursor, viewport, wrap);
+        if (reason !== "pan") {
+          const input = box.querySelector("textarea")?.parentElement;
+          if (input) input.style.insetBlockStart = next;
+        }
+        centerLine(cursor, viewport, move);
       } else if (reason === "place") {
         keepVisible(box, viewport, undefined, undefined, () =>
           lastTypedChar(box),
@@ -121,12 +125,19 @@ export function useKeepVisible(
   useEffect(() => {
     const viewport = globalThis.visualViewport;
     if (!enabled || viewport == null) return;
-    const place = () => follow();
-    viewport.addEventListener("resize", place);
-    viewport.addEventListener("scroll", place);
+    let scale = viewport.scale;
+    const pan = () => follow("pan");
+    const resize = () => {
+      // Pinching changes the scale. The keyboard changes the available space at the same scale.
+      const zoom = viewport.scale !== scale;
+      scale = viewport.scale;
+      follow(zoom ? "pan" : "place");
+    };
+    viewport.addEventListener("resize", resize);
+    viewport.addEventListener("scroll", pan);
     return () => {
-      viewport.removeEventListener("resize", place);
-      viewport.removeEventListener("scroll", place);
+      viewport.removeEventListener("resize", resize);
+      viewport.removeEventListener("scroll", pan);
     };
   }, [enabled, follow]);
   return follow;

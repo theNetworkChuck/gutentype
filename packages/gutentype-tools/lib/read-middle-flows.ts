@@ -39,7 +39,14 @@ async function openChapter(visit: Visit, keyboard: boolean) {
   );
   if (!blocked) throw new Error("Network still open before typing");
   if (keyboard) {
+    // The chapter can already have focus on load. Require a fresh focus event from the tap.
+    await page.evaluate(`document.querySelector("[data-gt-active-verse] textarea")
+      .addEventListener("focus", event => { window.gtTapFocused = event.target; }, { once: true })`);
     await page.tap('document.querySelector("[data-gt-active-verse] div[dir]")');
+    await visit.check(
+      "the tap focuses the active verse before the keyboard opens",
+      'window.gtTapFocused === document.activeElement && document.activeElement.matches("[data-gt-active-verse] textarea")',
+    );
     // Chrome has no software keyboard here. Shorten only the visual viewport, leaving the layout viewport intact.
     await page.evaluate(`(() => {
       Object.defineProperty(visualViewport, "height", { value: 390 });
@@ -52,8 +59,9 @@ async function openChapter(visit: Visit, keyboard: boolean) {
       "a keyboard inset and reduced motion",
       'visualViewport.height === 390 && innerHeight > 390 && matchMedia("(prefers-reduced-motion: reduce)").matches',
     );
+  } else {
+    await visit.startTyping();
   }
-  await visit.startTyping();
 }
 
 type Frame = {
@@ -62,6 +70,7 @@ type Frame = {
   row: number;
   y: number;
   height: number;
+  distance: number;
   error: number;
 };
 
@@ -75,12 +84,14 @@ const frame = `new Promise(resolve => requestAnimationFrame(resolve)).then(() =>
   const end = visualViewport.offsetTop + visualViewport.height;
   if (!(height > 0 && top >= start && bottom <= end)) throw new Error("Hidden caret at " + [top,bottom,start,end]);
   const middle = (top + bottom) / 2;
-  const target = Math.min((start + end) / 2, middle + scrollY);
+  const center = (start + end) / 2;
+  const target = Math.min(center, middle + scrollY);
   return {
     verse: Number(verse.dataset.gtActiveVerse),
     hits: [...verse.querySelectorAll('span[style*="--textinput--hit__color"]')]
       .reduce((n, span) => n + [...span.textContent].length, 0),
-    row: cursor.offsetTop, y: scrollY, height, error: Math.abs(middle - target),
+    row: cursor.offsetTop, y: scrollY, height,
+    distance: Math.abs(middle - center), error: Math.abs(middle - target),
   };
 })`;
 
@@ -93,7 +104,16 @@ async function typeRange(
   last: number,
 ) {
   const { page, width } = visit;
-  let previous = await page.evaluate<Frame>(frame);
+  let worstDistance = 0;
+  let worstError = 0;
+  const measure = async () => {
+    const now = await page.evaluate<Frame>(frame);
+    worstDistance = Math.max(worstDistance, now.distance);
+    worstError = Math.max(worstError, now.error);
+    return now;
+  };
+  let previous = await measure();
+  let worstSettled = previous.error;
   let wraps = 0;
   let slides = 0;
   let count = 0;
@@ -118,7 +138,7 @@ async function typeRange(
       }
       await page.press(key);
       count++;
-      let now = await page.evaluate<Frame>(frame);
+      let now = await measure();
       // After verse 51 the first untyped verse is 13.
       const next = verse === 51 ? 13 : verse + 1;
       const where = `Verse ${verse}, key ${i + 1}`;
@@ -149,19 +169,21 @@ async function typeRange(
         let sliding = false;
         while (now.error > 0.5 && Date.now() < until) {
           if (now.y !== previous.y) sliding = true;
-          now = await page.evaluate<Frame>(frame);
+          now = await measure();
         }
         if (now.error > 0.5)
           throw new Error(`${where} did not settle in the middle`);
         if (sliding) slides++;
       }
+      worstSettled = Math.max(worstSettled, now.error);
       previous = now;
     }
   }
   if (!wraps) throw new Error("Did not exercise a line wrap");
   if (!keyboard && !slides) throw new Error("No wrap slid to the middle");
   console.log(
-    `${id} ${width}, John 1:${first}-${last}: ${count} keys, ${wraps} wraps, ${slides} slides`,
+    `${id} ${width}, John 1:${first}-${last}: ${count} keys, ${wraps} wraps, ${slides} slides, ` +
+      `max distance (px) from middle ${worstDistance}, reachable middle ${worstError}, settled ${worstSettled}`,
   );
 }
 

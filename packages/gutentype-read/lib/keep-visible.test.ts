@@ -3,9 +3,15 @@
  * keyboard. The visual viewport is the part of the screen the keyboard leaves; keepVisible scrolls the page so the
  * typing box sits inside it. The pixel check on a real phone viewport is owed at integration.
  */
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { renderHook } from "@testing-library/react";
 import { deepEqual, equal } from "rich-assert";
-import { centerLine, keepVisible, lastTypedChar } from "./keep-visible.ts";
+import {
+  centerLine,
+  keepVisible,
+  lastTypedChar,
+  useKeepVisible,
+} from "./keep-visible.ts";
 
 function box(top: number, height: number): Element {
   return {
@@ -36,7 +42,7 @@ test("ISC-176: even a visible line goes to the middle below the sticky bar on a 
   document.body.append(bar);
   t.after(() => bar.remove());
   const scroll = t.mock.method(window, "scrollBy", () => {});
-  centerLine(cursor(300, 0), keyboardOpen, false);
+  centerLine(cursor(300, 0), keyboardOpen, "place");
   // 315 moves to (56 + 390) / 2 = 223.
   deepEqual(scroll.mock.calls[0].arguments, [{ top: 92, behavior: "instant" }]);
 });
@@ -45,8 +51,8 @@ test("ISC-176: a wrap slides one line to the destination, including for an under
   mock,
 }) => {
   const scroll = mock.method(window, "scrollBy", () => {});
-  centerLine(cursor(180, 30), keyboardOpen, true);
-  centerLine(cursor(180, 58, 2), keyboardOpen, true);
+  centerLine(cursor(180, 30), keyboardOpen, "wrap");
+  centerLine(cursor(180, 58, 2), keyboardOpen, "wrap");
   for (const call of scroll.mock.calls) {
     deepEqual(call.arguments, [{ top: 30, behavior: "smooth" }]);
   }
@@ -57,14 +63,103 @@ test("ISC-177: an obscured line comes into view immediately, even on a wrap in a
   mock,
 }) => {
   const scroll = mock.method(window, "scrollBy", () => {});
-  centerLine(cursor(100, 600), { offsetTop: 300, height: 390 }, true);
-  centerLine(cursor(100, 30), { offsetTop: 300, height: 390 }, true);
+  centerLine(cursor(100, 600), { offsetTop: 300, height: 390 }, "wrap");
+  centerLine(cursor(100, 30), { offsetTop: 300, height: 390 }, "wrap");
   deepEqual(scroll.mock.calls[0].arguments, [
     { top: 220, behavior: "instant" },
   ]);
   deepEqual(scroll.mock.calls[1].arguments, [
     { top: -350, behavior: "instant" },
   ]);
+});
+
+function mountedLine(t: TestContext) {
+  const viewport = Object.assign(new EventTarget(), {
+    offsetTop: 0,
+    height: 844,
+    scale: 1,
+  });
+  const original = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "visualViewport",
+  );
+  Object.defineProperty(globalThis, "visualViewport", {
+    configurable: true,
+    value: viewport,
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "visualViewport", original);
+    else Reflect.deleteProperty(globalThis, "visualViewport");
+  });
+  const caret = cursor(10, 180); // The line runs from 190 to 220.
+  const text = caret.parentElement!;
+  text.className = "gt-typing-line";
+  const scroll = t.mock.method(window, "scrollBy", () => {});
+  const { result, unmount } = renderHook(() =>
+    useKeepVisible({ current: text }, true),
+  );
+  t.after(unmount);
+  result.current();
+  scroll.mock.resetCalls();
+  return { viewport, caret, scroll, key: () => result.current("key") };
+}
+
+test("ISC-176: a pan leaves a visible line alone until the next key, even on the same row", (t) => {
+  const { viewport, scroll, key } = mountedLine(t);
+  viewport.offsetTop = 100;
+  viewport.height = 390;
+  viewport.dispatchEvent(new Event("scroll"));
+  equal(scroll.mock.calls.length, 0);
+  key();
+  deepEqual(scroll.mock.calls[0].arguments, [
+    { top: -90, behavior: "instant" },
+  ]);
+  key();
+  equal(scroll.mock.calls.length, 1);
+});
+
+test("ISC-177: a pan brings back a line clipped by the viewport, keyboard or sticky bar", (t) => {
+  const { viewport, caret, scroll } = mountedLine(t);
+  const bar = document.createElement("header");
+  bar.dataset.gt = "nav";
+  bar.getBoundingClientRect = box(0, 56).getBoundingClientRect;
+  document.body.append(bar);
+  t.after(() => bar.remove());
+  viewport.offsetTop = 191;
+  viewport.height = 390;
+  viewport.dispatchEvent(new Event("scroll"));
+  viewport.offsetTop = 0;
+  viewport.height = 219;
+  viewport.dispatchEvent(new Event("scroll"));
+  caret.style.top = "45px"; // The line starts at 55, one pixel under the bar.
+  viewport.dispatchEvent(new Event("scroll"));
+  deepEqual(
+    scroll.mock.calls.map(({ arguments: args }) => args[0]),
+    [
+      { top: -181, behavior: "instant" },
+      { top: 67.5, behavior: "instant" },
+      { top: -67.5, behavior: "instant" },
+    ],
+  );
+});
+
+test("ISC-177: pinch zoom respects a visible line, but opening and closing the keyboard recenter it", (t) => {
+  const { viewport, scroll } = mountedLine(t);
+  viewport.scale = 2;
+  viewport.height = 422;
+  viewport.dispatchEvent(new Event("resize"));
+  equal(scroll.mock.calls.length, 0);
+  viewport.height = 300;
+  viewport.dispatchEvent(new Event("resize"));
+  viewport.height = 422;
+  viewport.dispatchEvent(new Event("resize"));
+  deepEqual(
+    scroll.mock.calls.map(({ arguments: args }) => args[0]),
+    [
+      { top: 55, behavior: "instant" },
+      { top: -6, behavior: "instant" },
+    ],
+  );
 });
 
 test("a typing box hidden under the keyboard is scrolled up until its bottom clears the keyboard", () => {
