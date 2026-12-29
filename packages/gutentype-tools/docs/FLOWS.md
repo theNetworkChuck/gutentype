@@ -95,6 +95,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The button says Continue at John 5:3 and the caret is on verse 3. With nothing typed it says Start at John 1:1 and the caret is on verse 1.
 - **Capture:** `continue-1440.png`, `continue-390.png`
 
+### engine-no-model (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Open Learn signed out. The check runs the lesson builder in this browser with a simulated Read history.
+- **A person can:** Practice a weak spot in whole verses with the network disconnected.
+- **Proof:** Ten four-verse lessons per translation in Chrome, no network attempts from the engine and no model credential setting in server source.
+- **Capture:** `engine-no-model-1440.png`, `engine-no-model-390.png`
+
 ### learn-first-frame (new browser)
 
 - **Address:** `/learn`
