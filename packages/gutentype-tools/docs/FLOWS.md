@@ -975,6 +975,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The kept lessons are the same to the byte. Profile's Learn part reads and draws the same before and after Learn hands over to the engine.
 - **Capture:** `learn-history-parity-1440.png`, `learn-history-parity-390.png`
 
+### score-rank-shown (new browser, signed in)
+
+- **Address:** `/`
+- **Reached by:** Sign in with six weeks of keyboard typing in Read, a listed name and the agreement, among 24 other ranked accounts.
+- **A person can:** See the same score and the same place on the front page, in Read, on Learn and on Profile, and find that place on the leaderboard.
+- **Proof:** The four pages say one score and one place, and the leaderboard's own row says that place and the best. Learn's first screen has 7 numbers at most, without the best, and its button does not move as the score and the rank arrive. Profile names the listing.
+- **Capture:** `score-rank-shown-1440.png`, `score-rank-shown-390.png`
+
 ### engine-record-reload (new browser)
 
 - **Address:** `/read/john/1`

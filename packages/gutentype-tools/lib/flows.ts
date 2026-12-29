@@ -41,6 +41,7 @@ import { profileBibleFlows } from "./profile-bible.ts";
 import { profileStreakFlows } from "./profile-streak.ts";
 import { readCounterFlows } from "./read-counter-flows.ts";
 import { readMiddleFlows } from "./read-middle-flows.ts";
+import { scoreFlows } from "./score-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
 import { stripFlows } from "./strip-flows.ts";
@@ -1646,6 +1647,7 @@ export const flows: readonly Flow[] = [
   ...firstPaintFlows,
   ...todayFlows,
   ...learnEngineFlows,
+  ...scoreFlows,
   {
     id: "engine-record-reload",
     address: "/read/john/1",
