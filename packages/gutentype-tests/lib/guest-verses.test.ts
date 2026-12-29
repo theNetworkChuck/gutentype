@@ -286,6 +286,34 @@ test("a verse typed signed out never takes the place of one held for an account 
   deepEqual(verses((await open(a)).store), [1]);
 });
 
+test("a verse typed signed out never takes the place of the account's own with the same finish time", async (t) => {
+  const { a, network, signedOut } = await site(t);
+  const open = browser();
+  await a.signIn();
+  await type((await open(a)).store, 1);
+  await signedOut(); // The session ran out, so nothing was erased.
+  const guest = (await open(null)).store;
+  guest.record(at(1, 2));
+  await guest.settled();
+  await a.signIn();
+  network.down = true;
+  const { store } = await open(a);
+  deepEqual(verses(store), [1]);
+  equal(await agreeToKeys(a.id, store), "unavailable");
+  deepEqual(verses(store), [1]);
+  network.down = false;
+  equal(await syncKeys(a.id, store), "synced");
+  deepEqual(await a.stored(), [1]);
+  equal(await signOut(a, store), "sent");
+
+  // The other one is still held for the account, and is counted once the server has refused it.
+  await signedOut();
+  deepEqual(verses((await open(null)).store), []);
+  await a.signIn();
+  equal((await (await open(a)).store.missing(a.id)).overlap, 1);
+  deepEqual(await a.stored(), [1]);
+});
+
 test("verses typed after a sign-out are held for whoever signs in next, and only those", async (t) => {
   const { a, b, signedOut } = await site(t);
   const open = browser();

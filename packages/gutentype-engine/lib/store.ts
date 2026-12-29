@@ -151,16 +151,17 @@ async function transaction(
 function read(store: IDBObjectStore, view: History, rows: Stored[]) {
   const { owner } = view;
   const index = store.index("owner");
-  const load = () => {
-    const request = index.getAll(owner ?? guest);
-    request.onsuccess = () => {
-      for (const row of request.result as Stored[]) {
-        // Signed out, what is held for an account is not shown to whoever is at the browser now.
-        if (owner != null || row.heldFor == null) rows.push(row);
-      }
-    };
+  const own = new Map<number, Stored>();
+  const request = index.getAll(owner ?? guest);
+  request.onsuccess = () => {
+    for (const row of request.result as Stored[]) {
+      // Signed out, what is held for an account is not shown to whoever is at the browser now.
+      if (owner == null && row.heldFor != null) continue;
+      rows.push(row);
+      own.set(row.finishedAt, row);
+    }
   };
-  if (owner == null) return load();
+  if (owner == null) return;
   // A new binding after clear must be distinct even if the same person signs in again.
   const accounts = store.transaction.objectStore(bindings);
   const binding = accounts.get(owner);
@@ -168,21 +169,26 @@ function read(store: IDBObjectStore, view: History, rows: Stored[]) {
     view.binding = binding.result ?? crypto.randomUUID();
     if (binding.result == null) accounts.put(view.binding, owner);
   };
-  const request = index.getAll(guest);
-  request.onsuccess = () => {
-    for (const { heldFor, ...row } of request.result as Stored[]) {
+  const guests = index.getAll(guest);
+  guests.onsuccess = () => {
+    for (const { heldFor, ...row } of guests.result as Stored[]) {
       if (heldFor != null && heldFor !== owner) continue;
-      if (!view.agreed) {
-        // Still a guest row: it is shown to this account and not sent.
+      const there = own.get(row.finishedAt);
+      // A different verse of the account's own has this finish time. It stays, and this one waits until it is gone.
+      const taken = there != null && !sameVerse(there, row);
+      if (!view.agreed || taken) {
+        // Still a guest row: it is shown to this account, unless its place is taken, and not sent.
         const held = { ...row, heldFor: owner };
         if (heldFor == null) store.put(held);
-        rows.push(held);
+        if (there == null) rows.push(held);
         continue;
       }
-      store.put({ ...row, owner });
       store.delete([guest, row.finishedAt]);
+      if (there != null) continue;
+      const moved = { ...row, owner };
+      store.put(moved);
+      rows.push(moved);
     }
-    load();
   };
 }
 
@@ -392,6 +398,8 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
         if (owner != null) {
           entry.first ??= owner;
           if (entry.first !== owner) continue;
+          const there = next.records.get(time);
+          if (there != null && !sameVerse(there, entry.verse)) continue;
           if (agreed) temporaryGuests.delete(time);
           else next.held.add(time);
         } else if (entry.first != null) continue;
