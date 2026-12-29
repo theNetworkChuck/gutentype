@@ -47,13 +47,14 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { readCopy, summaryText } from "../copy.ts";
-import { keepVisible, lastTypedChar, useKeepVisible } from "../keep-visible.ts";
+import { useKeepVisible } from "../keep-visible.ts";
 import { VerseMinutes } from "../minutes.ts";
 import {
   chapterProgress,
@@ -357,7 +358,9 @@ export function Chapter({
         </p>
       </BandAside>
 
-      <div className="gt-chapter gt-stack">
+      <div
+        className={clsx("gt-chapter gt-stack", activeVerse && styles.typing)}
+      >
         <div className="gt-row">
           <Readouts>
             <Readout name={readCopy.speed} value={speed} />
@@ -522,7 +525,7 @@ const ActiveVerse = memo(function ActiveVerse({
 
   const activeRef = useRef<HTMLElement>(null);
   const focusRef = useRef<Focusable>(null);
-  useKeepVisible(activeRef, true);
+  const follow = useKeepVisible(activeRef, true);
 
   // The hidden textarea Keybr types into gets a name, so the verse is a labeled textbox.
   useEffect(() => {
@@ -540,11 +543,13 @@ const ActiveVerse = memo(function ActiveVerse({
 
   useEffect(() => minutes.watch(), [minutes]);
 
-  // A verse picked by its number takes the keys; one that follows the last has them already.
-  useEffect(() => {
+  // The finished verse is now a row above this one. Place the new line before the browser paints either.
+  useLayoutEffect(() => {
     focusRef.current?.focus();
-    keepVisible(activeRef.current);
-  }, [verse.verse]);
+    follow();
+  }, [verse.verse, follow]);
+
+  useLayoutEffect(() => follow("key"), [lines, follow]);
 
   const handleInput = useCallback(
     (event: IInputEvent) => {
@@ -558,11 +563,6 @@ const ActiveVerse = memo(function ActiveVerse({
       });
       if (row != null) {
         onFinish(row);
-      } else {
-        const box = activeRef.current;
-        keepVisible(box, undefined, undefined, undefined, () =>
-          lastTypedChar(box),
-        );
       }
     },
     [session, minutes, onType, onFinish],
@@ -582,8 +582,8 @@ const ActiveVerse = memo(function ActiveVerse({
 
   const handleFocus = useCallback(() => {
     setCapsLock(ModifierState.capsLock);
-    requestAnimationFrame(() => keepVisible(activeRef.current));
-  }, []);
+    requestAnimationFrame(() => follow());
+  }, [follow]);
 
   const handleBlur = useCallback(() => {
     setTyping((prev) => (prev.miss ? { ...prev, miss: false } : prev));

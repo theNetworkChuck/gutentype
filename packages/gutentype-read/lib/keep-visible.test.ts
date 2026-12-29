@@ -4,8 +4,8 @@
  * typing box sits inside it. The pixel check on a real phone viewport is owed at integration.
  */
 import { test } from "node:test";
-import { equal } from "rich-assert";
-import { keepVisible, lastTypedChar } from "./keep-visible.ts";
+import { deepEqual, equal } from "rich-assert";
+import { centerLine, keepVisible, lastTypedChar } from "./keep-visible.ts";
 
 function box(top: number, height: number): Element {
   return {
@@ -16,6 +16,56 @@ function box(top: number, height: number): Element {
 
 // An iPhone-sized layout viewport of 844 px with the keyboard open: 390 px of it still visible.
 const keyboardOpen = { offsetTop: 0, height: 390 };
+
+// Ink stores the destination in the inline top, even while the cursor is still moving from its previous line.
+function cursor(origin: number, top: number, height = 30): HTMLElement {
+  const text = document.createElement("div");
+  text.getBoundingClientRect = box(origin, 900).getBoundingClientRect;
+  const caret = document.createElement("span");
+  text.append(caret);
+  caret.style.top = `${top}px`;
+  caret.style.lineHeight = "30px";
+  caret.getBoundingClientRect = box(origin, height).getBoundingClientRect;
+  return caret;
+}
+
+test("ISC-176: even a visible line goes to the middle below the sticky bar on a verse change", (t) => {
+  const bar = document.createElement("header");
+  bar.dataset.gt = "nav";
+  bar.getBoundingClientRect = box(0, 56).getBoundingClientRect;
+  document.body.append(bar);
+  t.after(() => bar.remove());
+  const scroll = t.mock.method(window, "scrollBy", () => {});
+  centerLine(cursor(300, 0), keyboardOpen, false);
+  // 315 moves to (56 + 390) / 2 = 223.
+  deepEqual(scroll.mock.calls[0].arguments, [{ top: 92, behavior: "instant" }]);
+});
+
+test("ISC-176: a wrap slides one line to the destination, including for an underline", ({
+  mock,
+}) => {
+  const scroll = mock.method(window, "scrollBy", () => {});
+  centerLine(cursor(180, 30), keyboardOpen, true);
+  centerLine(cursor(180, 58, 2), keyboardOpen, true);
+  for (const call of scroll.mock.calls) {
+    deepEqual(call.arguments, [{ top: 30, behavior: "smooth" }]);
+  }
+  equal(scroll.mock.calls.length, 2);
+});
+
+test("ISC-177: an obscured line comes into view immediately, even on a wrap in a panned viewport", ({
+  mock,
+}) => {
+  const scroll = mock.method(window, "scrollBy", () => {});
+  centerLine(cursor(100, 600), { offsetTop: 300, height: 390 }, true);
+  centerLine(cursor(100, 30), { offsetTop: 300, height: 390 }, true);
+  deepEqual(scroll.mock.calls[0].arguments, [
+    { top: 220, behavior: "instant" },
+  ]);
+  deepEqual(scroll.mock.calls[1].arguments, [
+    { top: -350, behavior: "instant" },
+  ]);
+});
 
 test("a typing box hidden under the keyboard is scrolled up until its bottom clears the keyboard", () => {
   const scrolled: number[] = [];
