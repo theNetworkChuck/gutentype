@@ -1,7 +1,9 @@
+import { type IndexedVerse, type VerseIndex } from "@gutentype/engine";
 import { Enum, type EnumItem } from "@keybr/lang";
 import {
   importBook,
   importLearn,
+  importVerseIndex,
   importWords,
   packInfos,
 } from "./generated.ts";
@@ -116,6 +118,47 @@ export async function loadWords(
 
 export async function loadLearn(pack: Pack): Promise<LearnData> {
   return (await importLearn(pack.id)) as LearnData;
+}
+
+// The built index holds zero-based positions in book order, including omitted
+// slots. Reuse the book chunks rather than shipping a second copy of the text.
+export type PackedVerseIndex = Omit<VerseIndex, "verses"> & {
+  readonly verses: readonly number[];
+};
+
+async function expandIndex(pack: Pack): Promise<VerseIndex> {
+  const [data, books] = await Promise.all([
+    importVerseIndex(pack.id) as Promise<PackedVerseIndex>,
+    Promise.all(pack.info.books.map(({ id }) => loadBook(pack, id))),
+  ]);
+  if (data.pack !== pack.id) throw new Error("Wrong pack for lesson index");
+  const verses: IndexedVerse[] = [];
+  let ordinal = 0;
+  for (const { id, chapters } of books) {
+    for (const [c, chapter] of chapters.entries()) {
+      for (const [v, text] of chapter.entries()) {
+        if (ordinal++ === data.verses[verses.length] && text) {
+          verses.push({ book: id, chapter: c + 1, verse: v + 1, text });
+        }
+      }
+    }
+  }
+  if (verses.length !== data.verses.length)
+    throw new Error("Missing verse in lesson index");
+  return { pack: pack.id, verses, bySpot: data.bySpot };
+}
+
+const indexes = new Map<Pack, Promise<VerseIndex>>();
+
+/** Fetch the same assets for every learner, independent of their weak spots. */
+export function loadVerseIndex(pack: Pack): Promise<VerseIndex> {
+  let pending = indexes.get(pack);
+  if (!pending) {
+    pending = expandIndex(pack);
+    indexes.set(pack, pending);
+    pending.catch(() => indexes.delete(pack));
+  }
+  return pending;
 }
 
 /** The pack Learn runs on: the chosen pack when it has at least 50 three-letter-plus words at six letters (ISC-9), else BSB. */
