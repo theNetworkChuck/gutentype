@@ -6,7 +6,7 @@ import { accountFlows } from "./account-flows.ts";
 import { type Browser, type Page } from "./browser.ts";
 import { syncFlows } from "./challenge-sync.ts";
 import { firstPaintFlows } from "./first-paint-flows.ts";
-import { frontFlows } from "./front-flows.ts";
+import { frontFlows, pictures } from "./front-flows.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
 import { nextVerseFlows } from "./next-verse-flows.ts";
 import { profileAccountFlows } from "./profile-account.ts";
@@ -1151,6 +1151,26 @@ export const flows: readonly Flow[] = [
         "no verse is omitted",
         `document.querySelector('[data-gt-state="omitted"]') == null`,
       );
+    },
+  },
+  {
+    id: "leaderboard-route",
+    address: "/leaderboard",
+    reach: "Open the address while signed out.",
+    can: "See the all-time leaderboard without signing in.",
+    proof:
+      "The server answers at `/leaderboard` and `/de/leaderboard`. The browser shows Leaderboard and Best scores ever.",
+    fresh: true,
+    run: async (visit, out) => {
+      await visit.answers("/leaderboard", 200, "text/html");
+      await visit.answers("/de/leaderboard", 200, "text/html");
+      await visit.goTo("/leaderboard");
+      await visit.check(
+        "the browser shows the leaderboard title and all-time heading",
+        `${one('[data-gt="band"] h1')}?.textContent === "Leaderboard" &&
+          ${one("main h2")}?.textContent === "Best scores ever"`,
+      );
+      await pictures(visit, out, "leaderboard-route");
     },
   },
   {

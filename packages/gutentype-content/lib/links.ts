@@ -12,6 +12,7 @@ export const GutentypePaths = {
   account: "/account",
   help: "/help",
   learn: "/learn",
+  leaderboard: "/leaderboard",
 } as const;
 
 /**

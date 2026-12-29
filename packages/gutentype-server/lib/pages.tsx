@@ -20,6 +20,7 @@ import {
   donateCopy,
   GutentypePaths,
   helpCopy,
+  leaderboardCopy,
   learnLine,
   loadBook,
   offerCopy,
@@ -329,6 +330,19 @@ const learn: Page = {
         <p className="gt-lead" data-gt="intro">
           {learnLine(pack)}
         </p>
+      </>
+    ),
+  }),
+};
+
+const leaderboard: Page = {
+  path: GutentypePaths.leaderboard,
+  render: () => ({
+    title: leaderboardCopy.title,
+    body: (
+      <>
+        <h1 className="gt-h2">{leaderboardCopy.heading}</h1>
+        <p className="gt-lead">{leaderboardCopy.intro}</p>
       </>
     ),
   }),
@@ -724,6 +738,7 @@ const account: Page = {
 export const gutentypePages: readonly Page[] = [
   home,
   learn,
+  leaderboard,
   readIndex,
   readBook,
   readChapter,

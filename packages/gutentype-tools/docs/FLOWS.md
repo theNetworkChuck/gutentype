@@ -455,6 +455,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Verse 3 is current, after the two typed in the BSB, and no verse is omitted.
 - **Capture:** `chapter-kjv-1440.png`, `chapter-kjv-390.png`
 
+### leaderboard-route (new browser)
+
+- **Address:** `/leaderboard`
+- **Reached by:** Open the address while signed out.
+- **A person can:** See the all-time leaderboard without signing in.
+- **Proof:** The server answers at `/leaderboard` and `/de/leaderboard`. The browser shows Leaderboard and Best scores ever.
+- **Capture:** `leaderboard-route-1440.png`, `leaderboard-route-390.png`
+
 ### privacy (new browser)
 
 - **Address:** `/privacy`

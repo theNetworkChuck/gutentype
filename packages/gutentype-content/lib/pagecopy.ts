@@ -9,6 +9,12 @@ export type CopySection = {
   readonly paragraphs: readonly string[];
 };
 
+export const leaderboardCopy = {
+  title: "Leaderboard",
+  heading: "Best scores ever",
+  intro: "Only people who choose a leaderboard name appear here.",
+} as const;
+
 /** `/privacy` (ISC-41, ISC-64, ISC-57, ISC-65): what is stored, where, and for how long. */
 export const privacyCopy: {
   readonly title: string;

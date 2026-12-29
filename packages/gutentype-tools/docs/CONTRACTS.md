@@ -45,7 +45,9 @@ Text rule: verses are stored exactly as the source has them. Keybr's text input 
 
 ## 3. Routes
 
-One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, each also under `/{locale}`.
+One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, `/leaderboard`, each also under `/{locale}`.
+
+- `/leaderboard` is the all-time Gutentype leaderboard (§ 9). It is public and independent of Keybr's disabled `/high-scores`.
 
 - Learn lives at `/learn`. Its old address `/index` (and `/{locale}/index`) goes there, on the server and in the browser.
 - The share link carries the card in its query: `pack, book, wpm, acc, date, typed, total, books`, and nothing else. `typed` of `total` is the person's whole-Bible standing (ISC-109) and `books` the strip of all 66 books, one digit each in Bible order: 0 not started, 9 finished, 1 to 8 the ninths typed. A link made before the card had them lacks them, and its card shows without; so does one whose `books` is not a real strip. A link whose numbers contradict each other is never an error page: `books` is dropped when the card's own book is not a 9 in it, or when `typed` is a number of verses its 66 digits cannot add up to; `typed`, `total` and `books` are all dropped when `typed` is less than the verses of the card's own book, or more than `total`. `/share.png` takes the same query and answers a PNG; the pages add `v`, the drawing's version, which the server ignores.
