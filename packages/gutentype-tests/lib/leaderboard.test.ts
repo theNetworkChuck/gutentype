@@ -6,6 +6,8 @@ import {
   leaderboardPath,
   type LeaderboardResponse,
   namePath,
+  scorePath,
+  type ScoreResponse,
 } from "@gutentype/engine";
 import { removeName } from "@gutentype/server/lib/cli/name-remove.ts";
 import { Model } from "objection";
@@ -31,6 +33,14 @@ async function signedIn(id: number) {
   const account = user.toDetails().id;
   return {
     request,
+    score: async () => {
+      const response = await request
+        .GET(scorePath)
+        .header(accountHeader, account)
+        .send();
+      equal(response.status, 200);
+      return response.body.json<ScoreResponse>();
+    },
     put: (name: unknown) =>
       request.PUT(namePath).header(accountHeader, account).send({ name }),
     remove: () =>
@@ -57,13 +67,15 @@ async function save(page: Page, name: string) {
 
 async function refused(page: Page, name: unknown, why: RegExp) {
   const response = await page.put(name);
-  equal(response.status, 400);
+  equal(response.status, 400, JSON.stringify(name));
   equal(response.headers.get("Cache-Control"), "no-store");
   const body = await response.body.json<{ reason: string }>();
   deepEqual(Object.keys(body), ["reason"]);
   match(body.reason, why);
   match(body.reason, /\.$/);
 }
+
+const unavailable = /^That name is unavailable\. Choose another name\.$/;
 
 test("ISC-164, ISC-166: only a typed name is stored, changed or cleared, independently of the score", async () => {
   const db = Model.knex();
@@ -79,7 +91,7 @@ test("ISC-164, ISC-166: only a typed name is stored, changed or cleared, indepen
       {
         user_id: 1,
         name: "Paper Boat_9-BlueSky",
-        name_lower: "paper boat_9-bluesky",
+        name_lower: "paperboat9bluesky",
       },
     ],
   );
@@ -93,7 +105,7 @@ test("ISC-164, ISC-166: only a typed name is stored, changed or cleared, indepen
   deepEqual(await db(scoreTable).pluck("best"), [500]);
 });
 
-test("ISC-165: a refusal explains the rule and leaves the previous name alone", async () => {
+test("ISC-165: a refusal gives a reason and leaves the previous name alone", async () => {
   const a = await signedIn(1);
   await save(a, "Cassie");
   for (const name of [null, [], 10, {}])
@@ -101,17 +113,109 @@ test("ISC-165: a refusal explains the rule and leaves the previous name alone", 
   for (const name of ["", "   ", "  Jo ", "a".repeat(21)]) {
     await refused(a, name, /3.*20/);
   }
-  for (const name of [
-    "a@example.com",
-    "Jo!",
-    "Red\u0000Sky",
-    "Red\u200bSky",
-    "Sun🌞",
-    "One/Two",
-  ]) {
+  for (const name of ["a@example.com", "Jo!", "Sun🌞", "One/Two"]) {
     await refused(a, name, /letters/i);
   }
   deepEqual(await Model.knex()(nameTable).pluck("name"), ["Cassie"]);
+});
+
+test("ISC-165: reserved names and their folded spellings are unavailable to every account", async () => {
+  const a = await signedIn(1);
+  const b = await signedIn(2);
+  await Model.knex()(scoreTable).insert([scoreRow(1, 500), scoreRow(2, 400)]);
+  await refused(a, "NetworkChuck", unavailable);
+  for (const name of [
+    "networkchuck",
+    "NetworkChuck\u3164",
+    "N\u0435tworkChuck",
+    "Network Chuck",
+    "network-chuck",
+    "Ｎetwork_Chuck",
+    "Chuck",
+    "Gutentype",
+    "admin",
+    "Administrator",
+    "Moderator",
+    "support",
+    "staff",
+    "Official",
+    "Ａ_d-m in",
+    "Oﬃcial",
+  ]) {
+    await refused(b, name, unavailable);
+  }
+  deepEqual(await Model.knex()(nameTable), []);
+  deepEqual((await board()).top, []);
+});
+
+test("ISC-165: fillers, invisible characters and control whitespace never reach the board", async () => {
+  const a = await signedIn(1);
+  const b = await signedIn(2);
+  await Model.knex()(scoreTable).insert([scoreRow(1, 500), scoreRow(2, 400)]);
+  await save(a, "River");
+  for (const ch of [
+    "\u3164",
+    "\u115f",
+    "\u1160",
+    "\uffa0",
+    "\u034f",
+    "\ufe0f",
+    "\u{e0100}",
+    "\u0000",
+    "\u200b",
+    "\u200d",
+    "\u00ad",
+    "\ufeff",
+    "\u0600",
+    "\u0378",
+    "\ue000",
+    "\u{f0000}",
+    "\t",
+    "\n",
+    "\u0085",
+  ]) {
+    await refused(b, "River" + ch, unavailable);
+  }
+  for (const name of [
+    "\u3164".repeat(3),
+    "\u0301".repeat(3),
+    "Seed\tPerson\n1",
+  ]) {
+    await refused(b, name, unavailable);
+  }
+  await refused(b, "<b>River</b>", /letters/i);
+  deepEqual((await board()).top, [{ name: "River", score: 500, place: 1 }]);
+});
+
+test("ISC-165: letters must share a script, with digits and plain separators allowed", async () => {
+  const a = await signedIn(1);
+  for (const name of [
+    "\u0405eed Per\u0455on",
+    "Ri\u03bder",
+    "山River",
+    "Аbc",
+    "abcЯ",
+  ]) {
+    await refused(a, name, unavailable);
+  }
+  for (const name of [
+    "Река_3",
+    "Δέλτα 7",
+    "星-川2",
+    "노을빛",
+    "カーテン",
+    "نهر-٢",
+    "777",
+  ]) {
+    await save(a, name);
+  }
+  // These scripts are letters only on runtimes with Unicode 18 or later.
+  for (const letter of ["\u{18e00}", "\u{3d000}"]) {
+    if (/\p{L}/u.test(letter)) {
+      await save(a, letter + "23");
+      await refused(a, letter + "ab", unavailable);
+    }
+  }
 });
 
 test("ISC-165: names count letters, fold case and ignore padding at the edges", async () => {
@@ -119,7 +223,7 @@ test("ISC-165: names count letters, fold case and ignore padding at the edges", 
   const b = await signedIn(2);
   const saved = await a.put("  Re\u0301mi  ");
   equal(saved.status, 200);
-  deepEqual(await saved.body.json(), { name: "Rémi" });
+  deepEqual(await saved.body.json(), { name: "Re\u0301mi" });
   await refused(b, "RÉMI", /taken/i);
   await save(b, "Bible Reader");
 });
@@ -135,8 +239,9 @@ test("ISC-165: spacing, case and compatibility forms cannot duplicate a listed n
     "Seed  Person 1",
     "SEED PERSON 1",
     "Ｓｅｅｄ Person １",
-    "  seed\u00a0\u2003PERSON\u00851  ",
-    "Seed\tPerson\n1",
+    "SeedPerson1",
+    "seed-person_1",
+    "  seed\u00a0\u2003PERSON\u20291  ",
   ]) {
     await refused(b, variant, /taken/i);
   }
@@ -150,15 +255,15 @@ test("ISC-165: Unicode whitespace folds before length, storage, display and admi
   const a = await signedIn(1);
   const db = Model.knex();
   await db(scoreTable).insert(scoreRow(1, 500));
-  const input = "\u0085\tＳeed  \n\u2009\u00a0Person\u2028\u300024\u205f";
+  const input = "\u2003Ｓeed  \u2009\u00a0Person\u2028\u300024\u205f";
   const response = await a.put(input);
   equal(response.status, 200);
-  deepEqual(await response.body.json(), { name: "Seed Person 24" });
-  deepEqual(await db(nameTable).pluck("name"), ["Seed Person 24"]);
-  deepEqual(await db(nameTable).pluck("name_lower"), ["seed person 24"]);
-  equal((await board(a)).you, "Seed Person 24");
-  equal(await removeName(db, "  SEED\u2002  person\t２４ "), true);
-  deepEqual(await db(nameRemovedTable).pluck("name"), ["Seed Person 24"]);
+  deepEqual(await response.body.json(), { name: "Ｓeed Person 24" });
+  deepEqual(await db(nameTable).pluck("name"), ["Ｓeed Person 24"]);
+  deepEqual(await db(nameTable).pluck("name_lower"), ["seedperson24"]);
+  equal((await board(a)).you, "Ｓeed Person 24");
+  equal(await removeName(db, "  SEED\u2002  person-２４ "), true);
+  deepEqual(await db(nameRemovedTable).pluck("name"), ["Ｓeed Person 24"]);
 });
 
 for (const name of ["___", "- - -"]) {
@@ -225,13 +330,56 @@ test("ISC-165: competing claims have one winner and a rejected rename never chan
   deepEqual(await names(), ["leaf", "sky"]);
 });
 
+test("ISC-165: an admin removal leaves the account unnamed and bars every account from reclaiming the name", async () => {
+  const db = Model.knex();
+  const a = await signedIn(1);
+  const b = await signedIn(2);
+  await db(scoreTable).insert([scoreRow(1, 500), scoreRow(2, 400)]);
+  await save(a, "Rude Name");
+  equal(await removeName(db, "Rude Name"), true);
+  deepEqual(await db(nameRemovedTable).pluck("name"), ["Rude Name"]);
+  equal((await a.score()).name, null);
+  deepEqual(await board(a), { top: [], around: [], you: null });
+  await refused(a, "Rude Name", unavailable);
+  await refused(b, "Rude Name", unavailable);
+  await save(b, "River");
+  for (const page of [a, b]) {
+    for (const name of [
+      "RUDENAME",
+      "rude-name",
+      "Ｒude_Naｍe",
+      "Rude\u2009  name",
+    ]) {
+      await refused(page, name, unavailable);
+    }
+  }
+  equal((await a.score()).name, null);
+  equal((await b.score()).name, "River");
+  deepEqual((await board()).top, [{ name: "River", score: 400, place: 2 }]);
+  await save(a, "New Leaf");
+  equal((await board(a)).you, "New Leaf");
+  deepEqual(await db(nameRemovedTable).pluck("name"), ["Rude Name"]);
+});
+
+test("ISC-165: earlier removals use Unicode folding while voluntary unlisting frees a name", async () => {
+  const db = Model.knex();
+  const a = await signedIn(1);
+  const b = await signedIn(2);
+  await db(nameRemovedTable).insert({ name: "Étoile Bleue", removed_at: 1 });
+  await refused(a, "E\u0301TOILE_bleue", unavailable);
+  await save(a, "Paper Boat");
+  equal((await a.remove()).status, 200);
+  await save(b, "paper-boat");
+  deepEqual(await db(nameRemovedTable).pluck("name"), ["Étoile Bleue"]);
+});
+
 test("ISC-165: name-remove records the original spelling and time alone, once per removal", async () => {
   await withRankDatabase("name-remove", (db, run) => {
     db.exec(
-      "INSERT INTO gutentype_name VALUES (1, 'Paper Boat', 'paper boat'), (2, 'Reed', 'reed')",
+      "INSERT INTO gutentype_name VALUES (1, 'Paper Boat', 'paperboat'), (2, 'Reed', 'reed')",
     );
     const start = Date.now();
-    match(run("PAPER BOAT"), /removed/i);
+    match(run("PAPER-BOAT"), /removed/i);
     throws(() => run("Paper Boat"));
     const [remaining] = db.prepare("SELECT name FROM gutentype_name").all();
     equal(remaining.name, "Reed");
@@ -322,7 +470,7 @@ test("ISC-164, ISC-166: 100 named rows, plus just the viewer and adjacent listin
   const listing = (user_id: number, name: string) => ({
     user_id,
     name,
-    name_lower: name.toLowerCase(),
+    name_lower: name.toLowerCase().replaceAll(" ", ""),
   });
   await db(nameTable).insert([
     listing(4, "Last"),
