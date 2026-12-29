@@ -17,6 +17,7 @@ import {
   makeTypist,
   recordVerse,
   replay,
+  score,
   scorePath,
   spotId,
   spots,
@@ -43,7 +44,12 @@ import { signInFlows } from "./sign-in-flows.ts";
 import { stripFlows } from "./strip-flows.ts";
 import { todayFlows } from "./today-flows.ts";
 import { typingFlows } from "./typing-line.ts";
-import { checkReadLatency, currentText, keysFor } from "./typing-speed.ts";
+import {
+  checkReadLatency,
+  currentText,
+  keysFor,
+  latencyHistorySize,
+} from "./typing-speed.ts";
 
 /*
  * ISC-93: every address the site served and every state a person could reach before the ink look, as a list that
@@ -1671,12 +1677,20 @@ export const flows: readonly Flow[] = [
         );
         const saved = (n: number) =>
           page.until<CompactVerse[]>(captured(keysDbName, keysStoreName, n));
-        await visit.typeKeys(presses);
+        const typeVerse = async () => {
+          if (!touch) return visit.typeKeys(presses);
+          // A hardware keydown on a touch screen still means a keyboard.
+          for (const text of presses) {
+            await page.call("Input.insertText", { text });
+            await delay(25);
+          }
+        };
+        await typeVerse();
         await visit.check("one finished verse", verseState(1, "typed"));
         await saved(1);
         await page.click(one('[data-gt-verse="1"] button'));
         await visit.startTyping();
-        await visit.typeKeys(presses);
+        await typeVerse();
         const before = await saved(2);
         await page.reload();
         await visit.check(
@@ -1728,10 +1742,10 @@ export const flows: readonly Flow[] = [
     fresh: true,
     windowOnly: true,
     reach:
-      "Use typing-speed.ts --save before the change. Set GUTENTYPE_TYPING_BASELINE to that file or put typing-speed-before.json in the capture folder.",
-    can: "Type across verse boundaries with the record being kept.",
+      "Set GUTENTYPE_TYPING_BASELINE to the control from typing-speed.ts --save or to a report with at least five interleaved base/head pairs. The default is typing-speed-before.json in the capture folder.",
+    can: `Type across verse boundaries with ${latencyHistorySize} stored keyboard verses and an active score.`,
     proof:
-      "After 20 warm-up keys the median and 95th percentile of 200 keys stay within 10% of the slowest baseline, with each finish stored.",
+      "After 20 warm-up keys the median and 95th percentile of 200 keys stay within 10% of the slowest baseline. The updated score matches all saved finishes.",
     run: async ({ page, origin }, out) => {
       await checkReadLatency(
         page,
@@ -1744,12 +1758,16 @@ export const flows: readonly Flow[] = [
       );
       if (!finished) throw new Error("No verse finished in the trace");
       const rows = await page.until<CompactVerse[]>(
-        captured(keysDbName, keysStoreName, finished),
+        captured(keysDbName, keysStoreName, latencyHistorySize + finished),
       );
-      for (const [i, row] of rows.entries()) {
-        if (row.verse !== i + 1 || replay(expandVerse(row)).accuracy !== 1)
+      const records = rows.map(expandVerse);
+      for (const [i, row] of records.slice(latencyHistorySize).entries()) {
+        if (row.touch || row.verse !== i + 1 || replay(row).accuracy !== 1)
           throw new Error("A traced verse was not captured correctly");
       }
+      await page.until(
+        `Number(document.querySelector('[data-gt="score"]')?.dataset.score) === ${score(records).score}`,
+      );
       await page.call("Emulation.setEmulatedVisionDeficiency", {
         type: "achromatopsia",
       });

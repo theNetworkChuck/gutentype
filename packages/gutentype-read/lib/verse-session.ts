@@ -46,6 +46,7 @@ export class VerseSession {
   #row: VerseRow | null = null;
   readonly #wrong = new Map<number, string>();
   #touch: boolean;
+  #hardware = false;
 
   constructor(
     ref: VerseRef,
@@ -75,6 +76,11 @@ export class VerseSession {
     return this.#row;
   }
 
+  /** A physical typing key can commit later, after keyup or at compositionend. */
+  keyboardKey(): void {
+    this.#hardware = true;
+  }
+
   onInput(
     event: IInputEvent,
     touch = false,
@@ -87,7 +93,7 @@ export class VerseSession {
     | {
         readonly feedback: Feedback;
         readonly row: VerseRow;
-        readonly record: TypedVerse;
+        readonly record: TypedVerse | null;
       } {
     if (this.textInput.completed) {
       return { feedback: null, row: null, record: null };
@@ -128,13 +134,18 @@ export class VerseSession {
         accuracy,
         ts: Date.now(),
       };
-      const record = recordVerse(
-        this.#row,
-        this.#touch,
-        this.text,
-        this.textInput.steps,
-        this.#wrong,
-      );
+      let record: TypedVerse | null = null;
+      try {
+        record = recordVerse(
+          this.#row,
+          this.#touch && !this.#hardware,
+          this.text,
+          this.textInput.steps,
+          this.#wrong,
+        );
+      } catch {
+        // A timing the recorder cannot represent still finishes the verse.
+      }
       return { feedback, row: this.#row, record };
     }
     return { feedback, row: null, record: null };

@@ -1,6 +1,13 @@
 import { deepStrictEqual, equal, ok, rejects } from "node:assert/strict";
 import { test } from "node:test";
-import { createKeysStore, keysDbName, makeTypist } from "@gutentype/engine";
+import {
+  createKeysStore,
+  type KeysAccount,
+  keysAgreement,
+  keysDbName,
+  makeTypist,
+  openKeys,
+} from "@gutentype/engine";
 import { IDBFactory } from "fake-indexeddb";
 
 const typist = makeTypist({ seed: 149, missRate: 0.1 });
@@ -23,6 +30,24 @@ test("ISC-168: another tab cannot restore an erased account with an old response
   const after = createKeysStore(db);
   await after.setOwner("a");
   deepStrictEqual(after.getSnapshot().records, []);
+});
+
+test("ISC-167, ISC-168: accepting in an old tab cannot expose an erased binding", async (t) => {
+  const db = new IDBFactory();
+  let agreed = false;
+  t.mock.method(keysAgreement, "has", () => agreed);
+  const old = createKeysStore(db);
+  old.record(first);
+  await old.setOwner("a");
+  old.record(other);
+  await old.settled();
+  await createKeysStore(db).clear("a");
+  agreed = true;
+  await old.setOwner("a");
+  deepStrictEqual(old.getSnapshot().records, []);
+  deepStrictEqual(await old.unsent("a"), []);
+  await old.setOwner(null);
+  deepStrictEqual(old.getSnapshot().records, [first]);
 });
 
 test("ISC-168: a refused erase is reported, while the page hides the account immediately", async (t) => {
@@ -78,7 +103,8 @@ test("ISC-149: finishes during load are visible immediately and survive a new pa
   deepStrictEqual(await next.unsent("someone"), []);
 });
 
-test("ISC-167: one account claims guest finishes, sync acknowledgements survive reload", async () => {
+test("ISC-167: one account claims guest finishes, sync acknowledgements survive reload", async (t) => {
+  t.mock.method(keysAgreement, "has", (owner: string) => owner === "a");
   const db = new IDBFactory();
   const page = createKeysStore(db);
   await page.load();
@@ -131,7 +157,8 @@ test("ISC-167, ISC-168: switching owners, stale replies and deletion never mix a
   }
 });
 
-test("ISC-149: two open pages append independently, only one can claim the guest rows", async () => {
+test("ISC-149: two open pages append independently, only one can claim the guest rows", async (t) => {
+  t.mock.method(keysAgreement, "has", () => true);
   const db = new IDBFactory();
   const a = createKeysStore(db);
   const b = createKeysStore(db);
@@ -144,7 +171,8 @@ test("ISC-149: two open pages append independently, only one can claim the guest
   deepStrictEqual(counts.sort(), [0, 2]);
 });
 
-test("ISC-149: denied storage keeps a temporary record and a scoped upload queue", async () => {
+test("ISC-149: denied storage keeps a temporary record and a scoped upload queue", async (t) => {
+  t.mock.method(keysAgreement, "has", (owner: string) => owner === "a");
   const page = createKeysStore(null);
   await page.load();
   equal(page.getSnapshot().temporary, true);
@@ -160,3 +188,44 @@ test("ISC-149: denied storage keeps a temporary record and a scoped upload queue
   await page.clear("b");
   deepStrictEqual(page.getSnapshot().records, []);
 });
+
+for (const storage of ["IndexedDB", "temporary"] as const) {
+  for (const agreedFirst of [false, true]) {
+    test(`ISC-167: ${storage}, guest verses wait for the first account's own agreement (accepted on arrival: ${agreedFirst})`, async (t) => {
+      const db = storage === "IndexedDB" ? new IDBFactory() : null;
+      let page = createKeysStore(db);
+      const accepted = new Set<string>();
+      t.mock.method(keysAgreement, "arrived", (account: KeysAccount | null) => {
+        if (account && (agreedFirst || account.id === "b"))
+          accepted.add(account.id);
+      });
+      t.mock.method(keysAgreement, "has", (owner: string) =>
+        accepted.has(owner),
+      );
+      await openKeys(null, page);
+      page.record(first);
+      await page.settled();
+      await openKeys({ id: "a" }, page);
+      const initial = agreedFirst ? [first] : [];
+      deepStrictEqual(page.getSnapshot().records, initial);
+      deepStrictEqual(await page.unsent("a"), initial);
+      await openKeys(null, page);
+      deepStrictEqual(page.getSnapshot().records, agreedFirst ? [] : [first]);
+      if (db) page = createKeysStore(db);
+      await openKeys({ id: "b" }, page);
+      deepStrictEqual(page.getSnapshot().records, []);
+      deepStrictEqual(await page.unsent("b"), []);
+      await openKeys(null, page);
+      deepStrictEqual(page.getSnapshot().records, agreedFirst ? [] : [first]);
+      if (!agreedFirst) {
+        await openKeys({ id: "a" }, page);
+        deepStrictEqual(page.getSnapshot().records, []);
+        accepted.add("a");
+        await page.setOwner("a");
+        deepStrictEqual(await page.unsent("a"), [first]);
+        await page.setOwner(null);
+        deepStrictEqual(page.getSnapshot().records, []);
+      }
+    });
+  }
+}

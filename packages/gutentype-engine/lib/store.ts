@@ -4,6 +4,7 @@ import {
   expandVerse,
   type TypedVerse,
 } from "./record.ts";
+import { keysAgreement } from "./sync/index.ts";
 
 /** Separate IndexedDB database. Read's per-verse progress rows must work on older builds. */
 export const keysDbName = "gutentype-keystrokes";
@@ -38,7 +39,12 @@ export type KeysStore = {
 // IndexedDB keys cannot be null. An account id is always a string.
 const guest = 0;
 const bindings = "bindings";
-type Stored = CompactVerse & { owner: string | typeof guest; sent: boolean };
+type Stored = CompactVerse & {
+  owner: string | typeof guest;
+  sent: boolean;
+  /** Still a guest finish. A different sign-in cannot claim it later. */
+  guestBinding?: string;
+};
 
 function open(factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -105,7 +111,14 @@ function read(store: IDBObjectStore, view: History, rows: Stored[]) {
   };
   const request = index.getAll(guest);
   request.onsuccess = () => {
-    for (const row of request.result) {
+    for (const { guestBinding, ...row } of request.result as Stored[]) {
+      if (guestBinding && guestBinding !== view.binding) continue;
+      if (!view.agreed) {
+        // Remember only the existing opaque binding. The row remains under
+        // guest and cannot be read or sent as part of either account.
+        if (!guestBinding) store.put({ ...row, guestBinding: view.binding });
+        continue;
+      }
       store.put({ ...row, owner });
       store.delete([guest, row.finishedAt]);
     }
@@ -115,9 +128,10 @@ function read(store: IDBObjectStore, view: History, rows: Stored[]) {
 
 type History = ReturnType<typeof historyOf>;
 
-function historyOf(owner: string | null) {
+function historyOf(owner: string | null, agreed = false) {
   return {
     owner,
+    agreed,
     binding: null as string | null,
     records: new Map<number, TypedVerse>(),
     sent: new Set<number>(),
@@ -127,6 +141,10 @@ function historyOf(owner: string | null) {
 /** A tab's view. Only finishes and acknowledgements write rows, never a rewrite of the history. */
 export function createKeysStore(factory?: IDBFactory | null): KeysStore {
   const listeners = new Set<() => void>();
+  const temporaryGuests = new Map<
+    number,
+    { verse: TypedVerse; first?: string }
+  >();
   let current = historyOf(null);
   let snapshot: KeysSnapshot = {
     owner: null,
@@ -183,10 +201,19 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
   }
 
   function setOwner(owner: string | null): Promise<void> {
-    if (started && current.owner === owner) return tail;
+    // openKeys has already run the arrival step. Acceptance can also change
+    // while the same account is on the page, without another sign-in.
+    let agreed = false;
+    try {
+      agreed = owner != null && keysAgreement.has(owner);
+    } catch {
+      // A failed lookup never grants access to guest typing.
+    }
+    if (started && current.owner === owner && current.agreed === agreed)
+      return tail;
     started = true;
     const previous = current;
-    const next = historyOf(owner);
+    const next = historyOf(owner, agreed);
     current = next;
     const ready = queue(async () => {
       const rows: Stored[] = [];
@@ -200,9 +227,24 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
             // An unreadable entry cannot invalidate every other verse.
           }
         }
-      } else if (previous.owner == null) {
+      }
+      if (
+        previous.owner === owner &&
+        previous.binding === next.binding &&
+        snapshot.temporary
+      ) {
+        // Preserve unsaved account finishes across an in-page consent change.
         for (const [time, verse] of previous.records)
           next.records.set(time, verse);
+        for (const time of previous.sent) next.sent.add(time);
+      }
+      for (const [time, entry] of temporaryGuests) {
+        if (owner != null) {
+          entry.first ??= owner;
+          if (!agreed || entry.first !== owner) continue;
+          temporaryGuests.delete(time);
+        }
+        next.records.set(time, entry.verse);
       }
       if (current === next) publish({ records: records(), pending: false });
     });
@@ -218,13 +260,15 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
     if (records.has(verse.finishedAt)) return;
     records.set(verse.finishedAt, verse);
     void queue(async () => {
-      await write(target, (store) =>
+      const saved = await write(target, (store) =>
         store.put({
           ...compactVerse(verse),
           owner: owner ?? guest,
           sent: false,
         }),
       );
+      if (owner == null && !saved)
+        temporaryGuests.set(verse.finishedAt, { verse });
     });
     publish({ records: [...snapshot.records, verse] });
   }

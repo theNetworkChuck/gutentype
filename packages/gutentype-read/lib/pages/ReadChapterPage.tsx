@@ -292,11 +292,9 @@ export function Chapter({
   }, []);
 
   const handleFinish = useCallback(
-    (row: VerseRow, record: TypedVerse) => {
+    (row: VerseRow, record: TypedVerse | null) => {
       const again = typedAnywhere(info.id, chapter).has(row.verse);
       finishVerse(readProgress, row, pack);
-      keysStore.record(record);
-      void syncKeys(accountOfPage()?.id ?? null, keysStore);
       const done = typedAnywhere(info.id, chapter);
       const next = nextVerse(verses, done, row.verse);
       // With the chapter done, someone who types a verse again goes on with those not typed in this translation.
@@ -305,6 +303,17 @@ export function Chapter({
       );
       goesFrom.current = row.verse;
       setActive(next ?? (again ? nextVerse(verses, here, row.verse) : null));
+
+      if (record) {
+        try {
+          keysStore.record(record);
+        } catch {
+          // Progress and the next verse are independent of local capture.
+        }
+      }
+      void syncKeys(accountOfPage()?.id ?? null, keysStore).catch(() => {
+        // Unacknowledged finishes stay queued for the next verse.
+      });
     },
     [pack, info.id, chapter, verses],
   );
@@ -514,14 +523,14 @@ const ActiveVerse = memo(function ActiveVerse({
   readonly textDisplay: TextDisplaySettings;
   readonly versesTypedText: string;
   readonly onType: () => void;
-  readonly onFinish: (row: VerseRow, record: TypedVerse) => void;
+  readonly onFinish: (row: VerseRow, record: TypedVerse | null) => void;
 }): ReactNode {
   const begin = (): Typing => {
     const session = new VerseSession(
       { pack: pack.id, book: info.id, chapter, verse: verse.verse },
       verse.text,
       textInput,
-      !finePointer(),
+      globalThis.navigator?.maxTouchPoints > 0,
     );
     return { session, lines: session.lines, miss: false };
   };
@@ -565,17 +574,11 @@ const ActiveVerse = memo(function ActiveVerse({
 
   useLayoutEffect(() => follow("key"), [lines, follow]);
 
-  // A software keyboard can send input with no physical keydown, even on a device with a mouse.
-  const keyboard = useRef(false);
   const handleInput = useCallback(
     (event: IInputEvent) => {
       minutes.key(event.timeStamp);
       onType();
-      const { feedback, row, record } = session.onInput(
-        event,
-        !keyboard.current,
-      );
-      keyboard.current = false;
+      const { feedback, row, record } = session.onInput(event);
       setTyping({
         session,
         lines: session.lines,
@@ -609,10 +612,21 @@ const ActiveVerse = memo(function ActiveVerse({
     setTyping((prev) => (prev.miss ? { ...prev, miss: false } : prev));
   }, []);
 
-  const syncCapsLock = useCallback((event: IKeyboardEvent) => {
-    keyboard.current = event.type === "keydown" && event.key !== "Unidentified";
-    setCapsLock(ModifierState.capsLock);
-  }, []);
+  const syncCapsLock = useCallback(
+    ({ type, code, key }: IKeyboardEvent) => {
+      // Keybr forwards coded keys. Ignore navigation, modifiers and unidentified
+      // software events. A single physical typing key settles the whole verse.
+      if (
+        type === "keydown" &&
+        code &&
+        (key.length === 1 || key === "Dead" || key === "Process")
+      ) {
+        session.keyboardKey();
+      }
+      setCapsLock(ModifierState.capsLock);
+    },
+    [session],
+  );
 
   return (
     <section

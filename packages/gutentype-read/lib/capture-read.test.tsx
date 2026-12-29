@@ -1,7 +1,8 @@
 import { deepStrictEqual, equal, ok } from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { loadBook, Pack } from "@gutentype/content";
 import {
+  keysAgreement,
   keysStore,
   makeTypist,
   replay,
@@ -13,15 +14,30 @@ import { FakeSettingsContext } from "@keybr/settings";
 import {
   act,
   cleanup,
+  createEvent,
   fireEvent,
   render,
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
+import { IdbReadRows } from "./progress/local.ts";
 import { readProgress } from "./progress/store.ts";
 
+function touchScreen(t: TestContext) {
+  const previous = Object.getOwnPropertyDescriptor(navigator, "maxTouchPoints");
+  Object.defineProperty(navigator, "maxTouchPoints", {
+    value: 5,
+    configurable: true,
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(navigator, "maxTouchPoints", previous);
+    else Reflect.deleteProperty(navigator, "maxTouchPoints");
+  });
+}
+
 test("ISC-148, ISC-149, ISC-161: only finished Read verses change the record and the band", async (t) => {
+  touchScreen(t);
   const pointer = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
   Object.defineProperty(globalThis, "matchMedia", {
     configurable: true,
@@ -104,5 +120,159 @@ test("ISC-148, ISC-149, ISC-161: only finished Read verses change the record and
   deepStrictEqual(
     requests.mock.calls.map((call) => call.arguments[0]),
     [spreadPath],
+  );
+});
+
+async function openChapter(t: TestContext, chapter: number) {
+  t.after(async () => {
+    cleanup();
+    await keysStore.settled();
+    await readProgress.settled();
+  });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 204 }),
+  );
+  const verses = (await loadBook(Pack.BSB, "john")).chapters[chapter - 1];
+  const r = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext>
+        <MemoryRouter initialEntries={[`/read/john/${chapter}?verse=1`]}>
+          <Routes>
+            <Route path="/read/:book/:chapter" element={<ReadChapterPage />} />
+          </Routes>
+        </MemoryRouter>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+  const box = await r.findByRole("textbox", { name: "Verse" });
+  let at = 1000;
+  const input = (char: string, delay = 150) => {
+    const event = new InputEvent("input", {
+      inputType: "insertText",
+      data: char,
+    });
+    Object.defineProperty(event, "timeStamp", { value: (at += delay) });
+    fireEvent(box, event);
+  };
+  const type = (text: string) => {
+    for (const char of text) {
+      fireEvent.keyDown(box, { key: char, code: "KeyA" });
+      input(char);
+      fireEvent.keyUp(box, { key: char, code: "KeyA" });
+    }
+  };
+  const active = () =>
+    Number(
+      r.container.querySelector<HTMLElement>("[data-gt-active-verse]")?.dataset
+        .gtActiveVerse,
+    );
+  await waitFor(() => equal(active(), 1));
+  return { box, verses, input, type, active };
+}
+
+for (const [i, method] of (["Dead", "Process"] as const).entries()) {
+  test(`ISC-148, ISC-161: ${method} hardware input stays keyboard on a touch screen`, async (t) => {
+    touchScreen(t);
+    const { box, verses, input, type, active } = await openChapter(t, 3 + i);
+    const char = verses[0][0];
+    const key = { key: method, code: method === "Dead" ? "Quote" : "KeyA" };
+    fireEvent.keyDown(box, key);
+    fireEvent.keyUp(box, key);
+    if (method === "Process") {
+      fireEvent.compositionStart(box);
+      fireEvent.compositionUpdate(box, { data: char });
+      const commit = createEvent.compositionEnd(box, { data: char });
+      Object.defineProperty(commit, "timeStamp", { value: 1000 });
+      fireEvent(box, commit);
+    } else {
+      input(char);
+    }
+    // A correction delivered without a keydown is not proof of touch either.
+    type(verses[0].slice(1, -1));
+    input(verses[0].at(-1)!);
+    equal(active(), 2);
+    const saved = keysStore.getSnapshot().records.at(-1)!;
+    equal(saved.chapter, 3 + i);
+    equal(saved.touch, false);
+    equal(score([saved]).keyboardVerses, 1);
+    // The previous verse's keyboard evidence must not carry over.
+    for (const ch of verses[1]) input(ch);
+    equal(active(), 3);
+    equal(keysStore.getSnapshot().records.at(-1)?.touch, true);
+  });
+}
+
+test("ISC-148: input without any keydown on a non-touch device is still keyboard", async (t) => {
+  const { verses, input, active } = await openChapter(t, 5);
+  for (const ch of verses[0]) input(ch);
+  equal(active(), 2);
+  equal(keysStore.getSnapshot().records.at(-1)?.touch, false);
+});
+
+test("ISC-148: a rejected interval and a throwing capture store cannot lose progress or stall typing", async (t) => {
+  const { verses, input, type, active } = await openChapter(t, 1);
+  const capture = t.mock.method(keysStore, "record", () => {
+    throw new Error("capture unavailable");
+  });
+  // Keybr can still compute the verse statistics from the endpoints.
+  // The backwards middle timestamp makes recordVerse reject the interval.
+  input(verses[0][0]);
+  input(verses[0][1], -1);
+  type(verses[0].slice(2));
+  equal(capture.mock.callCount(), 0);
+  equal(active(), 2);
+  type(verses[1]);
+  equal(capture.mock.callCount(), 1);
+  equal(active(), 3);
+  capture.mock.restore();
+  type(verses[2]);
+  equal(active(), 4);
+  const memory = readProgress.rows("bsb").filter((row) => row.chapter === 1);
+  deepStrictEqual(
+    memory.map((row) => row.verse),
+    [1, 2, 3],
+  );
+  ok(memory.every((row) => row.accuracy === 1 && row.speed > 0));
+  await act(() => readProgress.settled());
+  deepStrictEqual(
+    (await new IdbReadRows().read("bsb")).filter((row) => row.chapter === 1),
+    memory,
+  );
+  equal(keysStore.getSnapshot().records.at(-1)?.verse, 3);
+});
+
+test("ISC-167: a rejected sync is contained and the next finish tries again", async (t) => {
+  const { verses, type, active } = await openChapter(t, 2);
+  const globals = globalThis as typeof globalThis & { __PAGE_DATA__?: unknown };
+  const original = globals.__PAGE_DATA__;
+  const id = "reader";
+  globals.__PAGE_DATA__ = {
+    user: { id, externalId: [], email: "reader@example.com" },
+  };
+  t.after(async () => {
+    globals.__PAGE_DATA__ = original;
+    await keysStore.setOwner(null);
+  });
+  await act(() => keysStore.setOwner(id));
+  // The agreement lookup is inside the async syncKeys call. Its first failure
+  // must not escape as an unhandled rejection, which the test runner rejects.
+  let attempts = 0;
+  t.mock.method(keysAgreement, "has", (account: string) => {
+    equal(account, id);
+    if (++attempts === 1) throw new Error("agreement temporarily unavailable");
+    return false;
+  });
+  for (const i of [0, 1]) {
+    type(verses[i]);
+    await act(() => keysStore.settled());
+    equal(active(), i + 2);
+    equal(attempts, i + 1);
+  }
+  const pending = await keysStore.unsent(id);
+  deepStrictEqual(
+    pending.filter((row) => row.chapter === 2).map((row) => row.verse),
+    [1, 2],
   );
 });
