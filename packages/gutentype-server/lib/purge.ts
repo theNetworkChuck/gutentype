@@ -11,13 +11,22 @@ import { forgetMemberMail } from "./mail.ts";
 import {
   dayTable,
   ensureDatabase,
+  keystrokesTable,
+  nameTable,
   readProgressTable,
+  scoreTable,
   signInAttemptTable,
 } from "./schema.ts";
 import { signInEmailHash } from "./signin.ts";
 
 /** Every Gutentype table with a user id. */
-export const purgedTables: readonly string[] = [readProgressTable, dayTable];
+export const purgedTables: readonly string[] = [
+  readProgressTable,
+  dayTable,
+  keystrokesTable,
+  scoreTable,
+  nameTable,
+];
 
 /**
  * Deletes everything stored about one person (ISC-24, CONTRACTS § 6): their user row and the rows that hang off it

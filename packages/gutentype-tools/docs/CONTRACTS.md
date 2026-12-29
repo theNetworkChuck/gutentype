@@ -93,3 +93,14 @@ Signed out: nothing on the server; in the browser, Keybr's settings and results 
 - Merge: `mergeDayRecords`, on both sides: the larger minutes win, a met day stays met and keeps the smallest goal it was met by.
 - Time typed with the goal switched off (goal 0) stays in its browser, apart from what was typed that day with the goal on, which is sent. Signing out asks about it, whichever day it was typed.
 - On the pages: `TodayLine` at the foot of the typing screens, `TodaySide` beside Continue on `/`, both around the one `GoalBar`. `daysStore.reached()` is the day whose goal was met by typing on this page, for the one goal notice; `useDailyGoal` ends it (`seen`) when the page is left. It is held in memory only.
+
+## 9. Read keystrokes and ranking
+
+The following tables extend § 6. All times are epoch milliseconds.
+
+- `gutentype_keystrokes(user_id, pack, book, chapter, verse, finished_at, touch, speed, accuracy, keys)` keeps one row per typing of a verse. The primary key is `(user_id, finished_at)` because an account cannot have overlapping attempts. A second index orders each pack by finish time. The server computes speed and accuracy in the units of § 2. The compact keys occupy one text column.
+- `gutentype_score(user_id, score, best, keyboard_verses, updated_at, dropped)` keeps one row per account. Current and best scores are null until the person qualifies. The count starts at zero and the exclusion flag starts off. Rank uses best scores among accounts that have agreed and have not been dropped.
+- `gutentype_name(user_id, name, name_lower)` stores one deliberately chosen name per account. The lowercase copy is unique. Names are 3 to 20 characters. Never take a name from an account profile.
+- `gutentype_name_removed(name, removed_at)` records each administrative removal without an account id. Account deletion clears the other three tables for that account.
+
+For rollback, stop the server and copy the database first. From the version with the engine, run `node --import @keybr/tsl packages/gutentype-server/lib/cli/initdb.ts --drop-engine` against that database before starting the previous version. This deletes only these four tables and all their rows. Running it twice is safe. Normal startup creates missing tables again.
