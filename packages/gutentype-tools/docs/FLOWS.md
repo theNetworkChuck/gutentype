@@ -703,6 +703,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** After it the browser's database still has every day of the account, put away, one that was never sent included, and signing in brings them back; the Sign out button then leaves none. A link to it on another site signs nobody out and takes no day. A session that only runs out leaves the day there, also when a link on another site or the person then opens the sign-out address, and it is back after signing in.
 - **Capture:** `account-sign-out-address-1440.png`, `account-sign-out-address-390.png`
 
+### signed-out-capture (new browser)
+
+- **Address:** `/leaderboard`
+- **Reached by:** Signed out, type two verses in Read, type in Learn, then open Profile, Account, the front page and the leaderboard.
+- **A person can:** Do all of that without the site hearing how you type.
+- **Proof:** Every request the browser makes on the way is captured. None has a body, an account, a session cookie or a query on an API address, none goes to another site, none asks for an account's records, and nothing but the anonymous counter pings is posted.
+- **Capture:** `signed-out-capture-1440.png`, `signed-out-capture-390.png`
+
+### account-keystrokes (new browser, signed in)
+
+- **Address:** `/account`
+- **Reached by:** Sign in with an account that agreed before the sentence named keystrokes.
+- **A person can:** Read what would be kept, agree, and choose a name for the leaderboard.
+- **Proof:** No keystroke is sent before I agree is pressed, and the card does not come back after it. The name starts empty, a refused one shows the server's reason with the name still in the field, and an accepted one is shown. All of it in Night, Kraft and grayscale.
+- **Capture:** `account-keystrokes-1440.png`, `account-keystrokes-390.png`
+
 ### profile-before-days (new browser, signed in)
 
 - **Address:** `/profile`
