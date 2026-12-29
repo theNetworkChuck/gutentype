@@ -3,6 +3,7 @@ import {
   eraseKeys,
   type KeysAccount,
   keysAgreement,
+  keysMaximum,
   type KeysMissing,
   keysStore,
   type KeysSyncResult,
@@ -88,7 +89,8 @@ export const keysCopy = {
         `${verses(overlap)}: typed at the same time as another verse your account has.`,
       text > 0 &&
         `${verses(text)}: the wording is not the one we have for that verse now.`,
-      full > 0 && `${verses(full)}: your account can hold no more.`,
+      full > 0 &&
+        `${verses(full)}: an account keeps at most ${verses(keysMaximum)}, and yours has that many.`,
     ].filter((line) => line !== false),
   /** Asked before an account is deleted. */
   deleted: (missing: KeysMissing) =>

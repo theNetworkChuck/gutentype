@@ -27,7 +27,7 @@ export type KeysPut = {
 /**
  * Why an entry was not kept. "pace": faster than a person can type. "clock": finished more than ten minutes ahead of
  * the server's clock, the one reason that passes with time. "overlap": at the same time as a verse the account has.
- * "text": not this verse's text, or not this translation. "full": the account has as many as it can hold.
+ * "text": not this verse's text, or not this translation. "full": the account has `keysMaximum` verses already.
  */
 export const notKeptReasons = [
   "pace",
@@ -44,6 +44,8 @@ export type KeysPutAnswer = {
     readonly reason: NotKeptReason;
   }[];
 };
+/** The most verses one account keeps, about five times the whole Bible. */
+export const keysMaximum = 150_000;
 export const keysBatchSize = 100;
 // Also stop short of the server's 4 MiB body limit, even for unusually large rows.
 export const keysBatchBytes = 3 * 1024 * 1024;

@@ -11,6 +11,7 @@ import {
   type CompactVerse,
   expandVerse,
   keysBatchSize,
+  keysMaximum,
   type KeysPage,
   type KeysPut,
   type KeysPutAnswer,
@@ -189,6 +190,7 @@ export async function saveKeys(
   userId: number,
   body: unknown,
   db: Knex = Model.knex(),
+  maximum = keysMaximum,
 ): Promise<KeysPutAnswer> {
   const { candidates, notKept } = await validate(body);
   if (!candidates.length) return { notKept };
@@ -206,6 +208,11 @@ export async function saveKeys(
       .orderBy("finished_at", "desc")
       .first("finished_at");
     const latest = Number(last?.finished_at ?? -Infinity);
+    const held = await trx(keystrokesTable)
+      .where({ user_id: userId })
+      .count({ n: "*" })
+      .first();
+    const room = maximum - Number(held?.n);
     let previous = -Infinity;
     let appended: number | null = 0;
     const accepted: (Candidate["row"] & { user_id: number })[] = [];
@@ -224,6 +231,10 @@ export async function saveKeys(
       }
       if (start < previous) {
         if (!same(row, accepted.at(-1))) refuse("overlap");
+        continue;
+      }
+      if (accepted.length >= room) {
+        refuse("full");
         continue;
       }
       accepted.push({ user_id: userId, ...row });

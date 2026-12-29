@@ -2,7 +2,7 @@
  * ISC-167, ISC-168 and ISC-172: no erase in the browser takes a verse the account does not have, unless the person was
  * told how many and chose it. The browser's own store and sync against the server's own handlers and tables.
  */
-import { deepEqual, equal, notEqual } from "node:assert/strict";
+import { deepEqual, equal, notEqual, ok } from "node:assert/strict";
 import { mock, test } from "node:test";
 import { Application } from "@fastr/core";
 import { loadBook, Pack } from "@gutentype/content";
@@ -276,4 +276,28 @@ test("an upload whose answer was lost is kept once and refused never", async (t)
   equal(await settleKeys(id, store), "sent");
   equal((await kept()).length, 4);
   deepEqual(network.puts, [204]);
+});
+
+test("ISC-172: an account keeps verses up to its ceiling and no further, and says which it did not", async (t) => {
+  const { userId, kept, score: ranked } = await site(t);
+  const db = Model.knex();
+  const save = (verses: readonly TypedVerse[]) =>
+    saveKeys(userId, { pack: "bsb", rows: verses.map(compactVerse) }, db, 28);
+  const verses = many(32);
+  deepEqual(await save(verses.slice(0, 26)), { notKept: [] });
+  const refused = verses.slice(28, 31).map(({ finishedAt }) => ({
+    finishedAt,
+    reason: "full",
+  }));
+  deepEqual(await save(verses.slice(26, 31)), { notKept: refused });
+  equal((await kept()).length, 28);
+  // Full: a back-dated one is not kept either, and one the account has already is still no refusal.
+  const early = typed(0, { from: noon - 5 * hour });
+  deepEqual(await save([early, verses[3]]), {
+    notKept: [{ finishedAt: early.finishedAt, reason: "full" }],
+  });
+  const server = await ranked();
+  equal(server.keyboardVerses, 28);
+  equal(server.score, score(verses.slice(0, 28)).score);
+  ok(server.score != null);
 });

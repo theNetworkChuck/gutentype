@@ -105,6 +105,7 @@ test("ISC-167: /privacy says what the browser keeps of the keystrokes, for how l
       /holds a copy of your Read keystrokes as well, under your account's id/,
       /the page says how many before it removes anything, and signing out anyway removes them for good/,
       /finished more than ten minutes ahead of our server's clock is not taken until that time has come/,
+      /at most 150,000 verses/,
       /typed faster than a person can type do not count and are not kept with your account/,
       /The leaderboard shows nothing else about you/,
       /how far it has read your keystrokes from your account and whether it still has a copy to delete/,
