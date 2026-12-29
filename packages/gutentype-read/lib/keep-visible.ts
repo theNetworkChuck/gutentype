@@ -68,7 +68,7 @@ export function lastTypedChar(root: Element | null): Element | null {
 export function centerLine(
   cursor: HTMLElement,
   viewport: ViewportLike,
-  move: "place" | "wrap" | "pan",
+  move: "place" | "wrap",
 ): void {
   const area = visibleArea(viewport);
   const origin = cursor.parentElement!.getBoundingClientRect().top;
@@ -76,7 +76,6 @@ export function centerLine(
   const bottom = origin + parseFloat(cursor.style.top) + height;
   const lineHeight = Math.max(height, parseFloat(cursor.style.lineHeight) || 0);
   const visible = bottom - lineHeight >= area.top && bottom <= area.bottom;
-  if (move === "pan" && visible) return;
   const top = bottom - lineHeight / 2 - (area.top + area.bottom) / 2;
   // Never slide a hidden line back into view or queue up several wraps when someone types faster than the scroll.
   const slide =
@@ -87,14 +86,14 @@ export function centerLine(
   window.scrollBy({ top, behavior: slide ? "smooth" : "instant" });
 }
 
-/** Called after the cursor has placed itself. Same-line keys need no layout reads and never restart a slide. */
+/** After the cursor has placed itself, skip layout reads while both the row and viewport are unchanged. */
 export function useKeepVisible(
   ref: RefObject<Element | null>,
   enabled: boolean,
 ): (reason?: "key" | "place") => void {
   const row = useRef<string | null>(null);
   const follow = useCallback(
-    (reason: "key" | "place" | "pan" = "place") => {
+    (reason: "key" | "place" = "place") => {
       const box = ref.current;
       const viewport = globalThis.visualViewport;
       if (!enabled || box == null || viewport == null) return;
@@ -102,16 +101,13 @@ export function useKeepVisible(
       const cursor = box.querySelector<HTMLElement>(".gt-typing-line > span");
       const next = cursor?.style.top || null;
       if (reason === "key" && row.current === next) return;
-      const move = reason === "key" ? (row.current ? "wrap" : "place") : reason;
-      // A pan can leave the line off center. The next key resumes following, even on this same row.
-      row.current = reason === "pan" ? null : next;
+      const move = reason === "key" && row.current != null ? "wrap" : "place";
+      row.current = next;
       if (cursor && next) {
         // The browser also scrolls to keep the focused textarea in view. If its zero-size wrapper stays on
         // the first line, the browser pulls a long verse back up there as soon as that line passes the bar.
-        if (reason !== "pan") {
-          const input = box.querySelector("textarea")?.parentElement;
-          if (input) input.style.insetBlockStart = next;
-        }
+        const input = box.querySelector("textarea")?.parentElement;
+        if (input) input.style.insetBlockStart = next;
         centerLine(cursor, viewport, move);
       } else if (reason === "place") {
         keepVisible(box, viewport, undefined, undefined, () =>
@@ -126,18 +122,23 @@ export function useKeepVisible(
     const viewport = globalThis.visualViewport;
     if (!enabled || viewport == null) return;
     let scale = viewport.scale;
-    const pan = () => follow("pan");
+    // Let the reader pan or zoom away. The next key recenters even if it stays on this row.
+    const forgetRow = () => {
+      row.current = null;
+    };
     const resize = () => {
-      // Pinching changes the scale. The keyboard changes the available space at the same scale.
-      const zoom = viewport.scale !== scale;
-      scale = viewport.scale;
-      follow(zoom ? "pan" : "place");
+      if (viewport.scale !== scale) {
+        scale = viewport.scale;
+        forgetRow();
+      } else {
+        follow();
+      }
     };
     viewport.addEventListener("resize", resize);
-    viewport.addEventListener("scroll", pan);
+    viewport.addEventListener("scroll", forgetRow);
     return () => {
       viewport.removeEventListener("resize", resize);
-      viewport.removeEventListener("scroll", pan);
+      viewport.removeEventListener("scroll", forgetRow);
     };
   }, [enabled, follow]);
   return follow;

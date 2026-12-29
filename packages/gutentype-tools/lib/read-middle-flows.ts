@@ -39,13 +39,17 @@ async function openChapter(visit: Visit, keyboard: boolean) {
   );
   if (!blocked) throw new Error("Network still open before typing");
   if (keyboard) {
-    // The chapter can already have focus on load. Require a fresh focus event from the tap.
-    await page.evaluate(`document.querySelector("[data-gt-active-verse] textarea")
-      .addEventListener("focus", event => { window.gtTapFocused = event.target; }, { once: true })`);
+    // Read focuses the verse on load. Start paused so only the tap can give it focus.
+    const box = 'document.querySelector("[data-gt-active-verse] textarea")';
+    const focused = `document.activeElement === ${box}`;
+    await page.evaluate(`${box}.blur()`);
+    if (await page.evaluate(focused)) {
+      throw new Error("The verse typing box still has focus before the tap");
+    }
     await page.tap('document.querySelector("[data-gt-active-verse] div[dir]")');
     await visit.check(
       "the tap focuses the active verse before the keyboard opens",
-      'window.gtTapFocused === document.activeElement && document.activeElement.matches("[data-gt-active-verse] textarea")',
+      focused,
     );
     // Chrome has no software keyboard here. Shorten only the visual viewport, leaving the layout viewport intact.
     await page.evaluate(`(() => {
