@@ -9,6 +9,7 @@
   "dependencies": {
     "@gutentype/challenge": "*",
     "@gutentype/content": "*",
+    "@gutentype/engine": "*",
     "@gutentype/ink": "*",
     "@gutentype/read": "*",
     "@keybr/chart": "*",

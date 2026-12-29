@@ -8,6 +8,7 @@
   "dependencies": {
     "@gutentype/challenge": "*",
     "@gutentype/content": "*",
+    "@gutentype/engine": "*",
     "@gutentype/ink": "*",
     "@gutentype/profile": "*",
     "@gutentype/read": "*",
