@@ -6,12 +6,6 @@ import { formatCount } from "../copy.ts";
 import { scoreCopy } from "./copy.ts";
 import { type ScoreView } from "./use-score.ts";
 
-// C2 adds the route to GutentypePaths. Keep the contract usable on its own.
-const leaderboard =
-  "leaderboard" in GutentypePaths
-    ? String(GutentypePaths.leaderboard)
-    : "/leaderboard";
-
 export type ScoreReadoutProps = {
   /** From useScore(). The server can render "pending" without a router or browser store. */
   readonly view: ScoreView;
@@ -87,7 +81,7 @@ function detailOf(view: ScoreView): ReactNode {
       return (
         <>
           <Link
-            to={leaderboard}
+            to={GutentypePaths.leaderboard}
             aria-label={`${place}, ${scoreCopy.leaderboard}`}
           >
             {place}

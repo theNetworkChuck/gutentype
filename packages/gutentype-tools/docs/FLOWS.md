@@ -919,6 +919,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** All of them are the same after the reload and in the browser started again on the same profile.
 - **Capture:** `challenge-persists-1440.png`, `challenge-persists-390.png`
 
+### engine-record-reload (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Type John 1:1 twice signed out, with corrections, then reload. Use a touch screen at 390 px.
+- **A person can:** Keep both attempts and one verse of progress. Only keyboard typing counts for the score.
+- **Proof:** Both records survive unchanged, the last replays to the saved row, and no keys or score request leaves the page.
+- **Capture:** `engine-record-reload-1440.png`, `engine-record-reload-390.png`
+
+### typing-latency-read (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Use typing-speed.ts --save before the change. Set GUTENTYPE_TYPING_BASELINE to that file or put typing-speed-before.json in the capture folder.
+- **A person can:** Type across verse boundaries with the record being kept.
+- **Proof:** After 20 warm-up keys the median and 95th percentile of 200 keys stay within 10% of the slowest baseline, with each finish stored.
+- **Capture:** `typing-latency-read-1440.png`, `typing-latency-read-390.png`
+
 ### engine-replay (new browser)
 
 - **Address:** `/read/john/1`

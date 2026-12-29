@@ -5,11 +5,16 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
+  type CompactVerse,
   compactVerse,
   expandVerse,
+  keysDbName,
+  keysPath,
+  keysStoreName,
   makeTypist,
   recordVerse,
   replay,
+  scorePath,
   spotId,
   spots,
   type Weakness,
@@ -32,7 +37,7 @@ import { signInFlows } from "./sign-in-flows.ts";
 import { stripFlows } from "./strip-flows.ts";
 import { todayFlows } from "./today-flows.ts";
 import { typingFlows } from "./typing-line.ts";
-import { currentText, keysFor } from "./typing-speed.ts";
+import { checkReadLatency, currentText, keysFor } from "./typing-speed.ts";
 
 /*
  * ISC-93: every address the site served and every state a person could reach before the ink look, as a list that
@@ -198,6 +203,24 @@ export class Visit {
 const verseThree = `document.querySelector("[data-gt-active-verse]")?.dataset.gtActiveVerse === "3"`;
 const verseState = (verse: number, state: string) =>
   `document.querySelector('[data-gt-verse="${verse}"]')?.dataset.gtState === "${state}"`;
+
+/** Inspect the records written by the page itself. A missing database never counts as an empty one. */
+const captured = (
+  dbName: string,
+  store: string,
+  count: number,
+) => `new Promise((resolve,reject) => {
+  const open = indexedDB.open(${JSON.stringify(dbName)});
+  open.onupgradeneeded = () => open.transaction.abort();
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const db = open.result;
+    const get = db.transaction(${JSON.stringify(store)}).objectStore(${JSON.stringify(store)}).getAll();
+    get.onsuccess = () => resolve(get.result.length === ${count} && get.result);
+    get.onerror = () => reject(get.error);
+    db.close();
+  };
+})`;
 
 export const flows: readonly Flow[] = [
   ...frontFlows,
@@ -1525,6 +1548,126 @@ export const flows: readonly Flow[] = [
   ...nextVerseFlows,
   ...firstPaintFlows,
   ...todayFlows,
+  {
+    id: "engine-record-reload",
+    address: "/read/john/1",
+    fresh: true,
+    windowOnly: true,
+    reach:
+      "Type John 1:1 twice signed out, with corrections, then reload. Use a touch screen at 390 px.",
+    can: "Keep both attempts and one verse of progress. Only keyboard typing counts for the score.",
+    proof:
+      "Both records survive unchanged, the last replays to the saved row, and no keys or score request leaves the page.",
+    run: async (visit, out) => {
+      const { page, width } = visit;
+      const touch = width === 390;
+      if (touch) await page.touchScreen({ width, height: 844 });
+      await page.call("Network.enable");
+      let privateRequests = 0;
+      const stop = page.listen(({ method, params }) => {
+        if (
+          method === "Network.requestWillBeSent" &&
+          [keysPath, scorePath].includes(new URL(params.request.url).pathname)
+        )
+          privateRequests++;
+      });
+      try {
+        await visit.goTo("/read/john/1");
+        await visit.startTyping();
+        const text = (await visit.keys()).join("");
+        const keys = makeTypist({ seed: 148, missRate: 0.06 }).type(text);
+        const presses = keys.flatMap(({ expected, wrong }) =>
+          wrong == null ? [expected] : [wrong, expected],
+        );
+        const misses = keys.flatMap(({ wrong }, i) =>
+          wrong == null ? [] : [[i, wrong]],
+        );
+        const saved = (n: number) =>
+          page.until<CompactVerse[]>(captured(keysDbName, keysStoreName, n));
+        await visit.typeKeys(presses);
+        await visit.check("one finished verse", verseState(1, "typed"));
+        await saved(1);
+        await page.click(one('[data-gt-verse="1"] button'));
+        await visit.startTyping();
+        await visit.typeKeys(presses);
+        const before = await saved(2);
+        await page.reload();
+        await visit.check(
+          "the next verse is active",
+          `document.querySelector('[data-gt-active-verse="2"]') != null`,
+        );
+        const after = await saved(2);
+        if (JSON.stringify(before) !== JSON.stringify(after))
+          throw new Error("Records changed across reload");
+        for (const row of after) {
+          if (
+            row.pack !== "bsb" ||
+            row.book !== "john" ||
+            row.chapter !== 1 ||
+            row.verse !== 1 ||
+            row.touch !== touch ||
+            row.keys[0] !== text ||
+            misses.length !== 3 ||
+            JSON.stringify(row.keys[2]) !== JSON.stringify(misses)
+          )
+            throw new Error("Incorrect finish, input type or missed keys");
+        }
+        const [progress] = await page.until<
+          { ts: number; speed: number; accuracy: number }[]
+        >(captured("gutentype-read", "rows", 1));
+        const stats = replay(expandVerse(after[1]));
+        if (
+          progress.ts !== after[1].finishedAt ||
+          stats.speed !== progress.speed ||
+          stats.accuracy !== progress.accuracy
+        )
+          throw new Error("Stored keys do not replay to Read's progress row");
+        await visit.sees(
+          "Gutentype score",
+          touch ? "A score needs a keyboard" : "23 more verses",
+        );
+        await page.evaluate('window.scrollTo({top:0,behavior:"instant"})');
+        await pictures(visit, out, "engine-record-reload");
+        if (privateRequests)
+          throw new Error("A guest contacted a private engine route");
+      } finally {
+        stop();
+      }
+    },
+  },
+  {
+    id: "typing-latency-read",
+    address: "/read/john/1",
+    fresh: true,
+    windowOnly: true,
+    reach:
+      "Use typing-speed.ts --save before the change. Set GUTENTYPE_TYPING_BASELINE to that file or put typing-speed-before.json in the capture folder.",
+    can: "Type across verse boundaries with the record being kept.",
+    proof:
+      "After 20 warm-up keys the median and 95th percentile of 200 keys stay within 10% of the slowest baseline, with each finish stored.",
+    run: async ({ page, origin }, out) => {
+      await checkReadLatency(
+        page,
+        origin,
+        process.env.GUTENTYPE_TYPING_BASELINE ??
+          join(out, "typing-speed-before.json"),
+      );
+      const finished = await page.evaluate<number>(
+        `document.querySelectorAll('[data-gt-state="typed"][data-gt-verse]').length`,
+      );
+      if (!finished) throw new Error("No verse finished in the trace");
+      const rows = await page.until<CompactVerse[]>(
+        captured(keysDbName, keysStoreName, finished),
+      );
+      for (const [i, row] of rows.entries()) {
+        if (row.verse !== i + 1 || replay(expandVerse(row)).accuracy !== 1)
+          throw new Error("A traced verse was not captured correctly");
+      }
+      await page.call("Emulation.setEmulatedVisionDeficiency", {
+        type: "achromatopsia",
+      });
+    },
+  },
   {
     id: "engine-replay",
     address: "/read/john/1",
