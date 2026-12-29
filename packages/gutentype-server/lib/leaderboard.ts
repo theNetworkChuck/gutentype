@@ -5,5 +5,5 @@ import { type User } from "@keybr/database";
 export const getLeaderboard: Middleware<{ readonly user: User | null }> = (
   ctx,
 ) => {
-  ctx.response.body = { top: [], near: [] };
+  ctx.response.body = { top: [], around: [], you: null };
 };

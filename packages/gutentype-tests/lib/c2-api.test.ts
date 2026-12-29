@@ -55,38 +55,69 @@ test("ISC-162, ISC-167: a new account has no Read keys, score or place", async (
   deepEqual(await response.body.json(), {
     score: null,
     best: null,
+    keyboardVerses: 0,
+    name: null,
     place: null,
     ranked: 0,
   });
 });
 
-test("ISC-164, ISC-166, ISC-179: the public board is empty without names and no spread is served yet", async () => {
-  const request = app();
-  const board = await request.GET("/_/gutentype/leaderboard").send();
+test("ISC-164, ISC-166: a signed-out viewer has no neighbours or listed name", async () => {
+  const board = await app().GET("/_/gutentype/leaderboard").send();
   equal(board.status, 200);
   equal(board.headers.has("Set-Cookie"), false);
-  deepEqual(await board.body.json(), { top: [], near: [] });
-  const spread = await request.GET("/_/gutentype/spread").send();
+  deepEqual(await board.body.json(), { top: [], around: [], you: null });
+});
+
+test("ISC-179: below 20 ranked accounts the spread is a 204 with no body", async () => {
+  const spread = await app().GET("/_/gutentype/spread").send();
   equal(spread.status, 204);
   equal(spread.headers.has("Set-Cookie"), false);
   equal(await spread.body.text(), "");
 });
 
-test("ISC-165, ISC-167: the account can submit a batch, set a name and remove it", async () => {
+test("ISC-167, ISC-172: a keys batch gets one empty 204 for the whole batch", async () => {
+  const request = app();
+  const user = await findUser("user1@keybr.com");
+  await request.become(user.id!);
+  const response = await request
+    .PUT(keys)
+    .header(accountHeader, user.toDetails().id)
+    .send({ pack: "bsb", rows: [] });
+  equal(response.status, 204);
+  equal(response.headers.get("Cache-Control"), "no-store");
+  equal(await response.body.text(), "");
+});
+
+test("ISC-165, ISC-166: setting a name returns only that name and removal returns null", async () => {
   const request = app();
   const user = await findUser("user1@keybr.com");
   await request.become(user.id!);
   const id = user.toDetails().id;
-  const put = async (path: string, body: object) =>
-    request.PUT(path).header(accountHeader, id).send(body);
-  for (const result of [
-    await put(keys, { pack: "bsb", rows: [] }),
-    await put(name, { name: "Paper Boat" }),
-    await request.DELETE(name).header(accountHeader, id).send(),
-  ]) {
-    equal(result.status, 204);
-    equal(result.headers.get("Cache-Control"), "no-store");
-  }
+  const saved = await request
+    .PUT(name)
+    .header(accountHeader, id)
+    .send({ name: "Paper Boat" });
+  equal(saved.status, 200);
+  equal(saved.headers.get("Cache-Control"), "no-store");
+  deepEqual(await saved.body.json(), { name: "Paper Boat" });
+  const removed = await request.DELETE(name).header(accountHeader, id).send();
+  equal(removed.status, 200);
+  equal(removed.headers.get("Cache-Control"), "no-store");
+  deepEqual(await removed.body.json(), { name: null });
+});
+
+test("ISC-165: a non-text name gets a plain reason directly in the 400 body", async () => {
+  const request = app();
+  const user = await findUser("user1@keybr.com");
+  await request.become(user.id!);
+  const response = await request
+    .PUT(name)
+    .header(accountHeader, user.toDetails().id)
+    .send({ name: 42 });
+  equal(response.status, 400);
+  equal(response.headers.get("Cache-Control"), "no-store");
+  deepEqual(await response.body.json(), { reason: "Enter a display name." });
 });
 
 test("ISC-165, ISC-167: upload limits apply before parsing and failed uploads stay private", async () => {
