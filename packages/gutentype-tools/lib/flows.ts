@@ -1683,14 +1683,14 @@ export const flows: readonly Flow[] = [
         const saved = (n: number) =>
           page.until<CompactVerse[]>(captured(keysDbName, keysStoreName, n));
         // Try coded keys and plain text on each device. Both attempts must agree.
-        await visit.typeKeys(presses);
+        await visit.typeKeys(presses, 60); // At 25 ms a key the verse is faster than a person can type and would not count.
         await visit.check("one finished verse", verseState(1, "typed"));
         await saved(1);
         await page.click(one('[data-gt-verse="1"] button'));
         await visit.startTyping();
         for (const text of presses) {
           await page.call("Input.insertText", { text });
-          await delay(25);
+          await delay(60);
         }
         const before = await saved(2);
         await page.reload();
