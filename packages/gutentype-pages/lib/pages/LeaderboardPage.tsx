@@ -6,9 +6,13 @@ import {
 } from "@gutentype/challenge";
 import { GutentypePaths, leaderboardCopy } from "@gutentype/content";
 import {
+  accountHeader,
   leaderboardPath,
   type LeaderboardResponse,
   type LeaderboardRow,
+  scoreMinimum,
+  scorePath,
+  type ScoreResponse,
 } from "@gutentype/engine";
 import { BandAside, Heading, PageName } from "@gutentype/ink";
 import { usePageData } from "@keybr/pages-shared";
@@ -65,6 +69,8 @@ export function LeaderboardPage({ score }: LeaderboardPageProps): ReactNode {
     };
   }, []);
 
+  const standing = useStanding(user?.id ?? null, scoreView);
+
   const rankedLabel =
     scoreView.state === "ready" &&
     scoreView.rank != null &&
@@ -84,6 +90,7 @@ export function LeaderboardPage({ score }: LeaderboardPageProps): ReactNode {
         <StandingNotice
           scoreView={scoreView}
           signedIn={signedIn}
+          standing={standing}
           state={state}
         />
         <BoardBody scoreView={scoreView} state={state} />
@@ -92,81 +99,140 @@ export function LeaderboardPage({ score }: LeaderboardPageProps): ReactNode {
   );
 }
 
+type Standing = Pick<ScoreResponse, "place" | "ranked">;
+
+/**
+ * The signed-in person's place as the server has it, whether or not the public ranking has opened; null while it is not
+ * known. Asked again when the account's rank arrives, which is after the first upload of keystrokes.
+ */
+function useStanding(
+  owner: string | null,
+  scoreView: ScoreView,
+): Standing | null {
+  const [standing, setStanding] = useState<Standing | null>(null);
+  const uploaded =
+    scoreView.state === "ready" && scoreView.rank?.kind === "account";
+  useEffect(() => {
+    if (owner == null) return;
+    const controller = new AbortController();
+    void loadStanding(owner, controller.signal).then(
+      (value) => {
+        if (!controller.signal.aborted) setStanding(value);
+      },
+      () => {
+        // Not known: the page asks nothing of the person then.
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [owner, uploaded]);
+  return standing;
+}
+
+async function loadStanding(
+  owner: string,
+  signal: AbortSignal,
+): Promise<Standing> {
+  const response = await request
+    .GET(scorePath)
+    .header(accountHeader, owner)
+    .signal(signal)
+    .send();
+  const body = await response.json<unknown>();
+  const { place, ranked } = (body ?? {}) as Record<string, unknown>;
+  if (
+    !response.ok ||
+    !(place == null || typeof place === "number") ||
+    typeof ranked !== "number"
+  ) {
+    throw new Error("Invalid score response");
+  }
+  return { place: place ?? null, ranked };
+}
+
 function StandingNotice({
   scoreView,
   signedIn,
+  standing,
   state,
 }: {
   readonly scoreView: ScoreView;
   readonly signedIn: boolean;
+  readonly standing: Standing | null;
   readonly state: LoadState;
 }): ReactNode {
-  const boardShowsTwenty =
+  const rank = scoreView.state === "ready" ? scoreView.rank : null;
+  const emptyUntilTwenty =
     state.kind === "ready" &&
-    (state.data.top.length >= 20 ||
-      state.data.top.some((row) => row.place >= 20) ||
-      state.data.around.some((row) => row.place >= 20));
-  const fewerThanTwenty =
-    state.kind === "ready" &&
-    !boardShowsTwenty &&
+    state.data.top.length === 0 &&
+    state.data.around.length === 0 &&
+    state.data.you == null &&
     scoreView.state === "ready" &&
-    (scoreView.rank == null || scoreView.rank.ranked < 20);
+    (rank?.ranked ?? standing?.ranked ?? 0) < 20;
 
-  let standing: ReactNode = null;
+  let notice: ReactNode = null;
   if (!signedIn) {
     if (scoreView.state === "ready") {
-      standing = (
-        <div className={clsx("gt-notice", styles.standing)}>
-          <span>Nothing about your typing has been sent.</span>
-          <Link className="gt-btn" to={GutentypePaths.account}>
-            Sign in to be listed
-          </Link>
-        </div>
+      notice = (
+        <Notice link="Sign in to be listed">
+          Signed out, a score is worked out in this browser and is not on the
+          board. Sign in and agree to be listed there.
+        </Notice>
       );
     } else if (
       scoreView.state === "waiting" ||
       scoreView.state === "unavailable"
     ) {
-      standing = (
-        <div className={clsx("gt-notice", styles.standing)}>
-          <span>
-            Sign in to be ranked and choose a name on the leaderboard.
-          </span>
-          <Link className="gt-btn" to={GutentypePaths.account}>
-            Sign in
-          </Link>
-        </div>
+      notice = (
+        <Notice link="Sign in">
+          Sign in to be ranked and choose a name on the leaderboard.
+        </Notice>
       );
     }
-  } else if (
-    scoreView.state === "ready" &&
-    scoreView.rank?.kind !== "spread" &&
-    state.kind === "ready" &&
-    state.data.you == null
-  ) {
-    standing = (
-      <div className={clsx("gt-notice", styles.standing)}>
-        <span>You are ranked, but not listed yet.</span>
-        <Link className="gt-btn" to={GutentypePaths.account}>
-          Choose a name
-        </Link>
-      </div>
-    );
-  }
-
-  if (!fewerThanTwenty && standing == null) {
-    return null;
+  } else if (state.kind === "ready" && state.data.you == null) {
+    if (rank?.kind === "account" || standing?.place != null) {
+      notice = (
+        <Notice link="Choose a name">
+          You are ranked, but not listed yet.
+        </Notice>
+      );
+    } else if (standing != null) {
+      notice = (
+        <Notice link="Go to your account">
+          To get on the board, type {scoreMinimum} verses in Read on a keyboard
+          and agree on your account page to keep your keystrokes.
+        </Notice>
+      );
+    }
   }
 
   return (
     <>
-      {fewerThanTwenty && (
+      {emptyUntilTwenty && (
         <p className="gt-notice">
           The board fills in once 20 people are ranked.
         </p>
       )}
-      {standing}
+      {notice}
     </>
+  );
+}
+
+function Notice({
+  link,
+  children,
+}: {
+  readonly link: string;
+  readonly children: ReactNode;
+}): ReactNode {
+  return (
+    <div className={clsx("gt-notice", styles.standing)}>
+      <span>{children}</span>
+      <Link className="gt-btn" to={GutentypePaths.account}>
+        {link}
+      </Link>
+    </div>
   );
 }
 
