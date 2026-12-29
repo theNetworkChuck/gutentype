@@ -1,10 +1,13 @@
 import {
+  accountOfPage,
   type BibleView,
   ContinueLink,
   ProgressFailed,
+  ScoreReadout,
   TodayLine,
   useBibleView,
   useDailyGoal,
+  useScore,
   verseFromQuery,
   waitText,
 } from "@gutentype/challenge";
@@ -17,6 +20,7 @@ import {
   readChapterPath,
   translationLabel,
 } from "@gutentype/content";
+import { keysStore, syncKeys, type TypedVerse } from "@gutentype/engine";
 import {
   BandAside,
   PageName,
@@ -35,7 +39,11 @@ import {
   toTextDisplaySettings,
   toTextInputSettings,
 } from "@keybr/textinput";
-import { type IInputEvent, ModifierState } from "@keybr/textinput-events";
+import {
+  type IInputEvent,
+  type IKeyboardEvent,
+  ModifierState,
+} from "@keybr/textinput-events";
 import { TextArea } from "@keybr/textinput-ui";
 import { type Focusable } from "@keybr/widget";
 import { clsx } from "clsx";
@@ -231,6 +239,7 @@ export function Chapter({
   );
   const textInput = useMemo(() => toTextInputSettings(settings), [settings]);
   const { rows } = useReadProgress(pack);
+  const score = useScore();
   // The marks, the numbers and the card are the active translation's; only the cursor goes by every translation's verses.
   const chapterRows = useMemo(
     () => rowsOf(rows, pack, info.id, chapter),
@@ -283,9 +292,11 @@ export function Chapter({
   }, []);
 
   const handleFinish = useCallback(
-    (row: VerseRow) => {
+    (row: VerseRow, record: TypedVerse) => {
       const again = typedAnywhere(info.id, chapter).has(row.verse);
       finishVerse(readProgress, row, pack);
+      keysStore.record(record);
+      void syncKeys(accountOfPage()?.id ?? null, keysStore);
       const done = typedAnywhere(info.id, chapter);
       const next = nextVerse(verses, done, row.verse);
       // With the chapter done, someone who types a verse again goes on with those not typed in this translation.
@@ -351,6 +362,8 @@ export function Chapter({
               {versesTypedText.slice(String(shown.typed).length)}
               <br />
               <BibleStanding view={bible} />
+              <br />
+              <ScoreReadout view={score} size="inline" />
             </>
           )}
           <br />
@@ -501,13 +514,14 @@ const ActiveVerse = memo(function ActiveVerse({
   readonly textDisplay: TextDisplaySettings;
   readonly versesTypedText: string;
   readonly onType: () => void;
-  readonly onFinish: (row: VerseRow) => void;
+  readonly onFinish: (row: VerseRow, record: TypedVerse) => void;
 }): ReactNode {
   const begin = (): Typing => {
     const session = new VerseSession(
       { pack: pack.id, book: info.id, chapter, verse: verse.verse },
       verse.text,
       textInput,
+      !finePointer(),
     );
     return { session, lines: session.lines, miss: false };
   };
@@ -551,18 +565,24 @@ const ActiveVerse = memo(function ActiveVerse({
 
   useLayoutEffect(() => follow("key"), [lines, follow]);
 
+  // A software keyboard can send input with no physical keydown, even on a device with a mouse.
+  const keyboard = useRef(false);
   const handleInput = useCallback(
     (event: IInputEvent) => {
       minutes.key(event.timeStamp);
       onType();
-      const { feedback, row } = session.onInput(event);
+      const { feedback, row, record } = session.onInput(
+        event,
+        !keyboard.current,
+      );
+      keyboard.current = false;
       setTyping({
         session,
         lines: session.lines,
         miss: feedback === Feedback.Failed,
       });
       if (row != null) {
-        onFinish(row);
+        onFinish(row, record);
       }
     },
     [session, minutes, onType, onFinish],
@@ -589,7 +609,8 @@ const ActiveVerse = memo(function ActiveVerse({
     setTyping((prev) => (prev.miss ? { ...prev, miss: false } : prev));
   }, []);
 
-  const syncCapsLock = useCallback(() => {
+  const syncCapsLock = useCallback((event: IKeyboardEvent) => {
+    keyboard.current = event.type === "keydown" && event.key !== "Unidentified";
     setCapsLock(ModifierState.capsLock);
   }, []);
 
