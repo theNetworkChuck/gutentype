@@ -104,3 +104,15 @@ The following tables extend § 6. All times are epoch milliseconds.
 - `gutentype_name_removed(name, removed_at)` records each administrative removal without an account id. Account deletion clears the other three tables for that account.
 
 For rollback, stop the server and copy the database first. From the version with the engine, run `node --import @keybr/tsl packages/gutentype-server/lib/cli/initdb.ts --drop-engine` against that database before starting the previous version. This deletes only these four tables and all their rows. Running it twice is safe. Normal startup creates missing tables again.
+
+### Engine API
+
+For `keys`, `score` and `name`, send `X-Gutentype-Account` as in § 8. The server checks for a session (403) and a matching account (409) before reading any body. All engine replies use `Cache-Control: no-store`. The public routes require neither header nor session. A signed-out browser sends no score, keystrokes or id.
+
+- `GET /_/gutentype/keys?pack=<id>` reads a batch for one translation. The last empty batch is `{rows: [], next: null}`. `PUT /_/gutentype/keys` takes JSON `{pack, rows}` up to 4 MiB and answers 204.
+- `GET /_/gutentype/score` returns `{score, best, place, ranked}`. The score handler calls `rankFor(userId)` for `{place, ranked}`. An account without a score has null score, best and place.
+- Public `GET /_/gutentype/spread` provides counts by best score band. Below 20 ranked people it answers 204 without a body.
+- Public `GET /_/gutentype/leaderboard` returns `{top, near}`. Up to 100 named best scores appear in `top`. The person's own row and one neighbour each side go in `near` when available. A row contains only `name`, `score` and `place`.
+- `PUT /_/gutentype/name` takes JSON `{name}` up to 1 KiB. `DELETE /_/gutentype/name` removes the name. Both answer 204 on success.
+
+At the contract stage, the handlers return the empty state and acknowledge writes without saving them. The stored record and score handlers are in `keys.ts` and `score.ts`. Ranking and names use `rank.ts`, `spread.ts`, `leaderboard.ts` and `name.ts`.
