@@ -1,0 +1,409 @@
+/* Learn past the letters (ISC-160): the answer over the page, the weak spots then and now, the weeks, and a lesson. */
+
+/* The answer. Its page draws the band itself, as the front page does. */
+
+:global(.gt-layout):has([data-gt="learn-answer"]) > [data-gt="band"] {
+  display: none;
+}
+
+/* The look's own margins are set on :root p, so a paragraph here is named as closely. */
+
+:root :is(.say, .why, .finished, .weeks) p {
+  margin: 0;
+}
+
+.say {
+  display: grid;
+  gap: 18px;
+}
+
+:root .sayWord {
+  display: flex;
+  gap: 0.1em;
+  align-items: center;
+  color: var(--accent);
+  font: 700 clamp(64px, 9vi, 124px) / 1 var(--hand);
+  letter-spacing: 1px;
+  text-shadow: 0 0 30px var(--glow-accent);
+
+  :global(.gt-sym) {
+    font-size: 0.72em;
+  }
+}
+
+:root .sayLong .sayWord {
+  font-size: clamp(44px, 5vi, 70px);
+}
+
+.dash {
+  display: inline-block;
+  flex: none;
+  inline-size: 0.6em;
+  block-size: 0.14em;
+  margin-inline-end: 0.12em;
+  background: currentColor;
+}
+
+:root .sayText {
+  max-inline-size: 54ch;
+  color: var(--screen-hi);
+  font: 400 20px / 1.5 var(--sans);
+
+  @media (max-width: 760px) {
+    font-size: 17px;
+  }
+}
+
+/* Weak spots: a table on a wide screen, a card a row on a phone. */
+
+.spots {
+  table-layout: fixed; // The columns of the open and the closed ones stand under each other.
+  inline-size: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    vertical-align: middle;
+    padding: 11px 16px 11px 0;
+    border-block-end: 1.5px dashed var(--dash);
+    text-align: start;
+  }
+
+  :is(th, td):last-child {
+    padding-inline-end: 0;
+    text-align: end;
+  }
+
+  thead :is(th, td):not(:first-child) {
+    inline-size: 19%;
+  }
+
+  thead :is(th, td) {
+    padding-block: 4px 8px;
+    color: var(--ink-2);
+    font: 500 13px / 1.3 var(--mono);
+  }
+
+  tbody th {
+    font: 700 21px / 1.2 var(--hand);
+  }
+
+  tfoot :is(th, td) {
+    border: 0;
+    color: var(--ink-2);
+    font: 500 14px / 1.3 var(--mono);
+  }
+
+  :global(.gt-tag) {
+    vertical-align: 0.2em;
+    margin-inline-start: 8px;
+  }
+}
+
+.thenNow {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--ink-2);
+  font: 500 15px / 1 var(--mono);
+  white-space: nowrap;
+
+  b {
+    color: var(--ink);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  :global(.gt-sym) {
+    font-size: 12px;
+  }
+}
+
+.shut {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  font: 500 14px / 1.2 var(--mono);
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .spots,
+  .spots tbody,
+  .spots tfoot {
+    display: block;
+  }
+
+  .spots thead {
+    display: none;
+  }
+
+  .spots tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding-block: 14px;
+    border-block-end: 1.5px dashed var(--dash);
+
+    > :is(th, td) {
+      padding: 0;
+      border: 0;
+    }
+
+    > :is(:first-child, :last-child) {
+      grid-column: 1 / -1;
+      text-align: start;
+    }
+
+    > td:last-child:empty {
+      display: none;
+    }
+  }
+
+  .spots td[data-of]:not(:empty)::before {
+    content: attr(data-of);
+    display: block;
+    margin-block-end: 5px;
+    color: var(--ink-2);
+    font: 500 13px / 1.2 var(--mono);
+  }
+
+  .spots :global(.gt-btn) {
+    inline-size: 100%;
+  }
+}
+
+/* The weeks. */
+
+.weeks {
+  display: grid;
+  gap: 20px;
+  padding: 18px 26px 14px;
+  direction: ltr;
+
+  @media (max-width: 760px) {
+    padding: 16px 8px 12px;
+  }
+}
+
+.plotName {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font: 500 14px / 1.2 var(--mono);
+
+  @media (max-width: 760px) {
+    padding-inline: 8px;
+  }
+}
+
+:root .plot {
+  position: relative;
+  list-style: none;
+  block-size: 118px;
+  margin: 34px 30px 6px; // Room for the number over a mark on the top line, under the name.
+  padding: 0;
+
+  @media (max-width: 760px) {
+    block-size: 104px;
+  }
+}
+
+.lines {
+  position: absolute;
+  inset: 0;
+
+  svg {
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+
+  path {
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.point {
+  display: grid;
+  position: absolute;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  margin: -16px;
+
+  > i {
+    inline-size: 10px;
+    block-size: 10px;
+    background: var(--accent-ink);
+  }
+
+  > span {
+    position: absolute;
+    inset-block-end: 27px;
+    padding: 2px 4px;
+    border-radius: 2px;
+    color: var(--ink);
+    background: var(--card);
+    opacity: 0;
+    font: 600 15px / 1 var(--mono);
+  }
+
+  &:is(:hover, :focus-visible) {
+    z-index: 1;
+  }
+}
+
+.pointEnd > span,
+.point:is(:hover, :focus-visible) > span {
+  opacity: 1;
+}
+
+.pointAccuracy > i {
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.weekNames {
+  position: relative;
+  block-size: 16px;
+  margin-inline: 30px;
+  color: var(--ink-2);
+  font: 500 12px / 1 var(--mono);
+}
+
+.weekName {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.weekNames:has(:nth-child(4)) .weekName:nth-last-child(even) {
+  @media (max-width: 760px) {
+    display: none; // No room for them all, and the last one stays.
+  }
+}
+
+/* A lesson: the verses, and why they were picked beside them, or over them where there is no room beside. */
+
+.lesson {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 22px 36px;
+  align-items: start;
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.why {
+  display: grid;
+  gap: 18px;
+
+  @media (max-width: 1100px) {
+    order: -1;
+  }
+
+  @media (max-width: 760px) {
+    gap: 12px;
+  }
+
+  h2 {
+    margin: 0;
+    font: 700 28px / 1.12 var(--hand);
+
+    @media (max-width: 760px) {
+      font-size: 25px;
+    }
+  }
+}
+
+.compare {
+  display: grid;
+  gap: 7px;
+  font: 500 14px / 1.2 var(--mono);
+
+  div {
+    display: grid;
+    grid-template-columns: 5.6em minmax(0, 1fr) 3.2em;
+    gap: 10px;
+    align-items: center;
+  }
+
+  b {
+    font-weight: 600;
+    text-align: end;
+  }
+
+  :global(.gt-goal__bar) {
+    block-size: 12px;
+  }
+}
+
+.average i {
+  background: var(--ink-2);
+}
+
+.verses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: grid;
+    gap: 2px;
+    padding: 12px 2px;
+    border-block-start: 1.5px dashed var(--dash);
+
+    &:first-child {
+      border: 0;
+    }
+  }
+
+  small {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--ink-2);
+    font: 500 13px / 1.4 var(--mono);
+  }
+}
+
+:root .verses p {
+  margin: 0;
+  font: 400 18px / 1.6 var(--sans);
+}
+
+.typed {
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+}
+
+.controls {
+  margin-block-start: 18px;
+}
+
+.finished {
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px 22px;
+
+  h2 {
+    margin: 0;
+    font: 700 30px / 1.1 var(--hand);
+
+    // Focused for a screen reader when the lesson ends, and nothing to press.
+    &:focus {
+      outline: none;
+    }
+  }
+}

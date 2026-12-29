@@ -147,7 +147,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 - **Address:** `/learn`
 - **Reached by:** With thirty lessons behind you, open Learn.
-- **A person can:** Read speed, accuracy and score with the change since the last lesson, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.
+- **A person can:** Read speed, accuracy and the lesson's score with the change since the last lesson, the Gutentype score, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.
 - **Proof:** Every one of those rows has its numbers.
 - **Capture:** `learn-readouts-1440.png`, `learn-readouts-390.png`
 
@@ -934,6 +934,30 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Find the count of verses, the goal bar, the streak and the days as they were.
 - **Proof:** All of them are the same after the reload and in the browser started again on the same profile.
 - **Capture:** `challenge-persists-1440.png`, `challenge-persists-390.png`
+
+### engine-learn-glance (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** With six weeks of typing in Read in this browser, open Learn.
+- **A person can:** Read in one word whether you are getting better, see the score, and start the next lesson; further down, every weak spot then and now, and the weeks.
+- **Proof:** The answer, the score and the button are on the screen without scrolling, with 7 numbers at most. The answer says Better, with words a minute and keys right now and four weeks ago. The open spots have a lesson each, and the one that is gone is closed with its day.
+- **Capture:** `engine-learn-glance-1440.png`, `engine-learn-glance-390.png`
+
+### engine-lesson-reason (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** On Learn's answer page press Practice, twenty times over.
+- **A person can:** Type four verses picked for one weak spot, and read beside them why they were picked. At the end go on in Read, type them again or go back.
+- **Proof:** All 20 lessons name their spot, its words a minute beside the average, and the share of keys missed beside the average. A lesson typed to its end adds four Learn results, and no verse, no keystroke and no Bible count.
+- **Capture:** `engine-lesson-reason-1440.png`, `engine-lesson-reason-390.png`
+
+### learn-history-parity (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** With thirty lessons in this browser open Profile; then type in Read until Learn hands over, and open Profile again.
+- **A person can:** Find every lesson, every unlocked letter and every chart as they were.
+- **Proof:** The kept lessons are the same to the byte. Profile's Learn part reads and draws the same before and after Learn hands over to the engine.
+- **Capture:** `learn-history-parity-1440.png`, `learn-history-parity-390.png`
 
 ### engine-record-reload (new browser)
 

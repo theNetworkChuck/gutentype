@@ -33,6 +33,7 @@ import { syncFlows } from "./challenge-sync.ts";
 import { firstPaintFlows } from "./first-paint-flows.ts";
 import { frontFlows, pictures } from "./front-flows.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
+import { learnEngineFlows } from "./learn-engine-flows.ts";
 import { nextVerseFlows } from "./next-verse-flows.ts";
 import { profileAccountFlows } from "./profile-account.ts";
 import { profileBibleFlows } from "./profile-bible.ts";
@@ -446,14 +447,15 @@ export const flows: readonly Flow[] = [
     id: "learn-readouts",
     address: "/learn",
     reach: "With thirty lessons behind you, open Learn.",
-    can: "Read speed, accuracy and score with the change since the last lesson, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.",
+    can: "Read speed, accuracy and the lesson's score with the change since the last lesson, the Gutentype score, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.",
     proof: "Every one of those rows has its numbers.",
     run: async (visit) => {
       await visit.learn();
       await visit.sees(
         "Words a minute",
         "Accuracy",
-        "Score",
+        "Lesson score",
+        "Gutentype score",
         "Letters",
         "30 lessons",
         "minutes today",
@@ -1641,6 +1643,7 @@ export const flows: readonly Flow[] = [
   ...nextVerseFlows,
   ...firstPaintFlows,
   ...todayFlows,
+  ...learnEngineFlows,
   {
     id: "engine-record-reload",
     address: "/read/john/1",
