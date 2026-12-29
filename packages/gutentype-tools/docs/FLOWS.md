@@ -463,6 +463,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The server answers at `/leaderboard` and `/de/leaderboard`. The browser shows Leaderboard and Best scores ever.
 - **Capture:** `leaderboard-route-1440.png`, `leaderboard-route-390.png`
 
+### privacy-keystrokes (new browser)
+
+- **Address:** `/privacy`
+- **Reached by:** Follow Privacy in the footer of the front page.
+- **A person can:** Find out what Read saves and who can see a score.
+- **Proof:** The page explains consent, identifying key timings, repeated verses, mistakes, public names and scores, and what deletion removes.
+- **Capture:** `privacy-keystrokes-1440.png`, `privacy-keystrokes-390.png`
+
 ### privacy (new browser)
 
 - **Address:** `/privacy`

@@ -62,14 +62,15 @@ export const storedFields: Readonly<Record<string, string>> = {
   "gutentype_keystrokes.speed": "your speed and accuracy",
   "gutentype_keystrokes.accuracy": "your speed and accuracy",
   "gutentype_keystrokes.keys":
-    "the expected key, the time since the previous key and one wrong key if you made a mistake",
+    "the expected key, the time since the previous key and whether you got it right. If you make several mistakes on one character, we keep only the first wrong key",
   "gutentype_score.user_id": "Your account holds your current score",
   "gutentype_score.score": "your current score",
   "gutentype_score.best": "your best score",
   "gutentype_score.keyboard_verses": "how many verses you typed on a keyboard",
   "gutentype_score.updated_at": "when we updated your score",
   "gutentype_score.dropped": "whether we removed you from the ranking",
-  "gutentype_name.user_id": "If you choose a leaderboard name",
+  "gutentype_name.user_id":
+    "If you choose a leaderboard name, that name, your best score and your place are public",
   "gutentype_name.name": "the name you type",
   "gutentype_name.name_lower": "a lowercase copy to check that it is unique",
   "gutentype_name_removed.name": "the removed name and the time of removal",
