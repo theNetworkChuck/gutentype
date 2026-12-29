@@ -197,11 +197,11 @@
   }
 }
 
-.plot {
+:root .plot {
   position: relative;
   list-style: none;
   block-size: 118px;
-  margin: 44px 30px 6px; // Room for the number over a mark on the top line, under the name.
+  margin: 34px 30px 6px; // Room for the number over a mark on the top line, under the name.
   padding: 0;
 
   @media (max-width: 760px) {
@@ -278,11 +278,11 @@
   position: absolute;
   white-space: nowrap;
   transform: translateX(-50%);
+}
 
+.weekNames:has(:nth-child(4)) .weekName:nth-last-child(even) {
   @media (max-width: 760px) {
-    &:nth-child(even) {
-      display: none;
-    }
+    display: none; // No room for them all, and the last one stays.
   }
 }
 
