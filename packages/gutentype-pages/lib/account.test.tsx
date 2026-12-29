@@ -873,6 +873,30 @@ test("ISC-168: deleting the account takes its keystrokes and its agreement out o
   r.unmount();
 });
 
+test("ISC-167: agreeing while the sign-out card is up sends the verses and takes the card down", async () => {
+  const { service, keys } = fakeService({ keysAgreed: false });
+  const r = await renderSignedIn(service);
+  const card = () => r.container.querySelector('[data-gt="keys-unsent"]');
+  keys.unsent = 3;
+  await press(r, "Sign out");
+  match(card()!.textContent!, /the keystrokes of 3 verses/);
+  await press(r, "I agree");
+  isTrue(keys.calls.includes("sent 3"));
+  isNull(card());
+  isNotNull(r.queryByRole("button", { name: "Sign out" }));
+
+  // One the account refuses is still to be lost by a sign-out, so then the card stays.
+  r.unmount();
+  const other = fakeService({ keysAgreed: false });
+  const again = await renderSignedIn(other.service);
+  other.keys.unsent = 2;
+  other.keys.notKept.overlap = 1;
+  await press(again, "Sign out");
+  await press(again, "I agree");
+  isNotNull(again.queryByText(/does not have the keystrokes of 1 verse /));
+  again.unmount();
+});
+
 test("ISC-168: what was typed in another tab since the person chose is not erased without a new choice", async () => {
   const { service, calls, server, keys } = fakeService();
   const r = await renderSignedIn(service);

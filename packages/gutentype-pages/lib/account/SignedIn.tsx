@@ -114,8 +114,17 @@ export function SignedIn({
   };
   const agreeToKeys = async () => {
     setKeysAgreed(true);
-    if ((await service.keys.agree(user.id)) === "refused") setLeaving("moved");
-    else setMissing(await service.keys.missing(user.id));
+    if ((await service.keys.agree(user.id)) === "refused") {
+      setLeaving("moved");
+      return;
+    }
+    const now = await service.keys.missing(user.id);
+    setMissing(now);
+    // The account has them all, so the sign-out card has nothing left to ask.
+    if (missingTotal(now) === 0) {
+      if (daysLeft) service.goTo("/account");
+      else setLeaving((card) => (card === "keys unsent" ? null : card));
+    }
   };
   const deleteAccount = async () => {
     const lost = await service.keys.missing(user.id);
