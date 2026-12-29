@@ -87,7 +87,7 @@ export class VerseSession {
     | {
         readonly feedback: Feedback;
         readonly row: VerseRow;
-        readonly record: TypedVerse;
+        readonly record: TypedVerse | null;
       } {
     if (this.textInput.completed) {
       return { feedback: null, row: null, record: null };
@@ -128,13 +128,18 @@ export class VerseSession {
         accuracy,
         ts: Date.now(),
       };
-      const record = recordVerse(
-        this.#row,
-        this.#touch,
-        this.text,
-        this.textInput.steps,
-        this.#wrong,
-      );
+      let record: TypedVerse | null = null;
+      try {
+        record = recordVerse(
+          this.#row,
+          this.#touch,
+          this.text,
+          this.textInput.steps,
+          this.#wrong,
+        );
+      } catch {
+        // A timing the recorder cannot represent still finishes the verse.
+      }
       return { feedback, row: this.#row, record };
     }
     return { feedback, row: null, record: null };

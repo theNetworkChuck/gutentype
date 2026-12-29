@@ -1,5 +1,5 @@
 import { deepStrictEqual, equal, ok } from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { loadBook, Pack } from "@gutentype/content";
 import {
   keysStore,
@@ -19,6 +19,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
+import { IdbReadRows } from "./progress/local.ts";
 import { readProgress } from "./progress/store.ts";
 
 test("ISC-148, ISC-149, ISC-161: only finished Read verses change the record and the band", async (t) => {
@@ -105,4 +106,85 @@ test("ISC-148, ISC-149, ISC-161: only finished Read verses change the record and
     requests.mock.calls.map((call) => call.arguments[0]),
     [spreadPath],
   );
+});
+
+async function openChapter(t: TestContext, chapter: number) {
+  t.after(async () => {
+    cleanup();
+    await keysStore.settled();
+    await readProgress.settled();
+  });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 204 }),
+  );
+  const verses = (await loadBook(Pack.BSB, "john")).chapters[chapter - 1];
+  const r = render(
+    <FakeIntlProvider>
+      <FakeSettingsContext>
+        <MemoryRouter initialEntries={[`/read/john/${chapter}?verse=1`]}>
+          <Routes>
+            <Route path="/read/:book/:chapter" element={<ReadChapterPage />} />
+          </Routes>
+        </MemoryRouter>
+      </FakeSettingsContext>
+    </FakeIntlProvider>,
+  );
+  const box = await r.findByRole("textbox", { name: "Verse" });
+  let at = 1000;
+  const input = (char: string, delay = 150) => {
+    const event = new InputEvent("input", {
+      inputType: "insertText",
+      data: char,
+    });
+    Object.defineProperty(event, "timeStamp", { value: (at += delay) });
+    fireEvent(box, event);
+  };
+  const type = (text: string) => {
+    for (const char of text) {
+      fireEvent.keyDown(box, { key: char, code: "KeyA" });
+      input(char);
+      fireEvent.keyUp(box, { key: char, code: "KeyA" });
+    }
+  };
+  const active = () =>
+    Number(
+      r.container.querySelector<HTMLElement>("[data-gt-active-verse]")?.dataset
+        .gtActiveVerse,
+    );
+  await waitFor(() => equal(active(), 1));
+  return { box, verses, input, type, active };
+}
+
+test("ISC-148: a rejected interval and a throwing capture store cannot lose progress or stall typing", async (t) => {
+  const { verses, input, type, active } = await openChapter(t, 1);
+  const capture = t.mock.method(keysStore, "record", () => {
+    throw new Error("capture unavailable");
+  });
+  // Keybr can still compute the verse statistics from the endpoints.
+  // The backwards middle timestamp makes recordVerse reject the interval.
+  input(verses[0][0]);
+  input(verses[0][1], -1);
+  type(verses[0].slice(2));
+  equal(capture.mock.callCount(), 0);
+  equal(active(), 2);
+  type(verses[1]);
+  equal(capture.mock.callCount(), 1);
+  equal(active(), 3);
+  capture.mock.restore();
+  type(verses[2]);
+  equal(active(), 4);
+  const memory = readProgress.rows("bsb").filter((row) => row.chapter === 1);
+  deepStrictEqual(
+    memory.map((row) => row.verse),
+    [1, 2, 3],
+  );
+  ok(memory.every((row) => row.accuracy === 1 && row.speed > 0));
+  await act(() => readProgress.settled());
+  deepStrictEqual(
+    (await new IdbReadRows().read("bsb")).filter((row) => row.chapter === 1),
+    memory,
+  );
+  equal(keysStore.getSnapshot().records.at(-1)?.verse, 3);
 });

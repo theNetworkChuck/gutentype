@@ -292,11 +292,9 @@ export function Chapter({
   }, []);
 
   const handleFinish = useCallback(
-    (row: VerseRow, record: TypedVerse) => {
+    (row: VerseRow, record: TypedVerse | null) => {
       const again = typedAnywhere(info.id, chapter).has(row.verse);
       finishVerse(readProgress, row, pack);
-      keysStore.record(record);
-      void syncKeys(accountOfPage()?.id ?? null, keysStore);
       const done = typedAnywhere(info.id, chapter);
       const next = nextVerse(verses, done, row.verse);
       // With the chapter done, someone who types a verse again goes on with those not typed in this translation.
@@ -305,6 +303,15 @@ export function Chapter({
       );
       goesFrom.current = row.verse;
       setActive(next ?? (again ? nextVerse(verses, here, row.verse) : null));
+
+      if (record) {
+        try {
+          keysStore.record(record);
+        } catch {
+          // Progress and the next verse are independent of local capture.
+        }
+      }
+      void syncKeys(accountOfPage()?.id ?? null, keysStore);
     },
     [pack, info.id, chapter, verses],
   );
@@ -514,7 +521,7 @@ const ActiveVerse = memo(function ActiveVerse({
   readonly textDisplay: TextDisplaySettings;
   readonly versesTypedText: string;
   readonly onType: () => void;
-  readonly onFinish: (row: VerseRow, record: TypedVerse) => void;
+  readonly onFinish: (row: VerseRow, record: TypedVerse | null) => void;
 }): ReactNode {
   const begin = (): Typing => {
     const session = new VerseSession(
