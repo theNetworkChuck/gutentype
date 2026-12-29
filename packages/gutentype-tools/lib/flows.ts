@@ -1,7 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import {
   compactVerse,
   expandVerse,
@@ -199,6 +201,120 @@ const verseState = (verse: number, state: string) =>
 
 export const flows: readonly Flow[] = [
   ...frontFlows,
+  {
+    id: "engine-no-model",
+    address: "/learn",
+    reach:
+      "Open Learn signed out. The check runs the lesson builder in this browser with a simulated Read history.",
+    can: "Practice a weak spot in whole verses with the network disconnected.",
+    proof:
+      "Ten four-verse lessons per translation in Chrome, no network attempts from the engine and no model credential setting in server source.",
+    fresh: true,
+    run: async (visit, out) => {
+      // Check the source that declares and reads settings. Never inspect
+      // deployment credentials or the contents of the environment.
+      const modelSetting =
+        /\b(?:openai|anthropic|gemini|groq|xai|mistral|deepseek|openrouter|cohere|model|llm|ai|azure_openai)[_-]?(?:api[_-]?)?(?:key|token)\b/i;
+      for (const pkg of ["keybr-config", "server", "gutentype-server"]) {
+        const dir = join(import.meta.dirname, "../..", pkg, "lib");
+        for (const name of await readdir(dir, { recursive: true })) {
+          if (!/\.tsx?$/.test(name) || name.includes(".test.")) continue;
+          if (modelSetting.test(await readFile(join(dir, name), "utf8")))
+            throw new Error(`Model setting in ${pkg}/lib/${name}`);
+        }
+      }
+      // Bundle the actual browser modules, including both local packs, so the
+      // component check is independent of the Learn screen's current lesson.
+      const bundle = (entry: string) => {
+        const code = execFileSync(
+          "bun",
+          [
+            "build",
+            fileURLToPath(import.meta.resolve(entry)),
+            "--target=browser",
+            "--format=cjs",
+            "--minify",
+            "--loader",
+            ".svg:text",
+          ],
+          { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
+        );
+        return `(() => { const module = { exports: {} }; ${code}\nreturn module.exports; })()`;
+      };
+      const engine = bundle("@gutentype/engine");
+      const content = bundle("@gutentype/content/lib/pack.ts");
+      const { page } = visit;
+      const origin = new URL(visit.origin).origin;
+      await page.call("Network.enable");
+      let requests = 0;
+      let external = 0;
+      let control = false;
+      const stop = page.listen(({ method, params }) => {
+        if (method === "Network.webSocketCreated") {
+          requests++;
+          external++;
+        }
+        if (method !== "Network.requestWillBeSent") return;
+        const url = new URL(params.request.url);
+        // Chrome also reports inline data URLs, including its grayscale filter.
+        if (url.protocol === "data:") return;
+        if (url.origin !== origin) external++;
+        if (url.href === visit.url("/robots.txt")) control = true;
+        requests++;
+      });
+      try {
+        await page.call("Emulation.setEmulatedVisionDeficiency", {
+          type: "achromatopsia",
+        });
+        await visit.learn();
+        await page.call("Network.setBlockedURLs", { urls: ["*"] });
+        control = false;
+        const blocked = await page.evaluate(
+          'fetch("/robots.txt",{cache:"no-store"}).then(() => false, () => true)',
+        );
+        if (!blocked || !control)
+          throw new Error("Cannot observe blocked requests");
+        requests = 0;
+        const runs = await page.evaluate(`(async () => {
+          const { Pack, loadVerseIndex } = ${content};
+          const { lesson, makeTypist, spots } = ${engine};
+          const runs = [];
+          for (const pack of [Pack.BSB, Pack.KJV]) {
+            const index = await loadVerseIndex(pack);
+            const spot = { level: "letter", value: "t" };
+            const typist = makeTypist({ seed: 169, weaknesses: [{ spot }] });
+            const rows = index.verses.slice(0, 200).map((v, i) =>
+              typist.verse({ ...v, pack: pack.id }, v.text, Date.now() - (200-i)*120000));
+            const target = spots(rows).find(s => !s.closed && s.spot.level === spot.level && s.spot.value === spot.value);
+            if (!target) throw new Error("Missing planted weak spot");
+            let verses = 0;
+            for (let i = 0; i < 10; i++) {
+              const next = lesson(index, target);
+              if (!next?.reason || next.pack !== pack.id || next.verses.length !== 4)
+                throw new Error("Incomplete lesson");
+              for (const v of next.verses) {
+                if (!typist.type(v.text).length) throw new Error("Empty verse");
+                verses++;
+              }
+            }
+            runs.push({ pack: pack.id, verses });
+          }
+          return runs;
+        })()`);
+        await delay(500);
+        await writeFile(
+          join(out, `engine-no-model-${visit.width}.json`),
+          JSON.stringify({ runs, requests, external, control }),
+        );
+        if (requests !== 0 || external !== 0)
+          throw new Error(
+            `${requests} engine requests, ${external} off-site requests during the flow`,
+          );
+      } finally {
+        stop();
+      }
+    },
+  },
   {
     id: "learn-first-frame",
     address: "/learn",
