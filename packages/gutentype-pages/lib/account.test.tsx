@@ -709,6 +709,20 @@ for (const [button, then] of [
   });
 }
 
+test("ISC-168: Continue after signing out does not sign out another account that signed in meanwhile", async () => {
+  const { service, calls, server, keys } = fakeService();
+  keys.erases = false;
+  const r = await renderSignedIn(service);
+  await press(r, "Sign out");
+  isNotNull(r.queryByText(keysCopy.eraseAgain));
+  server.session = "u2";
+  await press(r, "Continue");
+  isNotNull(r.queryByText(/no longer signed in as person@example.com/));
+  deepEqual(calls, ["syncReadProgress"]);
+  r.unmount();
+  localStorage.clear();
+});
+
 test("a page from before the site was updated: Delete account says so, that nothing was deleted, and how to go on", async () => {
   // The store hears nothing of it: the server still takes this page's days.
   const { service, calls } = fakeService();

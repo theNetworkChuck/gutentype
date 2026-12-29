@@ -15,6 +15,8 @@ import {
   syncMarkKey,
 } from "./signin.ts";
 
+const logoutUrl = "/auth/logout";
+
 /**
  * Signed in: who you are, your leaderboard name, sign out, delete the account (ISC-24), and the first syncs after
  * signing in. A person who agreed to the sentence before it named days and minutes reads it here, and sends no day until
@@ -60,6 +62,15 @@ export function SignedIn({
     if (kept.length > 0) setNext({ url, kept });
     else service.goTo(url);
   };
+  /** The card can have stood there for long, and signing out ends whichever session the browser has by now. */
+  const goOn = async (url: string) => {
+    if (url === logoutUrl && (await service.names.get(user.id)) === "refused") {
+      setNext(null);
+      setLeaving("moved");
+      return;
+    }
+    service.goTo(url);
+  };
   const showMissing = (missing: KeysMissing) => {
     setMissing(missing);
     setLeaving("keys unsent");
@@ -100,7 +111,7 @@ export function SignedIn({
         forget(syncMarkKey(user.id));
         const erased = await service.keys.erase(user.id, shown);
         if (typeof erased === "boolean") {
-          goOrSay(left, erased, "/auth/logout");
+          goOrSay(left, erased, logoutUrl);
         } else {
           setDaysLeft(true);
           showMissing(erased);
@@ -175,7 +186,7 @@ export function SignedIn({
             className="gt-btn gt-btn--main"
             type="button"
             onClick={() => {
-              service.goTo(next.url);
+              void goOn(next.url);
             }}
           >
             Continue
