@@ -751,6 +751,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The card says 1,872 of 31,086 verses; `/share.png` with the same fields is a PNG, another one than for a link made before the card had the count, which still answers.
 - **Capture:** `share-standing-1440.png`, `share-standing-390.png`
 
+### read-middle (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Type John 1:1–12, select verse 50 and type through verse 51, signed out with requests blocked.
+- **A person can:** Keep typing in the middle of the screen through line wraps and verse changes.
+- **Proof:** Each key keeps the caret within one line of the visible middle, up to the top scroll limit. Only wraps may slide. The last verses reach the middle.
+- **Capture:** `read-middle-1440.png`, `read-middle-390.png`
+
+### read-middle-phone (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Type John 1:1–12, select verse 50 and type through verse 51, signed out with requests blocked.
+- **A person can:** Keep typing in the middle of the screen through line wraps and verse changes.
+- **Proof:** With 390 px left above a simulated keyboard and reduced motion, every key puts the caret between the bar and keyboard, centered immediately wherever possible.
+- **Capture:** `read-middle-phone-1440.png`, `read-middle-phone-390.png`
+
 ### strip-read (new browser)
 
 - **Address:** `/read`
