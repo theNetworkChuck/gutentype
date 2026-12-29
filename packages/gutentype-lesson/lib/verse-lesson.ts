@@ -1,8 +1,7 @@
 import {
+  countOccurrences,
   type EngineLesson,
   type IndexedVerse,
-  spotId,
-  type VerseIndex,
 } from "@gutentype/engine";
 import { Lesson, type LessonKeys } from "@keybr/lesson";
 import { type KeyStatsMap } from "@keybr/result";
@@ -14,17 +13,27 @@ import { type KeyStatsMap } from "@keybr/result";
  */
 export class VerseLesson extends Lesson {
   readonly engine: EngineLesson;
-  /** How often the spot occurs in the four verses, 0 where the index does not say. */
+  /** How often the spot occurs in the four verses. */
   readonly occurrences: number;
+  /** How many times as often as in the rest of the pack, or null where there is nothing to compare with. */
+  readonly timesAsOften: number | null;
   readonly #base: Lesson;
   readonly #typed = new Set<number>();
   #at = -1;
 
-  constructor(base: Lesson, engine: EngineLesson, index: VerseIndex) {
+  constructor(
+    base: Lesson,
+    engine: EngineLesson,
+    { timesAsOften }: { readonly timesAsOften: number | null },
+  ) {
     super(base.settings, base.keyboard, base.model);
     this.#base = base;
     this.engine = engine;
-    this.occurrences = countOccurrences(engine, index);
+    this.occurrences = engine.verses.reduce(
+      (sum, { text }) => sum + countOccurrences(text, engine.spot.spot),
+      0,
+    );
+    this.timesAsOften = timesAsOften;
   }
 
   override get letters() {
@@ -67,19 +76,3 @@ export class VerseLesson extends Lesson {
     return this.#typed.size === this.engine.verses.length;
   }
 }
-
-function countOccurrences(
-  { spot, verses }: EngineLesson,
-  index: VerseIndex,
-): number {
-  return (index.bySpot[spotId(spot.spot)] ?? []).reduce(
-    (sum, [i, count]) =>
-      verses.some((verse) => isSame(verse, index.verses[i]))
-        ? sum + count
-        : sum,
-    0,
-  );
-}
-
-const isSame = (a: IndexedVerse, b: IndexedVerse) =>
-  a.book === b.book && a.chapter === b.chapter && a.verse === b.verse;

@@ -1,5 +1,5 @@
 import * as content from "@gutentype/content";
-import { type Pack } from "@gutentype/content";
+import { loadBook, type Pack } from "@gutentype/content";
 import { type VerseIndex } from "@gutentype/engine";
 import { useEffect, useState } from "react";
 
@@ -14,10 +14,21 @@ const loadVerseIndex: LoadVerseIndex = async (pack) => {
   return await (load as LoadVerseIndex)(pack);
 };
 
+/** The books the index takes its verses from, which are loaded for it already: nothing more is fetched. */
+const versesOf = async (pack: Pack): Promise<readonly string[]> =>
+  (
+    await Promise.all(pack.info.books.map(({ id }) => loadBook(pack, id)))
+  ).flatMap(({ chapters }) => chapters.flat());
+
 export type VerseIndexState =
   | { readonly state: "loading"; readonly index: null }
   | { readonly state: "failed"; readonly index: null }
-  | { readonly state: "ready"; readonly index: VerseIndex };
+  | {
+      readonly state: "ready";
+      readonly index: VerseIndex;
+      /** Every verse of the pack, to say how much more often a lesson has its spot. */
+      readonly bible: readonly string[];
+    };
 
 const loading: VerseIndexState = { state: "loading", index: null };
 
@@ -32,8 +43,8 @@ export function useVerseIndex(
       if (!left) setState(state);
     };
     set(loading);
-    load(pack).then(
-      (index) => set({ state: "ready", index }),
+    Promise.all([load(pack), versesOf(pack)]).then(
+      ([index, bible]) => set({ state: "ready", index, bible }),
       () => set({ state: "failed", index: null }),
     );
     return () => {

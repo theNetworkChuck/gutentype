@@ -1,41 +1,38 @@
 import { Pack } from "@gutentype/content";
-import { type IndexedVerse } from "@gutentype/engine";
+import { type IndexedVerse, occurrences, type Spot } from "@gutentype/engine";
 import { fraction, Sym, TypingScreen } from "@gutentype/ink";
-import { names, views } from "@gutentype/ink/lib/practice-kit.ts";
+import { names } from "@gutentype/ink/lib/practice-kit.ts";
 import { type VerseLesson } from "@gutentype/lesson";
 import * as styles from "@gutentype/pages/lib/learn/Engine.module.less";
 import {
   inSentence,
   percent,
+  timesWords,
   wpm,
 } from "@gutentype/pages/lib/learn/progress.ts";
-import { learnAddress } from "@gutentype/pages/lib/learn/spot-lesson.ts";
-import { useView } from "@keybr/widget";
 import { clsx } from "clsx";
-import { memo, type MouseEvent, type ReactNode, useMemo } from "react";
-import { Link } from "react-router";
+import { memo, type ReactNode, useMemo } from "react";
 
 /**
  * A lesson of whole verses: the typed ones over the typing screen, the ones to come under it, and why they were picked
- * beside them (ISC-154). Drawn on every key, so what a key does not change is memoized.
+ * beside them (ISC-154). Drawn on every key, so what a key does not change is memoized. Nothing here takes the eye off
+ * the text: Escape starts the verse over and Ctrl + Right Arrow takes another first, as on Keybr's lesson.
  */
 export function VerseLessonLayout({
   lesson,
   at,
   foot,
-  onResetLesson,
-  onSkipLesson,
   children,
 }: {
   readonly lesson: VerseLesson;
   /** The place of the verse on the screen, `lesson.at`: what it means that anything here changed. */
   readonly at: number;
   readonly foot: ReactNode;
-  readonly onResetLesson: () => void;
-  readonly onSkipLesson: () => void;
   readonly children: ReactNode;
 }): ReactNode {
   const { verses } = lesson.engine;
+  // No lesson number: Learn keeps one result for each verse and not which lesson it was of, so one lesson typed to its
+  // end and two left halfway are the same four results, and any count of lessons could be wrong.
   const meta = useMemo(
     () =>
       [
@@ -52,10 +49,6 @@ export function VerseLessonLayout({
           {children}
         </TypingScreen>
         <Verses lesson={lesson} at={at} typed={false} />
-        <LessonControls
-          onResetLesson={onResetLesson}
-          onSkipLesson={onSkipLesson}
-        />
       </div>
       <WhyThisLesson lesson={lesson} />
     </div>
@@ -96,7 +89,9 @@ const Verses = memo(function Verses({
               {typed && <Sym name="tick" />}
               {name}
             </small>
-            <p>{verse.text}</p>
+            <p>
+              <Marked text={verse.text} spot={lesson.engine.spot.spot} />
+            </p>
           </li>
         );
       })}
@@ -104,9 +99,30 @@ const Verses = memo(function Verses({
   );
 });
 
+/** A verse with a box around every place the weak spot comes in it. */
+function Marked({
+  text,
+  spot,
+}: {
+  readonly text: string;
+  readonly spot: Spot;
+}): ReactNode {
+  const parts: ReactNode[] = [];
+  let done = 0;
+  for (const [start, end] of occurrences(text, spot)) {
+    parts.push(
+      text.slice(done, start),
+      <mark key={start}>{text.slice(start, end)}</mark>,
+    );
+    done = end;
+  }
+  parts.push(text.slice(done));
+  return parts;
+}
+
 /** The weak spot, and what the record of Read showed: its speed and its misses beside the person's own average. */
 const WhyThisLesson = memo(function WhyThisLesson({
-  lesson: { engine, occurrences },
+  lesson: { engine, occurrences, timesAsOften },
 }: {
   readonly lesson: VerseLesson;
 }): ReactNode {
@@ -131,8 +147,14 @@ const WhyThisLesson = memo(function WhyThisLesson({
       />
       {occurrences > 0 && (
         <p>
-          These {engine.verses.length} verses have it <b>{occurrences}</b>{" "}
-          times.
+          These {engine.verses.length} verses have it <b>{occurrences}</b> times
+          {timesAsOften != null && (
+            <>
+              , about <b>{timesWords(timesAsOften)}</b> times as often as the
+              rest of the Bible
+            </>
+          )}
+          .
         </p>
       )}
     </aside>
@@ -171,51 +193,3 @@ function Compare({
     </div>
   );
 }
-
-const LessonControls = memo(function LessonControls({
-  onResetLesson,
-  onSkipLesson,
-}: {
-  readonly onResetLesson: () => void;
-  readonly onSkipLesson: () => void;
-}): ReactNode {
-  const { setView } = useView(views);
-  return (
-    <div
-      className={clsx(styles.actions, styles.controls)}
-      onMouseDown={(event: MouseEvent) => {
-        event.preventDefault(); // The text keeps the keys.
-      }}
-    >
-      <Link className="gt-chipbtn" to={learnAddress}>
-        <Sym name="left" />
-        Back to Learn
-      </Link>
-      <button
-        type="button"
-        className="gt-chipbtn"
-        title="Escape does the same."
-        onClick={onResetLesson}
-      >
-        Start the verse over
-      </button>
-      <button
-        type="button"
-        className="gt-chipbtn"
-        title="Ctrl + Right Arrow does the same."
-        onClick={onSkipLesson}
-      >
-        Another verse
-      </button>
-      <button
-        type="button"
-        className="gt-chipbtn"
-        onClick={() => {
-          setView("settings");
-        }}
-      >
-        Settings
-      </button>
-    </div>
-  );
-});

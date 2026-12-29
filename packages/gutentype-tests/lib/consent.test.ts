@@ -19,13 +19,13 @@ import {
 import { accountHeader, loadBook, Pack } from "@gutentype/content";
 import {
   agreeToKeys,
+  createKeysStore,
   keysAgreement,
   keysPacks,
   makeTypist,
   openKeys,
   syncKeys,
 } from "@gutentype/engine";
-import { MemoryKeysStore } from "@gutentype/engine/lib/sync/memory-store.test-helper.ts";
 import { consentSentence } from "@gutentype/pages";
 import { IDBFactory } from "fake-indexeddb";
 import { Model } from "objection";
@@ -175,7 +175,7 @@ test("ISC-167: an account that agreed to the older sentence sends no keystroke u
   const { account, sent } = await keysAccount(t);
   const a = await browser([day(1, 12)]);
   await a.store.agree(); // To days: what an account from before this sentence holds.
-  const store = new MemoryKeysStore();
+  const store = createKeysStore(new IDBFactory());
   for (const verse of await typedJohn(1, 2)) store.record(verse);
   equal(await openKeys(account, store), "consent-required");
   equal(await syncKeys(account.id, store), "consent-required");
@@ -189,22 +189,20 @@ test("ISC-167: an account that agreed to the older sentence sends no keystroke u
   deepEqual(await store.unsent(account.id), []);
 });
 
-test(
-  "ISC-167: a second browser holds the same keystrokes and is not asked",
-  { todo: "the server's handlers for the stored record are still stubs" },
-  async (t) => {
-    const { account } = await keysAccount(t);
-    const first = new MemoryKeysStore();
-    for (const verse of await typedJohn(1, 2, 3)) first.record(verse);
-    await openKeys(account, first);
-    equal(await agreeToKeys(account.id, first), "synced");
+test("ISC-167: a second browser holds the same keystrokes and is not asked", async (t) => {
+  const { account } = await keysAccount(t);
+  const typed = await typedJohn(1, 2, 3);
+  const first = createKeysStore(new IDBFactory());
+  for (const verse of typed) first.record(verse);
+  await openKeys(account, first);
+  equal(await agreeToKeys(account.id, first), "synced");
 
-    keysAgreement.forget(account.id); // Another browser has no mark.
-    const second = new MemoryKeysStore();
-    equal(await openKeys(account, second), "synced");
-    deepEqual(second.getSnapshot().records, first.getSnapshot().records);
-  },
-);
+  keysAgreement.forget(account.id); // Another browser has no mark.
+  const second = createKeysStore(new IDBFactory());
+  equal(await openKeys(account, second), "synced");
+  deepEqual(second.getSnapshot().records, typed);
+  deepEqual(second.getSnapshot().records, first.getSnapshot().records);
+});
 
 test("a second browser reads the same days and streak, and is not asked again", async () => {
   const a = await browser([day(2, 31), day(1, 12)]);

@@ -1,3 +1,4 @@
+import { plausiblePace } from "./pace.ts";
 import { type TypedVerse } from "./record.ts";
 import { replay } from "./replay.ts";
 
@@ -24,6 +25,7 @@ export type Score = {
   /** Across all packs and repeat typings, even beyond the scoring window. */
   readonly keyboardVerses: number;
   readonly remaining: number;
+  /** Everything so far was typed on a touch screen. */
   readonly needsKeyboard: boolean;
 } & (
   | ScoreNumbers
@@ -34,9 +36,10 @@ export function scoreOf(speed: number, accuracy: number): number {
   return Math.round(10 * (speed / 5) * accuracy ** 3);
 }
 
+/** What counts: typed on a keyboard, at a pace the server takes. Its own statistics have passed that already. */
 export function keyboardRows(rows: readonly ScoreRow[]): ScoreRow[] {
   return rows
-    .filter((row) => !row.touch)
+    .filter((row) => !row.touch && (!("keys" in row) || plausiblePace(row)))
     .sort((a, b) => a.finishedAt - b.finishedAt);
 }
 
@@ -58,7 +61,7 @@ export function score(rows: readonly ScoreRow[]): Score {
   const keyboard = keyboardRows(rows);
   const keyboardVerses = keyboard.length;
   const remaining = Math.max(0, scoreMinimum - keyboardVerses);
-  const needsKeyboard = rows.length > 0 && keyboardVerses === 0;
+  const needsKeyboard = rows.length > 0 && rows.every((row) => row.touch);
   const numbers =
     remaining > 0
       ? { speed: null, accuracy: null, score: null }

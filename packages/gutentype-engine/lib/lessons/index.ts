@@ -1,6 +1,8 @@
 import { type VerseLocation } from "../record.ts";
 import { spotId, type WeakSpot } from "../spots/index.ts";
 
+export * from "./occurrences.ts";
+
 export type IndexedVerse = Omit<VerseLocation, "pack"> & {
   readonly text: string;
 };

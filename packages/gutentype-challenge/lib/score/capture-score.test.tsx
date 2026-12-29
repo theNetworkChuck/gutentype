@@ -4,6 +4,7 @@ import {
   accountHeader,
   createKeysStore,
   keysAgreement,
+  keysPacks,
   keysPath,
   keysStore,
   makeTypist,
@@ -85,6 +86,12 @@ test("ISC-161, ISC-179: a guest's place updates from a single anonymous request,
     touchOnly: true,
   });
   act(() => records.slice(0, 24).forEach(keysStore.record));
+  // Faster than the server counts: no nearer to a score.
+  act(() =>
+    keysStore.record(
+      makeTypist({ seed: 4, wpm: 400 }).verse(ref, "Too fast a line.", 2),
+    ),
+  );
   deepStrictEqual(result.current, {
     state: "waiting",
     remaining: 1,
@@ -144,23 +151,37 @@ test("ISC-162, ISC-167: only an agreed account asks for its rank, and the local 
   let agreed = false;
   t.mock.method(keysAgreement, "has", () => agreed);
   const arrival = t.mock.method(keysAgreement, "arrived", () => {});
-  const get = t.mock.method(globalThis, "fetch", async (path: string) => {
-    if (String(path).startsWith(keysPath))
-      return Response.json({ rows: [], next: null });
-    return Response.json({
-      score: 1,
-      best: 900,
-      place: 2,
-      ranked: 40,
-      keyboardVerses: 25,
-      name: null,
-    });
-  });
+  const get = t.mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, _init?: RequestInit) => {
+      if (String(path).startsWith(keysPath))
+        return Response.json({ rows: [], next: null });
+      return Response.json({
+        score: 1,
+        best: 900,
+        place: 2,
+        ranked: 40,
+        keyboardVerses: 25,
+        name: null,
+      });
+    },
+  );
   await keysStore.setOwner(pageAccount.id);
   await keysStore.merge(pageAccount.id, records);
   const unasked = renderHook(useScore);
   await waitFor(() => deepStrictEqual(unasked.result.current, ready(null)));
-  equal(get.mock.callCount(), 0);
+  // It asks for the record, once a translation: an account that already holds
+  // keystrokes agreed in another browser, and is not asked again here. Nothing
+  // about this browser's typing goes with it, and no rank or score is asked for.
+  deepStrictEqual(
+    get.mock.calls.map(({ arguments: [path, init] }) => [
+      init?.method,
+      path,
+      init?.body,
+    ]),
+    keysPacks.map((pack) => ["GET", `${keysPath}?pack=${pack}`, undefined]),
+  );
   equal(arrival.mock.calls[0].arguments[0]?.id, pageAccount.id);
   unasked.unmount();
   agreed = true;
@@ -192,4 +213,28 @@ test("ISC-162, ISC-167: only an agreed account asks for its rank, and the local 
   await waitFor(() => equal(requests().length, 2));
   await act(async () => keysStore.clear(pageAccount.id));
   equal(result.current.state, "unavailable");
+});
+
+test("ISC-161, ISC-167: verses typed signed out keep their score between signing in and agreeing", async (t) => {
+  t.mock.method(keysAgreement, "has", () => false);
+  t.mock.method(keysAgreement, "arrived", () => {});
+  const get = t.mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, _init?: RequestInit) =>
+      path === spreadPath
+        ? new Response(null, { status: 204 })
+        : Response.json({ rows: [], next: null }),
+  );
+  const guest = renderHook(useScore);
+  act(() => records.forEach(keysStore.record));
+  await waitFor(() => deepStrictEqual(guest.result.current, ready(null)));
+  guest.unmount();
+
+  globals.__PAGE_DATA__ = { user: pageAccount };
+  const { result } = renderHook(useScore);
+  await waitFor(() => equal(keysStore.getSnapshot().owner, pageAccount.id));
+  await waitFor(() => deepStrictEqual(result.current, ready(null)));
+  deepStrictEqual(await keysStore.unsent(pageAccount.id), []);
+  ok(get.mock.calls.every((call) => call.arguments[1]?.method !== "PUT"));
 });

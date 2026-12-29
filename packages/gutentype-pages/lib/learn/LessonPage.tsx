@@ -1,6 +1,7 @@
 import { ScoreReadout, useScore } from "@gutentype/challenge";
 import {
   lesson as makeLesson,
+  timesAsOften,
   type VerseIndex,
   type WeakSpot,
 } from "@gutentype/engine";
@@ -47,7 +48,12 @@ export function LessonPage({
             This lesson could not be loaded. Reload the page to try again.
           </NoLesson>
         ) : (
-          <SpotLesson base={base} spot={spot} index={verses.index} />
+          <SpotLesson
+            base={base}
+            spot={spot}
+            index={verses.index}
+            bible={verses.bible}
+          />
         )}
       </div>
     </>
@@ -58,15 +64,22 @@ function SpotLesson({
   base,
   spot,
   index,
+  bible,
 }: {
   readonly base: Lesson;
   readonly spot: WeakSpot;
   readonly index: VerseIndex;
+  readonly bible: readonly string[];
 }): ReactNode {
   // Picked once: nothing that happens elsewhere changes the verses while they are typed.
   const [picked] = useState(() => makeLesson(index, spot));
+  const [times] = useState(() =>
+    picked != null ? timesAsOften(picked.verses, spot.spot, bible) : null,
+  );
   const make = () =>
-    picked != null ? new VerseLesson(base, picked, index) : null;
+    picked != null
+      ? new VerseLesson(base, picked, { timesAsOften: times })
+      : null;
   const [lesson, setLesson] = useState(make);
   const [finished, setFinished] = useState(false);
   if (lesson == null) {

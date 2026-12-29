@@ -1,7 +1,14 @@
 import { type TypedVerse } from "../record.ts";
 import { type KeysStore } from "../store.ts";
+import { keysAgreement } from "./agreement.ts";
 
-type Row = { owner: string | null; readonly verse: TypedVerse; sent: boolean };
+type Row = {
+  owner: string | null;
+  /** Typed signed out, and waiting for this account to agree. */
+  heldFor?: string;
+  readonly verse: TypedVerse;
+  sent: boolean;
+};
 
 /** Test-only: one browser's record in memory, as `KeysStore` describes it. */
 export class MemoryKeysStore implements KeysStore {
@@ -20,7 +27,10 @@ export class MemoryKeysStore implements KeysStore {
   getSnapshot = () => ({
     owner: this.owner,
     records: this.rows
-      .filter(({ owner }) => owner === this.owner)
+      .filter(
+        ({ owner, heldFor }) =>
+          owner === this.owner || (owner == null && heldFor === this.owner),
+      )
       .map(({ verse }) => verse),
     pending: false,
     temporary: false,
@@ -34,7 +44,13 @@ export class MemoryKeysStore implements KeysStore {
 
   setOwner = async (owner: string | null) => {
     if (owner != null) {
-      for (const row of this.rows) row.owner ??= owner;
+      for (const row of this.rows) {
+        if (row.owner != null) continue;
+        row.heldFor ??= owner;
+        if (row.heldFor === owner && keysAgreement.has(owner)) {
+          row.owner = owner;
+        }
+      }
     }
     this.owner = owner;
   };

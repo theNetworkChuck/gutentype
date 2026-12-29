@@ -210,8 +210,6 @@ export class Presenter extends PureComponent<Props, State> {
           lesson={state.lesson}
           at={state.lesson.at}
           foot={TYPING_FOOT}
-          onResetLesson={handleResetLesson}
-          onSkipLesson={handleSkipLesson}
         >
           <MemoTextArea
             zoomerId="TextArea/Verse"

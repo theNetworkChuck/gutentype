@@ -32,7 +32,7 @@ test("ISC-168: another tab cannot restore an erased account with an old response
   deepStrictEqual(after.getSnapshot().records, []);
 });
 
-test("ISC-167, ISC-168: accepting in an old tab cannot expose an erased binding", async (t) => {
+test("ISC-167, ISC-168: accepting in an old tab cannot bring back an erased verse, only what was held for the account", async (t) => {
   const db = new IDBFactory();
   let agreed = false;
   t.mock.method(keysAgreement, "has", () => agreed);
@@ -44,10 +44,10 @@ test("ISC-167, ISC-168: accepting in an old tab cannot expose an erased binding"
   await createKeysStore(db).clear("a");
   agreed = true;
   await old.setOwner("a");
-  deepStrictEqual(old.getSnapshot().records, []);
-  deepStrictEqual(await old.unsent("a"), []);
-  await old.setOwner(null);
   deepStrictEqual(old.getSnapshot().records, [first]);
+  deepStrictEqual(await old.unsent("a"), [first]);
+  await old.setOwner(null);
+  deepStrictEqual(old.getSnapshot().records, []);
 });
 
 test("ISC-168: a refused erase is reported, while the page hides the account immediately", async (t) => {
@@ -206,9 +206,8 @@ for (const storage of ["IndexedDB", "temporary"] as const) {
       page.record(first);
       await page.settled();
       await openKeys({ id: "a" }, page);
-      const initial = agreedFirst ? [first] : [];
-      deepStrictEqual(page.getSnapshot().records, initial);
-      deepStrictEqual(await page.unsent("a"), initial);
+      deepStrictEqual(page.getSnapshot().records, [first]);
+      deepStrictEqual(await page.unsent("a"), agreedFirst ? [first] : []);
       await openKeys(null, page);
       deepStrictEqual(page.getSnapshot().records, agreedFirst ? [] : [first]);
       if (db) page = createKeysStore(db);
@@ -219,7 +218,8 @@ for (const storage of ["IndexedDB", "temporary"] as const) {
       deepStrictEqual(page.getSnapshot().records, agreedFirst ? [] : [first]);
       if (!agreedFirst) {
         await openKeys({ id: "a" }, page);
-        deepStrictEqual(page.getSnapshot().records, []);
+        deepStrictEqual(page.getSnapshot().records, [first]);
+        deepStrictEqual(await page.unsent("a"), []);
         accepted.add("a");
         await page.setOwner("a");
         deepStrictEqual(await page.unsent("a"), [first]);

@@ -126,6 +126,11 @@ async function run(
     if (pulled === "refused") return pulled;
     if (pulled === "synced") sync.pulled.add(accountId);
   }
+  // The agreement can be news to this page, from another browser or another tab. The server has said on this page that
+  // the account is signed in, so what was held for it is its own now.
+  if (pulled === "synced" && store.getSnapshot().owner === accountId) {
+    await store.setOwner(accountId);
+  }
   const sent = await push(accountId, store);
   return sent === "synced" ? pulled : sent;
 }
@@ -228,13 +233,20 @@ function compact(verse: TypedVerse) {
   }
 }
 
-/** The person read the sentence that names keystrokes and agreed. */
-export function agreeToKeys(
+/**
+ * The person read the sentence that names keystrokes and agreed. What was typed signed out and held for them becomes
+ * theirs and is sent in this same call, also when the page has not finished opening the record.
+ */
+export async function agreeToKeys(
   accountId: string,
   store: KeysStore,
 ): Promise<KeysSyncResult> {
   keysAgreement.give(accountId);
-  return syncKeys(accountId, store);
+  const result = await openKeys({ id: accountId }, store);
+  // Where the browser's storage fails, verses can be held there that this page could not move.
+  return result === "synced" && store.getSnapshot().temporary
+    ? "unavailable"
+    : result;
 }
 
 /** Before a sign-out: sends what there is, and says whether the account has all of it. Nothing is erased. */

@@ -1,9 +1,11 @@
 import {
   measure,
   scoreWindow,
+  type Spot,
   type SpotMeasure,
   type TypedVerse,
   type Verdict,
+  type WeakSpot,
 } from "@gutentype/engine";
 import { type SymName } from "@gutentype/ink";
 
@@ -104,10 +106,38 @@ export function weeksOf(
   });
 }
 
+type Average = { readonly speed: number; readonly missed: number };
+
+const closes: Readonly<Record<Spot["level"], string>> = {
+  letter: "A letter closes",
+  word: "A word closes",
+  pattern: "A sentence pattern closes",
+  symbol: "Capitals and punctuation close",
+};
+
+/**
+ * What the open spots close at: one line where they all share an average, else a line for each kind whose own spots
+ * share one. A kind without a single number has no line, so a line never stands there without its numbers.
+ */
+export function closingAverages(
+  open: readonly WeakSpot[],
+): readonly (Average & { readonly name: string })[] {
+  const shared = sharedAverage(open.map(({ average }) => average));
+  if (shared != null) return [{ name: "A spot closes", ...shared }];
+  return (["letter", "word", "pattern", "symbol"] as const).flatMap((level) => {
+    const own = sharedAverage(
+      open
+        .filter(({ spot }) => spot.level === level)
+        .map(({ average }) => average),
+    );
+    return own != null ? [{ name: closes[level], ...own }] : [];
+  });
+}
+
 /** The average every one of these spots closes at, or null where they differ. */
 export function sharedAverage(
   averages: readonly SpotMeasure[],
-): { readonly speed: number; readonly missed: number } | null {
+): Average | null {
   const [first, ...others] = averages.map(({ speed, missRate }) => ({
     speed: wpm(speed),
     missed: percent(missRate),
@@ -117,6 +147,10 @@ export function sharedAverage(
     ? first
     : null;
 }
+
+/** How many times as often, a whole number but for the small ones, where a half still says something. */
+export const timesWords = (times: number): string =>
+  times.toLocaleString("en-US", { maximumFractionDigits: times < 3 ? 1 : 0 });
 
 export const dayName = (date: Date): string =>
   date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
