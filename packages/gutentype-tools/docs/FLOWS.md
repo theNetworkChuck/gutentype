@@ -886,3 +886,11 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Find the count of verses, the goal bar, the streak and the days as they were.
 - **Proof:** All of them are the same after the reload and in the browser started again on the same profile.
 - **Capture:** `challenge-persists-1440.png`, `challenge-persists-390.png`
+
+### score-readout (new browser)
+
+- **Address:** `/`
+- **Reached by:** The check puts the shared readout in the band and on the page with made-up scores.
+- **A person can:** Read the current score, the rank of the best score, a signed-out estimate and how to get a first score.
+- **Proof:** All three sizes link only the rank to the leaderboard. The estimate links to sign-in. The words and numbers fit at both widths, in Night, Kraft and grayscale.
+- **Capture:** `score-readout-1440.png`, `score-readout-390.png`

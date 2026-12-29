@@ -100,14 +100,18 @@ test("all 66 books stand on the page in Bible order, and each opens", () => {
   );
 });
 
-test("nothing on the page asks for a book first, or ranks anybody, or speaks of today before it is read", () => {
+test("ISC-115: no required book, rewards, scolding or claim about today before it is read", () => {
   for (const rows of [newPersonRows(), fortyDaysRows()]) {
-    const { text } = show(viewOf(rows));
+    const { main, text } = show(viewOf(rows));
     isNull(
-      /\b(must|unlock|locked|rank|level|points|leaderboard|streak|goal)\b/i.exec(
+      /\b(must|unlock|locked|levels?|badges?|points?|missed|lost|broke|broken|failed|behind|streak|goal)\b/i.exec(
         text,
       ),
     );
+    const rest = main.cloneNode(true) as HTMLElement;
+    rest.querySelector('[data-gt="score"]')?.remove();
+    isNull(/\b(rank\w*|scores?|leaderboards?)\b/i.exec(rest.textContent!));
+    isNull(rest.querySelector('a[href$="/leaderboard"]'));
     cleanup();
   }
 });

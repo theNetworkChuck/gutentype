@@ -1,0 +1,64 @@
+/* The line counter keeps the rank under the number, even beside the book strip. */
+.gt-bible.gt-score,
+.gt-tally .gt-bible.gt-score {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: end;
+  min-inline-size: 0;
+}
+
+.gt-score a,
+.gt-score__estimate {
+  display: inline-block;
+  max-inline-size: 100%;
+}
+
+.gt-score a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gt-score .gt-bible__parts {
+  text-wrap: balance;
+}
+
+.gt-score__best {
+  white-space: nowrap;
+}
+
+.gt-screen .gt-score .gt-bible__n {
+  color: var(--screen-hi);
+
+  b {
+    color: var(--accent);
+  }
+}
+
+.gt-screen .gt-score .gt-bible__parts {
+  color: var(--screen-text);
+}
+
+.gt-bible.gt-score--side .gt-bible__n {
+  font-size: 20px;
+
+  b {
+    font-size: 44px;
+
+    @media (max-width: 760px) {
+      font-size: 40px;
+    }
+  }
+}
+
+@media (min-width: 1101px) {
+  .gt-front > .gt-score {
+    padding-inline-start: 28px;
+    border-inline-start: 1.5px dashed var(--screen-line);
+
+    .gt-bible__n {
+      display: grid;
+      gap: 6px;
+      font-size: 20px;
+    }
+  }
+}
