@@ -245,12 +245,8 @@ export async function typeTexts(
 }
 
 /** Types the given number of keys and returns what each one cost. */
-async function typeAndTrace(
-  browser: Browser,
-  page: Page,
-  count: number,
-): Promise<KeyCost[]> {
-  const { connection } = browser;
+async function typeAndTrace(page: Page, count: number): Promise<KeyCost[]> {
+  const { connection } = page;
   const trace: TraceEvent[] = [];
   let finish = () => {};
   const finished = new Promise<void>((resolve) => {
@@ -287,29 +283,20 @@ async function typeAndTrace(
   return keyCosts(trace);
 }
 
-async function measure(
-  browser: Browser,
-  origin: string,
-  path: string,
-): Promise<Run> {
+async function measure(page: Page, origin: string, path: string): Promise<Run> {
   const before = loadavg()[0];
-  const page = await browser.newPage({ width: 1440, height: 900 });
-  try {
-    await startTyping(page, new URL(path, origin).href);
-    const costs = await typeAndTrace(browser, page, warmUpKeys + countedKeys);
-    if (costs.length !== warmUpKeys + countedKeys) {
-      throw new Error(`${path}: ${costs.length} keys in the trace`);
-    }
-    const counted = costs.slice(warmUpKeys);
-    return {
-      page: path,
-      cpu: summarize(counted.map(({ cpu }) => cpu)),
-      busy: summarize(counted.map(({ busy }) => busy)),
-      load: [before, loadavg()[0]],
-    };
-  } finally {
-    await page.close();
+  await startTyping(page, new URL(path, origin).href);
+  const costs = await typeAndTrace(page, warmUpKeys + countedKeys);
+  if (costs.length !== warmUpKeys + countedKeys) {
+    throw new Error(`${path}: ${costs.length} keys in the trace`);
   }
+  const counted = costs.slice(warmUpKeys);
+  return {
+    page: path,
+    cpu: summarize(counted.map(({ cpu }) => cpu)),
+    busy: summarize(counted.map(({ busy }) => busy)),
+    load: [before, loadavg()[0]],
+  };
 }
 
 const machine = `${cpus()[0].model}, ${cpus().length} cores`;
@@ -333,7 +320,10 @@ export async function measureAll(
       const browser = await Browser.launch(chrome); // A cold browser for every run.
       try {
         version = browser.version;
-        const run = await measure(browser, origin, path);
+        const page = await browser.newPage({ width: 1440, height: 900 });
+        const run = await measure(page, origin, path).finally(() =>
+          page.close(),
+        );
         runs.push(run);
         onRun(run);
       } finally {
@@ -421,7 +411,15 @@ function sameBench(baseline: Bench, now: Bench): void {
 /** Every run of every page must stay within the slowest baseline run plus ten percent, median and 95th percentile. */
 export function compare(baseline: Report, report: Report): Verdict[] {
   sameBench(baseline, report);
-  const slowest = ({ runs }: Report, page: string, key: "median" | "p95") => {
+  return pages.flatMap((page) => comparePage(baseline.runs, report.runs, page));
+}
+
+function comparePage(
+  before: readonly Run[],
+  after: readonly Run[],
+  page: string,
+): Verdict[] {
+  const slowest = (runs: readonly Run[], key: "median" | "p95") => {
     const values = runs
       .filter((run) => run.page === page)
       .map(({ cpu }) => cpu[key]);
@@ -430,11 +428,38 @@ export function compare(baseline: Report, report: Report): Verdict[] {
     }
     return Math.max(...values);
   };
-  return pages.flatMap((page) =>
-    (["median", "p95"] as const).map((number): Verdict => {
-      const limit = slowest(baseline, page, number) * allowance;
-      const now = slowest(report, page, number);
-      return { page, number, limit, slowest: now, pass: now <= limit };
-    }),
-  );
+  return (["median", "p95"] as const).map((number): Verdict => {
+    const limit = slowest(before, number) * allowance;
+    const now = slowest(after, number);
+    return { page, number, limit, slowest: now, pass: now <= limit };
+  });
+}
+
+/** ISC-171 uses the same trace, clocks, sample and limits as the full ISC-89 benchmark. */
+export async function checkReadLatency(
+  page: Page,
+  origin: string,
+  file: string,
+): Promise<void> {
+  const path = "/read/john/1";
+  const before = asReport(JSON.parse(await readFile(file, "utf8")));
+  const { product } = await page.connection.call("Browser.getVersion");
+  sameBench(before, { browser: product, machine });
+  const runs = before.runs.filter((run) => run.page === path);
+  if (
+    runs.length !== runsPerPage ||
+    runs.some(({ cpu }) => cpu.keys !== countedKeys)
+  ) {
+    throw new Error("Expected three full Read runs in the baseline");
+  }
+  const now = await measure(page, origin, path);
+  const results = comparePage(runs, [now], path);
+  const summary = results
+    .map(
+      ({ number, slowest, limit }) =>
+        `${number} ${slowest} ms (limit ${limit.toFixed(4)} ms)`,
+    )
+    .join(", ");
+  console.log(`Read, ${now.cpu.keys} keys: ${summary}`);
+  if (results.some((result) => !result.pass)) throw new Error(summary);
 }
