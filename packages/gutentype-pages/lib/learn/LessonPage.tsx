@@ -9,7 +9,6 @@ import { BandAside, Sym } from "@gutentype/ink";
 import { VerseLesson } from "@gutentype/lesson";
 import { type Lesson } from "@keybr/lesson";
 import { LoadingProgress } from "@keybr/pages-shared";
-import { useResults } from "@keybr/result";
 import { clsx } from "clsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -72,7 +71,6 @@ function SpotLesson({
   readonly index: VerseIndex;
   readonly bible: readonly string[];
 }): ReactNode {
-  const { results } = useResults();
   // Picked once: nothing that happens elsewhere changes the verses while they are typed.
   const [picked] = useState(() => makeLesson(index, spot));
   const [times] = useState(() =>
@@ -80,11 +78,7 @@ function SpotLesson({
   );
   const make = () =>
     picked != null
-      ? new VerseLesson(base, picked, {
-          // Counted as on Keybr's lesson, by the results before it. Its own verses do not change it while they are typed.
-          number: base.filter(results).length + 1,
-          timesAsOften: times,
-        })
+      ? new VerseLesson(base, picked, { timesAsOften: times })
       : null;
   const [lesson, setLesson] = useState(make);
   const [finished, setFinished] = useState(false);

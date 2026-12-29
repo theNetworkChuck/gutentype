@@ -391,7 +391,7 @@ export const learnEngineFlows: readonly Flow[] = [
           );
           const shown = await page.evaluate<ShownVerse[]>(`[
             {
-              name: ${one("engine-lesson")}.querySelector(".gt-type__meta").textContent.match(/· (.+ \\d+:\\d+)/)[1],
+              name: ${one("engine-lesson")}.querySelector(".gt-type__meta").textContent.match(/^(.+ \\d+:\\d+)/)[1],
               text: ${currentText},
             },
             ...[...${one("lesson-to-type")}.querySelectorAll("li")].map((li) => ({
