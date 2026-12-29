@@ -252,7 +252,8 @@ export const learnEngineFlows: readonly Flow[] = [
           `verse ${i + 1} is on the screen`,
           `${one("engine-lesson")}.innerText.toLowerCase().includes("verse ${i + 1} of 4")`,
         );
-        await visit.typeKeys(await visit.keys(), 60);
+        // Two keys at once, on a busy machine, and Keybr takes the typing for a script's.
+        await visit.typeKeys(await visit.keys(), 120);
       }
       await visit.check(
         "the lesson is finished",
