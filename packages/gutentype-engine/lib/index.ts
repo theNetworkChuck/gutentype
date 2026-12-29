@@ -9,4 +9,6 @@ export {
   type ScoreRow,
   scoreWindow,
 } from "./score.ts";
+export * from "./spots/index.ts";
+export * from "./typist.ts";
 export * from "./verdict.ts";
