@@ -4,11 +4,12 @@ import { Controller } from "@keybr/page-practice/lib/practice/Controller.tsx";
 import { type Result, useResults } from "@keybr/result";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { focusPracticeText } from "../learn/helpers.ts";
+import { LessonCount } from "../learn/lesson-count.ts";
 
 /**
  * Keybr's practice on the lesson's verses, each a text of its own, so a pause starts one verse over and not four. A
  * finished verse is one of the person's Learn results, as any lesson is; Read's rows and record never hear of it
- * (ISC-155).
+ * (ISC-155). The anonymous speed count is of the whole lesson, not of each verse (ISC-76).
  */
 export function TypeVerses({
   lesson,
@@ -18,8 +19,11 @@ export function TypeVerses({
   readonly onFinish: () => void;
 }): ReactNode {
   const { appendResults } = useResults();
-  const progress = useMemo(
-    () => new Progress(lesson.settings, lesson),
+  const { progress, count } = useMemo(
+    () => ({
+      progress: new Progress(lesson.settings, lesson),
+      count: new LessonCount(),
+    }),
     [lesson],
   );
   const root = useRef<HTMLDivElement>(null);
@@ -30,6 +34,7 @@ export function TypeVerses({
   const onResult = useCallback(
     (result: Result) => {
       const done = lesson.finishVerse();
+      count.add(result, done);
       if (result.validate()) {
         appendResults([result]);
       }
@@ -37,7 +42,7 @@ export function TypeVerses({
         onFinish();
       }
     },
-    [lesson, appendResults, onFinish],
+    [lesson, count, appendResults, onFinish],
   );
   return (
     <div ref={root}>

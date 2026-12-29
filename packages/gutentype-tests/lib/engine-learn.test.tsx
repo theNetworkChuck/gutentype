@@ -5,7 +5,7 @@
  */
 import "./swapped.ts";
 import { after, afterEach, mock, test } from "node:test";
-import { loadBook, Pack } from "@gutentype/content";
+import { lessonBucketName, loadBook, Pack } from "@gutentype/content";
 import {
   type KeysSnapshot,
   keysStore,
@@ -62,6 +62,10 @@ const { LearnScreen } =
   await import("@gutentype/pages/lib/learn/LearnScreen.tsx");
 const { LessonPage } =
   await import("@gutentype/pages/lib/learn/LessonPage.tsx");
+const { LessonTenCounter } =
+  await import("@gutentype/pages/lib/learn/LessonTenCounter.tsx");
+const { LessonSpeedCounter } =
+  await import("@gutentype/profile/lib/LessonSpeedCounter.tsx");
 const { Spots } = await import("@gutentype/pages/lib/learn/Spots.tsx");
 
 PhoneticModelLoader.loader = async () => englishModel();
@@ -360,6 +364,52 @@ test("ISC-155, ISC-175: a lesson typed to its end is four Learn results, and not
   isNull(part("lesson-typed"));
   isTrue(textOf("engine-lesson").includes("Verse 1 of 4"));
   isNotNull(part("lesson-reason"));
+});
+
+test("ISC-76: an engine lesson sends one anonymous count, when it ends, and never the tenth-lesson one", () => {
+  withRecords([]);
+  localStorage.clear();
+  const sent: { url: string; init: RequestInit | undefined }[] = [];
+  mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    sent.push({ url, init });
+    return new Response(null, { status: 204 });
+  });
+  const kept: Result[] = [];
+  const spot: Spot = { level: "word", value: "him" };
+  const r = render(
+    <App kept={kept}>
+      <LessonTenCounter />
+      <LessonSpeedCounter />
+      {lessonFor(weak(spot), indexFor(spot))}
+    </App>,
+  );
+  for (let n = 1; n <= 4; n++) {
+    for (let i = 0; i < 4; i++) {
+      equal(sent.length, n - 1, `lesson ${n}, verse ${i + 1}`);
+      type(onScreen());
+    }
+    isNotNull(part("lesson-finished"));
+    equal(kept.length, n * 4);
+    equal(sent.length, n);
+    const verses = kept.slice(-4);
+    const sum = (of: (result: Result) => number) =>
+      verses.reduce((total, result) => total + of(result), 0);
+    const length = sum((result) => result.length);
+    const speed = length / (sum((result) => result.time) / 60_000);
+    const accuracy = (length - sum((result) => result.errors)) / length;
+    const { url, init } = sent.at(-1)!;
+    equal(url, `/_/count/${lessonBucketName(speed, accuracy)}`);
+    equal(init?.credentials, "omit");
+    equal(init?.body, undefined);
+    act(() => {
+      fireEvent.click(r.getByRole("button", { name: "Type it again" }));
+    });
+  }
+  // A lesson left before its end sends nothing.
+  for (let i = 0; i < 3; i++) type(onScreen());
+  r.unmount();
+  equal(kept.length, 19);
+  equal(sent.length, 4);
 });
 
 test("another verse can be typed first, and the one passed over comes back", () => {
