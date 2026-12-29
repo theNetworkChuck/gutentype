@@ -46,6 +46,7 @@ export class VerseSession {
   #row: VerseRow | null = null;
   readonly #wrong = new Map<number, string>();
   #touch: boolean;
+  #hardware = false;
 
   constructor(
     ref: VerseRef,
@@ -73,6 +74,11 @@ export class VerseSession {
   /** The finished verse's row, once. */
   get row(): VerseRow | null {
     return this.#row;
+  }
+
+  /** A physical typing key can commit later, after keyup or at compositionend. */
+  keyboardKey(): void {
+    this.#hardware = true;
   }
 
   onInput(
@@ -132,7 +138,7 @@ export class VerseSession {
       try {
         record = recordVerse(
           this.#row,
-          this.#touch,
+          this.#touch && !this.#hardware,
           this.text,
           this.textInput.steps,
           this.#wrong,

@@ -14,6 +14,7 @@ import { FakeSettingsContext } from "@keybr/settings";
 import {
   act,
   cleanup,
+  createEvent,
   fireEvent,
   render,
   waitFor,
@@ -23,7 +24,20 @@ import { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
 import { IdbReadRows } from "./progress/local.ts";
 import { readProgress } from "./progress/store.ts";
 
+function touchScreen(t: TestContext) {
+  const previous = Object.getOwnPropertyDescriptor(navigator, "maxTouchPoints");
+  Object.defineProperty(navigator, "maxTouchPoints", {
+    value: 5,
+    configurable: true,
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(navigator, "maxTouchPoints", previous);
+    else Reflect.deleteProperty(navigator, "maxTouchPoints");
+  });
+}
+
 test("ISC-148, ISC-149, ISC-161: only finished Read verses change the record and the band", async (t) => {
+  touchScreen(t);
   const pointer = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
   Object.defineProperty(globalThis, "matchMedia", {
     configurable: true,
@@ -157,6 +171,45 @@ async function openChapter(t: TestContext, chapter: number) {
   await waitFor(() => equal(active(), 1));
   return { box, verses, input, type, active };
 }
+
+for (const [i, method] of (["Dead", "Process"] as const).entries()) {
+  test(`ISC-148, ISC-161: ${method} hardware input stays keyboard on a touch screen`, async (t) => {
+    touchScreen(t);
+    const { box, verses, input, type, active } = await openChapter(t, 3 + i);
+    const char = verses[0][0];
+    const key = { key: method, code: method === "Dead" ? "Quote" : "KeyA" };
+    fireEvent.keyDown(box, key);
+    fireEvent.keyUp(box, key);
+    if (method === "Process") {
+      fireEvent.compositionStart(box);
+      fireEvent.compositionUpdate(box, { data: char });
+      const commit = createEvent.compositionEnd(box, { data: char });
+      Object.defineProperty(commit, "timeStamp", { value: 1000 });
+      fireEvent(box, commit);
+    } else {
+      input(char);
+    }
+    // A correction delivered without a keydown is not proof of touch either.
+    type(verses[0].slice(1, -1));
+    input(verses[0].at(-1)!);
+    equal(active(), 2);
+    const saved = keysStore.getSnapshot().records.at(-1)!;
+    equal(saved.chapter, 3 + i);
+    equal(saved.touch, false);
+    equal(score([saved]).keyboardVerses, 1);
+    // The previous verse's keyboard evidence must not carry over.
+    for (const ch of verses[1]) input(ch);
+    equal(active(), 3);
+    equal(keysStore.getSnapshot().records.at(-1)?.touch, true);
+  });
+}
+
+test("ISC-148: input without any keydown on a non-touch device is still keyboard", async (t) => {
+  const { verses, input, active } = await openChapter(t, 5);
+  for (const ch of verses[0]) input(ch);
+  equal(active(), 2);
+  equal(keysStore.getSnapshot().records.at(-1)?.touch, false);
+});
 
 test("ISC-148: a rejected interval and a throwing capture store cannot lose progress or stall typing", async (t) => {
   const { verses, input, type, active } = await openChapter(t, 1);

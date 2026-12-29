@@ -1464,12 +1464,20 @@ export const flows: readonly Flow[] = [
         );
         const saved = (n: number) =>
           page.until<CompactVerse[]>(captured(keysDbName, keysStoreName, n));
-        await visit.typeKeys(presses);
+        const typeVerse = async () => {
+          if (!touch) return visit.typeKeys(presses);
+          // A hardware keydown on a touch screen still means a keyboard.
+          for (const text of presses) {
+            await page.call("Input.insertText", { text });
+            await delay(25);
+          }
+        };
+        await typeVerse();
         await visit.check("one finished verse", verseState(1, "typed"));
         await saved(1);
         await page.click(one('[data-gt-verse="1"] button'));
         await visit.startTyping();
-        await visit.typeKeys(presses);
+        await typeVerse();
         const before = await saved(2);
         await page.reload();
         await visit.check(
