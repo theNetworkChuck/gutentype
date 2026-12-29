@@ -131,7 +131,8 @@ test("an account that agreed to the older sentence sends no keystroke until it a
   store.record(verse(3));
   equal(await syncKeys(me.id, store), "consent-required");
   deepEqual(server.puts(), []);
-  equal((await store.unsent(me.id)).length, 3);
+  equal(finishes(store).length, 3);
+  deepEqual(await store.unsent(me.id), [store.rows[2].verse], "two are held");
 
   equal(await agreeToKeys(me.id, store), "synced");
   deepEqual(
