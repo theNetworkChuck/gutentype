@@ -2,6 +2,7 @@ import { deepStrictEqual, equal, ok } from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import {
   accountHeader,
+  compactVerse,
   createKeysStore,
   keysAgreement,
   keysPacks,
@@ -237,4 +238,84 @@ test("ISC-161, ISC-167: verses typed signed out keep their score between signing
   await waitFor(() => deepStrictEqual(result.current, ready(null)));
   deepStrictEqual(await keysStore.unsent(pageAccount.id), []);
   ok(get.mock.calls.every((call) => call.arguments[1]?.method !== "PUT"));
+});
+
+test("ISC-161, ISC-162: the account's verses from another device can change the score, so it waits for them", async (t) => {
+  const user = { ...pageAccount, id: "two-devices" };
+  globals.__PAGE_DATA__ = { user };
+  t.mock.method(keysAgreement, "has", () => true);
+  t.mock.method(keysAgreement, "arrived", () => {});
+  const elsewhere = makeTypist({ seed: 9, wpm: 180, missRate: 0 }).verse(
+    ref,
+    "A faster line.",
+    300000,
+  );
+  let answer = () => {};
+  const asked = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  t.mock.method(globalThis, "fetch", async (path: string) => {
+    if (!path.startsWith(keysPath)) return new Response(null, { status: 503 });
+    await asked;
+    const rows = path.includes("bsb") ? [compactVerse(elsewhere)] : [];
+    return Response.json({ rows, next: null });
+  });
+  await keysStore.setOwner(user.id);
+  await keysStore.merge(user.id, records);
+  const seen: ScoreView[] = [];
+  const { result } = renderHook(() => {
+    const view = useScore();
+    seen.push(view);
+    return view;
+  });
+  await act(async () => {});
+  equal(result.current.state, "pending");
+  answer();
+  const all = score([...records, elsewhere]).score!;
+  ok(all !== local);
+  await waitFor(() =>
+    deepStrictEqual(result.current, { state: "ready", score: all, rank: null }),
+  );
+  ok(seen.every((view) => view.state !== "ready" || view.score === all));
+});
+
+test("ISC-161: the wait ends with the score when the account's request fails or is never answered", async (t) => {
+  const user = { ...pageAccount, id: "slow-network" };
+  globals.__PAGE_DATA__ = { user };
+  t.mock.method(keysAgreement, "has", () => true);
+  t.mock.method(keysAgreement, "arrived", () => {});
+  const get = t.mock.method(
+    globalThis,
+    "fetch",
+    async (_path: string, _init?: RequestInit): Promise<Response> => {
+      throw new Error("offline");
+    },
+  );
+  await keysStore.setOwner(user.id);
+  await keysStore.merge(user.id, records);
+  // What this browser holds is the account's own already: there is nothing to send.
+  await keysStore.markSent(user.id, records);
+  const failed = renderHook(useScore);
+  await waitFor(() => deepStrictEqual(failed.result.current, ready(null)));
+  failed.unmount();
+
+  get.mock.mockImplementation(
+    (_path: string, init?: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new Error("aborted"));
+        });
+      }),
+  );
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const settle = () =>
+    act(async () => {
+      for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    });
+  const { result } = renderHook(useScore);
+  await settle();
+  equal(result.current.state, "pending");
+  t.mock.timers.tick(20_000);
+  await settle();
+  deepStrictEqual(result.current, ready(null));
 });

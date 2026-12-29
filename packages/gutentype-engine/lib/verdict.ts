@@ -45,7 +45,10 @@ export function verdict(
     day.getMonth(),
     day.getDate() - 28,
   ).getTime();
-  const before = keyboard.filter((row) => row.finishedAt < cutoff);
+  // Never a verse of the latest window, which would be compared with itself.
+  const before = keyboard
+    .slice(0, -scoreWindow)
+    .filter((row) => row.finishedAt < cutoff);
   const full = before.length >= scoreWindow;
   const then = measure(
     full ? before.slice(-scoreWindow) : keyboard.slice(0, scoreWindow),

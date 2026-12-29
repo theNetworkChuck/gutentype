@@ -7,9 +7,18 @@ import { ViewSwitch } from "@keybr/widget";
 import { LearnMinutes } from "./LearnMinutes.tsx";
 import { LearnScreen } from "./LearnScreen.tsx";
 import { LessonTenCounter } from "./LessonTenCounter.tsx";
+import { useStage } from "./stage.ts";
+
+const { settings: SettingsScreen } = views;
+
+/** Keybr's settings, with no text on the page to start typing. */
+function LearnSettings() {
+  useStage("settings");
+  return <SettingsScreen />;
+}
 
 /** The two views of Keybr's practice page, with Learn's own screen as the first. */
-const learnViews = { ...views, practice: LearnScreen };
+export const learnViews = { practice: LearnScreen, settings: LearnSettings };
 
 /** The practice as it runs on `/learn`; the swapped Presenter places NextVerseOffer in its bottom row. */
 export default function LearnPractice() {

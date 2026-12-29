@@ -6,6 +6,7 @@ import { useSettings } from "@keybr/settings";
 import {
   lazy,
   type ReactNode,
+  type RefObject,
   Suspense,
   useEffect,
   useRef,
@@ -30,6 +31,7 @@ export function LearnView({ practice }: { readonly practice: ReactNode }) {
   const { settings, updateSettings } = useSettings();
   const practiceRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<LearnStage>("letters");
+  const startTyping = useStartTyping(practiceRef, stage);
   useDailyGoal(settings);
 
   useEffect(() => {
@@ -41,19 +43,19 @@ export function LearnView({ practice }: { readonly practice: ReactNode }) {
   return (
     <div className={styles.learn} data-gt="learn" data-stage={stage}>
       {stage !== "answer" && <PageName>Learn</PageName>}
-      {stage === "letters" && (
+      {(stage === "letters" || stage === "settings") && (
         <>
           <BandAside>
             <p>{learnLine(activePack(settings))}</p>
-            <button
-              type="button"
-              className="gt-btn gt-btn--main gt-btn--lg"
-              onClick={() => {
-                focusPracticeText(practiceRef.current);
-              }}
-            >
-              Start typing
-            </button>
+            {stage === "letters" && (
+              <button
+                type="button"
+                className="gt-btn gt-btn--main gt-btn--lg"
+                onClick={startTyping}
+              >
+                Start typing
+              </button>
+            )}
           </BandAside>
           <div className={styles.phoneNote}>
             <p className="gt-notice" data-gt="phone-note">
@@ -72,4 +74,29 @@ export function LearnView({ practice }: { readonly practice: ReactNode }) {
       </div>
     </div>
   );
+}
+
+/** Takes the text up, or, pressed while the practice is still loading, does so once it is on the page. */
+function useStartTyping(
+  practiceRef: RefObject<HTMLElement | null>,
+  stage: LearnStage,
+): () => void {
+  const waiting = useRef<MutationObserver | null>(null);
+  // Another stage came in place of the lesson that was asked for, or the page was left.
+  useEffect(
+    () => () => {
+      waiting.current?.disconnect();
+    },
+    [stage],
+  );
+  return () => {
+    waiting.current?.disconnect();
+    const practice = practiceRef.current;
+    if (practice == null || focusPracticeText(practice)) return;
+    const observer = new MutationObserver(() => {
+      if (focusPracticeText(practice)) observer.disconnect();
+    });
+    observer.observe(practice, { childList: true, subtree: true });
+    waiting.current = observer;
+  };
 }
