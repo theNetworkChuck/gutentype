@@ -85,6 +85,8 @@ async function validate(body: unknown) {
   if (!Array.isArray(rows))
     throw new BadRequestError("Invalid keystroke batch");
   if (rows.length > keysBatchSize) throw new PayloadTooLargeError();
+  // Allow ten minutes of clock skew without letting a device move the sync cursor years ahead.
+  const latestFinish = Date.now() + 10 * 60_000;
   const candidates = [];
   for (const row of rows) {
     if (
@@ -106,6 +108,7 @@ async function validate(body: unknown) {
     if (!text || row.keys[0] !== text) continue;
     const record = decode(row);
     const { finishedAt, touch } = record;
+    if (finishedAt > latestFinish) continue;
     const { speed, accuracy, time, length } = replay(record);
     // Compare durations instead of rounded WPM so the exact boundary passes.
     if (
