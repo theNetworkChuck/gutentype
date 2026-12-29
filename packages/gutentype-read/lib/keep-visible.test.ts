@@ -118,7 +118,21 @@ test("ISC-176: a pan leaves a visible line alone until the next key, even on the
   equal(scroll.mock.calls.length, 1);
 });
 
-test("ISC-177: a pan brings back a line clipped by the viewport, keyboard or sticky bar", (t) => {
+test("ISC-176: a pan can hide the whole line until the next key on that row", (t) => {
+  const { viewport, scroll, key } = mountedLine(t);
+  viewport.offsetTop = 300;
+  viewport.height = 390;
+  viewport.dispatchEvent(new Event("scroll"));
+  equal(scroll.mock.calls.length, 0);
+  key();
+  deepEqual(scroll.mock.calls[0].arguments, [
+    { top: -290, behavior: "instant" },
+  ]);
+  key();
+  equal(scroll.mock.calls.length, 1);
+});
+
+test("ISC-177: a same-scale resize brings back a line clipped by the viewport, keyboard or sticky bar", (t) => {
   const { viewport, caret, scroll } = mountedLine(t);
   const bar = document.createElement("header");
   bar.dataset.gt = "nav";
@@ -127,12 +141,12 @@ test("ISC-177: a pan brings back a line clipped by the viewport, keyboard or sti
   t.after(() => bar.remove());
   viewport.offsetTop = 191;
   viewport.height = 390;
-  viewport.dispatchEvent(new Event("scroll"));
+  viewport.dispatchEvent(new Event("resize"));
   viewport.offsetTop = 0;
   viewport.height = 219;
-  viewport.dispatchEvent(new Event("scroll"));
+  viewport.dispatchEvent(new Event("resize"));
   caret.style.top = "45px"; // The line starts at 55, one pixel under the bar.
-  viewport.dispatchEvent(new Event("scroll"));
+  viewport.dispatchEvent(new Event("resize"));
   deepEqual(
     scroll.mock.calls.map(({ arguments: args }) => args[0]),
     [
@@ -141,6 +155,18 @@ test("ISC-177: a pan brings back a line clipped by the viewport, keyboard or sti
       { top: -67.5, behavior: "instant" },
     ],
   );
+});
+
+test("ISC-176: pinch zoom can hide the line until the next key on that row", (t) => {
+  const { viewport, scroll, key } = mountedLine(t);
+  viewport.scale = 4;
+  viewport.height = 211;
+  viewport.dispatchEvent(new Event("resize"));
+  equal(scroll.mock.calls.length, 0);
+  key();
+  deepEqual(scroll.mock.calls[0].arguments, [
+    { top: 99.5, behavior: "instant" },
+  ]);
 });
 
 test("ISC-177: pinch zoom respects a visible line, but opening and closing the keyboard recenter it", (t) => {
