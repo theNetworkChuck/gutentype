@@ -11,6 +11,7 @@ import {
   leaderboardPath,
   type LeaderboardResponse,
 } from "@gutentype/engine";
+import { type PageData } from "@keybr/pages-shared";
 import { act, cleanup, render } from "@testing-library/react";
 import { deepEqual, equal, isNotNull, isNull, isTrue } from "rich-assert";
 import { TestProviders } from "../providers.test-helper.tsx";
@@ -33,9 +34,28 @@ const signedInScore: ScoreView = {
   rank: { kind: "account", best: 513, place: 312, ranked: 2418 },
 };
 
-function renderBoard(score: ScoreView = signedOutScore) {
+const underTwentyScore: ScoreView = {
+  state: "ready",
+  score: 513,
+  rank: null,
+};
+
+const signedInUser: NonNullable<PageData["user"]> = {
+  id: "user-1",
+  email: "reader@example.com",
+  name: "Reader",
+  anonymized: false,
+  externalId: [],
+  order: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+};
+
+function renderBoard(
+  score: ScoreView = signedOutScore,
+  user: PageData["user"] = null,
+) {
   return render(
-    <TestProviders path={GutentypePaths.leaderboard}>
+    <TestProviders path={GutentypePaths.leaderboard} user={user}>
       <LeaderboardPage score={score} />
     </TestProviders>,
   );
@@ -129,7 +149,7 @@ test("marks the viewer in top with You without duplicating rows or showing a gap
   };
   fakeAdapter.on.GET(leaderboardPath).replyWith(payload);
 
-  const view = renderBoard(signedInScore);
+  const view = renderBoard(signedInScore, signedInUser);
   await act(async () => {});
 
   const items = view.getAllByRole("listitem");
@@ -154,7 +174,7 @@ test("shows a separator and viewer neighbourhood when viewer is below top", asyn
   };
   fakeAdapter.on.GET(leaderboardPath).replyWith(payload);
 
-  const view = renderBoard(signedInScore);
+  const view = renderBoard(signedInScore, signedInUser);
   await act(async () => {});
 
   const list = view.getByRole("list", { name: leaderboardCopy.heading });
@@ -181,7 +201,7 @@ test("deduplicates overlap at the boundary without adding a false gap", async ()
   };
   fakeAdapter.on.GET(leaderboardPath).replyWith(payload);
 
-  const view = renderBoard(signedInScore);
+  const view = renderBoard(signedInScore, signedInUser);
   await act(async () => {});
 
   const items = view.getAllByRole("listitem");
@@ -196,6 +216,45 @@ test("deduplicates overlap at the boundary without adding a false gap", async ()
     ],
   );
   isNull(view.queryByText("…"));
+});
+
+test("omits the gap mark when ties at the end of top leave no skipped places", async () => {
+  const payload: LeaderboardResponse = {
+    top: [
+      { place: 99, name: "KeysOfMine", score: 804 },
+      { place: 99, name: "tab_stop", score: 804 },
+    ],
+    around: [
+      { place: 101, name: "Marginalia", score: 795 },
+      { place: 102, name: "fig_and_olive", score: 790 },
+    ],
+    you: "Marginalia",
+  };
+  fakeAdapter.on.GET(leaderboardPath).replyWith(payload);
+
+  const view = renderBoard(signedInScore, signedInUser);
+  await act(async () => {});
+
+  const items = view.getAllByRole("listitem");
+  equal(items.length, 4);
+  isNull(view.queryByText("…"));
+});
+
+test("draws the gap mark when places really skip after ties at the end of top", async () => {
+  const payload: LeaderboardResponse = {
+    top: [
+      { place: 99, name: "KeysOfMine", score: 804 },
+      { place: 99, name: "tab_stop", score: 804 },
+    ],
+    around: [{ place: 102, name: "Marginalia", score: 795 }],
+    you: "Marginalia",
+  };
+  fakeAdapter.on.GET(leaderboardPath).replyWith(payload);
+
+  const view = renderBoard(signedInScore, signedInUser);
+  await act(async () => {});
+
+  isNotNull(view.getByText("…"));
 });
 
 test("ISC-163 / ISC-166: signed-out visit sends only plain GET and renders no extra identifiers", async () => {
@@ -252,7 +311,7 @@ test("ISC-164: signed-in ranked viewer without a name sees notice to choose a na
     you: null,
   } satisfies LeaderboardResponse);
 
-  const view = renderBoard(signedInScore);
+  const view = renderBoard(signedInScore, signedInUser);
   await act(async () => {});
 
   isNotNull(view.getByText("You are ranked, but not listed yet."));
@@ -261,4 +320,137 @@ test("ISC-164: signed-in ranked viewer without a name sees notice to choose a na
     GutentypePaths.account,
   );
   isNull(view.container.querySelector('[data-you="true"]'));
+});
+
+test("asks a signed-in ranked viewer to choose a name even when no scores are listed yet", async () => {
+  fakeAdapter.on.GET(leaderboardPath).replyWith({
+    top: [],
+    around: [],
+    you: null,
+  } satisfies LeaderboardResponse);
+
+  const view = renderBoard(signedInScore, signedInUser);
+  await act(async () => {});
+
+  isNotNull(view.getByText("You are ranked, but not listed yet."));
+  equal(
+    view.getByRole("link", { name: "Choose a name" }).getAttribute("href"),
+    GutentypePaths.account,
+  );
+});
+
+test("explains the 20-person threshold and shows a signed-in viewer's own row when fewer than 20 are ranked", async () => {
+  fakeAdapter.on.GET(leaderboardPath).replyWith({
+    top: [],
+    around: [],
+    you: "Marginalia",
+  } satisfies LeaderboardResponse);
+
+  const view = renderBoard(underTwentyScore, signedInUser);
+  await act(async () => {});
+
+  isNotNull(view.getByText("The board fills in once 20 people are ranked."));
+  isNull(view.queryByText("You are ranked, but not listed yet."));
+  const items = view.getAllByRole("listitem");
+  equal(items.length, 1);
+  equal(items[0].getAttribute("data-you"), "true");
+  equal(items[0].textContent, "—YouMarginalia513");
+});
+
+test("shows the 20-person notice alongside the choose-a-name ask for an unnamed signed-in viewer", async () => {
+  fakeAdapter.on.GET(leaderboardPath).replyWith({
+    top: [],
+    around: [],
+    you: null,
+  } satisfies LeaderboardResponse);
+
+  const view = renderBoard(underTwentyScore, signedInUser);
+  await act(async () => {});
+
+  isNotNull(view.getByText("The board fills in once 20 people are ranked."));
+  isNotNull(view.getByText("You are ranked, but not listed yet."));
+  equal(
+    view.getByRole("link", { name: "Choose a name" }).getAttribute("href"),
+    GutentypePaths.account,
+  );
+});
+
+test("shows the 20-person notice alongside the sign-in notice for a signed-out viewer with a score", async () => {
+  fakeAdapter.on.GET(leaderboardPath).replyWith({
+    top: [],
+    around: [],
+    you: null,
+  } satisfies LeaderboardResponse);
+
+  const view = renderBoard(underTwentyScore);
+  await act(async () => {});
+
+  isNotNull(view.getByText("The board fills in once 20 people are ranked."));
+  isNotNull(view.getByText("Nothing about your typing has been sent."));
+  equal(
+    view
+      .getByRole("link", { name: "Sign in to be listed" })
+      .getAttribute("href"),
+    GutentypePaths.account,
+  );
+});
+
+test("shows a sign-in notice for a signed-out viewer with no score yet", async () => {
+  fakeAdapter.on.GET(leaderboardPath).replyWith({
+    top: [{ place: 1, name: "Quillfeather", score: 1242 }],
+    around: [],
+    you: null,
+  } satisfies LeaderboardResponse);
+
+  const view = renderBoard({
+    state: "waiting",
+    remaining: 5,
+    touchOnly: false,
+  });
+  await act(async () => {});
+
+  isNotNull(
+    view.getByText(
+      "Sign in to be ranked and choose a name on the leaderboard.",
+    ),
+  );
+  equal(
+    view.getByRole("link", { name: "Sign in" }).getAttribute("href"),
+    GutentypePaths.account,
+  );
+});
+
+test("does not flash a sign-in notice while the score is still pending", async () => {
+  fakeAdapter.on.GET(leaderboardPath).replyWith({
+    top: [{ place: 1, name: "Quillfeather", score: 1242 }],
+    around: [],
+    you: null,
+  } satisfies LeaderboardResponse);
+
+  const view = renderBoard({ state: "pending" });
+  await act(async () => {});
+
+  isNull(
+    view.queryByText(
+      "Sign in to be ranked and choose a name on the leaderboard.",
+    ),
+  );
+  isNull(view.queryByText("Nothing about your typing has been sent."));
+});
+
+test("appends the signed-in viewer own row when top has others and around is empty", async () => {
+  fakeAdapter.on.GET(leaderboardPath).replyWith({
+    top: [{ place: 1, name: "Quillfeather", score: 700 }],
+    around: [],
+    you: "Marginalia",
+  } satisfies LeaderboardResponse);
+
+  const view = renderBoard(underTwentyScore, signedInUser);
+  await act(async () => {});
+
+  isNotNull(view.getByText("The board fills in once 20 people are ranked."));
+  const items = view.getAllByRole("listitem");
+  equal(items.length, 2);
+  equal(items[1].getAttribute("data-you"), "true");
+  equal(items[1].textContent, "—YouMarginalia513");
 });

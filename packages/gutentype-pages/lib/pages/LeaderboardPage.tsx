@@ -11,11 +11,16 @@ import {
   type LeaderboardRow,
 } from "@gutentype/engine";
 import { BandAside, Heading, PageName } from "@gutentype/ink";
+import { usePageData } from "@keybr/pages-shared";
 import { request } from "@keybr/request";
 import { clsx } from "clsx";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import * as styles from "./LeaderboardPage.module.less";
+
+type DisplayRow = Omit<LeaderboardRow, "place"> & {
+  readonly place: number | null;
+};
 
 type LoadState =
   | { readonly kind: "loading" }
@@ -33,8 +38,12 @@ export type LeaderboardPageProps = {
  * ranked and named. Shows only place, listed name, and score.
  */
 export function LeaderboardPage({ score }: LeaderboardPageProps): ReactNode {
+  const { user } = usePageData();
   const liveScore = useScore();
   const scoreView = score ?? liveScore;
+  const signedIn =
+    user != null ||
+    (scoreView.state === "ready" && scoreView.rank?.kind === "account");
   const [state, setState] = useState<LoadState>({ kind: "loading" });
 
   useEffect(() => {
@@ -72,8 +81,12 @@ export function LeaderboardPage({ score }: LeaderboardPageProps): ReactNode {
         </BandAside>
         <Heading label={rankedLabel}>{leaderboardCopy.heading}</Heading>
         <p className="gt-lead">{leaderboardCopy.intro}</p>
-        <StandingNotice scoreView={scoreView} state={state} />
-        <BoardBody state={state} />
+        <StandingNotice
+          scoreView={scoreView}
+          signedIn={signedIn}
+          state={state}
+        />
+        <BoardBody scoreView={scoreView} state={state} />
       </div>
     </div>
   );
@@ -81,33 +94,57 @@ export function LeaderboardPage({ score }: LeaderboardPageProps): ReactNode {
 
 function StandingNotice({
   scoreView,
+  signedIn,
   state,
 }: {
   readonly scoreView: ScoreView;
+  readonly signedIn: boolean;
   readonly state: LoadState;
 }): ReactNode {
-  if (
-    scoreView.state === "ready" &&
-    scoreView.rank?.kind === "spread" &&
-    scoreView.rank.ranked >= 20
-  ) {
-    return (
-      <div className={clsx("gt-notice", styles.standing)}>
-        <span>Nothing about your typing has been sent.</span>
-        <Link className="gt-btn" to={GutentypePaths.account}>
-          Sign in to be listed
-        </Link>
-      </div>
-    );
-  }
-  if (
-    scoreView.state === "ready" &&
-    scoreView.rank?.kind === "account" &&
+  const boardShowsTwenty =
     state.kind === "ready" &&
-    state.data.top.length > 0 &&
+    (state.data.top.length >= 20 ||
+      state.data.top.some((row) => row.place >= 20) ||
+      state.data.around.some((row) => row.place >= 20));
+  const fewerThanTwenty =
+    state.kind === "ready" &&
+    !boardShowsTwenty &&
+    scoreView.state === "ready" &&
+    (scoreView.rank == null || scoreView.rank.ranked < 20);
+
+  let standing: ReactNode = null;
+  if (!signedIn) {
+    if (scoreView.state === "ready") {
+      standing = (
+        <div className={clsx("gt-notice", styles.standing)}>
+          <span>Nothing about your typing has been sent.</span>
+          <Link className="gt-btn" to={GutentypePaths.account}>
+            Sign in to be listed
+          </Link>
+        </div>
+      );
+    } else if (
+      scoreView.state === "waiting" ||
+      scoreView.state === "unavailable"
+    ) {
+      standing = (
+        <div className={clsx("gt-notice", styles.standing)}>
+          <span>
+            Sign in to be ranked and choose a name on the leaderboard.
+          </span>
+          <Link className="gt-btn" to={GutentypePaths.account}>
+            Sign in
+          </Link>
+        </div>
+      );
+    }
+  } else if (
+    scoreView.state === "ready" &&
+    scoreView.rank?.kind !== "spread" &&
+    state.kind === "ready" &&
     state.data.you == null
   ) {
-    return (
+    standing = (
       <div className={clsx("gt-notice", styles.standing)}>
         <span>You are ranked, but not listed yet.</span>
         <Link className="gt-btn" to={GutentypePaths.account}>
@@ -116,10 +153,30 @@ function StandingNotice({
       </div>
     );
   }
-  return null;
+
+  if (!fewerThanTwenty && standing == null) {
+    return null;
+  }
+
+  return (
+    <>
+      {fewerThanTwenty && (
+        <p className="gt-notice">
+          The board fills in once 20 people are ranked.
+        </p>
+      )}
+      {standing}
+    </>
+  );
 }
 
-function BoardBody({ state }: { readonly state: LoadState }): ReactNode {
+function BoardBody({
+  scoreView,
+  state,
+}: {
+  readonly scoreView: ScoreView;
+  readonly state: LoadState;
+}): ReactNode {
   switch (state.kind) {
     case "loading":
       return (
@@ -139,17 +196,43 @@ function BoardBody({ state }: { readonly state: LoadState }): ReactNode {
       const extraAround = around.filter(
         (row) => !topNames.has(row.name.toLowerCase()),
       );
-      if (top.length === 0 && extraAround.length === 0) {
+      const hasYouRow =
+        you != null &&
+        (top.some((row) => row.name === you) ||
+          extraAround.some((row) => row.name === you));
+      const fallbackYouRow: DisplayRow | null =
+        you != null && !hasYouRow && scoreView.state === "ready"
+          ? {
+              place: scoreView.rank?.place ?? null,
+              name: you,
+              score:
+                scoreView.rank?.kind === "account"
+                  ? scoreView.rank.best
+                  : scoreView.score,
+            }
+          : null;
+      const appendedAround: readonly DisplayRow[] =
+        fallbackYouRow == null ? extraAround : [...extraAround, fallbackYouRow];
+      if (top.length === 0 && appendedAround.length === 0) {
         return <p className="gt-notice">No scores listed yet.</p>;
       }
       const overlapsTop = around.length !== extraAround.length;
       const lastTop = top[top.length - 1];
-      const firstExtra = extraAround[0];
+      const firstExtra = appendedAround[0];
+      const tiedAtLast =
+        lastTop == null
+          ? 0
+          : top.filter((row) => row.place === lastTop.place).length;
+      const coveredPlace =
+        lastTop == null
+          ? 0
+          : Math.max(top.length, lastTop.place - 1 + tiedAtLast);
       const showGap =
         lastTop != null &&
         firstExtra != null &&
+        firstExtra.place != null &&
         !overlapsTop &&
-        firstExtra.place > lastTop.place + 1;
+        firstExtra.place > coveredPlace + 1;
 
       return (
         <ol className={styles.list} aria-label={leaderboardCopy.heading}>
@@ -165,9 +248,9 @@ function BoardBody({ state }: { readonly state: LoadState }): ReactNode {
               <span>…</span>
             </li>
           )}
-          {extraAround.map((row) => (
+          {appendedAround.map((row) => (
             <Row
-              key={`around-${row.place}-${row.name}`}
+              key={`around-${row.place ?? "none"}-${row.name}`}
               row={row}
               isYou={you != null && row.name === you}
             />
@@ -182,7 +265,7 @@ function Row({
   row,
   isYou,
 }: {
-  readonly row: LeaderboardRow;
+  readonly row: DisplayRow;
   readonly isYou: boolean;
 }): ReactNode {
   return (
@@ -190,7 +273,9 @@ function Row({
       className={clsx(styles.row, isYou && styles.me)}
       data-you={isYou ? "true" : undefined}
     >
-      <span className={styles.place}>{formatCount(row.place)}</span>
+      <span className={styles.place}>
+        {row.place == null ? "—" : formatCount(row.place)}
+      </span>
       <span className={styles.name}>
         {isYou && <span className="gt-tag">You</span>}
         {row.name}
