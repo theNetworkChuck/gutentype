@@ -17,14 +17,32 @@ export type KeysPage = {
 };
 
 /**
- * PUT keys for one pack. The server skips entries with wrong verse text, typing
- * faster than the bounds or overlapping times, stores the rest and answers 204.
- * On 204 the browser marks the whole batch sent, including skipped entries,
- * so a refused entry is never retried. Only malformed or oversized batches get 4xx.
+ * PUT keys for one pack. 204: every entry is with the account, the ones it had already included. Otherwise the server
+ * keeps what it can and answers 200 with `KeysPutAnswer`. Only malformed or oversized batches get 4xx.
  */
 export type KeysPut = {
   readonly pack: string;
   readonly rows: readonly CompactVerse[];
+};
+/**
+ * Why an entry was not kept. "pace": faster than a person can type. "clock": finished more than ten minutes ahead of
+ * the server's clock, the one reason that passes with time. "overlap": at the same time as a verse the account has.
+ * "text": not this verse's text, or not this translation. "full": the account has as many as it can hold.
+ */
+export const notKeptReasons = [
+  "pace",
+  "clock",
+  "overlap",
+  "text",
+  "full",
+] as const;
+export type NotKeptReason = (typeof notKeptReasons)[number];
+/** The entries that were not kept, by their finish time. Every other entry of the batch was. */
+export type KeysPutAnswer = {
+  readonly notKept: readonly {
+    readonly finishedAt: number;
+    readonly reason: NotKeptReason;
+  }[];
 };
 export const keysBatchSize = 100;
 // Also stop short of the server's 4 MiB body limit, even for unusually large rows.

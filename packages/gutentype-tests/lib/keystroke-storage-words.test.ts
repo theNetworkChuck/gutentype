@@ -85,6 +85,7 @@ test("ISC-167: CONTRACTS section 6 names every place the keystroke sync writes t
     request.onerror = () => reject(request.error);
   });
   for (const name of opened.objectStoreNames) names.add(name);
+  for (const name of ["sent", "notKept", "heldFor"]) names.add(name);
   opened.close();
   for (const { name } of await db.databases()) names.add(name!);
   for (const name of names) ok(stored.includes(`\`${name}\``), name);
@@ -102,7 +103,8 @@ test("ISC-167: /privacy says what the browser keeps of the keystrokes, for how l
       /their keystrokes are not sent until that person agrees/,
       /signs out without agreeing, the keystrokes stay in this browser for that account, and no other account gets them/,
       /holds a copy of your Read keystrokes as well, under your account's id/,
-      /signing out anyway removes them for good/,
+      /the page says how many before it removes anything, and signing out anyway removes them for good/,
+      /finished more than ten minutes ahead of our server's clock is not taken until that time has come/,
       /typed faster than a person can type do not count and are not kept with your account/,
       /The leaderboard shows nothing else about you/,
       /how far it has read your keystrokes from your account and whether it still has a copy to delete/,

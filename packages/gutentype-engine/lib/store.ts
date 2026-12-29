@@ -1,3 +1,4 @@
+import { plausiblePace } from "./pace.ts";
 import {
   type CompactVerse,
   compactVerse,
@@ -5,6 +6,7 @@ import {
   type TypedVerse,
 } from "./record.ts";
 import { keysAgreement } from "./sync/index.ts";
+import { type NotKeptReason } from "./wire.ts";
 
 /** Separate IndexedDB database. Read's per-verse progress rows must work on older builds. */
 export const keysDbName = "gutentype-keystrokes";
@@ -12,6 +14,7 @@ export const keysStoreName = "verses";
 
 export type KeysSnapshot = {
   readonly owner: string | null;
+  /** Without the verses the account will never have, so that a score is worked out from the same ones everywhere. */
   readonly records: readonly TypedVerse[];
   readonly pending: boolean;
   readonly temporary: boolean;
@@ -31,13 +34,59 @@ export type KeysStore = {
   setOwner(owner: string | null): Promise<void>;
   /** This owner's local finishes that have not been sent yet, without those only held for it. */
   unsent(owner: string): Promise<readonly TypedVerse[]>;
-  /** After a 204, mark every finish in that batch sent, including any the server skipped. */
-  markSent(owner: string, rows: readonly TypedVerse[]): Promise<void>;
+  /**
+   * The server dealt with these. It kept each one that `notKept` does not name by its finish time. One refused for the
+   * clock stays unsent; one refused for another reason is not sent again.
+   */
+  markSent(
+    owner: string,
+    rows: readonly TypedVerse[],
+    notKept?: ReadonlyMap<number, NotKeptReason>,
+  ): Promise<void>;
   /** Merge server records only for the active owner and mark the merged finishes sent. */
   merge(owner: string, rows: readonly TypedVerse[]): Promise<void>;
-  /** Erases the account's own rows. What is held for it stays, for when it signs in again. */
-  clear(owner: string): Promise<void>;
+  /**
+   * Erases the account's own rows, whichever tab typed them. What is held for it stays, for when it signs in again.
+   * If more of them than `shown`, the number the person was told, are not with the account, it erases nothing and
+   * rejects with `KeysNotErased`.
+   */
+  clear(owner: string, shown?: number): Promise<void>;
   settled(): Promise<void>;
+};
+
+/**
+ * The verses in this browser that the account does not have. Those typed faster than a person can type are left out: the
+ * account never takes them, and nobody is asked about them.
+ */
+export type KeysMissing = {
+  /** Still to be sent, those waiting for the clock included. */
+  readonly unsent: number;
+  /** Of those, the ones the server found too far ahead of its clock. */
+  readonly clock: number;
+  /** Refused for good. */
+  readonly overlap: number;
+  readonly text: number;
+  readonly full: number;
+};
+
+/** How many verses an erase would lose. */
+export const missingTotal = ({ unsent, overlap, text, full }: KeysMissing) =>
+  unsent + overlap + text + full;
+
+export class KeysNotErased extends Error {
+  readonly missing: KeysMissing;
+  constructor(missing: KeysMissing) {
+    super("The account does not have every verse in this browser");
+    this.missing = missing;
+  }
+}
+
+/** The browser's own record, for whoever has to know what the account lacks. */
+export type KeysLedger = KeysStore & {
+  /** Reads what every tab wrote for this owner into this view, and counts what the account does not have. */
+  missing(owner: string): Promise<KeysMissing>;
+  /** As `unsent`, without the verses that wait for the clock: what the next sync can be expected to settle. */
+  sendable(owner: string): Promise<readonly TypedVerse[]>;
 };
 
 // IndexedDB keys cannot be null. An account id is always a string.
@@ -45,7 +94,10 @@ const guest = 0;
 const bindings = "bindings";
 type Stored = CompactVerse & {
   owner: string | typeof guest;
+  /** The server has dealt with it. It has the verse too, unless `notKept` says otherwise. */
   sent: boolean;
+  /** Why the server did not keep it. A row with "clock" is still unsent. */
+  notKept?: NotKeptReason;
   /** On a guest row: the account that signed in after it. It outlives a sign-out, and no other account gets the row. */
   heldFor?: string;
 };
@@ -140,13 +192,80 @@ function historyOf(owner: string | null, agreed = false) {
     binding: null as string | null,
     records: new Map<number, TypedVerse>(),
     sent: new Set<number>(),
+    notKept: new Map<number, NotKeptReason>(),
     /** Finishes that are not the owner's until it agrees. */
     held: new Set<number>(),
   };
 }
 
+const refusedForGood = (reason: NotKeptReason | undefined) =>
+  reason === "overlap" || reason === "text" || reason === "full"
+    ? reason
+    : null;
+
+/** Adds stored rows to a view, and says whether that changed it. */
+function take(view: History, rows: readonly Stored[]): boolean {
+  let changed = false;
+  for (const row of rows) {
+    const time = row.finishedAt;
+    if (!view.records.has(time)) {
+      try {
+        view.records.set(time, expandVerse(row));
+      } catch {
+        continue; // An unreadable entry cannot invalidate every other verse.
+      }
+      changed = true;
+    }
+    if (view.owner != null && row.owner === guest) view.held.add(time);
+    if (view.sent.has(time)) continue; // The view can be ahead of storage that failed.
+    if (row.sent) {
+      view.sent.add(time);
+      changed = true;
+    }
+    if (row.notKept !== view.notKept.get(time)) {
+      if (row.notKept != null) view.notKept.set(time, row.notKept);
+      else view.notKept.delete(time);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/** What the account lacks: from the rows of every tab, and from the view where storage does not hold all of it. */
+function count(rows: readonly Stored[], view: History | null): KeysMissing {
+  const missing = { unsent: 0, clock: 0, overlap: 0, text: 0, full: 0 };
+  const add = (
+    verse: () => TypedVerse,
+    sent: boolean,
+    notKept: NotKeptReason | undefined,
+  ) => {
+    const refused = refusedForGood(notKept);
+    if (sent && refused == null) return;
+    try {
+      if (!plausiblePace(verse())) return;
+    } catch {
+      // Not readable, and still not with the account.
+    }
+    missing[refused ?? "unsent"]++;
+    if (notKept === "clock") missing.clock++;
+  };
+  const stored = new Set<number>();
+  for (const row of rows) {
+    const time = row.finishedAt;
+    // Storage that failed can lack what the server said since.
+    if (view?.sent.has(time)) continue;
+    stored.add(time);
+    add(() => expandVerse(row), row.sent, row.notKept);
+  }
+  for (const [time, verse] of view?.records ?? []) {
+    if (stored.has(time) || view!.held.has(time)) continue;
+    add(() => verse, view!.sent.has(time), view!.notKept.get(time));
+  }
+  return missing;
+}
+
 /** A tab's view. Only finishes and acknowledgements write rows, never a rewrite of the history. */
-export function createKeysStore(factory?: IDBFactory | null): KeysStore {
+export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
   const listeners = new Set<() => void>();
   const temporaryGuests = new Map<
     number,
@@ -188,7 +307,15 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
     return false;
   };
   const records = () =>
-    [...current.records.values()].sort((a, b) => a.finishedAt - b.finishedAt);
+    [...current.records.values()]
+      .filter(
+        ({ finishedAt }) =>
+          refusedForGood(current.notKept.get(finishedAt)) == null,
+      )
+      .sort((a, b) => a.finishedAt - b.finishedAt);
+  /** What storage does not hold of this owner is only in this tab. */
+  const onlyHere = (owner: string) =>
+    snapshot.temporary && current.owner === owner ? current : null;
 
   // The check and the write must be atomic. A sync in another tab can outlive sign-out.
   async function write(view: History, run: (store: IDBObjectStore) => void) {
@@ -224,19 +351,7 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
     current = next;
     const ready = queue(async () => {
       const rows: Stored[] = [];
-      if (await save((store) => read(store, next, rows))) {
-        for (const row of rows) {
-          try {
-            const verse = expandVerse(row);
-            next.records.set(verse.finishedAt, verse);
-            if (row.sent) next.sent.add(verse.finishedAt);
-            if (owner != null && row.owner === guest)
-              next.held.add(verse.finishedAt);
-          } catch {
-            // An unreadable entry cannot invalidate every other verse.
-          }
-        }
-      }
+      if (await save((store) => read(store, next, rows))) take(next, rows);
       if (
         previous.owner === owner &&
         previous.binding === next.binding &&
@@ -246,6 +361,8 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
         for (const [time, verse] of previous.records)
           next.records.set(time, verse);
         for (const time of previous.sent) next.sent.add(time);
+        for (const [time, reason] of previous.notKept)
+          next.notKept.set(time, reason);
       }
       for (const [time, entry] of temporaryGuests) {
         if (owner != null) {
@@ -289,30 +406,53 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
     owner: string,
     rows: readonly TypedVerse[],
     merge: boolean,
+    notKept?: ReadonlyMap<number, NotKeptReason>,
   ) {
     const target = current;
     return queue(async () => {
       if (current !== target || owner !== target.owner) return;
       const changed: TypedVerse[] = [];
-      let added = false;
+      let regroup = false;
       for (const row of rows) {
         const time = row.finishedAt;
+        const reason = notKept?.get(time);
         if (target.sent.has(time)) continue;
         if (!target.records.has(time)) {
           if (!merge) continue;
           target.records.set(time, row);
-          added = true;
+          regroup = true;
         }
-        target.sent.add(time);
+        if (reason === "clock" && target.notKept.get(time) === reason) continue;
+        if (reason !== "clock") target.sent.add(time);
+        if (reason != null) target.notKept.set(time, reason);
+        else target.notKept.delete(time);
+        if (refusedForGood(reason) != null) regroup = true;
         changed.push(target.records.get(time)!);
       }
       if (!changed.length) return;
       await write(target, (store) => {
-        for (const verse of changed)
-          store.put({ ...compactVerse(verse), owner, sent: true });
+        for (const verse of changed) {
+          const reason = target.notKept.get(verse.finishedAt);
+          store.put({
+            ...compactVerse(verse),
+            owner,
+            sent: reason !== "clock",
+            ...(reason != null && { notKept: reason }),
+          });
+        }
       });
-      if (current === target) publish(added ? { records: records() } : {});
+      if (current === target) publish(regroup ? { records: records() } : {});
     });
+  }
+
+  async function unsent(owner: string) {
+    await tail;
+    return owner === current.owner
+      ? snapshot.records.filter(
+          ({ finishedAt }) =>
+            !current.sent.has(finishedAt) && !current.held.has(finishedAt),
+        )
+      : [];
   }
 
   return {
@@ -324,30 +464,72 @@ export function createKeysStore(factory?: IDBFactory | null): KeysStore {
     },
     record,
     setOwner,
-    async unsent(owner) {
-      await tail;
-      return owner === current.owner
-        ? snapshot.records.filter(
-            ({ finishedAt }) =>
-              !current.sent.has(finishedAt) && !current.held.has(finishedAt),
-          )
-        : [];
-    },
-    markSent: (owner, rows) => received(owner, rows, false),
-    merge: (owner, rows) => received(owner, rows, true),
-    clear(owner) {
-      const erased = queue(async () => {
+    unsent,
+    sendable: async (owner) =>
+      (await unsent(owner)).filter(
+        ({ finishedAt }) => current.notKept.get(finishedAt) !== "clock",
+      ),
+    async missing(owner) {
+      let missing = count([], null);
+      await queue(async () => {
+        const view = current;
+        let rows: Stored[] = [];
+        let binding: unknown;
         await save((store) => {
-          store.transaction.objectStore(bindings).delete(owner);
-          const request = store.index("owner").getAllKeys(owner);
+          store.transaction.objectStore(bindings).get(owner).onsuccess = (
+            event,
+          ) => {
+            binding = (event.target as IDBRequest).result;
+          };
+          const request = store.index("owner").getAll(owner);
           request.onsuccess = () => {
-            for (const key of request.result) store.delete(key);
+            rows = request.result;
+          };
+        });
+        missing = count(rows, onlyHere(owner));
+        // Another tab can have signed out since this one opened the record.
+        if (
+          view === current &&
+          view.owner === owner &&
+          view.binding === binding &&
+          take(view, rows)
+        )
+          publish({ records: records() });
+      });
+      return missing;
+    },
+    markSent: (owner, rows, notKept) => received(owner, rows, false, notKept),
+    merge: (owner, rows) => received(owner, rows, true),
+    async clear(owner, shown = 0) {
+      const view = current.owner === owner ? current : null;
+      const refused: KeysMissing[] = [];
+      const erased = queue(async () => {
+        const here = snapshot.temporary ? view : null;
+        const lost = (rows: readonly Stored[]) => {
+          const missing = count(rows, here);
+          if (missingTotal(missing) > shown) refused.push(missing);
+          return refused.length > 0;
+        };
+        // Counted and erased in one transaction, so no tab can add a verse in between.
+        const stored = await save((store) => {
+          const request = store.index("owner").getAll(owner);
+          request.onsuccess = () => {
+            const rows: Stored[] = request.result;
+            if (lost(rows)) return;
+            store.transaction.objectStore(bindings).delete(owner);
+            for (const row of rows) store.delete([owner, row.finishedAt]);
           };
         }, true);
+        if (!stored) lost([]);
+        if (refused.length > 0 && view != null && current.owner == null) {
+          current = view;
+          publish({ owner, records: records(), pending: false });
+        }
       });
-      if (current.owner !== owner) return erased;
-      const hidden = setOwner(null);
-      return erased.then(() => hidden);
+      const hidden = view == null ? null : setOwner(null);
+      await erased;
+      await hidden;
+      if (refused.length > 0) throw new KeysNotErased(refused[0]);
     },
     settled: () => tail,
   };
