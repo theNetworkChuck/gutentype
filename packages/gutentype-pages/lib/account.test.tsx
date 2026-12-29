@@ -15,7 +15,11 @@ import {
   goalCopy,
   IdbDays,
 } from "@gutentype/challenge";
-import { mailLimitText } from "@gutentype/content";
+import {
+  mailLimitText,
+  type SignInDoors,
+  signInDoorsPath,
+} from "@gutentype/content";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
   act,
@@ -93,7 +97,7 @@ function fakeService({
   const calls: string[] = [];
   const bodies: unknown[] = [];
   const service: AccountService = {
-    emailDoor: async () => true,
+    emailDoor: async () => ({ email: true, google: true }),
     registerEmail: async (body) => {
       calls.push("registerEmail");
       bodies.push(body);
@@ -123,7 +127,7 @@ async function renderSignedOut(service: AccountService) {
       <AccountView service={service} thisYear={2026} />
     </TestProviders>,
   );
-  await act(async () => {}); // The server's word on the email door.
+  await act(async () => {}); // The server's word on the sign-in options.
   return r;
 }
 
@@ -198,7 +202,7 @@ test("13 and over: the consent sentence, then exactly two doors, both shut until
 });
 
 for (const [name, emailDoor] of [
-  ["the server cannot send mail", async () => false],
+  ["the server cannot send mail", async () => ({ email: false, google: true })],
   [
     "the server does not answer",
     () => Promise.reject(new Error("no connection")),
@@ -213,11 +217,95 @@ for (const [name, emailDoor] of [
       ["Continue with Google"],
     );
     equal(r.container.querySelectorAll("form").length, 0);
+    isNull(r.queryByRole("alert"));
+    isNull(r.queryByText(/Signing in is off/));
     r.unmount();
   });
 }
 
-test("ISC-125: every failed request is told in plain words that offer Google", () => {
+test("ISC-144: Google stays while the answer is pending, then its entire card goes when ruled out", async (t) => {
+  const { service } = fakeService();
+  const { promise, resolve } = Promise.withResolvers<SignInDoors>();
+  const r = await renderSignedOut({ ...service, emailDoor: () => promise });
+  t.after(() => r.unmount());
+  enterBirthYear(r, "1990");
+  const card = r
+    .getByRole("button", { name: "Continue with Google" })
+    .closest("section")!;
+  isTrue(card.isConnected);
+  isNull(r.queryByRole("textbox", { name: "Email" }));
+  await act(async () => resolve({ email: true, google: false }));
+  isFalse(card.isConnected);
+  isNull(r.queryByRole("button", { name: "Continue with Google" }));
+  isNotNull(r.queryByRole("textbox", { name: "Email" }));
+});
+
+test("ISC-144: only two definite negatives replace consent with Keep typing", async (t) => {
+  const { service } = fakeService();
+  const r = await renderSignedOut({
+    ...service,
+    emailDoor: async () => ({ email: false, google: false }),
+  });
+  t.after(() => r.unmount());
+  enterBirthYear(r, "1990");
+  isNotNull(
+    r.queryByText(
+      "Signing in is off right now. You can keep typing without an account.",
+    ),
+  );
+  equal(r.getByRole("link", { name: "Keep typing" }).getAttribute("href"), "/");
+  isNull(r.queryByText(consentSentence));
+  isNull(r.queryByRole("checkbox"));
+  equal(doors(r).length, 0);
+});
+
+for (const google of [
+  true,
+  false,
+  undefined,
+  null,
+  "false",
+  "true",
+  0,
+] as const) {
+  test(`ISC-144: the Google card and failed-send message for google=${JSON.stringify(google)}`, async (t) => {
+    const { service } = fakeService();
+    fakeAdapter.on.GET(signInDoorsPath).replyWith({ email: true, google });
+    t.after(() => {
+      fakeAdapter.reset();
+    });
+    const r = await renderSignedOut({
+      ...service,
+      emailDoor: accountService.emailDoor,
+      registerEmail: async () => {
+        throw { status: 503, message: '{"error":"untrusted"}' };
+      },
+    });
+    t.after(() => r.unmount());
+    enterBirthYear(r, "1990");
+    equal(
+      r.queryByRole("button", { name: "Continue with Google" }) != null,
+      google !== false,
+    );
+    fireEvent.click(r.getByRole("checkbox", { name: /I agree/ }));
+    fireEvent.change(r.getByRole("textbox", { name: "Email" }), {
+      target: { value: "person@example.com" },
+    });
+    await act(async () => {
+      fireEvent.click(
+        r.getByRole("button", { name: "Email me a sign-in link" }),
+      );
+    });
+    equal(
+      r.getByRole("alert").textContent,
+      google === true
+        ? "The email could not be sent. Continue with Google, or try again later."
+        : "The email could not be sent. Try again later.",
+    );
+  });
+}
+
+test("ISC-125: every failed request offers Google when available", () => {
   for (const error of [
     new TypeError("Failed to fetch"),
     { status: 400 },
@@ -228,7 +316,7 @@ test("ISC-125: every failed request is told in plain words that offer Google", (
   ]) {
     isTrue(
       /^(The email could not be sent|Too many sign-in links)[^{}]*Google/.test(
-        signInErrorText(error),
+        signInErrorText(error, Date.now(), true),
       ),
     );
   }
@@ -244,9 +332,24 @@ test("ISC-125: a limit's words show the person's own time; words the page does n
     signInErrorText(
       { status: 503, message: mailLimitText("network", true) },
       now,
+      true,
     ),
     `Too many sign-in emails were asked for from this network today. You can ask for one again after midnight UTC, which is ${time} for you. Continue with Google works now.`,
   );
+  for (const [available, offered] of [
+    [false, true],
+    [true, false],
+    [false, false],
+  ]) {
+    equal(
+      signInErrorText(
+        { status: 503, message: mailLimitText("network", offered) },
+        now,
+        available,
+      ),
+      mailLimitText("network", false, time),
+    );
+  }
   equal(
     signInErrorText({ status: 503, message: "Too many <b>things</b>" }, now),
     signInErrorText({ status: 503 }, now),

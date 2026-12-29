@@ -1,8 +1,95 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { signInDoorsPath } from "@gutentype/content";
 import { type Flow } from "./flows.ts";
 
-/** ISC-126, in a real browser: what its server side proves is in gutentype-tests/lib/double-press.test.ts. */
+/** Keep the original button in view throughout both failures. A reload loses this check too. */
+const watchGoogle = `(() => {
+  const google = [...document.querySelectorAll("button")].find(b => b.textContent === "Continue with Google");
+  const shown = () => google?.isConnected && google.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  let stayed = shown();
+  const look = () => { stayed &&= shown(); };
+  const frame = () => {
+    look();
+    requestAnimationFrame(frame);
+  };
+  frame();
+  new MutationObserver(look).observe(document, { childList: true, subtree: true });
+  window.gtGoogleStayed = () => stayed && shown() && !google.disabled;
+})()`;
+
 export const signInFlows: readonly Flow[] = [
+  {
+    id: "sign-in-mail-retry",
+    address: "/account",
+    reach:
+      "Give a birth year and agree while the first two checks for email sign-in fail.",
+    can: "Use Google while waiting, then sign in by email on the same page.",
+    proof:
+      "Google stays visible through two failed checks. Only the third answer enables email, with consent still checked and no reload.",
+    fresh: true,
+    run: async (visit, out) => {
+      const { page, width } = visit;
+      const checks: string[] = [];
+      const stop = page.listen(({ method, params }) => {
+        if (method === "Fetch.requestPaused") checks.push(params.requestId);
+      });
+      await page.call("Fetch.enable", {
+        patterns: [{ urlPattern: visit.url(signInDoorsPath) }],
+      });
+      try {
+        await visit.goTo("/account");
+        await page.click('document.querySelector("main input")');
+        await visit.typeKeys([..."1990"]);
+        await visit.pressButton("Continue");
+        await visit.sees("Continue with Google");
+        await page.evaluate(watchGoogle);
+        await page.click('document.querySelector("main input[type=checkbox]")');
+
+        // Hold each answer until we have seen the form without the email field.
+        const email = 'document.querySelector("main input[type=email]")';
+        for (let i = 0; i < 3; i++) {
+          for (let n = 0; n < 120 && !checks[i]; n++) await delay(50);
+          if (!checks[i]) throw new Error(`Missing sign-in check ${i + 1}`);
+          if (
+            !(await page.evaluate(`window.gtGoogleStayed?.() && !${email}`))
+          ) {
+            throw new Error("Expected only Google while waiting for email");
+          }
+          if (i < 2) {
+            await page.call("Fetch.fulfillRequest", {
+              requestId: checks[i],
+              responseCode: 503,
+            });
+          }
+        }
+        await writeFile(
+          join(out, `sign-in-mail-retry-waiting-${width}.png`),
+          await page.screenshot({ full: true }),
+        );
+        await page.call("Fetch.fulfillRequest", {
+          requestId: checks[2],
+          responseCode: 200,
+          responseHeaders: [
+            { name: "Content-Type", value: "application/json" },
+          ],
+          body: Buffer.from(
+            JSON.stringify({ email: true, google: true }),
+          ).toString("base64"),
+        });
+        await visit.check(
+          "email appears on the same page with Google still available and consent intact",
+          `${email}?.checkVisibility() && window.gtGoogleStayed?.() && document.querySelector("main input[type=checkbox]").checked`,
+        );
+        if (checks.length !== 3)
+          throw new Error(`Got ${checks.length} sign-in checks`);
+      } finally {
+        stop();
+        await page.call("Fetch.disable");
+      }
+    },
+  },
   {
     id: "sign-in-double-press",
     address: "/login/{token}",

@@ -58,8 +58,8 @@ function checkAge(birthYear: number, thisYear: number): void {
 
 /** Everything the account page does that leaves the page, so tests can watch it. */
 export type AccountService = {
-  /** Whether the server can send a sign-in email (ISC-124). */
-  readonly emailDoor: () => Promise<boolean>;
+  /** An absent or invalid flag leaves that option unknown. */
+  readonly emailDoor: (signal: AbortSignal) => Promise<Partial<SignInDoors>>;
   readonly registerEmail: (body: SignInBody) => Promise<void>;
   readonly goTo: (url: string) => void;
   /** Deletes this person's account, and nothing when someone else is signed in by now. */
@@ -78,27 +78,37 @@ export const notDeleted = "Your account was not deleted.";
  * A sign-in request error, worded for the person (ISC-125). The status is read: 429 past the hourly limits (ISC-58),
  * 400 for an address the server does not take. The server's words are only compared with the ones for a day's limit
  * (ISC-132), and never shown when they are any others. Everything else is an email that did not go out, whatever the
- * reason, no answer included.
+ * reason, no answer included. Offer Google only when the server confirmed it (ISC-144).
  */
-export function signInErrorText(error: unknown, now = Date.now()): string {
+export function signInErrorText(
+  error: unknown,
+  now = Date.now(),
+  google = false,
+): string {
   const { status, message } = (error ?? {}) as {
     status?: number;
     message?: string;
   };
   for (const limit of mailLimits) {
-    for (const google of [true, false]) {
-      if (message === mailLimitText(limit, google)) {
-        return mailLimitText(limit, google, nextMidnightUtc(now));
+    for (const offered of [true, false]) {
+      if (message === mailLimitText(limit, offered)) {
+        return mailLimitText(limit, google && offered, nextMidnightUtc(now));
       }
     }
   }
   switch (status) {
     case 429:
-      return "Too many sign-in links were asked for. Try again in an hour, or continue with Google.";
+      return google
+        ? "Too many sign-in links were asked for. Try again in an hour, or continue with Google."
+        : "Too many sign-in links were asked for. Try again in an hour.";
     case 400:
-      return "The email could not be sent. Check the address and try again, or continue with Google.";
+      return google
+        ? "The email could not be sent. Check the address and try again, or continue with Google."
+        : "The email could not be sent. Check the address and try again.";
     default:
-      return "The email could not be sent. Continue with Google, or try again later.";
+      return google
+        ? "The email could not be sent. Continue with Google, or try again later."
+        : "The email could not be sent. Try again later.";
   }
 }
 
@@ -111,10 +121,15 @@ function nextMidnightUtc(now: number): string {
   });
 }
 
-export async function getEmailDoor(): Promise<boolean> {
-  const response = await request.GET(signInDoorsPath).send();
+export async function getEmailDoor(
+  signal: AbortSignal,
+): Promise<Partial<SignInDoors>> {
+  const response = await request.GET(signInDoorsPath).signal(signal).send();
   const doors = await response.json<Partial<SignInDoors> | null>();
-  return doors?.email === true;
+  return {
+    email: typeof doors?.email === "boolean" ? doors.email : undefined,
+    google: typeof doors?.google === "boolean" ? doors.google : undefined,
+  };
 }
 
 export async function postSignInBody(body: SignInBody): Promise<void> {

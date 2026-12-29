@@ -12,7 +12,7 @@ import { Logger } from "@keybr/logger";
 import { namesItsAccount } from "./account.ts";
 import { bumpCounter, lessonPopulation } from "./counter.ts";
 import { loadDays, parseDays, saveDays } from "./days.ts";
-import { canSendMail } from "./mail.ts";
+import { canSendMail, canUseGoogle } from "./mail.ts";
 import {
   loadReadProgress,
   parsePackId,
@@ -136,9 +136,12 @@ const population: Middleware<RouterState> = async (ctx) => {
   }
 };
 
-/** `GET /_/gutentype/sign-in`: whether the account page draws the email door (ISC-124). The same for every visitor. */
+/** `GET /_/gutentype/sign-in`: which sign-in options the server supports (ISC-124, ISC-144). */
 const signInDoors: Middleware<RouterState> = async (ctx) => {
-  ctx.response.body = { email: canSendMail() } satisfies SignInDoors;
+  ctx.response.body = {
+    email: canSendMail(),
+    google: canUseGoogle(),
+  } satisfies SignInDoors;
   ctx.response.headers.set("Cache-Control", "no-store");
 };
 
