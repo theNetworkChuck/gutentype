@@ -86,3 +86,26 @@ test("exactly three percent either way stays flat, including zero against zero",
     "slipping",
   );
 });
+
+test("ISC-160: no verse is in both windows, however many of the latest are from before that day", () => {
+  // The first of the latest 100 is the last one before the cutoff.
+  const shared = verdict(
+    [
+      ...batch(cutoff - 101, 200),
+      ...batch(cutoff - 1, 900, 1),
+      ...batch(cutoff, 200, 99),
+    ],
+    today,
+  );
+  equal(shared.baseline, "four-weeks");
+  equal(shared.then?.speed, 200);
+  equal(shared.now?.speed, 207);
+
+  // Nothing typed for four weeks: still the 100 before the latest 100.
+  const away = verdict(
+    [...batch(cutoff - 200, 200), ...batch(cutoff - 100, 300)],
+    today,
+  );
+  equal(away.then?.speed, 200);
+  equal(away.status, "better");
+});
