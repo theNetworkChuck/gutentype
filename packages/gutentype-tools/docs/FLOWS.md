@@ -967,12 +967,20 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** All 20 lessons name their spot, its words a minute beside the average, and the share of keys missed beside the average. A lesson typed to its end adds four Learn results, and no verse, no keystroke and no Bible count.
 - **Capture:** `engine-lesson-reason-1440.png`, `engine-lesson-reason-390.png`
 
+### engine-lesson-offline (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** With six weeks of typing in Read in this browser open Learn, take the network away, and press Practice, ten times over.
+- **A person can:** Get a lesson of whole verses for a weak spot with no network at all.
+- **Proof:** On the site's own page, with every request blocked, ten lessons open. Each has four different whole verses of the translation, word for word, and each of the four has the named spot more often for its length than the whole translation has. The page asks nothing of any other site.
+- **Capture:** `engine-lesson-offline-1440.png`, `engine-lesson-offline-390.png`
+
 ### learn-history-parity (new browser)
 
 - **Address:** `/profile`
 - **Reached by:** With thirty lessons in this browser open Profile; then type in Read until Learn hands over, and open Profile again.
 - **A person can:** Find every lesson, every unlocked letter and every chart as they were.
-- **Proof:** The kept lessons are the same to the byte. Profile's Learn part reads and draws the same before and after Learn hands over to the engine.
+- **Proof:** The kept lessons are the same to the byte. Profile's Learn part reads and draws the same before and after Learn hands over to the engine: the charts, the letters, how many of the 26 are unlocked, and the lessons, the time, the speed and the accuracy, for all time and for today. `learn-history-parity-before` and `learn-history-parity-after` are the two pictures.
 - **Capture:** `learn-history-parity-1440.png`, `learn-history-parity-390.png`
 
 ### engine-record-reload (new browser)

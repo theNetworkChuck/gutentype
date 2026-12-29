@@ -4,10 +4,10 @@ import { type ReactNode } from "react";
 import { Link } from "react-router";
 import * as styles from "./Engine.module.less";
 import {
+  closingAverages,
   dayName,
   inSentence,
   percent,
-  sharedAverage,
   wpm,
 } from "./progress.ts";
 import { hasLesson, lessonAddress } from "./spot-lesson.ts";
@@ -27,7 +27,7 @@ export function Spots({
   const closed = list
     .filter(({ closed }) => closed)
     .sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
-  const average = sharedAverage(open.map(({ average }) => average));
+  const closing = closingAverages(open);
   return (
     <>
       <Heading label={open.length > 0 ? `${open.length} open` : undefined}>
@@ -59,16 +59,18 @@ export function Spots({
               </SpotRow>
             ))}
           </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">A spot closes at your own average</th>
-              <td data-of="Words a minute">{average?.speed}</td>
-              <td data-of="Missed">
-                {average != null && `${average.missed}%`}
-              </td>
-              <td />
-            </tr>
-          </tfoot>
+          {closing.length > 0 && (
+            <tfoot>
+              {closing.map(({ name, speed, missed }) => (
+                <tr key={name}>
+                  <th scope="row">{name} at your own average</th>
+                  <td data-of="Words a minute">{speed}</td>
+                  <td data-of="Missed">{missed}%</td>
+                  <td />
+                </tr>
+              ))}
+            </tfoot>
+          )}
         </SpotTable>
       )}
       {closed.length > 0 && (
