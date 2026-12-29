@@ -104,8 +104,8 @@ test("ISC-165: a refusal explains the rule and leaves the previous name alone", 
   for (const name of [
     "a@example.com",
     "Jo!",
-    "Red\nSky",
-    "Red\tSky",
+    "Red\u0000Sky",
+    "Red\u200bSky",
     "Sun🌞",
     "One/Two",
   ]) {
@@ -122,6 +122,43 @@ test("ISC-165: names count letters, fold case and ignore padding at the edges", 
   deepEqual(await saved.body.json(), { name: "Rémi" });
   await refused(b, "RÉMI", /taken/i);
   await save(b, "Bible Reader");
+});
+
+test("ISC-165: spacing, case and compatibility forms cannot duplicate a listed name", async () => {
+  const a = await signedIn(1);
+  const b = await signedIn(2);
+  const db = Model.knex();
+  await db(scoreTable).insert([scoreRow(1, 500), scoreRow(2, 400)]);
+  await save(a, "Seed Person 1");
+  await save(b, "Seed Person 24");
+  for (const variant of [
+    "Seed  Person 1",
+    "SEED PERSON 1",
+    "Ｓｅｅｄ Person １",
+    "  seed\u00a0\u2003PERSON\u00851  ",
+    "Seed\tPerson\n1",
+  ]) {
+    await refused(b, variant, /taken/i);
+  }
+  deepEqual(
+    (await board()).top.map((row) => row.name),
+    ["Seed Person 1", "Seed Person 24"],
+  );
+});
+
+test("ISC-165: Unicode whitespace folds before length, storage, display and admin lookup", async () => {
+  const a = await signedIn(1);
+  const db = Model.knex();
+  await db(scoreTable).insert(scoreRow(1, 500));
+  const input = "\u0085\tＳeed  \n\u2009\u00a0Person\u2028\u300024\u205f";
+  const response = await a.put(input);
+  equal(response.status, 200);
+  deepEqual(await response.body.json(), { name: "Seed Person 24" });
+  deepEqual(await db(nameTable).pluck("name"), ["Seed Person 24"]);
+  deepEqual(await db(nameTable).pluck("name_lower"), ["seed person 24"]);
+  equal((await board(a)).you, "Seed Person 24");
+  equal(await removeName(db, "  SEED\u2002  person\t２４ "), true);
+  deepEqual(await db(nameRemovedTable).pluck("name"), ["Seed Person 24"]);
 });
 
 test("ISC-168: a late name write cannot survive a deleted account", async () => {

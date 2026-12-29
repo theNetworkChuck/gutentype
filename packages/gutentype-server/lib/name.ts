@@ -15,12 +15,18 @@ type Account = { readonly user: User };
 
 const words = new Set(blocklist.words);
 
-// Check words separately so "Cassie" is allowed. Check fragments even across separators.
-function blocked(name: string): boolean {
-  const parts = name
+/** Save the spelling people see and compare its lowercase form, including for admin removal. */
+export function normalizeName(input: string) {
+  const name = input
     .normalize("NFKC")
-    .toLowerCase()
-    .split(/[^\p{L}]+/u);
+    .replace(/[\p{White_Space}\uFEFF]+/gu, " ")
+    .trim();
+  return { name, name_lower: name.toLowerCase() };
+}
+
+// Check words separately so "Cassie" is allowed. Check fragments even across separators.
+function blocked(lower: string): boolean {
+  const parts = lower.split(/[^\p{L}]+/u);
   const joined = parts.join("");
   return (
     parts.some((word) => words.has(word)) ||
@@ -36,7 +42,8 @@ async function chooseName(
   if (typeof input !== "string") {
     return { reason: "Enter a display name." };
   }
-  const name = input.normalize("NFC").replace(/^ +| +$/g, "");
+  const values = normalizeName(input);
+  const { name } = values;
   const length = [...name].length;
   if (length < nameMinimum || length > nameMaximum) {
     return {
@@ -48,13 +55,12 @@ async function chooseName(
       reason: "Use only letters, digits, spaces, hyphens and underscores.",
     };
   }
-  if (blocked(name)) {
+  if (blocked(values.name_lower)) {
     return {
       reason: "That name contains a blocked word. Choose another name.",
     };
   }
 
-  const values = { name, name_lower: name.toLowerCase() };
   try {
     await Model.knex().transaction(async (trx) => {
       // Update by owner only. An upsert on MySQL could update whoever owns a taken name.
