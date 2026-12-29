@@ -377,6 +377,17 @@
   font: 400 18px / 1.6 var(--sans);
 }
 
+/* A box where the weak spot is, so its shape says it and not the colour; a long one is boxed line by line. */
+:root .verses mark {
+  padding: 0 2px;
+  border: 1.5px solid var(--edge);
+  border-radius: 2px;
+  color: var(--ink);
+  background: var(--well);
+  box-decoration-break: clone;
+  font-weight: 650;
+}
+
 .typed {
   color: var(--ink-2);
 }

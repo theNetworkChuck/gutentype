@@ -5,8 +5,14 @@
  */
 import "./swapped.ts";
 import { after, afterEach, mock, test } from "node:test";
-import { lessonBucketName, loadBook, Pack } from "@gutentype/content";
 import {
+  lessonBucketName,
+  loadBook,
+  loadVerseIndex,
+  Pack,
+} from "@gutentype/content";
+import {
+  countOccurrences,
   type KeysSnapshot,
   keysStore,
   makeTypist,
@@ -365,6 +371,65 @@ test("ISC-155, ISC-175: a lesson typed to its end is four Learn results, and not
   isTrue(textOf("engine-lesson").includes("Verse 1 of 4"));
   isNotNull(part("lesson-reason"));
 });
+
+test("ISC-154: every place of the weak spot is boxed in the verses around the typing, and their words stay the same", () => {
+  const places: readonly (readonly [Spot, RegExp])[] = [
+    [{ level: "word", value: "him" }, /\bhim\b/gi],
+    [{ level: "letter", value: "b" }, /b/gi],
+    [{ level: "symbol", value: "capitals" }, /[A-Z]/g],
+  ];
+  for (const [spot, pattern] of places) {
+    const { unmount } = render(
+      <App>{lessonFor(weak(spot), indexFor(spot))}</App>,
+    );
+    const boxed = (list: string) => {
+      const items = [...part(list)!.querySelectorAll("li")];
+      let boxes = 0;
+      for (const item of items) {
+        const text = item.querySelector("p")!.textContent!;
+        isTrue(
+          john.some((verse) => verse.text === text),
+          text,
+        );
+        const marks = [...item.querySelectorAll("mark")];
+        deepEqual(
+          marks.map((mark) => mark.textContent),
+          text.match(pattern) ?? [],
+        );
+        boxes += marks.length;
+      }
+      return [items.length, boxes] as const;
+    };
+    const [toType, boxes] = boxed("lesson-to-type");
+    equal(toType, 3);
+    isTrue(boxes > 0);
+    isNull(document.querySelector(".gt-type mark"));
+    type(onScreen());
+    equal(boxed("lesson-to-type")[0], 2);
+    equal(boxed("lesson-typed")[0], 1);
+    unmount();
+  }
+});
+
+for (const pack of Pack.ALL) {
+  test(`ISC-154: ${pack.id}, the places boxed are the ones the verse index counts, on every verse and spot of it`, async () => {
+    const { verses, bySpot } = await loadVerseIndex(pack);
+    let seen = 0;
+    for (const [id, postings] of Object.entries(bySpot)) {
+      const colon = id.indexOf(":");
+      const spot = {
+        level: id.slice(0, colon),
+        value: id.slice(colon + 1),
+      } as Spot;
+      equal(spotId(spot), id);
+      for (const [i, hits] of postings) {
+        equal(countOccurrences(verses[i].text, spot), hits, id);
+        seen++;
+      }
+    }
+    isTrue(seen > 10_000);
+  });
+}
 
 test("ISC-76: an engine lesson sends one anonymous count, when it ends, and never the tenth-lesson one", () => {
   withRecords([]);

@@ -1,5 +1,5 @@
 import { Pack } from "@gutentype/content";
-import { type IndexedVerse } from "@gutentype/engine";
+import { type IndexedVerse, occurrences, type Spot } from "@gutentype/engine";
 import { fraction, Sym, TypingScreen } from "@gutentype/ink";
 import { names, views } from "@gutentype/ink/lib/practice-kit.ts";
 import { type VerseLesson } from "@gutentype/lesson";
@@ -96,13 +96,36 @@ const Verses = memo(function Verses({
               {typed && <Sym name="tick" />}
               {name}
             </small>
-            <p>{verse.text}</p>
+            <p>
+              <Marked text={verse.text} spot={lesson.engine.spot.spot} />
+            </p>
           </li>
         );
       })}
     </ol>
   );
 });
+
+/** A verse with a box around every place the weak spot comes in it. */
+function Marked({
+  text,
+  spot,
+}: {
+  readonly text: string;
+  readonly spot: Spot;
+}): ReactNode {
+  const parts: ReactNode[] = [];
+  let done = 0;
+  for (const [start, end] of occurrences(text, spot)) {
+    parts.push(
+      text.slice(done, start),
+      <mark key={start}>{text.slice(start, end)}</mark>,
+    );
+    done = end;
+  }
+  parts.push(text.slice(done));
+  return parts;
+}
 
 /** The weak spot, and what the record of Read showed: its speed and its misses beside the person's own average. */
 const WhyThisLesson = memo(function WhyThisLesson({
