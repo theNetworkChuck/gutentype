@@ -14,6 +14,7 @@ import {
   type TextDisplaySettings,
   views,
 } from "@gutentype/ink/lib/practice-kit.ts";
+import { VerseLesson } from "@gutentype/lesson";
 import { showTypingScreen } from "@gutentype/pages/lib/learn/helpers.ts";
 import {
   LettersIndicators,
@@ -21,6 +22,7 @@ import {
 } from "@gutentype/pages/lib/practice/Indicators.tsx";
 import { DeferredKeyboardPresenter } from "@gutentype/pages/lib/practice/KeyboardPresenter.tsx";
 import * as styles from "@gutentype/pages/lib/practice/Practice.module.less";
+import { VerseLessonLayout } from "@gutentype/pages/lib/practice/VerseLessonLayout.tsx";
 import { NextVerseOffer } from "@gutentype/read";
 import { type KeyId } from "@keybr/keyboard";
 import { LearningRate, lessonProps, LessonType, Target } from "@keybr/lesson";
@@ -201,6 +203,33 @@ export class Presenter extends PureComponent<Props, State> {
     const capsLock = ModifierState.capsLock;
     const toggledKeys =
       ModifierState.modifiers.length > 0 ? ModifierState.modifiers : EMPTY_KEYS;
+    if (state.lesson instanceof VerseLesson) {
+      // One layout whatever the view, so no lesson of the engine is ever without its reason (ISC-154).
+      return (
+        <VerseLessonLayout
+          lesson={state.lesson}
+          at={state.lesson.at}
+          foot={TYPING_FOOT}
+          onResetLesson={handleResetLesson}
+          onSkipLesson={handleSkipLesson}
+        >
+          <MemoTextArea
+            zoomerId="TextArea/Verse"
+            focusRef={this.focusRef}
+            settings={state.textDisplaySettings}
+            lines={lines}
+            size="X0"
+            demo={false}
+            capsLock={capsLock}
+            onFocus={handleFocus}
+            onBlur={handleBlur}
+            onKeyDown={handleKeyDown}
+            onKeyUp={handleKeyUp}
+            onInput={handleInput}
+          />
+        </VerseLessonLayout>
+      );
+    }
     switch (view) {
       case View.Normal:
         return (
