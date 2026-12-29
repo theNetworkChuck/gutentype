@@ -4,9 +4,12 @@ import {
   type BibleView,
   challengeCopy,
   ContinueLink,
+  ScoreReadout,
+  type ScoreView,
   TodaySide,
   useBibleView,
   useDailyGoal,
+  useScore,
 } from "@gutentype/challenge";
 import { GutentypePaths, siteName, translationLabel } from "@gutentype/content";
 import { readProgress } from "@gutentype/read";
@@ -15,18 +18,27 @@ import { type ReactNode, useEffect } from "react";
 import { Link } from "react-router";
 import { useActivePack } from "../pack.ts";
 
+const pendingScore: ScoreView = { state: "pending" };
+
 /** `/`: the whole-Bible challenge, on a phone too (ISC-98, ISC-135). Learn is a link here and lives at `/learn`. */
 export function GutentypeHome(): ReactNode {
   const view = useBibleView(readProgress, useActivePack());
+  const score = useScore();
   useDailyGoal(useSettings().settings);
   useEffect(() => {
     document.title = `${challengeCopy.title} · ${siteName}`;
   }, []);
-  return <HomeView view={view} />;
+  return <HomeView view={view} score={score} />;
 }
 
-/** The counter leads, with Start or Continue and today beside it; then the 66 books, then the way to Learn. */
-export function HomeView({ view }: { readonly view: BibleView }): ReactNode {
+/** The counter leads, with the score, Start or Continue and today beside it; then the 66 books, then the way to Learn. */
+export function HomeView({
+  view,
+  score = pendingScore,
+}: {
+  readonly view: BibleView;
+  readonly score?: ScoreView;
+}): ReactNode {
   return (
     <div data-gt="home">
       <div className="gt-band gt-screen" data-gt="band">
@@ -38,6 +50,7 @@ export function HomeView({ view }: { readonly view: BibleView }): ReactNode {
               {translationLabel(view.count.pack)}
             </p>
           </div>
+          <ScoreReadout view={score} />
           <div className="gt-front__go">
             <ContinueLink view={view} />
             <TodaySide />

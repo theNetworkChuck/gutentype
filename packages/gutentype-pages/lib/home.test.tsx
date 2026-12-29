@@ -6,7 +6,9 @@ import { afterEach, test } from "node:test";
 import {
   type BibleView,
   countBible,
+  daysStore,
   findNextVerse,
+  type ScoreView,
   type TypedVerse,
 } from "@gutentype/challenge";
 import {
@@ -32,11 +34,11 @@ const viewOf = (
   pending,
 });
 
-function show(view: BibleView) {
+function show(view: BibleView, score?: ScoreView) {
   const { container } = render(
     <TestProviders>
       <GutentypeLayout path="/">
-        <HomeView view={view} />
+        <HomeView view={view} score={score} />
       </GutentypeLayout>
     </TestProviders>,
   );
@@ -142,7 +144,127 @@ test("a phone stays on the front page", async () => {
     await r.findByRole("heading", { level: 1, name: "Type the whole Bible" });
     equal(r.getByRole("status").textContent, "/");
     equal(document.title, "Type the whole Bible · Gutentype");
+    isTrue(
+      r.container.querySelector(".gt-front > [data-gt=score]") != null,
+      "the front page places the score beside the count",
+    );
   } finally {
     window.innerWidth = width;
   }
+});
+
+test("ISC-161, ISC-162: front page score readout renders pending and waiting states beside the count", () => {
+  const pending = show(viewOf(newPersonRows()), { state: "pending" });
+  const pendingEl = pending.one(".gt-front > [data-gt=score]");
+  equal(pendingEl.getAttribute("aria-busy"), "true");
+  equal(pendingEl.dataset.score, undefined);
+  isTrue(pendingEl.textContent!.includes("Gutentype score"));
+  isTrue(pendingEl.textContent!.includes("Reading your verses"));
+  cleanup();
+
+  const waiting = show(viewOf(newPersonRows()), {
+    state: "waiting",
+    remaining: 10,
+    touchOnly: false,
+  });
+  const waitingEl = waiting.one(".gt-front > [data-gt=score]");
+  equal(waitingEl.dataset.score, undefined);
+  isTrue(
+    waitingEl.textContent!.includes(
+      "Type 10 more verses in Read on a keyboard.",
+    ),
+  );
+  cleanup();
+
+  const touch = show(viewOf(newPersonRows()), {
+    state: "waiting",
+    remaining: 25,
+    touchOnly: true,
+  });
+  const touchEl = touch.one(".gt-front > [data-gt=score]");
+  isTrue(
+    touchEl.textContent!.includes(
+      "A score needs a keyboard. Type 25 verses in Read.",
+    ),
+  );
+});
+
+test("ISC-161, ISC-162: front page score readout shows account rank, spread rank, and score alone under 20 ranked", () => {
+  const accountSame = show(viewOf(fortyDaysRows()), {
+    state: "ready",
+    score: 513,
+    rank: { kind: "account", best: 513, place: 312, ranked: 2418 },
+  });
+  const el1 = accountSame.one(".gt-front > [data-gt=score]");
+  equal(el1.dataset.score, "513");
+  isTrue(el1.textContent!.includes("513"));
+  isTrue(el1.textContent!.includes("Gutentype score"));
+  const boardLink1 = el1.querySelector("a")!;
+  equal(boardLink1.getAttribute("href"), "/leaderboard");
+  equal(boardLink1.textContent, "312th of 2,418 people");
+  isFalse(el1.textContent!.includes("Best"));
+  cleanup();
+
+  const accountHigherBest = show(viewOf(fortyDaysRows()), {
+    state: "ready",
+    score: 513,
+    rank: { kind: "account", best: 580, place: 210, ranked: 2418 },
+  });
+  const el2 = accountHigherBest.one(".gt-front > [data-gt=score]");
+  equal(el2.dataset.score, "513");
+  isTrue(el2.textContent!.includes("210th of 2,418 people"));
+  isTrue(el2.textContent!.includes("Best 580"));
+  cleanup();
+
+  const spread = show(viewOf(fortyDaysRows()), {
+    state: "ready",
+    score: 513,
+    rank: { kind: "spread", place: 312, ranked: 2418 },
+  });
+  const el3 = spread.one(".gt-front > [data-gt=score]");
+  equal(el3.dataset.score, "513");
+  isTrue(el3.textContent!.includes("Would be 312th of 2,419."));
+  const signInLink = el3.querySelector("a")!;
+  equal(signInLink.getAttribute("href"), "/account");
+  equal(signInLink.textContent, "Sign in to be ranked");
+  cleanup();
+
+  for (const rank of [
+    null,
+    { kind: "account", best: 513, place: 5, ranked: 19 } as const,
+    { kind: "spread", place: 5, ranked: 19 } as const,
+  ]) {
+    const alone = show(viewOf(fortyDaysRows()), {
+      state: "ready",
+      score: 513,
+      rank,
+    });
+    const el = alone.one(".gt-front > [data-gt=score]");
+    equal(el.dataset.score, "513");
+    isTrue(el.textContent!.includes("513"));
+    isNull(el.querySelector("a"));
+    isFalse(el.textContent!.includes("people"));
+    isFalse(el.textContent!.includes("Would be"));
+    cleanup();
+  }
+});
+
+test("ISC-161: verses typed and daily streak do not alter the score shown on the front page", async () => {
+  const ready: ScoreView = {
+    state: "ready",
+    score: 513,
+    rank: { kind: "account", best: 513, place: 312, ranked: 2418 },
+  };
+  const zero = show(viewOf(newPersonRows(), Pack.BSB), ready);
+  const scoreZero = zero.one("[data-gt=score]").textContent;
+  const dataZero = zero.one("[data-gt=score]").dataset.score;
+  cleanup();
+
+  await daysStore.load();
+  await daysStore.setGoal(15);
+  await daysStore.add(15 * 60_000);
+
+  const many = show(viewOf(fortyDaysRows(), Pack.KJV), ready);
+  equal(many.one("[data-gt=score]").dataset.score, dataZero);
+  equal(many.one("[data-gt=score]").textContent, scoreZero);
 });
