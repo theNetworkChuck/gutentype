@@ -67,7 +67,7 @@ async function typed(
     }).verse(
       { pack: "bsb", book: "john", ...ref },
       text,
-      now - (days - on) * day + (i % each) * 60_000,
+      now - (days - on) * day + (i % each) * 180_000,
     );
   });
 }
@@ -173,6 +173,10 @@ async function rankShown(visit: Visit, out: string) {
   await visit.goTo("/");
   await visit.check("the front page has the place", `!!(${standing})`);
   const front = await page.evaluate<Standing>(standing);
+  const ranked = Number(/of ([\d,]+) people/.exec(front.place)?.[1]);
+  if (!(ranked > others.length)) {
+    throw new Error(`Not so: all twenty-five are ranked (${front.place})`);
+  }
   const best = await page.evaluate<string>(
     `${readout}.querySelector(".gt-score__best")?.textContent ?? ""`,
   );
