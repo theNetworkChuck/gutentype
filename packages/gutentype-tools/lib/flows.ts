@@ -1325,6 +1325,33 @@ export const flows: readonly Flow[] = [
     },
   },
   {
+    id: "privacy-keystrokes",
+    address: "/privacy",
+    reach: "Follow Privacy in the footer of the front page.",
+    can: "Find out what Read saves and who can see a score.",
+    proof:
+      "The page explains consent, identifying key timings, repeated verses, mistakes, public names and scores, and what deletion removes.",
+    fresh: true,
+    run: async (visit, out) => {
+      await visit.goTo("/");
+      await visit.followLink("Privacy");
+      await visit.check("Privacy opened", at("/privacy"));
+      // The footer can leave the page scrolled on a phone. Start the full
+      // page captures at the top so the sticky menu clears the title.
+      await visit.page.evaluate('window.scrollTo({top:0, behavior:"instant"})');
+      await visit.sees(
+        "Key timing like this can identify a person",
+        "If you agreed to an earlier version",
+        "even one you have typed before",
+        "the time since the previous key",
+        "only the first wrong key",
+        "that name, your best score and your place are public",
+        "Deleting it erases those keystrokes",
+      );
+      await pictures(visit, out, "privacy-keystrokes");
+    },
+  },
+  {
     id: "privacy",
     address: "/privacy",
     reach: "Press Privacy in the footer.",
