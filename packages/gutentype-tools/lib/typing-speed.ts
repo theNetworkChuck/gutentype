@@ -1,6 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { cpus, loadavg } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  compactVerse,
+  keysDbName,
+  keysStoreName,
+  makeTypist,
+  score,
+} from "@gutentype/engine";
 import { Browser, type Page } from "./browser.ts";
 
 /*
@@ -283,9 +290,18 @@ async function typeAndTrace(page: Page, count: number): Promise<KeyCost[]> {
   return keyCosts(trace);
 }
 
-async function measure(page: Page, origin: string, path: string): Promise<Run> {
+const displayedScore = `Number(document.querySelector('[data-gt="score"]')?.dataset.score)`;
+
+async function measure(
+  page: Page,
+  origin: string,
+  path: string,
+  initialScore?: number,
+): Promise<Run> {
   const before = loadavg()[0];
   await startTyping(page, new URL(path, origin).href);
+  if (initialScore != null)
+    await page.until(`${displayedScore} === ${initialScore}`);
   const costs = await typeAndTrace(page, warmUpKeys + countedKeys);
   if (costs.length !== warmUpKeys + countedKeys) {
     throw new Error(`${path}: ${costs.length} keys in the trace`);
@@ -297,6 +313,66 @@ async function measure(page: Page, origin: string, path: string): Promise<Run> {
     busy: summarize(counted.map(({ busy }) => busy)),
     load: [before, loadavg()[0]],
   };
+}
+
+export const latencyHistorySize = 30;
+
+/** Start only in a new browser context. Use the page's own database and never overwrite a record. */
+async function seedKeyboardHistory(page: Page, text: string): Promise<number> {
+  await page.until(
+    `document.querySelector('[data-gt="score"]')?.textContent.includes("25 verses")`,
+  );
+  const typist = makeTypist({ seed: 171, wpm: 42, missRate: 0.04 });
+  const ref = { pack: "bsb", book: "john", chapter: 1, verse: 1 };
+  const rows = Array.from({ length: latencyHistorySize }, (_, i) =>
+    typist.verse(ref, text, (i + 1) * 60_000),
+  );
+  const stored = rows.map((row) => ({
+    ...compactVerse(row),
+    owner: 0,
+    sent: false,
+  }));
+  await page.evaluate(`new Promise((resolve, reject) => {
+    const open = indexedDB.open(${JSON.stringify(keysDbName)});
+    open.onupgradeneeded = () => open.transaction.abort();
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction(${JSON.stringify(keysStoreName)}, "readwrite");
+      const store = tx.objectStore(${JSON.stringify(keysStoreName)});
+      const count = store.count();
+      count.onsuccess = () => {
+        if (count.result) return tx.abort();
+        for (const row of ${JSON.stringify(stored)}) store.add(row);
+      };
+      tx.oncomplete = () => resolve(true);
+      tx.onabort = () => reject(new Error("Cannot seed a fresh Read history"));
+      db.close();
+    };
+  })`);
+  return score(rows).score!;
+}
+
+/** Both builds first visit the same chapter. Only the capture build has a record to seed. */
+export async function measureWithHistory(
+  page: Page,
+  origin: string,
+  path: (typeof pages)[number],
+  withHistory: boolean,
+): Promise<Run & { scoreBefore?: number; scoreAfter?: number }> {
+  const chapter = "/read/john/1";
+  await page.goTo(new URL(chapter, origin).href);
+  const text = keysFor(await page.until<string>(currentText)).join("");
+  const initial = withHistory
+    ? await seedKeyboardHistory(page, text)
+    : undefined;
+  const scoreBefore = path === chapter ? initial : undefined;
+  const run = await measure(page, origin, path, scoreBefore);
+  if (scoreBefore == null) return run;
+  const scoreAfter = await page.until<number>(
+    `${displayedScore} !== ${scoreBefore} && ${displayedScore}`,
+  );
+  return { ...run, scoreBefore, scoreAfter };
 }
 
 const machine = `${cpus()[0].model}, ${cpus().length} cores`;
@@ -414,7 +490,7 @@ export function compare(baseline: Report, report: Report): Verdict[] {
   return pages.flatMap((page) => comparePage(baseline.runs, report.runs, page));
 }
 
-function comparePage(
+export function comparePage(
   before: readonly Run[],
   after: readonly Run[],
   page: string,
@@ -445,14 +521,29 @@ export async function checkReadLatency(
   const before = asReport(JSON.parse(await readFile(file, "utf8")));
   const { product } = await page.connection.call("Browser.getVersion");
   sameBench(before, { browser: product, machine });
-  const runs = before.runs.filter((run) => run.page === path);
-  if (
-    runs.length !== runsPerPage ||
-    runs.some(({ cpu }) => cpu.keys !== countedKeys)
-  ) {
+  const traces = before.runs.filter((run) => run.page === path);
+  if (traces.some(({ cpu }) => cpu.keys !== countedKeys))
+    throw new Error("Incomplete Read trace");
+  let runs = traces;
+  if (traces.some((run) => "pair" in run || "head" in run)) {
+    // A paired report keeps both builds. Only the control half sets limits.
+    if (
+      traces.length < 10 ||
+      traces.length % 2 !== 0 ||
+      !traces.every(
+        (run, i) =>
+          "pair" in run &&
+          run.pair === Math.floor(i / 2) + 1 &&
+          "head" in run &&
+          run.head === (i % 2 === 1),
+      )
+    )
+      throw new Error("Expected at least five complete base/head pairs");
+    runs = traces.filter((_, i) => i % 2 === 0);
+  } else if (runs.length !== runsPerPage) {
     throw new Error("Expected three full Read runs in the baseline");
   }
-  const now = await measure(page, origin, path);
+  const now = await measureWithHistory(page, origin, path, true);
   const results = comparePage(runs, [now], path);
   const summary = results
     .map(
@@ -460,6 +551,8 @@ export async function checkReadLatency(
         `${number} ${slowest} ms (limit ${limit.toFixed(4)} ms)`,
     )
     .join(", ");
-  console.log(`Read, ${now.cpu.keys} keys: ${summary}`);
+  console.log(
+    `Read, ${now.cpu.keys} keys, score ${now.scoreBefore} to ${now.scoreAfter}: ${summary}`,
+  );
   if (results.some((result) => !result.pass)) throw new Error(summary);
 }
