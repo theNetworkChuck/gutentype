@@ -890,7 +890,7 @@ test("ISC-165, ISC-166: the name is empty until it is typed, and a refusal shows
   await enterName(r, "Paper Boat");
   equal(
     r.getByRole("alert").textContent,
-    "Your name could not be saved. Try again.",
+    "Your name could not be set. Try again.",
   );
   equal(nameField(r).getAttribute("aria-invalid"), "false");
 

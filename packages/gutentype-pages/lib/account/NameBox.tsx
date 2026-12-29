@@ -13,7 +13,7 @@ const nameCopy = {
   public:
     "Everyone can see this name with your score and your place. Your email is never shown. Without a name you are ranked, but not listed.",
   notLoaded: "Your leaderboard name could not be loaded.",
-  notSaved: "Your name could not be saved. Try again.",
+  notSaved: "Your name could not be set. Try again.",
   notRemoved: "Your name could not be removed. Try again.",
 } as const;
 
