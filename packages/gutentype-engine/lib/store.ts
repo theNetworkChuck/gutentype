@@ -29,7 +29,7 @@ export type KeysStore = {
   record(verse: TypedVerse): void;
   /**
    * Whose record this browser shows. Verses typed signed out are held for the first account that signs in after them:
-   * in its view at once, its own once it has agreed, and never in the view of another.
+   * in its view at once, its own once it has agreed, and never in the view of another, or of nobody.
    */
   setOwner(owner: string | null): Promise<void>;
   /** This owner's local finishes that have not been sent yet, without those only held for it. */
@@ -154,7 +154,10 @@ function read(store: IDBObjectStore, view: History, rows: Stored[]) {
   const load = () => {
     const request = index.getAll(owner ?? guest);
     request.onsuccess = () => {
-      for (const row of request.result) rows.push(row);
+      for (const row of request.result as Stored[]) {
+        // Signed out, what is held for an account is not shown to whoever is at the browser now.
+        if (owner != null || row.heldFor == null) rows.push(row);
+      }
     };
   };
   if (owner == null) return load();
@@ -376,7 +379,7 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
           if (entry.first !== owner) continue;
           if (agreed) temporaryGuests.delete(time);
           else next.held.add(time);
-        }
+        } else if (entry.first != null) continue;
         next.records.set(time, entry.verse);
       }
       if (current === next) publish({ records: records(), pending: false });
@@ -394,8 +397,13 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
     const { owner, records } = target;
     if (records.has(verse.finishedAt)) return;
     records.set(verse.finishedAt, verse);
-    const put = (store: IDBObjectStore, owner: Stored["owner"]) =>
-      store.put({ ...compactVerse(verse), owner, sent: false });
+    const put = (store: IDBObjectStore, owner: Stored["owner"]) => {
+      const row: Stored = { ...compactVerse(verse), owner, sent: false };
+      // The signed-out view does not show the rows held for an account, so one of them can have this finish time. It
+      // stays, and this verse is kept as one that storage refused.
+      if (owner === guest) store.add(row);
+      else store.put(row);
+    };
     void queue(async () => {
       let signedOut = owner == null;
       const saved = await write(
