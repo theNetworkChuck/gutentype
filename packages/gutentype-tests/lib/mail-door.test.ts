@@ -1,6 +1,6 @@
 /*
- * The email door (GitHub #3). ISC-124: it is drawn only when the server can send mail, and Google stays either way.
- * ISC-125: a send that fails is told in plain words that offer Google, and the server's answer never reaches the
+ * The email door (GitHub #3). ISC-124: it is drawn only when the server can send mail.
+ * ISC-125, ISC-144: a failed send offers Google only when set up, and the server's raw error never reaches the
  * page. ISC-132: the whole site sends a set number of sign-in emails a day, counted in the counter table.
  * The account page here asks the real server; only the mailer is pretended.
  */
@@ -9,9 +9,14 @@ import { deepEqual, equal, match, ok } from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Application } from "@fastr/core";
+import { fakeAdapter } from "@fastr/fetch";
 import { daysStore } from "@gutentype/challenge";
-import { signInDoorsPath } from "@gutentype/content";
-import { type AccountService, AccountView } from "@gutentype/pages";
+import { type SignInDoors, signInDoorsPath } from "@gutentype/content";
+import {
+  type AccountService,
+  accountService,
+  AccountView,
+} from "@gutentype/pages";
 import { TestProviders } from "@gutentype/pages/lib/providers.test-helper.tsx";
 import {
   bumpCounter,
@@ -60,6 +65,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  fakeAdapter.reset();
 });
 
 const app = () => startApp(context.get(Application, kMain));
@@ -133,15 +139,21 @@ const sentToday = async () =>
     })
   ).map(({ count }: { count: number }) => Number(count));
 
-/** The account page past the birth year and the consent, asking this server. */
-async function openDoors() {
+async function serverDoors() {
+  const response = await app().GET(signInDoorsPath).send();
+  return await response.body.json<SignInDoors>();
+}
+
+/** The account page past the birth year, accepting consent when offered. */
+async function openDoors(read: AccountService["emailDoor"] = serverDoors) {
   const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
   const service: AccountService = {
-    emailDoor: async () => {
-      const response = await app().GET(signInDoorsPath).send();
-      const { email } = await response.body.json<{ email: boolean }>();
-      setTimeout(answer); // Once the page has it.
-      return email;
+    emailDoor: async (...args) => {
+      try {
+        return await read(...args);
+      } finally {
+        setTimeout(answer); // Once the page has the answer or the failure.
+      }
     },
     registerEmail: async (body) => {
       const response = await app()
@@ -173,7 +185,8 @@ async function openDoors() {
     target: { value: String(bornYearsAgo(30)) },
   });
   fireEvent.click(r.getByRole("button", { name: "Continue" }));
-  fireEvent.click(r.getByRole("checkbox", { name: /I agree/ }));
+  const consent = r.queryByRole("checkbox", { name: /I agree/ });
+  if (consent) fireEvent.click(consent);
   return r;
 }
 
@@ -218,7 +231,7 @@ for (const name of Object.keys(settings)) {
       if (value == null) delete process.env[name];
       else process.env[name] = value;
       const doors = await app().GET(signInDoorsPath).send();
-      deepEqual(await doors.body.json(), { email: false });
+      deepEqual(await doors.body.json(), { email: false, google: true });
       equal((await ask()).status, 503);
     }
     equal(context.mailer.dump().length, 0);
@@ -262,7 +275,67 @@ test("with mail off an address with an account and one without get the same refu
   ok(r.queryByRole("button", { name: /sign-in link/ }) == null);
 });
 
+test("ISC-144: with both options off the server and page give the same way back to typing", async () => {
+  await withGoogle(false, async () => {
+    process.env.MAIL_KEY = "";
+    deepEqual(await serverDoors(), { email: false, google: false });
+    const r = await openDoors();
+    const message =
+      "Signing in is off right now. You can keep typing without an account.";
+    ok(r.getByText(message));
+    ok((await refusedLink("a".repeat(43))).includes(message));
+    ok(r.queryByRole("checkbox") == null);
+    ok(r.queryByRole("button") == null);
+    equal(
+      r.getByRole("link", { name: "Keep typing" }).getAttribute("href"),
+      "/",
+    );
+  });
+});
+
+test("ISC-144: with Google off a failed send offers only a retry", async () => {
+  await withGoogle(false, async () => {
+    deepEqual(await serverDoors(), { email: true, google: false });
+    context.mailer.sendMail = async () => {
+      throw new Error("Delivery failed");
+    };
+    const r = await openDoors();
+    ok(r.queryByRole("button", { name: /Google/i }) == null);
+    await askOnPage(r);
+    equal(
+      r.getByRole("alert").textContent,
+      "The email could not be sent. Try again later.",
+    );
+  });
+});
+
+for (const google of [undefined, "false", "true", null]) {
+  test(`ISC-144: google=${JSON.stringify(google)} keeps the button but promises nothing on a failed send`, async () => {
+    fakeAdapter.on.GET(signInDoorsPath).replyWith({ email: true, google });
+    context.mailer.sendMail = async () => {
+      throw new Error("Delivery failed");
+    };
+    const r = await openDoors(accountService.emailDoor);
+    ok(r.getByRole("button", { name: "Continue with Google" }));
+    await askOnPage(r);
+    equal(
+      r.getByRole("alert").textContent,
+      "The email could not be sent. Try again later.",
+    );
+  });
+}
+
+test("ISC-144: a rejected availability request keeps Google without claiming both options are off", async () => {
+  fakeAdapter.on.GET(signInDoorsPath).throwError(new Error("offline"));
+  const r = await openDoors(accountService.emailDoor);
+  ok(r.getByRole("button", { name: "Continue with Google" }));
+  ok(r.queryByRole("textbox", { name: "Email" }) == null);
+  ok(r.queryByRole("alert") == null);
+  ok(!/Signing in is off|offline/.test(r.container.textContent!));
+});
+
 test("a failed send says so in plain words, offers Google and shows nothing of the error", async () => {
+  deepEqual(await serverDoors(), { email: true, google: true });
   context.mailer.sendMail = async () => {
     throw new Error("Unable to send email: 401 Unauthorized");
   };

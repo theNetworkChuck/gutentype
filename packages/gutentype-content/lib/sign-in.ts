@@ -1,9 +1,11 @@
-/** `GET`: which ways to sign in this server can offer besides Google (ISC-124). */
+/** `GET`: which ways to sign in this server can offer (ISC-124, ISC-144). */
 export const signInDoorsPath = "/_/gutentype/sign-in";
 
 export type SignInDoors = {
   /** The server is set up to send mail. */
   readonly email: boolean;
+  /** The server is set up for Google sign-in. */
+  readonly google: boolean;
 };
 
 /** Whose sign-in emails for today are used up: this address's, this network's or the whole site's (ISC-132). */

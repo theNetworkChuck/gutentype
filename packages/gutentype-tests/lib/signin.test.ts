@@ -1,5 +1,6 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
+import { signInErrorText } from "@gutentype/pages/lib/account/signin.ts";
 import {
   checkSignInRate,
   consumeLoginToken,
@@ -15,6 +16,21 @@ import { TestContext } from "./server-harness.ts";
 const context = new TestContext();
 
 const email = "reader@example.com";
+
+test("ISC-144: all three mail errors give a next step without Google when it is off or unknown", () => {
+  for (const google of [false, undefined]) {
+    deepEqual(
+      [400, 429, 503].map((status) =>
+        signInErrorText({ status }, Date.now(), google),
+      ),
+      [
+        "The email could not be sent. Check the address and try again.",
+        "Too many sign-in links were asked for. Try again in an hour.",
+        "The email could not be sent. Try again later.",
+      ],
+    );
+  }
+});
 
 async function usedLink(madeAt = Date.now() - 60_000) {
   const token = await createLoginToken(email, madeAt);

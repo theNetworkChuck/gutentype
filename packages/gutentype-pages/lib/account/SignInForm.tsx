@@ -1,4 +1,4 @@
-import { GutentypePaths } from "@gutentype/content";
+import { GutentypePaths, type SignInDoors } from "@gutentype/content";
 import { Heading } from "@gutentype/ink";
 import { clsx } from "clsx";
 import { useEffect, useId, useState } from "react";
@@ -20,8 +20,7 @@ type Step =
 
 /**
  * Signing in, in the order the ISA asks for: birth year first (ISC-57), under 13 continues without an account, then
- * the consent sentence (ISC-56) and exactly two doors (ISC-21), both shut until the sentence is accepted (ISC-63). The
- * email door is drawn only when the server can send mail (ISC-124).
+ * the consent sentence (ISC-56) and the available doors (ISC-21), shut until the sentence is accepted (ISC-63).
  */
 export function SignInForm({
   service,
@@ -31,7 +30,7 @@ export function SignInForm({
   readonly thisYear: number;
 }) {
   const [step, setStep] = useState<Step>({ type: "age", error: false });
-  const emailDoor = useEmailDoor(service);
+  const doors = useSignInDoors(service);
   switch (step.type) {
     case "age":
       return (
@@ -51,45 +50,59 @@ export function SignInForm({
       );
     case "under13":
       return (
-        <section className={clsx("gt-card", styles.card)}>
-          <p className="gt-lead">
-            Accounts are for people 13 and older. You can keep typing without
-            one: your progress stays in this browser. If someone else signs in
-            here later, the verses and days typed here go to their account.
-          </p>
-          <div className={styles.actions}>
-            <Link className="gt-btn gt-btn--main" to={GutentypePaths.home}>
-              Keep typing
-            </Link>
-          </div>
-        </section>
+        <KeepTyping>
+          Accounts are for people 13 and older. You can keep typing without one:
+          your progress stays in this browser. If someone else signs in here
+          later, the verses and days typed here go to their account.
+        </KeepTyping>
       );
     case "doors":
+      if (doors.email === false && doors.google === false) {
+        return (
+          <KeepTyping>
+            Signing in is off right now. You can keep typing without an account.
+          </KeepTyping>
+        );
+      }
       return (
         <Doors
           service={service}
           birthYear={step.birthYear}
           thisYear={thisYear}
-          emailDoor={emailDoor}
+          doors={doors}
         />
       );
   }
 }
 
-/** Asked while the person types a birth year. Until the server says it can send mail, and if it never does: false. */
-function useEmailDoor(service: AccountService): boolean {
-  const [open, setOpen] = useState(false);
+function KeepTyping({ children }: { readonly children: string }) {
+  return (
+    <section className={clsx("gt-card", styles.card)}>
+      <p className="gt-lead">{children}</p>
+      <div className={styles.actions}>
+        <Link className="gt-btn gt-btn--main" to={GutentypePaths.home}>
+          Keep typing
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/** While the answer is unknown, keep Google and wait to offer email (ISC-124, ISC-144). */
+function useSignInDoors(service: AccountService): Partial<SignInDoors> {
+  const [doors, setDoors] = useState<Partial<SignInDoors>>({});
   useEffect(() => {
     let mounted = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     async function check() {
       try {
         const value = await service.emailDoor();
-        if (mounted) setOpen(value);
+        if (mounted) setDoors(value);
+        if (value.email !== undefined) return;
       } catch {
-        // Retry a failed check once. A definite "no" is final.
-        if (mounted && retry == null) retry = setTimeout(check, 1000);
+        // No answer. Keep Google available.
       }
+      if (mounted && retry == null) retry = setTimeout(check, 1000);
     }
     void check();
     return () => {
@@ -97,7 +110,7 @@ function useEmailDoor(service: AccountService): boolean {
       clearTimeout(retry);
     };
   }, [service]);
-  return open;
+  return doors;
 }
 
 function BirthYearStep({
@@ -159,12 +172,12 @@ function Doors({
   service,
   birthYear,
   thisYear,
-  emailDoor,
+  doors,
 }: {
   readonly service: AccountService;
   readonly birthYear: number;
   readonly thisYear: number;
-  readonly emailDoor: boolean;
+  readonly doors: Partial<SignInDoors>;
 }) {
   const consentId = useId();
   const emailId = useId();
@@ -190,24 +203,26 @@ function Doors({
         </label>
       </section>
 
-      <section className={clsx("gt-card gt-card--plain", styles.card)}>
-        <div className={styles.actions}>
-          <button
-            className="gt-btn gt-btn--main"
-            type="button"
-            disabled={!consent}
-            onClick={() => {
-              if (consent) {
-                service.goTo(googleSignInUrl(birthYear, thisYear));
-              }
-            }}
-          >
-            Continue with Google
-          </button>
-        </div>
-      </section>
+      {doors.google !== false && (
+        <section className={clsx("gt-card gt-card--plain", styles.card)}>
+          <div className={styles.actions}>
+            <button
+              className="gt-btn gt-btn--main"
+              type="button"
+              disabled={!consent}
+              onClick={() => {
+                if (consent) {
+                  service.goTo(googleSignInUrl(birthYear, thisYear));
+                }
+              }}
+            >
+              Continue with Google
+            </button>
+          </div>
+        </section>
+      )}
 
-      {emailDoor && (
+      {doors.email === true && (
         <section className={clsx("gt-card gt-card--plain", styles.card)}>
           {send.type === "sent" ? (
             <>
@@ -242,7 +257,14 @@ function Doors({
                     setSend({ type: "sent", to });
                   })
                   .catch((error: unknown) => {
-                    setSend({ type: "error", message: signInErrorText(error) });
+                    setSend({
+                      type: "error",
+                      message: signInErrorText(
+                        error,
+                        Date.now(),
+                        doors.google === true,
+                      ),
+                    });
                   });
               }}
             >

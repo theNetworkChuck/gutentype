@@ -28,7 +28,7 @@ export function canSendMail(): boolean {
 }
 
 /** Whether this server is set up to sign people in with Google. */
-function canUseGoogle(): boolean {
+export function canUseGoogle(): boolean {
   return ["AUTH_GOOGLE_CLIENT_ID", "AUTH_GOOGLE_CLIENT_SECRET"].every(
     (name) => Env.getString(name, "").trim() !== "",
   );
