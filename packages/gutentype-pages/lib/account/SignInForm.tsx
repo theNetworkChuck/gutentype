@@ -116,17 +116,17 @@ function useSignInDoors(
         controller.abort();
         retry(); // Even a transport that never settles cannot stop the next check.
       }, 10_000);
-      let answer: Partial<SignInDoors> = {};
+      let answer: Partial<SignInDoors> | undefined;
       try {
         answer = await service.emailDoor(controller.signal);
       } catch {
-        // No answer. Keep Google available and wait to offer email.
+        // Keep the last confirmed options until a valid reply arrives.
       }
       if (controller.signal.aborted) return;
       clearTimeout(timer);
       active = undefined;
-      setDoors(answer);
-      if (typeof answer.email === "boolean") {
+      if (typeof answer?.email === "boolean") {
+        setDoors(answer);
         document.removeEventListener("visibilitychange", visibilityChanged);
       } else {
         retry();
