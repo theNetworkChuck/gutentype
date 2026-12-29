@@ -11,8 +11,11 @@ import {
   type CompactVerse,
   expandVerse,
   keysBatchSize,
+  keysMaximum,
   type KeysPage,
   type KeysPut,
+  type KeysPutAnswer,
+  type NotKeptReason,
   plausiblePace,
   replay,
   type TypedVerse,
@@ -87,29 +90,43 @@ async function validate(body: unknown) {
   // Allow ten minutes of clock skew without letting a device move the sync cursor years ahead.
   const latestFinish = Date.now() + 10 * 60_000;
   const candidates = [];
+  const notKept: KeysPutAnswer["notKept"][number][] = [];
   for (const row of rows) {
     if (
       typeof row?.book !== "string" ||
       typeof row.pack !== "string" ||
       !Number.isSafeInteger(row.chapter) ||
       !Number.isSafeInteger(row.verse) ||
+      !Number.isSafeInteger(row.finishedAt) ||
       !Array.isArray(row.keys) ||
       typeof row.keys[0] !== "string"
     ) {
       throw new BadRequestError("Invalid keystroke record");
     }
     const { book, chapter, verse } = row;
-    if (row.pack !== pack.id || !pack.book(book)) continue;
-    const { chapters } = await loadBook(pack, book);
-    const text = chapters[chapter - 1]?.[verse - 1];
-    // A different text may have a different length. Skip it before decoding
+    const refuse = (reason: NotKeptReason) =>
+      notKept.push({ finishedAt: row.finishedAt, reason });
+    const text =
+      row.pack === pack.id && pack.book(book)
+        ? (await loadBook(pack, book)).chapters[chapter - 1]?.[verse - 1]
+        : null;
+    // A different text may have a different length. Refuse it before decoding
     // the timings, so this refusal never prevents the rest of the batch.
-    if (!text || row.keys[0] !== text) continue;
+    if (!text || row.keys[0] !== text) {
+      refuse("text");
+      continue;
+    }
     const record = decode(row);
     const { finishedAt, touch } = record;
-    if (finishedAt > latestFinish) continue;
-    // The browser's score leaves out the same verses.
-    if (!plausiblePace(record)) continue;
+    // The browser's score leaves out the same verses. Before the clock, because no later upload changes this.
+    if (!plausiblePace(record)) {
+      refuse("pace");
+      continue;
+    }
+    if (finishedAt > latestFinish) {
+      refuse("clock");
+      continue;
+    }
     const { speed, accuracy, time } = replay(record);
     candidates.push({
       start: finishedAt - time,
@@ -126,8 +143,25 @@ async function validate(body: unknown) {
       },
     });
   }
-  return candidates.sort((a, b) => a.row.finished_at - b.row.finished_at);
+  candidates.sort((a, b) => a.row.finished_at - b.row.finished_at);
+  return { candidates, notKept };
 }
+
+type Candidate = Awaited<ReturnType<typeof validate>>["candidates"][number];
+
+const identity = [
+  "finished_at",
+  "pack",
+  "book",
+  "chapter",
+  "verse",
+  "keys",
+] as const;
+
+/** The same typing, sent once more because an answer never arrived. */
+const same = (row: Candidate["row"], kept: Candidate["row"] | undefined) =>
+  kept != null &&
+  identity.every((column) => String(kept[column]) === String(row[column]));
 
 /**
  * Stored intervals are disjoint. Only the first finish after this start
@@ -151,13 +185,15 @@ async function overlaps(
   );
 }
 
+/** Keeps what it can, and answers with what it did not keep. */
 export async function saveKeys(
   userId: number,
   body: unknown,
   db: Knex = Model.knex(),
-): Promise<void> {
-  const candidates = await validate(body);
-  if (!candidates.length) return;
+  maximum = keysMaximum,
+): Promise<KeysPutAnswer> {
+  const { candidates, notKept } = await validate(body);
+  if (!candidates.length) return { notKept };
   await ensureDatabase(db);
   await db.transaction(async (trx) => {
     // Reserve the writer before checking intervals, as in the sign-in limits.
@@ -172,16 +208,35 @@ export async function saveKeys(
       .orderBy("finished_at", "desc")
       .first("finished_at");
     const latest = Number(last?.finished_at ?? -Infinity);
+    const held = await trx(keystrokesTable)
+      .where({ user_id: userId })
+      .count({ n: "*" })
+      .first();
+    const room = maximum - Number(held?.n);
     let previous = -Infinity;
     let appended: number | null = 0;
-    const accepted = [];
+    const accepted: (Candidate["row"] & { user_id: number })[] = [];
     for (const { start, row } of candidates) {
-      if (start < previous) continue;
+      const refuse = (reason: NotKeptReason) =>
+        notKept.push({ finishedAt: row.finished_at, reason });
       if (
         start < latest &&
         (await overlaps(trx, userId, start, row.finished_at))
-      )
+      ) {
+        const kept = await trx(keystrokesTable)
+          .where({ user_id: userId, finished_at: row.finished_at })
+          .first(...identity);
+        if (!same(row, kept)) refuse("overlap");
         continue;
+      }
+      if (start < previous) {
+        if (!same(row, accepted.at(-1))) refuse("overlap");
+        continue;
+      }
+      if (accepted.length >= room) {
+        refuse("full");
+        continue;
+      }
       accepted.push({ user_id: userId, ...row });
       previous = row.finished_at;
       if (!row.touch && appended != null)
@@ -195,11 +250,13 @@ export async function saveKeys(
     if ((await trx("user").where({ id: userId }).first("id")) == null)
       throw new ForbiddenError();
   });
+  return { notKept };
 }
 
 export const putKeys: Middleware<Account & JsonBodyState<unknown>> = async (
   ctx,
 ) => {
-  await saveKeys(ctx.state.user.id!, ctx.state.body);
-  ctx.response.status = 204;
+  const answer = await saveKeys(ctx.state.user.id!, ctx.state.body);
+  if (answer.notKept.length > 0) ctx.response.body = answer;
+  else ctx.response.status = 204;
 };

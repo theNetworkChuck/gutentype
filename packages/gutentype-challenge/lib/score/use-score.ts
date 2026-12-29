@@ -152,7 +152,8 @@ export function useScore(): ScoreView {
       return;
     const abort = new AbortController();
     const refresh = async () => {
-      if ((await keysStore.unsent(owner)).length || abort.signal.aborted)
+      // One that waits for the clock can wait for days, and the rank is right without it.
+      if ((await keysStore.sendable(owner)).length || abort.signal.aborted)
         return;
       const next = await accountRank(owner, abort.signal).catch(() => null);
       if (!abort.signal.aborted) setRank(next);

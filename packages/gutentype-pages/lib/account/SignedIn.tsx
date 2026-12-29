@@ -1,4 +1,5 @@
 import { goalCopy, type Leaving, useDays } from "@gutentype/challenge";
+import { type KeysMissing, missingTotal } from "@gutentype/engine";
 import { Heading } from "@gutentype/ink";
 import { type UserDetails } from "@keybr/pages-shared";
 import { clsx } from "clsx";
@@ -39,29 +40,55 @@ export function SignedIn({
     readonly url: string;
     readonly kept: readonly string[];
   } | null>(null);
-  const [keysAgreed, setKeysAgreed] = useFirstKeysSync(user, service, () => {
-    setLeaving("moved");
-  });
+  /** The verses this browser has and the account does not, as last counted. */
+  const [missing, setMissing] = useState<KeysMissing | null>(null);
+  /** The days have left this browser, so staying signed in needs a new page. */
+  const [daysLeft, setDaysLeft] = useState(false);
+  const [keysAgreed, setKeysAgreed] = useFirstKeysSync(
+    user,
+    service,
+    () => {
+      setLeaving("moved");
+    },
+    setMissing,
+  );
 
-  /** The days are dealt with; the keystrokes leave this browser too, and then the page. */
-  const go = async (left: Leaving, url: string) => {
+  const goOrSay = (left: Leaving, keysErased: boolean, url: string) => {
     const kept: string[] = [];
     if (left === "erase again") kept.push(goalCopy.eraseAgain);
-    if (!(await service.keys.erase(user.id))) kept.push(keysCopy.eraseAgain);
+    if (!keysErased) kept.push(keysCopy.eraseAgain);
     if (kept.length > 0) setNext({ url, kept });
     else service.goTo(url);
   };
+  const showMissing = (missing: KeysMissing) => {
+    setMissing(missing);
+    setLeaving("keys unsent");
+  };
   /**
    * Nothing is erased while the account lacks some of it, unless the person chose that for the keystrokes (`keys`) or
-   * for both. The keystrokes come first, because `leave` erases the days.
+   * for both. That choice covers the number of verses the page showed and no more. The keystrokes come first, because
+   * `leave` erases the days.
    */
   const signOut = async (anyway?: "keys" | "both") => {
     setBusy(true);
     try {
+      let shown = 0;
       if (anyway == null) {
         const settled = await service.keys.settle(user.id);
+        if (settled === "refused") {
+          setLeaving("moved");
+          return;
+        }
         if (settled !== "sent") {
-          setLeaving(settled === "refused" ? "moved" : "keys unsent");
+          showMissing(settled);
+          return;
+        }
+        setMissing(null);
+      } else {
+        shown = missing == null ? 0 : missingTotal(missing);
+        const now = await service.keys.missing(user.id);
+        if (missingTotal(now) > shown) {
+          showMissing(now);
           return;
         }
       }
@@ -71,7 +98,13 @@ export function SignedIn({
       });
       if (left === "left" || left === "erase again") {
         forget(syncMarkKey(user.id));
-        await go(left, "/auth/logout");
+        const erased = await service.keys.erase(user.id, shown);
+        if (typeof erased === "boolean") {
+          goOrSay(left, erased, "/auth/logout");
+        } else {
+          setDaysLeft(true);
+          showMissing(erased);
+        }
       } else {
         setLeaving(left);
       }
@@ -82,11 +115,15 @@ export function SignedIn({
   const agreeToKeys = async () => {
     setKeysAgreed(true);
     if ((await service.keys.agree(user.id)) === "refused") setLeaving("moved");
+    else setMissing(await service.keys.missing(user.id));
   };
   const deleteAccount = async () => {
+    const lost = await service.keys.missing(user.id);
+    const shown = missingTotal(lost);
     if (
       !service.confirm(
-        "Delete your account and everything kept with it? This cannot be undone.",
+        "Delete your account and everything kept with it? This cannot be undone." +
+          (shown > 0 ? ` ${keysCopy.deleted(lost)}` : ""),
       )
     ) {
       return;
@@ -106,7 +143,10 @@ export function SignedIn({
     forget(syncMarkKey(user.id));
     service.forgetDays(user.id);
     service.keys.forget(user.id);
-    await go(await service.days.leave({ send: false }), "/");
+    const left = await service.days.leave({ send: false });
+    const erased = await service.keys.erase(user.id, shown);
+    if (typeof erased === "boolean") goOrSay(left, erased, "/");
+    else setNext({ url: "/", kept: [keysCopy.leftBehind] });
   };
 
   if (next != null) {
@@ -178,6 +218,18 @@ export function SignedIn({
           {keysAgreed === true && ` ${keysCopy.kept}`}
           {unasked == null && !pending && ` ${goalCopy.notKnown}`}
         </p>
+        {missing != null && missing.clock > 0 && (
+          <p className="gt-notice" data-gt="keys-clock">
+            {keysCopy.clock(missing)}
+          </p>
+        )}
+        {missing != null && missingTotal(missing) > missing.unsent && (
+          <div className="gt-notice" data-gt="keys-not-kept">
+            {keysCopy.notKept(missing).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        )}
         {leaving === "keys unsent" ||
         (leaving != null && leaving in goalCopy.unsent) ? (
           <div
@@ -185,12 +237,10 @@ export function SignedIn({
             data-gt={leaving === "keys unsent" ? "keys-unsent" : "days-unsent"}
             role="alert"
           >
-            {leaving === "keys unsent" ? (
+            {leaving === "keys unsent" && missing != null ? (
               <p className="gt-notice">
-                {keysCopy.unsent}{" "}
-                {keysAgreed === false
-                  ? keysCopy.ifYouSignOutUnasked
-                  : keysCopy.ifYouSignOut}
+                {keysCopy.unsent(missing)}{" "}
+                {keysCopy.ifYouSignOut(missing, keysAgreed !== false)}
               </p>
             ) : (
               <p className="gt-notice">
@@ -206,7 +256,8 @@ export function SignedIn({
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  setLeaving(null);
+                  if (daysLeft) service.goTo("/account");
+                  else setLeaving(null);
                 }}
               >
                 {goalCopy.stay}
@@ -347,6 +398,7 @@ function useFirstKeysSync(
   user: UserDetails,
   service: AccountService,
   onRefused: () => void,
+  onCounted: (missing: KeysMissing) => void,
 ) {
   const state = useState<boolean | null>(null);
   const [, setAgreed] = state;
@@ -354,10 +406,14 @@ function useFirstKeysSync(
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    void service.keys.open(keysAccount(user)).then((result) => {
-      if (result === "refused") onRefused();
-      else if (service.keys.agreed(user.id)) setAgreed(true);
+    void service.keys.open(keysAccount(user)).then(async (result) => {
+      if (result === "refused") {
+        onRefused();
+        return;
+      }
+      if (service.keys.agreed(user.id)) setAgreed(true);
       else if (result === "consent-required") setAgreed(false);
+      onCounted(await service.keys.missing(user.id));
     });
     // Once a page, for the person the page was made for.
     // eslint-disable-next-line react-hooks/exhaustive-deps

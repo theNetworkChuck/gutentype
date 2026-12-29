@@ -11,6 +11,7 @@ import {
   createKeysStore,
   eraseKeys,
   keysAgreement,
+  type KeysLedger,
   type KeysStore,
   makeTypist,
   openKeys,
@@ -96,7 +97,7 @@ function browser() {
 }
 
 /** What the Sign out button does with the keystrokes. */
-async function signOut({ id }: { readonly id: string }, store: KeysStore) {
+async function signOut({ id }: { readonly id: string }, store: KeysLedger) {
   const settled = await settleKeys(id, store);
   if (settled === "sent") equal(await eraseKeys(id, store), true);
   return settled;

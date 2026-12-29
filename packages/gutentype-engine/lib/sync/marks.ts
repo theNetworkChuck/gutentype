@@ -57,23 +57,27 @@ export const pulledMarks = {
 
 /**
  * The accounts whose record this browser was told to erase and has not been seen to: noted before the erase, crossed
- * off after it, and erased when a page next opens the record.
+ * off after it, and erased when a page next opens the record. With each, how many verses the person was told would be
+ * lost.
  */
 const eraseKey = "gutentype.keys-erase";
 
 export const eraseMarks = {
-  list(): string[] {
-    const ids = read(eraseKey);
-    return Array.isArray(ids)
-      ? ids.filter((id) => typeof id === "string" && id !== "")
-      : [];
+  list(): Map<string, number> {
+    return new Map(
+      Object.entries(read(eraseKey) ?? {}).filter(
+        (mark): mark is [string, number] => typeof mark[1] === "number",
+      ),
+    );
   },
-  add(accountId: string): void {
-    write(eraseKey, [...new Set([...eraseMarks.list(), accountId])]);
+  add(accountId: string, shown: number): void {
+    const marks = eraseMarks.list().set(accountId, shown);
+    write(eraseKey, Object.fromEntries(marks));
   },
   remove(accountId: string): void {
-    const ids = eraseMarks.list().filter((id) => id !== accountId);
-    if (ids.length > 0) write(eraseKey, ids);
+    const marks = eraseMarks.list();
+    marks.delete(accountId);
+    if (marks.size > 0) write(eraseKey, Object.fromEntries(marks));
     else remove(eraseKey);
   },
 };

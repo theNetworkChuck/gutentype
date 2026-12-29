@@ -20,7 +20,7 @@ import {
   type SignInDoors,
   signInDoorsPath,
 } from "@gutentype/content";
-import { keysAgreement } from "@gutentype/engine";
+import { keysAgreement, missingTotal } from "@gutentype/engine";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
   act,
@@ -30,11 +30,13 @@ import {
 } from "@testing-library/react";
 import {
   deepEqual,
+  doesNotMatch,
   equal,
   isFalse,
   isNotNull,
   isNull,
   isTrue,
+  match,
   rejects,
 } from "rich-assert";
 import { keysCopy } from "./account/keys.ts";
@@ -130,6 +132,10 @@ class FakeKeys {
   readonly calls: string[] = [];
   /** Verses this browser has not sent. */
   unsent = 0;
+  /** Verses the server refused, by its reason. Those refused for the clock are among the unsent. */
+  notKept = { clock: 0, overlap: 0, text: 0, full: 0 };
+  /** Typed in another tab once the page has counted. */
+  late = 0;
   /** The browser lets us remove its copy. */
   erases = true;
   name: string | null = null;
@@ -149,8 +155,12 @@ class FakeKeys {
     if (!this.#agreed) return "consent-required";
     if (this.#server.down) return "unavailable";
     this.calls.push(`sent ${this.unsent}`);
-    this.unsent = 0;
+    this.unsent = this.notKept.clock;
     return "synced";
+  }
+
+  #missing() {
+    return { ...this.notKept, unsent: this.unsent };
   }
 
   open = async ({ id }: { id: string }) => {
@@ -163,11 +173,18 @@ class FakeKeys {
     this.#agreed = true;
     return this.#sync(id);
   };
+  missing = async (_id: string) => this.#missing();
   settle = async (id: string) => {
     if (this.#sync(id) === "refused") return "refused";
-    return this.unsent > 0 ? "unsent" : "sent";
+    return missingTotal(this.#missing()) > 0 ? this.#missing() : "sent";
   };
-  erase = async (id: string) => {
+  erase = async (id: string, shown: number) => {
+    this.unsent += this.late;
+    this.late = 0;
+    if (missingTotal(this.#missing()) > shown) {
+      this.calls.push(`kept ${id}`);
+      return this.#missing();
+    }
     this.calls.push(`erase ${id}`);
     return this.erases;
   };
@@ -808,14 +825,14 @@ test("ISC-167: signing out with keystrokes the account does not have says so and
     server.down = true;
     keys.unsent = 2;
     await press(r, "Sign out");
-    isNotNull(r.queryByText(new RegExp(keysCopy.unsent)));
+    isNotNull(r.queryByText(/does not have the keystrokes of 2 verses/));
     isNotNull(
       r.queryByText(keysAgreed ? /when it can/ : /once you agree below/),
     );
     isFalse(keys.calls.includes("erase u1"));
     deepEqual(calls, ["syncReadProgress"]);
     await press(r, "Stay signed in");
-    isNull(r.queryByText(new RegExp(keysCopy.unsent)));
+    isNull(r.queryByText(/does not have the keystrokes/));
     await press(r, "Sign out");
     await press(r, "Sign out anyway");
     isTrue(keys.calls.includes("erase u1"));
@@ -853,6 +870,75 @@ test("ISC-168: deleting the account takes its keystrokes and its agreement out o
   isNull(r.queryByText(goalCopy.eraseAgain));
   await press(r, "Continue");
   equal(calls.at(-1), "goTo /");
+  r.unmount();
+});
+
+test("ISC-168: what was typed in another tab since the person chose is not erased without a new choice", async () => {
+  const { service, calls, server, keys } = fakeService();
+  const r = await renderSignedIn(service);
+  server.down = true;
+  keys.unsent = 2;
+  await press(r, "Sign out");
+  keys.unsent = 3;
+  await press(r, "Sign out anyway");
+  isNotNull(r.queryByText(/does not have the keystrokes of 3 verses/));
+  // And one that lands between the page's last look and the erase itself.
+  keys.late = 1;
+  await press(r, "Sign out anyway");
+  isNotNull(r.queryByText(/does not have the keystrokes of 4 verses/));
+  isFalse(keys.calls.includes("erase u1"));
+  deepEqual(calls, ["syncReadProgress"]);
+  await press(r, "Stay signed in");
+  equal(calls.at(-1), "goTo /account", "the days left already");
+  r.unmount();
+});
+
+test("ISC-168: verses waiting for the clock and verses refused are named with their numbers, and counted before an erase", async () => {
+  const { service, keys } = fakeService();
+  keys.unsent = 2;
+  keys.notKept = { clock: 2, overlap: 1, text: 3, full: 0 };
+  const r = await renderSignedIn(service);
+  const text = (part: string) =>
+    r.container.querySelector(`[data-gt="${part}"]`)?.textContent ?? "";
+  match(text("keys-clock"), /clock is ahead of the right time.*2 verses/);
+  match(text("keys-not-kept"), /did not keep 4 verses/);
+  match(text("keys-not-kept"), /1 verse: typed at the same time/);
+  match(text("keys-not-kept"), /3 verses: the wording/);
+  doesNotMatch(text("keys-not-kept"), /at most/);
+  await press(r, "Sign out");
+  match(
+    text("keys-unsent"),
+    /the keystrokes of 6 verses.*sends the ones your account can take/,
+  );
+  isFalse(keys.calls.includes("erase u1"));
+  await press(r, "Sign out anyway");
+  isTrue(keys.calls.includes("erase u1"));
+  r.unmount();
+});
+
+test("an account that has every verse shows neither note", async () => {
+  const { service } = fakeService();
+  const r = await renderSignedIn(service);
+  isNull(r.container.querySelector('[data-gt="keys-clock"]'));
+  isNull(r.container.querySelector('[data-gt="keys-not-kept"]'));
+  r.unmount();
+});
+
+test("ISC-168: the question before deleting the account says how many verses only this browser has", async () => {
+  const { service, keys } = fakeService({ keysAgreed: false });
+  keys.unsent = 4;
+  const asked: string[] = [];
+  const r = await renderSignedIn({
+    ...service,
+    confirm: (question) => {
+      asked.push(question);
+      return false;
+    },
+  });
+  await press(r, "Delete account");
+  equal(asked.length, 1);
+  match(asked[0], /4 verses/);
+  isFalse(keys.calls.includes("erase u1"));
   r.unmount();
 });
 

@@ -35,6 +35,7 @@ const verse = (n: number, pack = "bsb") =>
     "A made-up line.",
     start + n * 10_000,
   );
+const nothing = { unsent: 0, clock: 0, overlap: 0, text: 0, full: 0 };
 const me = { id: "person", email: "person@example.com" };
 
 class Marks {
@@ -53,6 +54,8 @@ class Server {
   readonly put: KeysPut[] = [];
   /** What it answers to an upload in place of taking it. */
   status: number | null = null;
+  /** The body of its 200, in place of taking the upload. */
+  answer: unknown;
   fetch = async (input: unknown, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input), "https://example.com");
     this.asked.push(`${init.method} ${url.pathname}${url.search}`);
@@ -66,6 +69,7 @@ class Server {
       }
       const batch = JSON.parse(String(init.body)) as KeysPut;
       this.put.push(batch);
+      if (this.answer !== undefined) return Response.json(this.answer);
       for (const row of batch.rows) {
         if (!this.rows.some((have) => have.finishedAt === row.finishedAt)) {
           this.rows.push(row);
@@ -260,7 +264,7 @@ test("without a connection nothing is lost, and the next call sends it", async (
   server.down = true;
   store.record(verse(1));
   equal(await openKeys(me, store), "unavailable");
-  equal(await settleKeys(me.id, store), "unsent");
+  deepEqual(await settleKeys(me.id, store), { ...nothing, unsent: 1 });
   server.down = false;
   equal(await syncKeys(me.id, store), "synced");
   equal(await settleKeys(me.id, store), "sent");
@@ -275,6 +279,48 @@ test("a batch the server does not take is not marked sent and is not tried in a 
   equal(await openKeys(me, store), "unavailable");
   equal(server.puts().length, 1);
   equal((await store.unsent(me.id)).length, 1);
+});
+
+test("an answer this page cannot read marks nothing sent, so nothing is lost by it", async () => {
+  const store = newBrowser();
+  keysAgreement.give(me.id);
+  store.record(verse(1));
+  const { finishedAt } = verse(1);
+  for (const answer of [
+    null,
+    {},
+    { notKept: {} },
+    { notKept: [null] },
+    { notKept: [{ finishedAt: String(finishedAt), reason: "pace" }] },
+    { notKept: [{ finishedAt, reason: "a later reason" }] },
+  ]) {
+    server.answer = answer;
+    equal(await openKeys(me, store), "unavailable");
+    equal((await store.unsent(me.id)).length, 1, JSON.stringify(answer));
+  }
+  server.answer = { notKept: [{ finishedAt, reason: "overlap" }] };
+  equal(await syncKeys(me.id, store), "synced");
+  deepEqual(await settleKeys(me.id, store), { ...nothing, overlap: 1 });
+  const { length } = server.puts();
+  await syncKeys(me.id, store);
+  equal(server.puts().length, length, "it is not sent again");
+});
+
+test("an erase tried again later takes no verse the person was not told about", async () => {
+  const store = newBrowser();
+  keysAgreement.give(me.id);
+  await openKeys(me, store);
+  server.down = true;
+  store.record(verse(1));
+  store.stuck = true;
+  equal(await eraseKeys(me.id, store, 1), false);
+  store.record(verse(2));
+  store.stuck = false;
+  await openKeys(null, store);
+  equal(store.rows.length, 2);
+  server.down = false;
+  equal(await openKeys(me, store), "synced");
+  equal(server.rows.length, 2);
 });
 
 test("one verse out of shape stays here and holds back no other", async () => {

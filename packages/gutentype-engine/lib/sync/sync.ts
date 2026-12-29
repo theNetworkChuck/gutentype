@@ -1,5 +1,11 @@
 import { compactVerse, type TypedVerse } from "../record.ts";
-import { type KeysStore } from "../store.ts";
+import {
+  type KeysLedger,
+  type KeysMissing,
+  KeysNotErased,
+  type KeysStore,
+  missingTotal,
+} from "../store.ts";
 import { type KeysAccount, keysAgreement } from "./agreement.ts";
 import { eraseMarks, pulledMarks } from "./marks.ts";
 import { batches, getPage, putBatch, typedVerse } from "./remote.ts";
@@ -66,7 +72,8 @@ export async function openKeys(
 ): Promise<KeysSyncResult> {
   const owner = account?.id ?? null;
   try {
-    for (const id of eraseMarks.list()) await eraseKeys(id, store);
+    for (const [id, shown] of eraseMarks.list())
+      await eraseKeys(id, store, shown);
     if (owner != null) {
       await store.load();
       if (
@@ -212,10 +219,11 @@ async function push(
     if (!keysAgreement.has(accountId)) return "consent-required"; // The account was deleted meanwhile.
     const answer = await putBatch(accountId, batch);
     if (answer === "refused") return answer;
-    if (answer !== "stored") return "unavailable";
+    if (answer == null || answer === "malformed") return "unavailable";
     await store.markSent(
       accountId,
       batch.rows.map((row) => finishes.get(rowKey(row))!),
+      answer,
     );
   }
   return "synced";
@@ -249,11 +257,15 @@ export async function agreeToKeys(
     : result;
 }
 
-/** Before a sign-out: sends what there is, and says whether the account has all of it. Nothing is erased. */
+/**
+ * Before a sign-out: sends what there is, also what another tab typed and did not send, and says what the account still
+ * does not have. Nothing is erased.
+ */
 export async function settleKeys(
   accountId: string,
-  store: KeysStore,
-): Promise<"sent" | "unsent" | "refused"> {
+  store: KeysLedger,
+): Promise<"sent" | "refused" | KeysMissing> {
+  await store.missing(accountId); // It brings the other tabs' verses into this view.
   let timer: ReturnType<typeof setTimeout> | undefined;
   const result = await Promise.race([
     syncKeys(accountId, store),
@@ -263,32 +275,33 @@ export async function settleKeys(
   ]);
   clearTimeout(timer);
   if (result === "refused") return result;
-  try {
-    return (await store.unsent(accountId)).length > 0 ? "unsent" : "sent";
-  } catch {
-    return "unsent";
-  }
+  const missing = await store.missing(accountId);
+  return missingTotal(missing) > 0 ? missing : "sent";
 }
 
 /**
- * Takes the account's record out of this browser, after a sign-out or once the account is deleted. False when the
- * browser did not let us; it is tried again when a page next opens the record.
+ * Takes the account's record out of this browser, after a sign-out or once the account is deleted. `shown` is how many
+ * verses the person was told would be lost. If there are more, nothing is erased, now or later, and the answer says what
+ * they are. False when the browser did not let us; it is tried again when a page next opens the record.
  */
 export async function eraseKeys(
   accountId: string,
   store: KeysStore,
-): Promise<boolean> {
+  shown = 0,
+): Promise<boolean | KeysMissing> {
   const sync = syncOf(store);
   sync.erased++;
   sync.pulled.delete(accountId);
   sync.empty.delete(accountId);
   for (const pack of keysPacks) pulledMarks.remove(accountId, pack);
-  eraseMarks.add(accountId);
+  eraseMarks.add(accountId, shown);
+  let missing: KeysMissing | null = null;
   try {
-    await store.clear(accountId);
-  } catch {
-    return false;
+    await store.clear(accountId, shown);
+  } catch (error: unknown) {
+    if (!(error instanceof KeysNotErased)) return false;
+    ({ missing } = error);
   }
   eraseMarks.remove(accountId);
-  return true;
+  return missing ?? true;
 }

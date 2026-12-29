@@ -10,7 +10,9 @@ import {
   keysBatchSize,
   type KeysPage,
   keysPath,
+  type KeysPutAnswer,
   makeTypist,
+  type NotKeptReason,
   replay,
   score,
   scorePath,
@@ -67,11 +69,28 @@ async function device(email = "user1@keybr.com") {
     userId: user.id!,
     get,
     put,
-    send: async (rows: readonly CompactVerse[], pack = "bsb") => {
+    /** `notKept`: the refusals to expect, as [finish, reason]. */
+    send: async (
+      rows: readonly CompactVerse[],
+      pack = "bsb",
+      notKept: readonly (readonly [number, NotKeptReason])[] = [],
+    ) => {
       const res = await put({ pack, rows });
-      equal(res.status, 204);
       equal(res.headers.get("Cache-Control"), "no-store");
-      equal(await res.body.text(), "");
+      if (notKept.length === 0) {
+        equal(await res.body.text(), "");
+        equal(res.status, 204);
+        return;
+      }
+      equal(res.status, 200);
+      const answer = await res.body.json<KeysPutAnswer>();
+      const order = (a: string, b: string) => a.localeCompare(b);
+      deepEqual(
+        answer.notKept
+          .map(({ finishedAt, reason }) => `${finishedAt} ${reason}`)
+          .sort(order),
+        notKept.map((entry) => entry.join(" ")).sort(order),
+      );
     },
     page: (pack = "bsb", after?: string) =>
       read<KeysPage>(
@@ -152,7 +171,7 @@ test("ISC-172: skip wrong text, omitted or unknown verses, wrong translations an
   const atLimit = { ...boundary, keys: [bsb, intervals, []] as const };
   const over = [...intervals];
   over[1]--;
-  await me.send([
+  const batch = [
     first,
     { ...row, keys: ["X" + bsb.slice(1), row.keys[1], row.keys[2]] },
     { ...row, keys: ["Wrong verse", row.keys[1], row.keys[2]] },
@@ -166,7 +185,17 @@ test("ISC-172: skip wrong text, omitted or unknown verses, wrong translations an
     atLimit,
     { ...typing(9), keys: [bsb, intervals.map(() => 0), []] },
     last,
-  ]);
+  ] as const;
+  const pace = [8, 9, 11];
+  await me.send(
+    batch,
+    "bsb",
+    batch.flatMap(({ finishedAt }, i) =>
+      [0, 10, 12].includes(i)
+        ? []
+        : [[finishedAt, pace.includes(i) ? "pace" : "text"] as const],
+    ),
+  );
   deepEqual((await me.page()).rows, [first, atLimit, last]);
   deepEqual((await me.page("kjv")).rows, []);
   equal((await me.score()).keyboardVerses, 3);
@@ -179,7 +208,9 @@ test("ISC-167, ISC-172: a future finish cannot advance the cursor or change the 
   const rows = Array.from({ length: keysBatchSize }, (_, i) => typing(i));
   await me.send(rows.slice(0, -2));
   const future = { ...typing(100, 200), finishedAt: Date.UTC(2037, 0, 1) };
-  await me.send([rows.at(-2)!, future, rows.at(-1)!]);
+  await me.send([rows.at(-2)!, future, rows.at(-1)!], "bsb", [
+    [future.finishedAt, "clock"],
+  ]);
 
   // Exactly one page of real finishes. A stray row would produce a cursor.
   const page = await me.page();
@@ -195,7 +226,9 @@ test("ISC-167, ISC-172: a future finish cannot advance the cursor or change the 
   );
 
   const limit = now + 10 * 60_000;
-  await me.send([{ ...future, finishedAt: limit + 1 }]);
+  await me.send([{ ...future, finishedAt: limit + 1 }], "bsb", [
+    [limit + 1, "clock"],
+  ]);
   deepEqual(await me.score(), actual);
   const allowed = { ...future, finishedAt: limit };
   await me.send([allowed]);
@@ -213,16 +246,24 @@ test("ISC-172: overlap covers either end, containment, touch, other packs and th
     finishedAt: middle.finishedAt + offset,
   });
   await me.send([middle]);
-  await me.send([
+  const clashing = [
     at(1 - duration),
     at(duration - 1),
     { ...typing(3, 20), finishedAt: middle.finishedAt + 1 },
-  ]);
+  ];
+  await me.send(
+    clashing,
+    "bsb",
+    clashing.map(({ finishedAt }) => [finishedAt, "overlap"]),
+  );
   await me.send(
     [{ ...typing(3, 150, "kjv", true), finishedAt: middle.finishedAt - 1 }],
     "kjv",
+    [[middle.finishedAt - 1, "overlap"]],
   );
-  await me.send([at(duration), at(duration + 1), at(-duration)]);
+  await me.send([at(duration), at(duration + 1), at(-duration)], "bsb", [
+    [middle.finishedAt + duration + 1, "overlap"],
+  ]);
   deepEqual((await me.page()).rows, [at(-duration), middle, at(duration)]);
   deepEqual((await me.page("kjv")).rows, []);
 });
@@ -231,10 +272,15 @@ test("ISC-172: concurrent sessions cannot double-count the same time", async () 
   const a = await device();
   const b = await device();
   const row = typing(0);
-  await Promise.all([
-    a.send([row, typing(1)]),
-    b.send([{ ...row, finishedAt: row.finishedAt + 1 }, typing(2)]),
+  const answers = await Promise.all([
+    a.put({ pack: "bsb", rows: [row, typing(1)] }),
+    b.put({
+      pack: "bsb",
+      rows: [{ ...row, finishedAt: row.finishedAt + 1 }, typing(2)],
+    }),
   ]);
+  // Whichever came second is told.
+  deepEqual(answers.map(({ status }) => status).sort(), [200, 204]);
   equal((await b.page()).rows.length, 3);
   equal((await a.score()).keyboardVerses, 3);
 });

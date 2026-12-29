@@ -101,7 +101,7 @@ test("ten verses at 400 words a minute move neither the score nor the count of k
   equal(only.needsKeyboard, false, "they were typed on a keyboard");
 });
 
-test("the browser's score is the server's for the same upload, and keeps the verses the server skipped", async (t) => {
+test("the browser's score is the server's for the same upload, and keeps the verses the server refused for their pace", async (t) => {
   const rows = [...ordinary, ...tooFast];
   const { id, store, answers, server } = await upload(t, rows);
   const { records } = store.getSnapshot();
@@ -111,7 +111,7 @@ test("the browser's score is the server's for the same upload, and keeps the ver
   equal(server.keyboardVerses, ordinary.length);
   equal(records.length, rows.length);
   deepEqual(await store.unsent(id), []);
-  deepEqual(answers, [204]);
+  deepEqual(answers, [200]);
 });
 
 test("a verse exactly at the limit counts on both sides, and one a millisecond faster on neither", async (t) => {

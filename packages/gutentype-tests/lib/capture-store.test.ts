@@ -14,6 +14,7 @@ const typist = makeTypist({ seed: 149, missRate: 0.1 });
 const ref = { pack: "bsb", book: "john", chapter: 1, verse: 1 };
 const first = typist.verse(ref, "A line of text.", 10000);
 const repeat = typist.verse(ref, "A line of text.", 20000, true);
+const missing = { unsent: 0, clock: 0, overlap: 0, text: 0, full: 0 };
 const other = typist.verse({ ...ref, pack: "kjv" }, "Another line.", 30000);
 
 test("ISC-168: another tab cannot restore an erased account with an old response", async () => {
@@ -23,7 +24,7 @@ test("ISC-168: another tab cannot restore an erased account with an old response
   stale.record(first);
   await stale.settled();
   const next = createKeysStore(db);
-  await next.clear("a");
+  await next.clear("a", 1);
   await next.setOwner("a");
   await stale.markSent("a", [first]);
   await stale.merge("a", [other]);
@@ -41,7 +42,7 @@ test("ISC-167, ISC-168: accepting in an old tab cannot bring back an erased vers
   await old.setOwner("a");
   old.record(other);
   await old.settled();
-  await createKeysStore(db).clear("a");
+  await createKeysStore(db).clear("a", 1);
   agreed = true;
   await old.setOwner("a");
   deepStrictEqual(old.getSnapshot().records, [first]);
@@ -145,9 +146,10 @@ test("ISC-167, ISC-168: switching owners, stale replies and deletion never mix a
   deepStrictEqual(await page.unsent("b"), [repeat]);
   await page.merge("b", [other]);
   deepStrictEqual(page.getSnapshot().records, [repeat, other]);
-  await page.clear("a");
+  await rejects(page.clear("a"), { missing: { ...missing, unsent: 1 } });
+  await page.clear("a", 1);
   deepStrictEqual(page.getSnapshot().records, [repeat, other]);
-  await page.clear("b");
+  await page.clear("b", 1);
   await page.merge("b", [first]);
   deepStrictEqual(page.getSnapshot().records, []);
   for (const owner of [null, "a", "b"]) {

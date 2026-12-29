@@ -5,6 +5,8 @@ import {
   keysBatchSize,
   keysPath,
   type KeysPut,
+  type NotKeptReason,
+  notKeptReasons,
 } from "../wire.ts";
 
 /**
@@ -90,12 +92,15 @@ export function getPage(
   );
 }
 
-/** Sends one batch. "stored": the whole of it is dealt with, entries the server skipped included. */
+/** What the server did not keep of a batch, by finish time. It has every other entry. */
+export type NotKept = ReadonlyMap<number, NotKeptReason>;
+
+/** Sends one batch. An answer this page cannot read is no answer: nothing is taken to be kept on the strength of it. */
 export function putBatch(
   accountId: string,
   batch: KeysPut,
-): Promise<"stored" | Failure> {
-  return ask<"stored">(
+): Promise<NotKept | Failure> {
+  return ask<NotKept>(
     accountId,
     keysPath,
     {
@@ -104,8 +109,24 @@ export function putBatch(
       body: JSON.stringify(batch),
     },
     uploadMs,
-    async () => "stored",
+    async (response) => {
+      if (response.status === 204) return new Map();
+      if (response.status !== 200) return null;
+      const body = (await response.json()) as { notKept?: unknown } | null;
+      return Array.isArray(body?.notKept) ? notKeptOf(body.notKept) : null;
+    },
   );
+}
+
+function notKeptOf(entries: readonly unknown[]): NotKept | null {
+  const notKept = new Map<number, NotKeptReason>();
+  for (const entry of entries) {
+    const { finishedAt, reason } = (entry ?? {}) as Record<string, unknown>;
+    const known = notKeptReasons.find((one) => one === reason);
+    if (typeof finishedAt !== "number" || known == null) return null;
+    notKept.set(finishedAt, known);
+  }
+  return notKept;
 }
 
 export function typedVerse(value: unknown): TypedVerse | null {
