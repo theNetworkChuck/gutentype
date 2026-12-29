@@ -13,6 +13,7 @@ import { profileAccountFlows } from "./profile-account.ts";
 import { profileBibleFlows } from "./profile-bible.ts";
 import { profileStreakFlows } from "./profile-streak.ts";
 import { readCounterFlows } from "./read-counter-flows.ts";
+import { readMiddleFlows } from "./read-middle-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
 import { stripFlows } from "./strip-flows.ts";
@@ -1371,6 +1372,7 @@ export const flows: readonly Flow[] = [
   ...accountFlows,
   ...profileAccountFlows,
   ...readCounterFlows,
+  ...readMiddleFlows,
   ...stripFlows,
   ...nextVerseFlows,
   ...firstPaintFlows,

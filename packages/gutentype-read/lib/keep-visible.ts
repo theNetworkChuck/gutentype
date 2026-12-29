@@ -1,13 +1,18 @@
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useCallback, useEffect, useRef } from "react";
 
 type ViewportLike = Pick<VisualViewport, "offsetTop" | "height">;
 
+function visibleArea({ offsetTop, height }: ViewportLike) {
+  const bar = document.querySelector('[data-gt="nav"]');
+  return {
+    top: Math.max(offsetTop, bar?.getBoundingClientRect().bottom ?? offsetTop),
+    bottom: offsetTop + height,
+  };
+}
+
 /**
- * Scrolls the page so `element` sits inside the visual viewport, which on a phone is the part of the screen above
- * the on-screen keyboard (ISC-61). Returns the distance scrolled (0 when it already fits).
- *
- * This runs on every key, and on nearly every key there is nothing to scroll, so `findCaret` is asked only when the
- * answer matters.
+ * Before focus or while paused there is no cursor. Keep the box in view above the keyboard (ISC-61),
+ * looking for the last typed character only when the box is too tall to fit.
  */
 export function keepVisible(
   element: Element | null,
@@ -19,13 +24,9 @@ export function keepVisible(
   if (element == null || viewport == null) return 0;
   const rect = element.getBoundingClientRect();
   // The top bar stays put while the page scrolls, so what is under it counts as out of sight.
-  const bar = document.querySelector('[data-gt="nav"]');
-  const top =
-    Math.max(
-      viewport.offsetTop,
-      bar?.getBoundingClientRect().bottom ?? viewport.offsetTop,
-    ) + margin;
-  const bottom = viewport.offsetTop + viewport.height - margin;
+  const area = visibleArea(viewport);
+  const top = area.top + margin;
+  const bottom = area.bottom - margin;
   if (rect.top >= top && rect.bottom <= bottom) return 0;
   // Short enough to fit: line its bottom up with the visible bottom (or its top with the visible top when it is
   // above). Taller than the visible area: keep the caret's line visible (a long verse on a phone), or show the
@@ -63,22 +64,70 @@ export function lastTypedChar(root: Element | null): Element | null {
   return last;
 }
 
-/** Keeps the element visible whenever the visual viewport changes size (the keyboard opening or closing). */
+/** Use the caret's destination, even when it is still sliding there. An underline sits at the bottom of the line. */
+export function centerLine(
+  cursor: HTMLElement,
+  viewport: ViewportLike,
+  wrap: boolean,
+): void {
+  const area = visibleArea(viewport);
+  const origin = cursor.parentElement!.getBoundingClientRect().top;
+  const { height } = cursor.getBoundingClientRect();
+  const bottom = origin + parseFloat(cursor.style.top) + height;
+  const lineHeight = Math.max(height, parseFloat(cursor.style.lineHeight) || 0);
+  const top = bottom - lineHeight / 2 - (area.top + area.bottom) / 2;
+  // Never slide a hidden line back into view or queue up several wraps when someone types faster than the scroll.
+  const slide =
+    wrap &&
+    bottom - lineHeight >= area.top &&
+    bottom <= area.bottom &&
+    Math.round(Math.abs(top)) <= Math.ceil(lineHeight) &&
+    !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  window.scrollBy({ top, behavior: slide ? "smooth" : "instant" });
+}
+
+/** Called after the cursor has placed itself. Same-line keys need no layout reads and never restart a slide. */
 export function useKeepVisible(
   ref: RefObject<Element | null>,
   enabled: boolean,
-): void {
+): (reason?: "key" | "place") => void {
+  const row = useRef<string | null>(null);
+  const follow = useCallback(
+    (reason: "key" | "place" = "place") => {
+      const box = ref.current;
+      const viewport = globalThis.visualViewport;
+      if (!enabled || box == null || viewport == null) return;
+      // Ink's Cursor writes its destination inline before the parent's layout effect runs.
+      const cursor = box.querySelector<HTMLElement>(".gt-typing-line > span");
+      const next = cursor?.style.top || null;
+      if (reason === "key" && row.current === next) return;
+      const wrap = reason === "key" && row.current != null;
+      row.current = next;
+      if (cursor && next) {
+        // The browser also scrolls to keep the focused textarea in view. If its zero-size wrapper stays on
+        // the first line, the browser pulls a long verse back up there as soon as that line passes the bar.
+        const input = box.querySelector("textarea")?.parentElement;
+        if (input) input.style.insetBlockStart = next;
+        centerLine(cursor, viewport, wrap);
+      } else if (reason === "place") {
+        keepVisible(box, viewport, undefined, undefined, () =>
+          lastTypedChar(box),
+        );
+      }
+    },
+    [ref, enabled],
+  );
+
   useEffect(() => {
     const viewport = globalThis.visualViewport;
     if (!enabled || viewport == null) return;
-    const handleResize = () => {
-      keepVisible(ref.current, viewport, undefined, undefined, () =>
-        lastTypedChar(ref.current),
-      );
-    };
-    viewport.addEventListener("resize", handleResize);
+    const place = () => follow();
+    viewport.addEventListener("resize", place);
+    viewport.addEventListener("scroll", place);
     return () => {
-      viewport.removeEventListener("resize", handleResize);
+      viewport.removeEventListener("resize", place);
+      viewport.removeEventListener("scroll", place);
     };
-  }, [ref, enabled]);
+  }, [enabled, follow]);
+  return follow;
 }
