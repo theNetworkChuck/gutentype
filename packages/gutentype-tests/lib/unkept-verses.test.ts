@@ -224,6 +224,28 @@ test("an overlap refusal leaves the browser's score the account's, and is counte
   equal(await eraseKeys(id, second, 5), true);
 });
 
+test("ISC-168: a downloaded verse with the finish time of another one here does not count as that one", async (t) => {
+  const { id, tab, kept, network } = await site(t);
+  const [mine, theirs] = [
+    typed(1),
+    { ...typed(2), finishedAt: typed(1).finishedAt },
+  ];
+  const first = await tab();
+  network.down = true;
+  const second = createKeysStore(new IDBFactory());
+  await openKeys({ id }, second);
+  await type(second, [mine]);
+  network.down = false;
+  await type(first, [theirs]);
+  equal(await syncKeys(id, first), "synced");
+  // The second browser reads the account's record before it sends its own.
+  equal(await syncKeys(id, second), "synced");
+  deepEqual(await kept(), [theirs.finishedAt]);
+  deepEqual(await settleKeys(id, second), { ...nothing, overlap: 1 });
+  deepEqual(await eraseKeys(id, second), { ...nothing, overlap: 1 });
+  equal(await settleKeys(id, first), "sent");
+});
+
 test("the refusal outlives a reload, and other wording is refused as text", async (t) => {
   const { id, tab, kept, network } = await site(t);
   const store = await tab();

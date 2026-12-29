@@ -186,6 +186,21 @@ function read(store: IDBObjectStore, view: History, rows: Stored[]) {
   };
 }
 
+/** The same typing of the same verse, and not only one with the same finish time. */
+const sameVerse = <T extends CompactVerse | TypedVerse>(a: T, b: T) =>
+  identity(a) === identity(b);
+
+const identity = (row: CompactVerse | TypedVerse) =>
+  JSON.stringify([
+    row.pack,
+    row.book,
+    row.chapter,
+    row.verse,
+    row.finishedAt,
+    row.touch,
+    row.keys,
+  ]);
+
 type History = ReturnType<typeof historyOf>;
 
 function historyOf(owner: string | null, agreed = false) {
@@ -435,10 +450,13 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
         const time = row.finishedAt;
         const reason = notKept?.get(time);
         if (target.sent.has(time)) continue;
-        if (!target.records.has(time)) {
+        const here = target.records.get(time);
+        if (here == null) {
           if (!merge) continue;
           target.records.set(time, row);
           regroup = true;
+        } else if (merge && !sameVerse(here, row)) {
+          continue; // The account has another verse with this finish time. This one is still to be sent, and refused.
         }
         if (reason === "clock" && target.notKept.get(time) === reason) continue;
         if (reason !== "clock") target.sent.add(time);
