@@ -540,6 +540,7 @@ const ActiveVerse = memo(function ActiveVerse({
   const [minutes] = useState(() => new VerseMinutes());
   const [tapped, setTapped] = useState(false);
   const [, setCapsLock] = useState(false);
+  const [focusCount, setFocusCount] = useState(0);
 
   const activeRef = useRef<HTMLElement>(null);
   const focusRef = useRef<Focusable>(null);
@@ -568,6 +569,14 @@ const ActiveVerse = memo(function ActiveVerse({
   }, [verse.verse, follow]);
 
   useLayoutEffect(() => follow("key"), [lines, follow]);
+
+  // Keybr draws the caret in the same render that counts the focus here, so there is a caret to follow by now. A frame
+  // asked for when the focus came could run before that render, and leave the line where it was until the next key.
+  useLayoutEffect(() => {
+    if (focusCount > 0) {
+      follow();
+    }
+  }, [focusCount, follow]);
 
   const handleInput = useCallback(
     (event: IInputEvent) => {
@@ -600,8 +609,8 @@ const ActiveVerse = memo(function ActiveVerse({
 
   const handleFocus = useCallback(() => {
     setCapsLock(ModifierState.capsLock);
-    requestAnimationFrame(() => follow());
-  }, [follow]);
+    setFocusCount((count) => count + 1);
+  }, []);
 
   const handleBlur = useCallback(() => {
     setTyping((prev) => (prev.miss ? { ...prev, miss: false } : prev));
