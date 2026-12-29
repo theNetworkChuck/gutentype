@@ -203,6 +203,16 @@ function type(text: string): void {
   }
 }
 
+/** The verse on the screen: the engine draws them in any order. */
+function onScreen(): string {
+  const [, chapter, verse] = /John (\d+):(\d+)\s*Verse \d of 4/.exec(
+    part("engine-lesson")!.querySelector(".gt-type")!.textContent!,
+  )!;
+  return john.find(
+    (v) => v.chapter === Number(chapter) && v.verse === Number(verse),
+  )!.text;
+}
+
 test("ISC-156: a new person opens Keybr's lesson, with the line, the button and the score as before", async () => {
   withRecords([]);
   const r = render(<App>{learn}</App>);
@@ -283,17 +293,16 @@ test("ISC-155, ISC-175: a lesson typed to its end is four Learn results, and not
   const spot: Spot = { level: "word", value: "him" };
   const index = indexFor(spot);
   const r = render(<App kept={kept}>{lessonFor(weak(spot), index)}</App>);
-  isTrue(textOf("engine-lesson").includes("John 1:1"));
   isTrue(textOf("engine-lesson").includes("Verse 1 of 4"));
-  for (const [i, { text }] of index.verses.entries()) {
+  for (let i = 0; i < 4; i++) {
     equal(kept.length, i);
     isNotNull(part("lesson-reason"));
-    type(text);
+    type(onScreen());
   }
   equal(kept.length, 4);
   deepEqual(
-    kept.map(({ length }) => length),
-    index.verses.map(({ text }) => [...text].length),
+    kept.map(({ length }) => length).sort(),
+    index.verses.map(({ text }) => [...text].length).sort(),
   );
   isTrue(kept.every((result) => result.validate()));
   isNotNull(part("lesson-finished"));
@@ -314,15 +323,17 @@ test("another verse can be typed first, and the one passed over comes back", () 
   const index = indexFor(spot);
   const kept: Result[] = [];
   const r = render(<App kept={kept}>{lessonFor(weak(spot), index)}</App>);
+  const first = onScreen();
   act(() => {
     fireEvent.click(r.getByRole("button", { name: "Another verse" }));
   });
   isTrue(textOf("engine-lesson").includes("Verse 2 of 4"));
-  for (const i of [1, 2, 3]) type(index.verses[i].text);
+  for (let i = 0; i < 3; i++) type(onScreen());
   isTrue(textOf("engine-lesson").includes("Verse 1 of 4"));
   equal(part("lesson-typed")!.querySelectorAll("li").length, 3);
   isNull(part("lesson-finished"));
-  type(index.verses[0].text);
+  equal(onScreen(), first);
+  type(first);
   isNotNull(part("lesson-finished"));
   equal(kept.length, 4);
 });
@@ -372,7 +383,7 @@ test("ISC-155, ISC-158: fifty lessons change no count, no score, no spot and no 
   const index: VerseIndex = { ...indexFor(spot), verses: short };
   const r = render(<App kept={kept}>{lessonFor(weak(spot), index)}</App>);
   for (let n = 1; n <= 50; n++) {
-    for (const { text } of short) type(text);
+    for (let i = 0; i < 4; i++) type(onScreen());
     isNotNull(part("lesson-finished"), `lesson ${n}`);
     act(() => {
       fireEvent.click(r.getByRole("button", { name: "Type it again" }));
