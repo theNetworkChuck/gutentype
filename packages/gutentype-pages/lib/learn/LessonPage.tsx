@@ -5,25 +5,15 @@ import {
   type WeakSpot,
 } from "@gutentype/engine";
 import { BandAside, Sym } from "@gutentype/ink";
-import { Progress } from "@gutentype/ink/lib/practice-kit.ts";
 import { VerseLesson } from "@gutentype/lesson";
 import { type Lesson } from "@keybr/lesson";
-import { Controller } from "@keybr/page-practice/lib/practice/Controller.tsx";
 import { LoadingProgress } from "@keybr/pages-shared";
-import { type Result, useResults } from "@keybr/result";
 import { clsx } from "clsx";
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
+import { TypeVerses } from "../practice/TypeVerses.tsx";
 import { ContinueReading } from "./ContinueReading.tsx";
 import * as styles from "./Engine.module.less";
-import { focusPracticeText } from "./helpers.ts";
 import { inSentence } from "./progress.ts";
 import { learnAddress } from "./spot-lesson.ts";
 import { useStage } from "./stage.ts";
@@ -104,47 +94,6 @@ function SpotLesson({
         setFinished(true);
       }}
     />
-  );
-}
-
-/**
- * Keybr's practice on the lesson's verses, each a text of its own, so a pause starts one verse over and not four. A
- * finished verse is one of the person's Learn results, as any lesson is; Read's rows and record never hear of it
- * (ISC-155).
- */
-function TypeVerses({
-  lesson,
-  onFinish,
-}: {
-  readonly lesson: VerseLesson;
-  readonly onFinish: () => void;
-}): ReactNode {
-  const { appendResults } = useResults();
-  const progress = useMemo(
-    () => new Progress(lesson.settings, lesson),
-    [lesson],
-  );
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    focusPracticeText(root.current);
-  }, []);
-  // Keybr's Controller calls the latest one, and draws again when it changes: only when a verse ends, never on a key.
-  const onResult = useCallback(
-    (result: Result) => {
-      const done = lesson.finishVerse();
-      if (result.validate()) {
-        appendResults([result]);
-      }
-      if (done) {
-        onFinish();
-      }
-    },
-    [lesson, appendResults, onFinish],
-  );
-  return (
-    <div ref={root}>
-      <Controller progress={progress} onResult={onResult} />
-    </div>
   );
 }
 
