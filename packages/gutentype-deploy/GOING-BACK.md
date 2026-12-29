@@ -1,7 +1,21 @@
 # Going back from a release
 
+**Go back only if the release is harming people.** If you can fix forward, ship the fix instead.
+
+Dropping the engine tables erases **every account's Read keystroke record, current and best scores, rank and
+listed name**. Once you reopen the site, that history is gone for good. Reading progress and day records stay intact.
+
+Going forward again creates empty tables. Browsers keep previously synced copies marked as sent, so they
+will not send them again. The next time someone clicks **Sign out**, that browser erases its copy without warning.
+
+The database copy you make below is the only way to recover those rows. If you call off the rollback, [put the
+copy back](#if-you-call-off-the-rollback) **before** you let the site take traffic again. Restoring it later
+would undo new work and could bring back deleted accounts.
+
+## Before changing the database
+
 Work from the repository root with the current release still checked out and its image still in place. Stop the
-server and copy the database first. Then follow the section for each release you cross, in order. Stop on any
+server and copy the database first. Then follow only the release sections you cross, in order. Stop on any
 error. Only after the checks pass, check out the earlier commit, build it and start it with `compose.yaml`.
 
 ```sh
@@ -21,8 +35,8 @@ docker compose -f packages/gutentype-deploy/compose.yaml run --rm --no-deps gute
 ```
 
 Wait for `Database copy checked.` The copy is `database.sqlite.before-rollback` beside the database on the data
-volume. Keep it private and delete it as soon as the earlier version runs. Use the original database throughout.
-Restoring a copy to go back or forward would bring back accounts deleted after the copy was made.
+volume. Keep it private. Use the original database for the rollback. Delete the copy as soon as the version
+you chose is serving requests.
 
 ## The release that adds Read keystrokes, scores and leaderboard names
 
@@ -48,10 +62,7 @@ docker compose -f packages/gutentype-deploy/compose.yaml run --rm --no-deps gute
 ```
 
 - When going back, wait for both `Engine tables removed.` and `Engine rollback checked.` Running the drop twice is safe.
-- The drop erases every account's Read keystrokes, current and best scores, ranking exclusions and leaderboard
-  names, plus the record of removed names. It leaves all other tables, including accounts, Read progress and day
-  records, and all browser data alone.
-- Going forward again, normal startup creates the four tables empty. It does not restore the deleted rows.
+- The drop also erases ranking exclusions and the record of removed names. It leaves all other tables alone.
 
 ## The release that adds day records (table `gutentype_day`)
 
@@ -70,3 +81,39 @@ docker compose -f packages/gutentype-deploy/compose.yaml run --rm --no-deps gute
 - What it deletes: day records whose account no longer exists, and nothing else. It makes no copy of anything.
 - Going forward again: nothing to do. The newer version finds the table as it was, without the accounts deleted
   meanwhile. The rule can stay: the newer version deletes the same rows itself.
+
+## If you call off the rollback
+
+Use this only to undo the drop while the server is still stopped. **If either version has served requests since
+the copy was made, do not restore it.** The command replaces the whole database. It checks the account IDs,
+but matching IDs cannot tell you whether someone has typed more verses.
+
+From the release with the engine, use SQLite to write the checked copy back over the database on the data volume.
+
+```sh
+docker compose -f packages/gutentype-deploy/compose.yaml run --rm --no-deps gutentype \
+  node --input-type=module --eval '
+    import { backup, DatabaseSync } from "node:sqlite";
+    const file = process.env.DATABASE_FILENAME;
+    const check = db => {
+      if (db.prepare("PRAGMA quick_check").get().quick_check !== "ok") throw new Error("Database check failed");
+      for (const name of ["gutentype_keystrokes", "gutentype_score", "gutentype_name", "gutentype_name_removed"]) {
+        if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name = ?").get(name)) throw new Error(name + " is missing");
+      }
+    };
+    const copy = new DatabaseSync(file + ".before-rollback", { readOnly: true });
+    check(copy);
+    copy.prepare("ATTACH DATABASE ? AS live").run(file);
+    if (copy.prepare("SELECT id FROM main.user EXCEPT SELECT id FROM live.user").get() ||
+        copy.prepare("SELECT id FROM live.user EXCEPT SELECT id FROM main.user").get()) {
+      throw new Error("Accounts changed. Leave the database in place.");
+    }
+    copy.exec("DETACH DATABASE live");
+    await backup(copy, file);
+    check(new DatabaseSync(file, { readOnly: true }));
+    console.log("Database restored and checked.");
+  '
+```
+
+Wait for `Database restored and checked.` before starting a version that understands the four tables.
+If the check fails, keep the server stopped and the private copy intact.
