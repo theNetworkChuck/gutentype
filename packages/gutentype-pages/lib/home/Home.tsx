@@ -21,9 +21,13 @@ import { useActivePack } from "../pack.ts";
 const pendingScore: ScoreView = { state: "pending" };
 
 /** `/`: the whole-Bible challenge, on a phone too (ISC-98, ISC-135). Learn is a link here and lives at `/learn`. */
-export function GutentypeHome(): ReactNode {
+export function GutentypeHome({
+  readScore = useScore,
+}: {
+  readonly readScore?: () => ScoreView;
+} = {}): ReactNode {
   const view = useBibleView(readProgress, useActivePack());
-  const score = useScore();
+  const score = readScore();
   useDailyGoal(useSettings().settings);
   useEffect(() => {
     document.title = `${challengeCopy.title} · ${siteName}`;

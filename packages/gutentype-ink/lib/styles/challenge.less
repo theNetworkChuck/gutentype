@@ -66,32 +66,24 @@
 }
 
 /* Front page: count, score, Continue side by side above 1100px; stacked below. */
-.gt-band .gt-front:has(> .gt-score) {
-  grid-template-columns: minmax(0, 1fr) 215px 312px;
-  gap: 28px;
+@media (min-width: 1101px) {
+  .gt-band .gt-front:has(> .gt-score) {
+    grid-template-columns: minmax(0, 1fr) 215px 312px;
+    column-gap: 28px;
 
-  @media (max-width: 1100px) {
-    grid-template-columns: minmax(0, 1fr);
-  }
+    .gt-bible--lead .gt-bible__n {
+      font-size: 24px;
 
-  @media (max-width: 760px) {
-    gap: 20px;
-  }
-
-  .gt-bible--lead .gt-bible__n {
-    font-size: 24px;
-
-    @media (max-width: 760px) {
-      font-size: 23px;
-    }
-
-    b {
-      font-size: clamp(96px, 9.6vi, 138px);
-
-      @media (max-width: 760px) {
-        font-size: min(22.9vi, 118px);
+      b {
+        font-size: clamp(96px, 9.6vi, 138px);
       }
     }
+  }
+}
+
+@media (min-width: 981px) and (max-width: 1100px) {
+  .gt-band .gt-front:has(> .gt-score) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
