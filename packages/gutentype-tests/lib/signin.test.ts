@@ -1,5 +1,5 @@
-import { deepEqual, equal, notEqual, ok } from "node:assert/strict";
-import { test } from "node:test";
+import { deepEqual, equal, notEqual, ok, rejects } from "node:assert/strict";
+import { test, type TestContext as NodeTestContext } from "node:test";
 import { Application } from "@fastr/core";
 import { type SessionOptions, type Store } from "@fastr/middleware-session";
 import { signInErrorText } from "@gutentype/pages/lib/account/signin.ts";
@@ -8,10 +8,12 @@ import {
   checkSignInRate,
   consumeLoginToken,
   createLoginToken,
+  finishLoginToken,
   linkLifetimeMs,
   liveLink,
   purgeUser,
   putLoginTokenBack,
+  takeSignInMail,
 } from "@gutentype/server";
 import { DataDir } from "@keybr/config";
 import { User, UserLoginRequest } from "@keybr/database";
@@ -38,69 +40,111 @@ test("ISC-144: all three mail errors give a next step without Google when it is 
 
 async function usedLink(madeAt = Date.now() - 60_000) {
   const token = await createLoginToken(email, madeAt);
-  const user = await consumeLoginToken(token);
-  ok(user);
-  return {
-    dataDir: context.get(DataDir),
-    email,
-    userId: user.id!,
-    token,
-    madeAt,
-  };
+  const used = await consumeLoginToken(token);
+  ok(used);
+  return { dataDir: context.get(DataDir), ...used };
 }
 
 const ask = (now: number, address = email) =>
   checkSignInRate(context.get(DataDir), address, "192.0.2.1", { now });
 
 test("ISC-178: a stalled save cannot restore a link after deletion and sign-in to a new account at the same address", async (t) => {
+  await checkDeletion(t, "during save");
+});
+
+test("ISC-178: deletion between spending the link and looking up its account leaves it spent after a replacement signs in", async (t) => {
+  await checkDeletion(t, "before login");
+});
+
+test("ISC-178: deletion between reserving the send and issuing the link leaves it spent after a replacement signs in", async (t) => {
+  await checkDeletion(t, "before issue");
+});
+
+async function checkDeletion(
+  t: NodeTestContext,
+  when: "before issue" | "before login" | "during save",
+) {
   const original = await User.login(email);
   const app = () => startApp(context.get(Application, kMain));
   const other = app();
   await other.become(original.id!);
-  const issue = async () => {
-    await ask(Date.now());
-    return createLoginToken(email);
-  };
-  const press = (browser: ReturnType<typeof app>, token: string) =>
-    browser
-      .POST(`/login/${token}`)
-      .header("Sec-Fetch-Site", "same-origin")
-      .send();
-
-  // Stall only the original account's save, including its retry under a fresh session id.
-  const store = context.get<SessionOptions>("sessionOptions").store as Store;
-  const save = store.store.bind(store);
-  const stalled = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const holdSave: Store["store"] = async (id, value) => {
-    if (value.data.userId !== original.id) return save(id, value);
-    stalled.resolve();
-    await release.promise;
-    throw new Error("Session save failed");
-  };
-  const saving = t.mock.method(store, "store", holdSave);
-  const old = await issue();
-  const first = press(app(), old);
-  try {
-    await Promise.race([
-      stalled.promise,
-      first.then(() => {
-        throw new Error("First press did not reach the save");
-      }),
-    ]);
-    equal(await liveLink(old), null);
+  const remove = async () => {
     const deleted = await other
       .DELETE("/_/account")
       .header(accountHeader, original.toDetails().id)
       .send();
     equal(deleted.status, 204);
     equal(await User.findById(original.id!), null);
+  };
+  const reserve = async () =>
+    equal(await takeSignInMail(context.get(DataDir), email, "192.0.2.1"), null);
+  const press = (browser: ReturnType<typeof app>, token: string) =>
+    browser
+      .POST(`/login/${token}`)
+      .header("Sec-Fetch-Site", "same-origin")
+      .send();
 
-    const newer = await issue();
+  await reserve();
+  if (when === "before issue") await remove();
+  const old = await createLoginToken(email);
+  if (when === "before login") {
+    const login = User.login.bind(User);
+    t.mock.method(
+      User,
+      "login",
+      async (address: string) => {
+        equal(await liveLink(old), null);
+        await remove();
+        return login(address);
+      },
+      { times: 1 },
+    );
+  }
+
+  // The replacement can sign in to the same account as the stalled press.
+  // Fail the first save and its retry only after the replacement is finished.
+  const store = context.get<SessionOptions>("sessionOptions").store as Store;
+  const save = store.store.bind(store);
+  const stalled = Promise.withResolvers<unknown>();
+  const release = Promise.withResolvers<void>();
+  let holding = false;
+  let failing = false;
+  const holdSave: Store["store"] = async (id, value) => {
+    if (!holding) {
+      holding = true;
+      stalled.resolve(value.data.userId);
+      await release.promise;
+      failing = true;
+    }
+    if (failing) throw new Error("Session save failed");
+    return save(id, value);
+  };
+  const saving = t.mock.method(store, "store", holdSave);
+  const first = press(app(), old);
+  try {
+    const firstId = await Promise.race([
+      stalled.promise,
+      first.then(() => {
+        throw new Error("First press did not reach the save");
+      }),
+    ]);
+    equal(await liveLink(old), null);
+    equal(firstId, (await User.findByEmail(email))?.id);
+    if (when === "during save") {
+      equal(firstId, original.id);
+      await remove();
+    } else {
+      notEqual(firstId, original.id);
+    }
+
+    await reserve();
+    const newer = await createLoginToken(email);
     const replacement = app();
     equal((await press(replacement, newer)).status, 303);
     equal(await replacement.who(), email);
-    notEqual((await User.findByEmail(email))?.id, original.id);
+    const replacementId = (await User.findByEmail(email))?.id;
+    notEqual(replacementId, original.id);
+    if (when !== "during save") equal(replacementId, firstId);
     equal(await liveLink(newer), null);
   } finally {
     release.resolve();
@@ -114,7 +158,31 @@ test("ISC-178: a stalled save cannot restore a link after deletion and sign-in t
   ok((await refused.body.text()).includes("was replaced by a newer one"));
   equal(await retry.who(), null);
   equal(await liveLink(old), null);
+  equal(await UserLoginRequest.findByEmail(email), null);
   ok((await failed.body.text()).includes("This link no longer works"));
+}
+
+test("ISC-178: a pending save cannot sign in or finish a later press of the same link", async () => {
+  await ask(Date.now());
+  const first = await usedLink(Date.now());
+  equal(await liveLink(first.claim), null);
+  equal(await consumeLoginToken(first.claim), null);
+  equal(await putLoginTokenBack(first), true);
+  const next = await consumeLoginToken(first.token);
+  ok(next);
+  await finishLoginToken(first.claim);
+  equal(await putLoginTokenBack(first), false);
+  equal(await liveLink(first.token), null);
+  equal(await putLoginTokenBack({ dataDir: first.dataDir, ...next }), true);
+});
+
+test("ISC-178: account lookup failure clears the pending row", async (t) => {
+  const token = await createLoginToken(email);
+  t.mock.method(User, "login", async () => {
+    throw new Error("Lookup failed");
+  });
+  await rejects(consumeLoginToken(token), /Lookup failed/);
+  equal(await UserLoginRequest.findByEmail(email), null);
 });
 
 test("ISC-178: a new send reservation cannot restore a deleted account's link", async () => {
@@ -131,6 +199,7 @@ test("ISC-140: no retained request for the address means no restore", async () =
   const old = await usedLink();
   equal(await putLoginTokenBack(old), false);
   equal(await liveLink(old.token), null);
+  equal(await UserLoginRequest.findByEmail(email), null);
 });
 
 test("ISC-140: another address and a refused request do not count as a second send", async () => {

@@ -15,6 +15,7 @@ import { Logger } from "@keybr/logger";
 import { dayOf, hashedCountName, takeOne } from "./counter.ts";
 import {
   consumeLoginToken,
+  finishLoginToken,
   hashSalt,
   liveLink,
   normalizeEmail,
@@ -233,14 +234,13 @@ export async function pressSignIn(
   const [id] = ids;
   const pending =
     id != null && id !== session.id && store != null && store !== "cookie";
-  const live = await liveLink(token);
-  const user = await consumeLoginToken(token);
-  if (user != null) {
+  const used = await consumeLoginToken(token);
+  if (used != null) {
     try {
       if (pending) {
         const expires =
           maxAge === "session" ? null : Math.floor(Date.now() / 1000) + maxAge;
-        await store.store(id, { expires, data: { userId: user.id! } });
+        await store.store(id, { expires, data: { userId: used.userId } });
         setSessionCookie(
           ctx,
           id,
@@ -251,20 +251,14 @@ export async function pressSignIn(
           session.destroy();
           session.start();
         }
-        signIn(session, user.id!);
+        signIn(session, used.userId);
         await saveNow(ctx);
       }
     } catch (err: any) {
-      const back =
-        live != null &&
-        (await putLoginTokenBack({
-          dataDir,
-          ...live,
-          userId: user.id!,
-          token,
-        }));
+      const back = await putLoginTokenBack({ dataDir, ...used });
       throw notFinished(err, back);
     }
+    await finishLoginToken(used.claim);
     return true;
   }
   if (id != null) {
