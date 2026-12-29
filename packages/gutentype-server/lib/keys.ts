@@ -13,8 +13,7 @@ import {
   keysBatchSize,
   type KeysPage,
   type KeysPut,
-  maxVerseWpm,
-  minAverageKeyMs,
+  plausiblePace,
   replay,
   type TypedVerse,
 } from "@gutentype/engine";
@@ -109,14 +108,9 @@ async function validate(body: unknown) {
     const record = decode(row);
     const { finishedAt, touch } = record;
     if (finishedAt > latestFinish) continue;
-    const { speed, accuracy, time, length } = replay(record);
-    // Compare durations instead of rounded WPM so the exact boundary passes.
-    if (
-      !Number.isSafeInteger(time) ||
-      time < length * minAverageKeyMs ||
-      time * maxVerseWpm < length * 12_000
-    )
-      continue;
+    // The browser's score leaves out the same verses.
+    if (!plausiblePace(record)) continue;
+    const { speed, accuracy, time } = replay(record);
     candidates.push({
       start: finishedAt - time,
       row: {
