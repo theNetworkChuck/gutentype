@@ -13,8 +13,6 @@ import { type KeyStatsMap } from "@keybr/result";
  */
 export class VerseLesson extends Lesson {
   readonly engine: EngineLesson;
-  /** Which of the person's Learn lessons it is, from 1. */
-  readonly number: number;
   /** How often the spot occurs in the four verses. */
   readonly occurrences: number;
   /** How many times as often as in the rest of the pack, or null where there is nothing to compare with. */
@@ -26,15 +24,11 @@ export class VerseLesson extends Lesson {
   constructor(
     base: Lesson,
     engine: EngineLesson,
-    {
-      number,
-      timesAsOften,
-    }: { readonly number: number; readonly timesAsOften: number | null },
+    { timesAsOften }: { readonly timesAsOften: number | null },
   ) {
     super(base.settings, base.keyboard, base.model);
     this.#base = base;
     this.engine = engine;
-    this.number = number;
     this.occurrences = engine.verses.reduce(
       (sum, { text }) => sum + countOccurrences(text, engine.spot.spot),
       0,

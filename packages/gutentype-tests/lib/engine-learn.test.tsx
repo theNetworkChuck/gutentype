@@ -249,7 +249,7 @@ function type(
 
 /** The verse on the screen: the engine draws them in any order. */
 function onScreen(): string {
-  const [, name] = /· (.+ \d+:\d+)\s*Verse \d of 4/.exec(
+  const [, name] = /^(.+ \d+:\d+)\s*Verse \d of 4/.exec(
     part("engine-lesson")!.querySelector(".gt-type")!.textContent!,
   )!;
   return bibleByName.get(name)!;
@@ -400,27 +400,55 @@ test("ISC-154: the comparison is these verses' own against the rest of the trans
   isTrue(reasonWith(own).endsWith("These 4 verses have it 3 times."));
 });
 
-test("an engine lesson has its number over the text, the results before it counted, and keeps it to its end", () => {
+test("an engine lesson has its verse over the text and no number, for the results kept cannot tell which lesson it is", () => {
   const spot: Spot = { level: "word", value: "him" };
-  const kept: Result[] = [];
-  const r = render(
-    <App kept={kept}>{lessonFor(weak(spot), indexFor(spot))}</App>,
-  );
-  const number = () =>
-    /^Lesson (\d+) · John/.exec(
-      document.querySelector(".gt-type")!.textContent!,
-    )?.[1];
-  for (let i = 0; i < 4; i++) {
-    equal(number(), "1");
-    type(onScreen());
-  }
-  act(() => {
-    fireEvent.click(r.getByRole("button", { name: "Type it again" }));
-  });
-  equal(kept.length, 4);
-  equal(number(), "5");
-  // Under the text are the verses, and nothing to press.
-  equal(part("engine-lesson")!.querySelectorAll("a, button").length, 0);
+  const index = indexFor(spot);
+  /** Opens the lesson, types these of its verses and leaves it. */
+  const visit = (kept: Result[], verses: readonly number[]) => {
+    const r = render(<App kept={kept}>{lessonFor(weak(spot), index)}</App>);
+    for (const i of verses) {
+      for (let n = 0; onScreen() !== index.verses[i].text && n < 4; n++) {
+        act(() => {
+          fireEvent.keyDown(window, {
+            key: "ArrowRight",
+            code: "ArrowRight",
+            ctrlKey: true,
+          });
+        });
+      }
+      const over = document.querySelector(".gt-type__meta")!.textContent!;
+      isTrue(over.startsWith(`John 1:${index.verses[i].verse}`), over);
+      isFalse(/lesson/i.test(over), over);
+      // Under the text are the verses, and nothing to press.
+      equal(part("engine-lesson")!.querySelectorAll("a, button").length, 0);
+      type(index.verses[i].text);
+    }
+    const finished = part("lesson-finished") != null;
+    r.unmount();
+    return finished;
+  };
+  const once: Result[] = [];
+  isTrue(visit(once, [0, 1, 2, 3]));
+  const halves: Result[] = [];
+  isFalse(visit(halves, [0, 1]));
+  isFalse(visit(halves, [2, 3]));
+  // One lesson finished, or none: all that is kept of them, but for the times, is the same. So is their kind of text
+  // the same as of a lesson of the letters.
+  const facts = (results: readonly Result[]) =>
+    results.map(({ layout, textType, length, errors, histogram }) => ({
+      layout: layout.id,
+      textType: textType.id,
+      length,
+      errors,
+      keys: [...histogram].map(({ codePoint, hitCount }) => [
+        codePoint,
+        hitCount,
+      ]),
+    }));
+  equal(once.length, 4);
+  deepEqual(facts(halves), facts(once));
+  const [letters] = simulate(base, fixedTypist, { maxLessons: 1 }).results;
+  equal(once[0].textType, letters.textType);
 });
 
 test("ISC-155, ISC-175: a lesson typed to its end is four Learn results, and nothing of Read's", () => {

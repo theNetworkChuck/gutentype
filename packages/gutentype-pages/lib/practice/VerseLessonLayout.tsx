@@ -31,13 +31,12 @@ export function VerseLessonLayout({
   readonly children: ReactNode;
 }): ReactNode {
   const { verses } = lesson.engine;
+  // No lesson number: Learn keeps one result for each verse and not which lesson it was of, so one lesson typed to its
+  // end and two left halfway are the same four results, and any count of lessons could be wrong.
   const meta = useMemo(
     () =>
       [
-        <span key="verse">
-          Lesson <b>{lesson.number.toLocaleString("en-US")}</b> ·{" "}
-          <b>{verseName(lesson, verses[at])}</b>
-        </span>,
+        <b key="verse">{verseName(lesson, verses[at])}</b>,
         `Verse ${at + 1} of ${verses.length}`,
       ] as const,
     [lesson, verses, at],
