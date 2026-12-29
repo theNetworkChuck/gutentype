@@ -1677,20 +1677,16 @@ export const flows: readonly Flow[] = [
         );
         const saved = (n: number) =>
           page.until<CompactVerse[]>(captured(keysDbName, keysStoreName, n));
-        const typeVerse = async () => {
-          if (!touch) return visit.typeKeys(presses);
-          // A hardware keydown on a touch screen still means a keyboard.
-          for (const text of presses) {
-            await page.call("Input.insertText", { text });
-            await delay(25);
-          }
-        };
-        await typeVerse();
+        // Try coded keys and plain text on each device. Both attempts must agree.
+        await visit.typeKeys(presses);
         await visit.check("one finished verse", verseState(1, "typed"));
         await saved(1);
         await page.click(one('[data-gt-verse="1"] button'));
         await visit.startTyping();
-        await typeVerse();
+        for (const text of presses) {
+          await page.call("Input.insertText", { text });
+          await delay(25);
+        }
         const before = await saved(2);
         await page.reload();
         await visit.check(

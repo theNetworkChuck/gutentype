@@ -10,7 +10,7 @@ import { FakeIntlProvider } from "@keybr/intl";
 import { FakeSettingsContext } from "@keybr/settings";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { equal, includes, isNotNull, isNull } from "rich-assert";
+import { equal, includes, isNotNull, isNull, isTrue } from "rich-assert";
 import { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
 import { type VerseRow } from "./progress/rows.ts";
 import { readProgress } from "./progress/store.ts";
@@ -156,10 +156,24 @@ test("someone who picked a verse, or began to type, stays there when the rest ar
 
   set([], failed);
   const typing = await open("/read/john/1?verse=1");
+  // The verse buttons can appear before Keybr attaches the input and Read names it.
+  const box = await typing.findByRole("textbox", { name: "Verse" });
+  isTrue(document.activeElement === box);
+  let blurs = 0;
+  box.addEventListener("blur", () => {
+    blurs++;
+  });
+  const stillTyping = () => {
+    equal(typing.active(), "1");
+    isTrue(typing.getByRole("textbox", { name: "Verse" }) === box);
+    isTrue(document.activeElement === box);
+    equal(blurs, 0);
+  };
   type(typing, "I");
   set([], { loading: true });
+  stillTyping();
   set(john(1, 2, 3));
-  equal(typing.active(), "1");
+  stillTyping();
 });
 
 test("the verse after one just finished is left too, when it turns out to be typed", async (t) => {
@@ -168,6 +182,7 @@ test("the verse after one just finished is left too, when it turns out to be typ
   });
   set([], failed);
   const r = await open("/read/john/1?verse=2");
+  await r.findByRole("textbox", { name: "Verse" });
   for (const char of (await loadBook(Pack.BSB, "john")).chapters[0][1]) {
     type(r, char);
   }

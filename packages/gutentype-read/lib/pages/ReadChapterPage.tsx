@@ -39,11 +39,7 @@ import {
   toTextDisplaySettings,
   toTextInputSettings,
 } from "@keybr/textinput";
-import {
-  type IInputEvent,
-  type IKeyboardEvent,
-  ModifierState,
-} from "@keybr/textinput-events";
+import { type IInputEvent, ModifierState } from "@keybr/textinput-events";
 import { TextArea } from "@keybr/textinput-ui";
 import { type Focusable } from "@keybr/widget";
 import { clsx } from "clsx";
@@ -530,7 +526,6 @@ const ActiveVerse = memo(function ActiveVerse({
       { pack: pack.id, book: info.id, chapter, verse: verse.verse },
       verse.text,
       textInput,
-      globalThis.navigator?.maxTouchPoints > 0,
     );
     return { session, lines: session.lines, miss: false };
   };
@@ -612,21 +607,9 @@ const ActiveVerse = memo(function ActiveVerse({
     setTyping((prev) => (prev.miss ? { ...prev, miss: false } : prev));
   }, []);
 
-  const syncCapsLock = useCallback(
-    ({ type, code, key }: IKeyboardEvent) => {
-      // Keybr forwards coded keys. Ignore navigation, modifiers and unidentified
-      // software events. A single physical typing key settles the whole verse.
-      if (
-        type === "keydown" &&
-        code &&
-        (key.length === 1 || key === "Dead" || key === "Process")
-      ) {
-        session.keyboardKey();
-      }
-      setCapsLock(ModifierState.capsLock);
-    },
-    [session],
-  );
+  const syncCapsLock = useCallback(() => {
+    setCapsLock(ModifierState.capsLock);
+  }, []);
 
   return (
     <section

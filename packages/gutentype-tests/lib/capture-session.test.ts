@@ -11,27 +11,19 @@ import { read } from "./read-lane.ts";
 
 const ref = { pack: "bsb", book: "john", chapter: 1, verse: 1 };
 type Session = InstanceType<typeof read.VerseSession>;
-function press(
-  session: Session,
-  char: string,
-  timeStamp: number,
-  touch = false,
-) {
-  return session.onInput(
-    {
-      type: "input",
-      inputType:
-        char === "\b"
-          ? "clearChar"
-          : char === "\u0017"
-            ? "clearWord"
-            : "appendChar",
-      codePoint: char.codePointAt(0)!,
-      timeStamp,
-      timeToType: 0,
-    },
-    touch,
-  );
+function press(session: Session, char: string, timeStamp: number) {
+  return session.onInput({
+    type: "input",
+    inputType:
+      char === "\b"
+        ? "clearChar"
+        : char === "\u0017"
+          ? "clearWord"
+          : "appendChar",
+    codePoint: char.codePointAt(0)!,
+    timeStamp,
+    timeToType: 0,
+  });
 }
 
 for (const pack of [Pack.BSB, Pack.KJV]) {
@@ -87,10 +79,10 @@ for (const pack of [Pack.BSB, Pack.KJV]) {
   });
 }
 
-function finish(text: string, input: string, touchAt = -1) {
+function finish(text: string, input: string) {
   const session = new read.VerseSession(ref, text);
   const result = [...input]
-    .map((ch, index) => press(session, ch, 1 + index * 83.3, index === touchAt))
+    .map((ch, index) => press(session, ch, 1 + index * 83.3))
     .at(-1)!;
   ok(result.row && result.record);
   const stats = replay(result.record);
@@ -108,7 +100,29 @@ test("ISC-148: keep the first wrong key only, preserve normalized spelling and f
     { expected: "”", ms: 84 },
   ]);
   equal(verse.touch, false);
-  equal(finish("abc", "abc", 1).touch, true);
+});
+
+test("ISC-148: sample the primary pointer once, on the last input", (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+  const queries: string[] = [];
+  Object.defineProperty(globalThis, "matchMedia", {
+    configurable: true,
+    value: (query: string) => {
+      queries.push(query);
+      return { matches: true };
+    },
+  });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "matchMedia", previous);
+    else Reflect.deleteProperty(globalThis, "matchMedia");
+  });
+  const session = new read.VerseSession(ref, "abc");
+  press(session, "a", 1);
+  press(session, "b", 81);
+  deepStrictEqual(queries, []);
+  equal(press(session, "c", 161).record?.touch, true);
+  equal(press(session, "d", 241).record, null);
+  deepStrictEqual(queries, ["(hover: none) and (pointer: coarse)"]);
 });
 
 test("ISC-148: skips and deletions do not invent wrong letters and clearing a word discards its old misses", () => {

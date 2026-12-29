@@ -34,6 +34,18 @@ export function chapterVerses(
   }));
 }
 
+/** Phones can send coded keydowns, and a laptop can have a touch screen. */
+function primaryTouch(): boolean {
+  try {
+    return (
+      globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ??
+      false
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * One verse on Keybr's TextInput: the stored text is handed over unchanged (TextInput normalizes only when it
  * compares a keystroke, so curly quotes are typed as straight ones), and the moment the last character lands the
@@ -45,14 +57,11 @@ export class VerseSession {
   readonly textInput: TextInput;
   #row: VerseRow | null = null;
   readonly #wrong = new Map<number, string>();
-  #touch: boolean;
-  #hardware = false;
 
   constructor(
     ref: VerseRef,
     text: string,
     settings: TextInputSettings = textInputSettings,
-    touch = false,
   ) {
     if (text === "") {
       throw new Error("An omitted verse is never offered for typing");
@@ -60,7 +69,6 @@ export class VerseSession {
     this.ref = ref;
     this.text = text;
     this.textInput = new TextInput(text, settings);
-    this.#touch = touch;
   }
 
   get lines(): LineList {
@@ -76,15 +84,7 @@ export class VerseSession {
     return this.#row;
   }
 
-  /** A physical typing key can commit later, after keyup or at compositionend. */
-  keyboardKey(): void {
-    this.#hardware = true;
-  }
-
-  onInput(
-    event: IInputEvent,
-    touch = false,
-  ):
+  onInput(event: IInputEvent):
     | {
         readonly feedback: Feedback | null;
         readonly row: null;
@@ -98,7 +98,6 @@ export class VerseSession {
     if (this.textInput.completed) {
       return { feedback: null, row: null, record: null };
     }
-    this.#touch ||= touch;
     const pos = this.textInput.pos;
     const feedback = this.textInput.onInput(event);
     // Keybr keeps the typo flag, but forgets the actual key when the typist recovers.
@@ -138,7 +137,7 @@ export class VerseSession {
       try {
         record = recordVerse(
           this.#row,
-          this.#touch && !this.#hardware,
+          primaryTouch(),
           this.text,
           this.textInput.steps,
           this.#wrong,
