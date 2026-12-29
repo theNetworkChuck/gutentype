@@ -463,6 +463,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Verse 3 is current, after the two typed in the BSB, and no verse is omitted.
 - **Capture:** `chapter-kjv-1440.png`, `chapter-kjv-390.png`
 
+### public-ranking (new browser)
+
+- **Address:** `/leaderboard`
+- **Reached by:** Open the leaderboard while signed out.
+- **A person can:** Read listed best scores without sending a name or score.
+- **Proof:** Only name, score and place are public. There is no viewer row. When the spread is available its counts reproduce every listed place.
+- **Capture:** `public-ranking-1440.png`, `public-ranking-390.png`
+
 ### leaderboard-route (new browser)
 
 - **Address:** `/leaderboard`
