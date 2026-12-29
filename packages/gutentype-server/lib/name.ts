@@ -10,7 +10,7 @@ import { type User } from "@keybr/database";
 import * as unicode from "@unicode/unicode-17.0.0";
 import { Model } from "objection";
 import blocklist from "../../gutentype-thirdparties/name-blocklist.json" with { type: "json" };
-import { nameTable } from "./schema.ts";
+import { nameRemovedTable, nameTable } from "./schema.ts";
 
 type Account = { readonly user: User };
 
@@ -29,6 +29,7 @@ const reserved = new Set([
 const unavailable = {
   reason: "That name is unavailable. Choose another name.",
 };
+class RemovedNameError extends Error {}
 
 // The Unicode package exports its catalogue as default but types it as named exports.
 const catalogue =
@@ -125,6 +126,16 @@ async function chooseName(
       if (!changed && !(await trx(nameTable).where(owner).first("user_id"))) {
         await trx(nameTable).insert({ ...owner, ...values });
       }
+      // Check after locking the listing so a concurrent removal cannot slip between
+      // the check and the claim. The log keeps original spellings, including older ones.
+      const removed = await trx<{ name: string }>(nameRemovedTable)
+        .forShare()
+        .pluck("name");
+      if (
+        removed.some((past) => normalizeName(past).name_lower === name_lower)
+      ) {
+        throw new RemovedNameError();
+      }
       // Roll back a request already in flight when the account was erased.
       if (!(await trx("user").where({ id: userId }).first("id"))) {
         throw new ForbiddenError();
@@ -132,6 +143,7 @@ async function chooseName(
     });
     return { name };
   } catch (err) {
+    if (err instanceof RemovedNameError) return unavailable;
     // The unique index settles simultaneous claims. Rethrow unrelated failures for engineReply.
     const { code, errcode } = err as { code?: string; errcode?: number };
     if (errcode === 2067 || code === "ER_DUP_ENTRY") {

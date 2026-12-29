@@ -6,6 +6,8 @@ import {
   leaderboardPath,
   type LeaderboardResponse,
   namePath,
+  scorePath,
+  type ScoreResponse,
 } from "@gutentype/engine";
 import { removeName } from "@gutentype/server/lib/cli/name-remove.ts";
 import { Model } from "objection";
@@ -31,6 +33,14 @@ async function signedIn(id: number) {
   const account = user.toDetails().id;
   return {
     request,
+    score: async () => {
+      const response = await request
+        .GET(scorePath)
+        .header(accountHeader, account)
+        .send();
+      equal(response.status, 200);
+      return response.body.json<ScoreResponse>();
+    },
     put: (name: unknown) =>
       request.PUT(namePath).header(accountHeader, account).send({ name }),
     remove: () =>
@@ -318,6 +328,49 @@ test("ISC-165: competing claims have one winner and a rejected rename never chan
   await save(winner, "Leaf");
   await save(other, "Sky");
   deepEqual(await names(), ["leaf", "sky"]);
+});
+
+test("ISC-165: an admin removal leaves the account unnamed and bars every account from reclaiming the name", async () => {
+  const db = Model.knex();
+  const a = await signedIn(1);
+  const b = await signedIn(2);
+  await db(scoreTable).insert([scoreRow(1, 500), scoreRow(2, 400)]);
+  await save(a, "Rude Name");
+  equal(await removeName(db, "Rude Name"), true);
+  deepEqual(await db(nameRemovedTable).pluck("name"), ["Rude Name"]);
+  equal((await a.score()).name, null);
+  deepEqual(await board(a), { top: [], around: [], you: null });
+  await refused(a, "Rude Name", unavailable);
+  await refused(b, "Rude Name", unavailable);
+  await save(b, "River");
+  for (const page of [a, b]) {
+    for (const name of [
+      "RUDENAME",
+      "rude-name",
+      "Ｒude_Naｍe",
+      "Rude\u2009  name",
+    ]) {
+      await refused(page, name, unavailable);
+    }
+  }
+  equal((await a.score()).name, null);
+  equal((await b.score()).name, "River");
+  deepEqual((await board()).top, [{ name: "River", score: 400, place: 2 }]);
+  await save(a, "New Leaf");
+  equal((await board(a)).you, "New Leaf");
+  deepEqual(await db(nameRemovedTable).pluck("name"), ["Rude Name"]);
+});
+
+test("ISC-165: earlier removals use Unicode folding while voluntary unlisting frees a name", async () => {
+  const db = Model.knex();
+  const a = await signedIn(1);
+  const b = await signedIn(2);
+  await db(nameRemovedTable).insert({ name: "Étoile Bleue", removed_at: 1 });
+  await refused(a, "E\u0301TOILE_bleue", unavailable);
+  await save(a, "Paper Boat");
+  equal((await a.remove()).status, 200);
+  await save(b, "paper-boat");
+  deepEqual(await db(nameRemovedTable).pluck("name"), ["Étoile Bleue"]);
 });
 
 test("ISC-165: name-remove records the original spelling and time alone, once per removal", async () => {
