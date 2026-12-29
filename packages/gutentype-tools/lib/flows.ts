@@ -8,6 +8,9 @@ import {
   makeTypist,
   recordVerse,
   replay,
+  spotId,
+  spots,
+  type Weakness,
 } from "@gutentype/engine";
 import { TextInput, textInputSettings } from "@keybr/textinput";
 import { accountFlows } from "./account-flows.ts";
@@ -1472,6 +1475,61 @@ export const flows: readonly Flow[] = [
         stats.accuracy !== row.accuracy
       ) {
         throw new Error("The replay differs from the stored verse");
+      }
+      await visit.page.call("Emulation.setEmulatedVisionDeficiency", {
+        type: "achromatopsia",
+      });
+    },
+  },
+  {
+    id: "engine-weak-spots",
+    address: "/read/john/1",
+    fresh: true,
+    windowOnly: true,
+    reach: "Type the first verse in Read and correct mistakes on Word.",
+    can: "Finish the verse and keep typing.",
+    proof:
+      "Read marks the verse as typed. On simulated repeat readings of that text the engine names only Word, closes it at the usual pace and remembers the closure after a slip.",
+    run: async (visit) => {
+      await visit.goTo("/read/john/1");
+      await visit.startTyping();
+      const text = (await visit.keys()).join("");
+      const spot = { level: "word", value: "word" } as const;
+      const ref = { pack: "bsb", book: "john", chapter: 1, verse: 1 };
+      const batch = (offset: number, weaknesses: Weakness[]) => {
+        const typist = makeTypist({
+          seed: 159,
+          jitter: 0,
+          missRate: 0,
+          weaknesses,
+        });
+        return Array.from({ length: 32 }, (_, i) =>
+          typist.verse(ref, text, (offset + i + 1) * 60_000),
+        );
+      };
+      const weak = batch(0, [{ spot, slowdown: 2, missRate: 0.5 }]);
+      const presses = weak[0].keys.flatMap(({ expected, wrong }) =>
+        wrong == null ? [expected] : [wrong, expected],
+      );
+      await visit.typeKeys(presses, 60);
+      await visit.check("the first verse was finished", verseState(1, "typed"));
+      // Exercise the detector directly. The timings are the typist's, not
+      // the browser driver's, and no test records are put in the store.
+      const fixed = [...weak, ...batch(32, [])];
+      const slipped = [...fixed, ...batch(64, [{ spot, missRate: 1 }])];
+      for (const rows of [weak, fixed, slipped]) {
+        const [item, extra] = spots(rows);
+        if (
+          !item ||
+          extra ||
+          spotId(item.spot) !== spotId(spot) ||
+          item.closed !== (rows === fixed) ||
+          item.closedAt !== (rows === weak ? null : fixed.at(-1)!.finishedAt)
+        ) {
+          throw new Error(
+            `Unexpected weak spots after ${rows.length} readings`,
+          );
+        }
       }
       await visit.page.call("Emulation.setEmulatedVisionDeficiency", {
         type: "achromatopsia",
