@@ -161,6 +161,7 @@ const identity = [
 /** The same typing, sent once more because an answer never arrived. */
 const same = (row: Candidate["row"], kept: Candidate["row"] | undefined) =>
   kept != null &&
+  Boolean(kept.touch) === row.touch && // The database answers with 0 or 1.
   identity.every((column) => String(kept[column]) === String(row[column]));
 
 /**
@@ -225,7 +226,7 @@ export async function saveKeys(
       ) {
         const kept = await trx(keystrokesTable)
           .where({ user_id: userId, finished_at: row.finished_at })
-          .first(...identity);
+          .first(...identity, "touch");
         if (!same(row, kept)) refuse("overlap");
         continue;
       }
