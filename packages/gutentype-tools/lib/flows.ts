@@ -1275,7 +1275,8 @@ export const flows: readonly Flow[] = [
     reach: "Press Sign in on a link that was already used or is too old.",
     can: "Read why, and start over.",
     proof:
-      "The server's error page says the link was used or is more than 15 minutes old.",
+      "The server's error page says the link was used or is more than 15 minutes old. " +
+      "The ISC-178 server test in `signin.test.ts` checks that the old link still returns 403 when a stalled save fails after account deletion and sign-in with a replacement link.",
     fresh: true,
     run: async (visit) => {
       await visit.goTo(`/login/${"x".repeat(43)}`);
