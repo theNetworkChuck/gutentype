@@ -12,6 +12,7 @@ import { FakeResultContext, type Result, ResultContext } from "@keybr/result";
 import { Settings, useSettings } from "@keybr/settings";
 import { useView, ViewSwitch } from "@keybr/widget";
 import { act, fireEvent, render } from "@testing-library/react";
+import { lazy } from "react";
 import { Route, Routes } from "react-router";
 import {
   deepEqual,
@@ -51,6 +52,37 @@ test("Learn's line names the Bible and the active translation, then one button t
   fireEvent.click(start);
   equal(document.activeElement, r.getByLabelText("practice text"));
   r.unmount();
+});
+
+test("ISC-29: Start typing pressed before the practice is here takes the text up once it is", async () => {
+  for (const pressed of [true, false]) {
+    let arrive = () => {};
+    const Late = lazy(
+      () =>
+        new Promise<{ default: typeof PracticeProbe }>((resolve) => {
+          arrive = () => {
+            resolve({ default: PracticeProbe });
+          };
+        }),
+    );
+    const r = render(
+      <TestProviders>
+        <LearnView practice={<Late />} />
+      </TestProviders>,
+    );
+    if (pressed) {
+      isNull(r.queryByLabelText("practice text"));
+      fireEvent.click(r.getByRole("button", { name: "Start typing" }));
+    }
+    await act(async () => {
+      arrive();
+    });
+    equal(
+      document.activeElement === r.getByLabelText("practice text"),
+      pressed,
+    );
+    r.unmount();
+  }
 });
 
 function ToSettings() {
