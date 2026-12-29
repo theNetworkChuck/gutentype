@@ -12,6 +12,9 @@ const nameCopy = {
   use: "Use this name",
   public:
     "Everyone can see this name with your score and your place. Your email is never shown. Without a name you are ranked, but not listed.",
+  /** For a score without a place: nothing is said of being ranked. */
+  publicLater:
+    "Once your score has a place, everyone can see this name with your score and your place. Your email is never shown.",
   notLoaded: "Your leaderboard name could not be loaded.",
   notSaved: "Your name could not be set. Try again.",
   notRemoved: "Your name could not be removed. Try again.",
@@ -226,7 +229,9 @@ export function NameBox({
         )}
       </form>
       {notice}
-      <p className={styles.copy}>{nameCopy.public}</p>
+      <p className={styles.copy}>
+        {listing.ranked ? nameCopy.public : nameCopy.publicLater}
+      </p>
     </section>
   );
 }

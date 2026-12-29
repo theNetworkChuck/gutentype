@@ -1038,6 +1038,20 @@ test("ISC-164: a name can be changed and removed; without a place yet it is not 
   r.unmount();
 });
 
+test("ISC-164, ISC-165: before the score has a place, the name form does not say that the person is ranked", async () => {
+  const { service, keys } = fakeService();
+  keys.ranked = false;
+  const r = await renderSignedIn(service);
+  isNotNull(nameField(r));
+  isNull(r.queryByText(/you are ranked/));
+  isNotNull(
+    r.queryByText(
+      "Once your score has a place, everyone can see this name with your score and your place. Your email is never shown.",
+    ),
+  );
+  r.unmount();
+});
+
 test("a name that could not be loaded is not said to be missing", async () => {
   const { service, server, keys } = fakeService();
   keys.name = "Paper Boat";
