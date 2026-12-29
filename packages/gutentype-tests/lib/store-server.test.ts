@@ -172,6 +172,38 @@ test("ISC-172: skip wrong text, omitted or unknown verses, wrong translations an
   equal((await me.score()).keyboardVerses, 3);
 });
 
+test("ISC-167, ISC-172: a future finish cannot advance the cursor or change the score", async (t) => {
+  const now = Date.UTC(2027, 0, 1);
+  t.mock.method(Date, "now", () => now);
+  const me = await device();
+  const rows = Array.from({ length: keysBatchSize }, (_, i) => typing(i));
+  await me.send(rows.slice(0, -2));
+  const future = { ...typing(100, 200), finishedAt: Date.UTC(2037, 0, 1) };
+  await me.send([rows.at(-2)!, future, rows.at(-1)!]);
+
+  // Exactly one page of real finishes. A stray row would produce a cursor.
+  const page = await me.page();
+  equal(page.next, null);
+  deepEqual(page.rows, rows);
+  const actual = await me.score();
+  const valid = rows.map(expandVerse);
+  equal(actual.keyboardVerses, valid.length);
+  equal(actual.score, score(valid).score);
+  equal(
+    actual.best,
+    Math.max(...valid.map((_, i) => score(valid.slice(0, i + 1)).score ?? 0)),
+  );
+
+  const limit = now + 10 * 60_000;
+  await me.send([{ ...future, finishedAt: limit + 1 }]);
+  deepEqual(await me.score(), actual);
+  const allowed = { ...future, finishedAt: limit };
+  await me.send([allowed]);
+  const cursor = (await me.page()).next;
+  equal(cursor, String(rows.at(-1)!.finishedAt));
+  deepEqual(await me.page("bsb", cursor!), { rows: [allowed], next: null });
+});
+
 test("ISC-172: overlap covers either end, containment, touch, other packs and the same batch, but not adjacency", async () => {
   const me = await device();
   const middle = typing(2);
