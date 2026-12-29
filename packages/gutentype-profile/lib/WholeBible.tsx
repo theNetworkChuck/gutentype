@@ -6,6 +6,7 @@ import {
   challengeCopy,
   formatCount,
   ScoreReadout,
+  type ScoreView,
   useBibleView,
   useScore,
   Waiting,
@@ -21,10 +22,14 @@ import * as styles from "./profile.module.less";
  * The whole-Bible counter, the Gutentype score (ISC-161), and the breakdown by testament and by book (ISC-99, ISC-108).
  * It reads the verses typed in Read, so the layout and character pickers over Profile's Learn numbers do not touch it.
  */
-export function WholeBible(): ReactNode {
+export function WholeBible({
+  readScore = useScore,
+}: {
+  readonly readScore?: () => ScoreView;
+} = {}): ReactNode {
   const { settings } = useSettings();
   const view = useBibleView(readProgress, activePack(settings));
-  const score = useScore();
+  const score = readScore();
   return (
     <section className="gt-stack" data-gt="whole-bible">
       <div className="gt-row">

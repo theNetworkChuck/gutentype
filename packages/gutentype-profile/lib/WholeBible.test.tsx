@@ -3,10 +3,23 @@
  * page itself and on Read's own store, in the browser of a person 40 days in.
  */
 import { after, afterEach, mock, test } from "node:test";
-import { countBible, daysStore, useScore } from "@gutentype/challenge";
+import {
+  countBible,
+  daysStore,
+  ScoreReadout,
+  type ScoreView,
+  useScore,
+} from "@gutentype/challenge";
 import { fortyDaysRows } from "@gutentype/challenge/lib/fixtures.ts";
 import { scoreCopy } from "@gutentype/challenge/lib/score/copy.ts";
 import { gutentypeProps, Pack } from "@gutentype/content";
+import {
+  type KeysSnapshot,
+  keysStore,
+  makeTypist,
+  score as computeScore,
+  type TypedVerse,
+} from "@gutentype/engine";
 import { IdbReadRows } from "@gutentype/read/lib/progress/local.ts";
 import { readProgress } from "@gutentype/read/lib/progress/store.ts";
 import { FakeIntlProvider } from "@keybr/intl";
@@ -16,34 +29,142 @@ import { PhoneticModelLoader } from "@keybr/phonetic-model-loader";
 import { FakeResultContext, type Result, ResultFaker } from "@keybr/result";
 import { FakeSettingsContext, Settings } from "@keybr/settings";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  type ReactNode,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { MemoryRouter } from "react-router";
-import { deepEqual, equal, isNotNull, isTrue } from "rich-assert";
+import { deepEqual, equal, isNotNull, isNull, isTrue } from "rich-assert";
 import { ProfilePage } from "./ProfilePage.tsx";
+import { WholeBible } from "./WholeBible.tsx";
 
 const rows = fortyDaysRows();
 const lessons = new ResultFaker().nextResultList(30);
+const verseText = "In the beginning God created the heavens and the earth.";
 
-async function openProfile(
+function sampleKeyboardVerses(count: number): TypedVerse[] {
+  const typist = makeTypist({
+    seed: 1,
+    wpm: 50,
+    missRate: 0.02,
+    jitter: 0.05,
+  });
+  const base = 1_700_000_000_000;
+  return Array.from({ length: count }, (_, i) =>
+    typist.verse(
+      { pack: "bsb", book: "gen", chapter: 1, verse: i + 1 },
+      verseText,
+      base + i * 60_000,
+      false,
+    ),
+  );
+}
+
+function seedKeysStore(initial: readonly TypedVerse[]) {
+  let snapshot: KeysSnapshot = {
+    owner: null,
+    records: [...initial],
+    pending: false,
+    temporary: false,
+  };
+  const listeners = new Set<() => void>();
+  mock.method(keysStore, "load", async () => {});
+  mock.method(keysStore, "getSnapshot", () => snapshot);
+  mock.method(keysStore, "subscribe", (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  });
+  return {
+    append(verse: TypedVerse) {
+      snapshot = { ...snapshot, records: [...snapshot.records, verse] };
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+  };
+}
+
+/**
+ * Stateful hook backed by keysStore and @gutentype/engine's real score():
+ * starts pending on first draw, settles in an effect, and returns no place
+ * (matching < 20 ranked people).
+ */
+function useLiveStoreScore(): ScoreView {
+  const snap = useSyncExternalStore(keysStore.subscribe, keysStore.getSnapshot);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void keysStore.load().then(() => {
+      if (alive) {
+        setSettled(true);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!settled || snap.pending) {
+    return { state: "pending" };
+  }
+  const measured = computeScore(snap.records);
+  if (measured.score == null) {
+    return {
+      state: "waiting",
+      remaining: measured.remaining,
+      touchOnly: measured.needsKeyboard,
+    };
+  }
+  return { state: "ready", score: measured.score, rank: null };
+}
+
+function TestProviders({
   pack = Pack.BSB,
-  initialResults: readonly Result[] = lessons,
-) {
-  const r = render(
+  initialResults = lessons,
+  children,
+}: {
+  readonly pack?: Pack;
+  readonly initialResults?: readonly Result[];
+  readonly children: ReactNode;
+}): ReactNode {
+  return (
     <FakeIntlProvider>
       <PageDataContext.Provider value={{ publicUser: {} } as PageData}>
         <FakeSettingsContext
           initialSettings={new Settings().set(gutentypeProps.pack, pack)}
         >
           <FakeResultContext initialResults={initialResults}>
-            <MemoryRouter>
-              <ProfilePage />
-            </MemoryRouter>
+            <MemoryRouter>{children}</MemoryRouter>
           </FakeResultContext>
         </FakeSettingsContext>
       </PageDataContext.Provider>
-    </FakeIntlProvider>,
+    </FakeIntlProvider>
+  );
+}
+
+function ScoreProbe(): ReactNode {
+  return (
+    <div data-testid="probe">
+      <ScoreReadout view={useScore()} />
+    </div>
+  );
+}
+
+async function openProfile(
+  pack = Pack.BSB,
+  initialResults: readonly Result[] = lessons,
+) {
+  const r = render(
+    <TestProviders pack={pack} initialResults={initialResults}>
+      <ProfilePage />
+    </TestProviders>,
   );
   await r.findByText("All time");
   await act(() => readProgress.settled());
+  await act(async () => {});
   return r.container;
 }
 
@@ -212,6 +333,7 @@ test("the total is the active translation's", async () => {
 });
 
 test("ISC-161, ISC-115: Profile's Bible section renders the default-size ScoreReadout from useScore() beside the counter and above the strip", async () => {
+  seedKeysStore(sampleKeyboardVerses(30));
   const page = await openProfile();
   const bible = page.querySelector('[data-gt="whole-bible"]')!;
   const tally = bible.querySelector(".gt-tally")!;
@@ -239,22 +361,22 @@ test("ISC-161, ISC-115: Profile's Bible section renders the default-size ScoreRe
       0,
   );
 
-  // Driven by the one useScore() hook.
-  const expected = useScore();
-  equal(expected.state, "ready");
-  if (expected.state === "ready") {
-    equal(score.dataset.score, String(expected.score));
-    isTrue(score.textContent!.includes(scoreCopy.label));
-    if (expected.rank != null && expected.rank.kind === "account") {
-      const link = score.querySelector<HTMLAnchorElement>("a");
-      isNotNull(link);
-      equal(
-        link!.textContent,
-        scoreCopy.place(expected.rank.place, expected.rank.ranked),
-      );
-      equal(link!.getAttribute("href"), "/leaderboard");
-    }
-  }
+  // Driven by the one useScore() hook (probed inside a React component so real hooks work).
+  const probe = render(
+    <TestProviders>
+      <ScoreProbe />
+    </TestProviders>,
+  );
+  await act(async () => {});
+  const probeScore = scoreReadout(probe.container);
+  isTrue(/^\d+$/.test(score.dataset.score ?? ""));
+  equal(score.dataset.score, probeScore.dataset.score);
+  equal(score.textContent, probeScore.textContent);
+  isTrue(score.textContent!.includes(scoreCopy.label));
+  equal(
+    score.querySelector("a")?.getAttribute("href") ?? null,
+    probeScore.querySelector("a")?.getAttribute("href") ?? null,
+  );
 
   // ISC-115: no levels, badges, points, or scolding in the Bible section.
   isTrue(
@@ -264,12 +386,49 @@ test("ISC-161, ISC-115: Profile's Bible section renders the default-size ScoreRe
   );
 });
 
-test("ISC-161: verses typed, streak minutes, and Learn results do not change Profile's score readout", async () => {
-  const page = await openProfile(Pack.BSB, lessons);
-  const before = scoreReadout(page).dataset.score;
-  const beforeText = scoreReadout(page).textContent;
+test("ISC-161: score readout reacts to keyboard verses, while Bible verses, streak minutes, and Learn results change nothing", async () => {
+  const initialVerses = sampleKeyboardVerses(30);
+  const store = seedKeysStore(initialVerses);
 
-  // Typing new verses in Read's counter store does not change the score readout.
+  // 1. Live stateful hook on WholeBible: starts pending, settles to real score with no place (< 20 ranked).
+  const live = render(
+    <TestProviders pack={Pack.BSB} initialResults={lessons}>
+      <WholeBible readScore={useLiveStoreScore} />
+    </TestProviders>,
+  );
+  equal(scoreReadout(live.container).getAttribute("aria-busy"), "true");
+  equal(scoreReadout(live.container).hasAttribute("data-score"), false);
+  await act(() => readProgress.settled());
+  await act(async () => {});
+
+  const expectedInitial = computeScore(initialVerses).score!;
+  const initialRendered = scoreReadout(live.container);
+  equal(initialRendered.dataset.score, String(expectedInitial));
+  isNull(initialRendered.querySelector("a"));
+
+  // Positive sensitivity: appending a slower keyboard TypedVerse changes the rendered score.
+  const slowTypist = makeTypist({
+    seed: 99,
+    wpm: 15,
+    missRate: 0.15,
+    jitter: 0.05,
+  });
+  const slowVerse = slowTypist.verse(
+    { pack: "bsb", book: "gen", chapter: 2, verse: 1 },
+    verseText,
+    1_700_000_000_000 + 31 * 60_000,
+    false,
+  );
+  act(() => store.append(slowVerse));
+  const afterKeystroke = Number(scoreReadout(live.container).dataset.score);
+  isTrue(afterKeystroke < expectedInitial);
+
+  // Invariance on WholeBible with the live hook:
+  const liveScore = scoreReadout(live.container).dataset.score;
+  const liveText = scoreReadout(live.container).textContent;
+  const typedBefore = counter(live.container).typed;
+
+  // Recording a verse in Read's counter store raises the counter but changes the score by 0.
   act(() =>
     readProgress.record({
       pack: "bsb",
@@ -281,15 +440,54 @@ test("ISC-161: verses typed, streak minutes, and Learn results do not change Pro
       ts: Date.now(),
     }),
   );
+  equal(counter(live.container).typed, typedBefore + 1);
+  equal(scoreReadout(live.container).dataset.score, liveScore);
+  equal(scoreReadout(live.container).textContent, liveText);
+
+  // Adding streak minutes changes the score by 0.
+  await act(() => daysStore.add(30 * 60_000));
+  equal(scoreReadout(live.container).dataset.score, liveScore);
+  equal(scoreReadout(live.container).textContent, liveText);
+
+  // Rendering WholeBible with zero Learn lessons changes the score by 0.
+  cleanup();
+  const liveNoLessons = render(
+    <TestProviders pack={Pack.BSB} initialResults={[]}>
+      <WholeBible readScore={useLiveStoreScore} />
+    </TestProviders>,
+  );
+  await act(() => readProgress.settled());
+  await act(async () => {});
+  equal(scoreReadout(liveNoLessons.container).dataset.score, liveScore);
+  equal(scoreReadout(liveNoLessons.container).textContent, liveText);
+
+  // 2. Full ProfilePage via openProfile with seeded keysStore:
+  cleanup();
+  const page = await openProfile(Pack.BSB, lessons);
+  const before = scoreReadout(page).dataset.score;
+  const beforeText = scoreReadout(page).textContent;
+  const pageTypedBefore = counter(page).typed;
+  isTrue(/^\d+$/.test(before ?? ""));
+
+  act(() =>
+    readProgress.record({
+      pack: "bsb",
+      book: "jude",
+      chapter: 1,
+      verse: 3,
+      speed: 250,
+      accuracy: 1,
+      ts: Date.now(),
+    }),
+  );
+  equal(counter(page).typed, pageTypedBefore + 1);
   equal(scoreReadout(page).dataset.score, before);
   equal(scoreReadout(page).textContent, beforeText);
 
-  // Adding streak minutes does not change the score readout.
   await act(() => daysStore.add(30 * 60_000));
   equal(scoreReadout(page).dataset.score, before);
   equal(scoreReadout(page).textContent, beforeText);
 
-  // Opening Profile with zero Learn lessons shows the exact same score readout.
   cleanup();
   const noLessons = await openProfile(Pack.BSB, []);
   equal(scoreReadout(noLessons).dataset.score, before);
