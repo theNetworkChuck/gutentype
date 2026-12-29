@@ -8,13 +8,7 @@ import {
   loadWords,
   Pack,
 } from "@gutentype/content";
-import {
-  lesson,
-  type Spot,
-  spotId,
-  spotName,
-  type WeakSpot,
-} from "@gutentype/engine";
+import { lesson, type Spot, spotId } from "@gutentype/engine";
 import {
   blocklist,
   divineNames,
@@ -29,6 +23,7 @@ import { equal, isTrue } from "rich-assert";
 const bundler = "@keybr/test-env-bundler";
 await import(bundler);
 const { scriptureLesson } = await import("@gutentype/tools/lib/learn-sim.ts");
+const { plantedSpot } = await import("@gutentype/tools/lib/engine-sim.ts");
 const { lessonProps } = await import("@keybr/lesson");
 const { lessonWords, stageStats } = await import("./learn-helpers.ts");
 
@@ -53,19 +48,6 @@ const seeds: Spot[] = [
     value,
   })),
 ];
-
-function openSpot(spot: Spot): WeakSpot {
-  const now = { speed: 150, missRate: 0.1, samples: 40 };
-  return {
-    spot,
-    name: spotName(spot),
-    then: now,
-    now,
-    average: { speed: 250, missRate: 0.02, samples: 600 },
-    closed: false,
-    closedAt: null,
-  };
-}
 
 // Count from the original text, independently of the index and its ranking.
 function count(text: string, spot: Spot): number {
@@ -147,7 +129,7 @@ for (const pack of [Pack.BSB, Pack.KJV]) {
       for (const [i, hits] of index.bySpot[id]) {
         equal(count(index.verses[i].text, spot), hits, id);
       }
-      const weak = openSpot(spot);
+      const weak = plantedSpot(spot);
       for (let n = 0; n < 100; n++) {
         const next = lesson(index, weak, random)!;
         equal(next.pack, pack.id);
@@ -189,7 +171,7 @@ for (const pack of [Pack.BSB, Pack.KJV]) {
       for (const word of words) isTrue(!reasons.has(word), word);
       safe.add(text);
     }
-    const spots = seeds.map(openSpot);
+    const spots = seeds.map(plantedSpot);
     const rng = LCG(53);
     for (let i = 0; i < 100_000; i++) {
       const next = lesson(index, spots[i % spots.length], rng)!;
