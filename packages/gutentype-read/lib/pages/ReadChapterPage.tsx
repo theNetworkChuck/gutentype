@@ -311,7 +311,9 @@ export function Chapter({
           // Progress and the next verse are independent of local capture.
         }
       }
-      void syncKeys(accountOfPage()?.id ?? null, keysStore);
+      void syncKeys(accountOfPage()?.id ?? null, keysStore).catch(() => {
+        // Unacknowledged finishes stay queued for the next verse.
+      });
     },
     [pack, info.id, chapter, verses],
   );

@@ -2,6 +2,7 @@ import { deepStrictEqual, equal, ok } from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { loadBook, Pack } from "@gutentype/content";
 import {
+  keysAgreement,
   keysStore,
   makeTypist,
   replay,
@@ -187,4 +188,38 @@ test("ISC-148: a rejected interval and a throwing capture store cannot lose prog
     memory,
   );
   equal(keysStore.getSnapshot().records.at(-1)?.verse, 3);
+});
+
+test("ISC-167: a rejected sync is contained and the next finish tries again", async (t) => {
+  const { verses, type, active } = await openChapter(t, 2);
+  const globals = globalThis as typeof globalThis & { __PAGE_DATA__?: unknown };
+  const original = globals.__PAGE_DATA__;
+  const id = "reader";
+  globals.__PAGE_DATA__ = {
+    user: { id, externalId: [], email: "reader@example.com" },
+  };
+  t.after(async () => {
+    globals.__PAGE_DATA__ = original;
+    await keysStore.setOwner(null);
+  });
+  await act(() => keysStore.setOwner(id));
+  // The agreement lookup is inside the async syncKeys call. Its first failure
+  // must not escape as an unhandled rejection, which the test runner rejects.
+  let attempts = 0;
+  t.mock.method(keysAgreement, "has", (account: string) => {
+    equal(account, id);
+    if (++attempts === 1) throw new Error("agreement temporarily unavailable");
+    return false;
+  });
+  for (const i of [0, 1]) {
+    type(verses[i]);
+    await act(() => keysStore.settled());
+    equal(active(), i + 2);
+    equal(attempts, i + 1);
+  }
+  const pending = await keysStore.unsent(id);
+  deepStrictEqual(
+    pending.filter((row) => row.chapter === 2).map((row) => row.verse),
+    [1, 2],
+  );
 });
