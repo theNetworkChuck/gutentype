@@ -10,6 +10,7 @@ export type SpotMeasure = {
   readonly samples: number;
 };
 
+/** When closed is false and closedAt is non-null, the spot closed once and is back on the list. */
 export type WeakSpot = {
   readonly spot: Spot;
   readonly name: string;
