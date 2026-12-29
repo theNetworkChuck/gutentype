@@ -111,10 +111,11 @@ For rollback, stop the server and copy the database first. From the version with
 
 For `keys`, `score` and `name`, send `X-Gutentype-Account` as in § 8. The server checks for a session (403) and a matching account (409) before reading any body. All engine replies use `Cache-Control: no-store`. The public routes require neither header nor session. A signed-out browser sends no score, keystrokes or id.
 
-- `GET /_/gutentype/keys?pack=<id>` reads a batch for one translation. The last empty batch is `{rows: [], next: null}`. `PUT /_/gutentype/keys` takes JSON `{pack, rows}` up to 4 MiB and answers 204.
-- `GET /_/gutentype/score` returns `{score, best, place, ranked}`. The score handler calls `rankFor(userId)` for `{place, ranked}`. An account without a score has null score, best and place.
-- Public `GET /_/gutentype/spread` provides counts by best score band. Below 20 ranked people it answers 204 without a body.
-- Public `GET /_/gutentype/leaderboard` returns `{top, near}`. Up to 100 named best scores appear in `top`. The person's own row and one neighbour each side go in `near` when available. A row contains only `name`, `score` and `place`.
-- `PUT /_/gutentype/name` takes JSON `{name}` up to 1 KiB. `DELETE /_/gutentype/name` removes the name. Both answer 204 on success.
+- `GET /_/gutentype/keys?pack=<id>` reads a batch for one translation. The last empty batch is `{rows: [], next: null}`.
+- `PUT /_/gutentype/keys` takes JSON `{pack, rows}` up to 4 MiB. The server skips each entry with the wrong text for its verse, typing faster than the bounds or times that overlap another entry for that account. It stores the rest and answers 204 with no body. The browser then marks the whole batch sent, including skipped entries, so it never retries a refused entry. After the account checks, only a malformed body or an oversized batch gets a 4xx response.
+- `GET /_/gutentype/score` returns `{score, best, keyboardVerses, name, place, ranked}`. The handler reads the listed name from `gutentype_name` and calls `rankFor(userId)` for `{place, ranked}`. A new account starts with zero keyboard verses and null score, best, name and place.
+- Public `GET /_/gutentype/spread` provides counts by best score band. Below 20 ranked people it answers 204 with no body. The client must skip parsing on 204.
+- Public `GET /_/gutentype/leaderboard` returns `{top, around, you}`. Up to 100 named best scores appear in `top`. The viewer's row and one neighbour on each side go in `around` when available. This list is empty for a signed-out or unranked viewer. Each row contains only `name`, `score` and `place`. The viewer's own listed name is `you`, a string or null.
+- `PUT /_/gutentype/name` takes JSON `{name}` up to 1 KiB and answers 200 with `{name}`. `DELETE /_/gutentype/name` removes the name and answers 200 with `{name: null}`. If a name is too short or too long, uses disallowed characters, is taken or contains a blocked word, the handler writes 400 with `{reason}` directly. The reason is a plain sentence. Throwing an application error would change the response shape.
 
 At the contract stage, the handlers return the empty state and acknowledge writes without saving them. The stored record and score handlers are in `keys.ts` and `score.ts`. Ranking and names use `rank.ts`, `spread.ts`, `leaderboard.ts` and `name.ts`.

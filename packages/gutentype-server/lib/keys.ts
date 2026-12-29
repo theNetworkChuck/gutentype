@@ -11,7 +11,12 @@ export const getKeys: Middleware<Account> = (ctx) => {
   ctx.response.body = { rows: [], next: null };
 };
 
-/** Stub for 4d (ISC-167, ISC-172): validate, replay and store the batch here. */
+/**
+ * Stub for 4d (ISC-167, ISC-172). Skip entries with the wrong verse text,
+ * typing faster than the bounds or overlapping times. Store the rest and
+ * answer 204 so the browser marks the whole batch sent, skips included.
+ * After the account checks, reserve 4xx for malformed or oversized batches.
+ */
 export const putKeys: Middleware<Account & JsonBodyState<unknown>> = (ctx) => {
   ctx.response.status = 204;
 };
