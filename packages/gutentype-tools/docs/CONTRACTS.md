@@ -69,7 +69,8 @@ Lesson buckets (ISC-75, ISC-76; Chuck, 2026-11-02: compare against Gutentype's o
 - `GET /auth/oauth-init/google?birthYear=&consent=true` stores both in the session beside Keybr's `authState`; the callback refuses to create a user without them. Google requests the `email` scope only; facebook and microsoft are not registered.
 - `GET /login/{token}` renders a page with one "Sign in" button; `POST /login/{token}` consumes the token: single use, 15 minutes, made with `crypto.randomBytes`. Mail scanners that prefetch links cannot burn it.
 - `DELETE /_/account` (Keybr's route) names the account it deletes in the header `X-Gutentype-Account`, the page's `user.id`; 409, and nothing deleted, when another one is signed in by now or none is named. It also deletes the person's login requests, read progress, day records, sign-in attempts, their stats and settings files (and Keybr's renamed stats copies) and their entries in `highscores.json`.
-- The consent sentence, shown before the first sync, plain words: "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices."
+- The consent sentence, shown before the first sync, plain words: "Signing in stores your email, which books and chapters you typed, on which days and for how many minutes you typed, and every key you press in Read, with its timing and whether it was right, so they follow you to other devices. Key timing like this can identify a person."
+- Agreement to an older sentence does not authorize keystroke sync or ranking. Until the person agrees to this wording, the record stays in the browser.
 
 ## 6. Stored data (for `/privacy`, `purgeUser` and the schema check)
 
