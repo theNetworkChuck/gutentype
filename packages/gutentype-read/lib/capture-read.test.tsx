@@ -24,33 +24,45 @@ import { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
 import { IdbReadRows } from "./progress/local.ts";
 import { readProgress } from "./progress/store.ts";
 
-function touchScreen(t: TestContext) {
+type Device = "phone" | "laptop" | "desktop";
+
+function primaryInput(t: TestContext, device: Device) {
   const previous = Object.getOwnPropertyDescriptor(navigator, "maxTouchPoints");
   Object.defineProperty(navigator, "maxTouchPoints", {
-    value: 5,
+    get: () => (device === "desktop" ? 0 : 5),
     configurable: true,
   });
-  t.after(() => {
-    if (previous) Object.defineProperty(navigator, "maxTouchPoints", previous);
-    else Reflect.deleteProperty(navigator, "maxTouchPoints");
-  });
-}
-
-test("ISC-148, ISC-149, ISC-161: only finished Read verses change the record and the band", async (t) => {
-  touchScreen(t);
   const pointer = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
   Object.defineProperty(globalThis, "matchMedia", {
     configurable: true,
     value: (query: string) => ({
-      matches: query === "(pointer: fine)",
+      matches:
+        device === "phone"
+          ? [
+              "(pointer: coarse)",
+              "(hover: none)",
+              "(hover: none) and (pointer: coarse)",
+            ].includes(query)
+          : query === "(pointer: fine)",
       addEventListener() {},
       removeEventListener() {},
     }),
   });
-  t.after(async () => {
-    cleanup();
+  t.after(() => {
+    if (previous) Object.defineProperty(navigator, "maxTouchPoints", previous);
+    else Reflect.deleteProperty(navigator, "maxTouchPoints");
     if (pointer) Object.defineProperty(globalThis, "matchMedia", pointer);
     else Reflect.deleteProperty(globalThis, "matchMedia");
+  });
+  return (next: Device) => {
+    device = next;
+  };
+}
+
+test("ISC-148, ISC-149, ISC-161: only finished Read verses change the record and the band", async (t) => {
+  const switchTo = primaryInput(t, "laptop");
+  t.after(async () => {
+    cleanup();
     await keysStore.settled();
     await readProgress.settled();
   });
@@ -110,7 +122,9 @@ test("ISC-148, ISC-149, ISC-161: only finished Read verses change the record and
   ]);
   equal(band()?.dataset.score, String(score(records).score));
   fireEvent.click(r.getByRole("button", { name: "Type verse 35" }));
-  for (const ch of text) type(ch, false);
+  for (const ch of text.slice(0, -1)) type(ch, false);
+  switchTo("phone");
+  type(text.at(-1)!, false);
   await act(() => keysStore.settled());
   const again = keysStore.getSnapshot().records;
   equal(again.length, 26);
@@ -173,8 +187,8 @@ async function openChapter(t: TestContext, chapter: number) {
 }
 
 for (const [i, method] of (["Dead", "Process"] as const).entries()) {
-  test(`ISC-148, ISC-161: ${method} hardware input stays keyboard on a touch screen`, async (t) => {
-    touchScreen(t);
+  test(`ISC-148, ISC-161: ${method} input stays keyboard on a touch laptop`, async (t) => {
+    const switchTo = primaryInput(t, "laptop");
     const { box, verses, input, type, active } = await openChapter(t, 3 + i);
     const char = verses[0][0];
     const key = { key: method, code: method === "Dead" ? "Quote" : "KeyA" };
@@ -197,18 +211,55 @@ for (const [i, method] of (["Dead", "Process"] as const).entries()) {
     equal(saved.chapter, 3 + i);
     equal(saved.touch, false);
     equal(score([saved]).keyboardVerses, 1);
-    // The previous verse's keyboard evidence must not carry over.
+    switchTo("phone");
     for (const ch of verses[1]) input(ch);
     equal(active(), 3);
     equal(keysStore.getSnapshot().records.at(-1)?.touch, true);
   });
 }
 
-test("ISC-148: input without any keydown on a non-touch device is still keyboard", async (t) => {
+test("ISC-148, ISC-161: desktop input without keydowns counts as keyboard at finish", async (t) => {
+  const switchTo = primaryInput(t, "phone");
   const { verses, input, active } = await openChapter(t, 5);
-  for (const ch of verses[0]) input(ch);
+  // Finish the first verse in desktop mode, then type a whole verse there.
+  for (const ch of verses[0].slice(0, -1)) input(ch);
+  switchTo("desktop");
+  input(verses[0].at(-1)!);
+  for (const ch of verses[1]) input(ch);
+  equal(active(), 3);
+  const saved = keysStore.getSnapshot().records.slice(-2);
+  deepStrictEqual(
+    saved.map((row) => row.touch),
+    [false, false],
+  );
+  equal(score(saved).keyboardVerses, 2);
+});
+
+test("ISC-148, ISC-161: phone keydowns with code KeyA stay touch", async (t) => {
+  primaryInput(t, "phone");
+  const { verses, type, active } = await openChapter(t, 6);
+  type(verses[0]);
   equal(active(), 2);
-  equal(keysStore.getSnapshot().records.at(-1)?.touch, false);
+  const saved = keysStore.getSnapshot().records.at(-1)!;
+  equal(saved.chapter, 6);
+  equal(saved.touch, true);
+  equal(score([saved]).keyboardVerses, 0);
+});
+
+test("ISC-148, ISC-161: a touch laptop with only Unidentified keys counts as keyboard", async (t) => {
+  primaryInput(t, "laptop");
+  const { box, verses, input, active } = await openChapter(t, 7);
+  const key = { key: "Unidentified", code: "KeyA" };
+  for (const ch of verses[0]) {
+    fireEvent.keyDown(box, key);
+    input(ch);
+    fireEvent.keyUp(box, key);
+  }
+  equal(active(), 2);
+  const saved = keysStore.getSnapshot().records.at(-1)!;
+  equal(saved.chapter, 7);
+  equal(saved.touch, false);
+  equal(score([saved]).keyboardVerses, 1);
 });
 
 test("ISC-148: a rejected interval and a throwing capture store cannot lose progress or stall typing", async (t) => {
