@@ -4,7 +4,7 @@ import { fakeAdapter, FakeHttpResponse, Recorder } from "@fastr/fetch";
 import { signInDoorsPath } from "@gutentype/content";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { TestProviders } from "../providers.test-helper.tsx";
-import { AccountView } from "./AccountView.tsx";
+import { accountService, AccountView } from "./AccountView.tsx";
 
 afterEach(() => {
   cleanup();
@@ -133,7 +133,7 @@ test("ISC-143: six failures then a yes, with Google and consent intact throughou
   equal(checks, 7);
 });
 
-test("ISC-143: a missing or malformed mail answer is neither yes nor a final no", async ({
+test("ISC-143, ISC-144: a missing or malformed mail answer cannot hide Google", async ({
   mock,
 }) => {
   mock.timers.enable({ apis: ["setTimeout"] });
@@ -150,10 +150,51 @@ test("ISC-143: a missing or malformed mail answer is neither yes nor a final no"
   for (const delay of [1000, 3000, 10_000]) {
     ok(!view.queryByRole("textbox", { name: "Email" }));
     ok(!view.queryByText(/Signing in is off/));
-    ok(!view.queryByRole("button", { name: /Google/ }));
+    ok(view.getByRole("button", { name: "Continue with Google" }));
     await act(async () => mock.timers.tick(delay));
   }
   ok(view.getByRole("textbox", { name: "Email" }));
+  ok(!view.queryByRole("button", { name: /Google/ }));
+});
+
+test("ISC-144: failed checks leave the last confirmed sign-in options intact", async ({
+  mock,
+}) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  let checks = 0;
+  fakeAdapter.on.GET(signInDoorsPath).reply(async (request) => {
+    checks++;
+    if (checks === 1) {
+      return FakeHttpResponse.of({ email: true, google: false })(request);
+    }
+    if (checks === 2) throw new Error("offline");
+    if (checks === 3) return FakeHttpResponse.of({ google: true })(request);
+    return new Promise<never>(() => {});
+  });
+  const view = await openAccount();
+  const email = view.getByRole("textbox", { name: "Email" });
+  const unchanged = () => {
+    ok(email.isConnected);
+    ok(!view.queryByRole("button", { name: /Google/ }));
+  };
+  unchanged();
+
+  // A definite reply stops polling. A new service triggers a fresh check on the same form.
+  view.rerender(
+    <TestProviders path="/account">
+      <AccountView service={{ ...accountService }} thisYear={2026} />
+    </TestProviders>,
+  );
+  await act(async () => {});
+  equal(checks, 2);
+  unchanged();
+  await act(async () => mock.timers.tick(1000));
+  equal(checks, 3);
+  unchanged();
+  await act(async () => mock.timers.tick(3000));
+  equal(checks, 4);
+  await act(async () => mock.timers.tick(10_000));
+  unchanged();
 });
 
 test("ISC-143: a hung check expires at ten seconds and its late answer cannot undo recovery", async ({
