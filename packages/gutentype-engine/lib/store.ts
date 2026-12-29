@@ -20,7 +20,11 @@ export type KeysStore = {
   record(verse: TypedVerse): void;
   /** Bind local history before a first sync. Never expose a previous owner's records. */
   setOwner(owner: string | null): Promise<void>;
-  /** Include new finishes from another browser only while this owner is still active. */
+  /** Only this owner's local finishes that have not been sent yet. */
+  unsent(owner: string): Promise<readonly TypedVerse[]>;
+  /** After a 204, mark every finish in that batch sent, including any the server skipped. */
+  markSent(owner: string, rows: readonly TypedVerse[]): Promise<void>;
+  /** Merge server records only for the active owner and mark the merged finishes sent. */
   merge(owner: string, rows: readonly TypedVerse[]): Promise<void>;
   clear(owner: string): Promise<void>;
   settled(): Promise<void>;
@@ -39,6 +43,8 @@ export const keysStore: KeysStore = {
   subscribe: () => () => {},
   record: () => {},
   setOwner: async () => {},
+  unsent: async () => [],
+  markSent: async () => {},
   merge: async () => {},
   clear: async () => {},
   settled: async () => {},

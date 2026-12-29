@@ -2,6 +2,7 @@ export * from "./lessons/index.ts";
 export * from "./record.ts";
 export * from "./replay.ts";
 export {
+  measure,
   type Score,
   score,
   scoreMinimum,

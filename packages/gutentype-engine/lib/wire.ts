@@ -1,6 +1,8 @@
 import { type CompactVerse } from "./record.ts";
 
-// The signed-in routes use the same account header as days. No account id in any body.
+// Signed-in requests name the account in this header, never in a body.
+// Content depends on the engine, so a cross-package test keeps the literals equal.
+export const accountHeader = "X-Gutentype-Account";
 export const keysPath = "/_/gutentype/keys";
 export const scorePath = "/_/gutentype/score";
 export const spreadPath = "/_/gutentype/spread";
@@ -14,7 +16,12 @@ export type KeysPage = {
   readonly next: string | null;
 };
 
-/** PUT keys. All rows belong to this pack. A successful merge answers 204. */
+/**
+ * PUT keys for one pack. The server skips entries with wrong verse text, typing
+ * faster than the bounds or overlapping times, stores the rest and answers 204.
+ * On 204 the browser marks the whole batch sent, including skipped entries,
+ * so a refused entry is never retried. Only malformed or oversized batches get 4xx.
+ */
 export type KeysPut = {
   readonly pack: string;
   readonly rows: readonly CompactVerse[];
@@ -25,7 +32,7 @@ export const keysBatchBytes = 3 * 1024 * 1024;
 export const minAverageKeyMs = 20;
 export const maxVerseWpm = 250;
 
-/** GET score. A rank is for the best score, even when the current score differs. */
+/** GET score. Everywhere, place = 1 + the number of people with a strictly higher best score. */
 export type ScoreResponse = {
   readonly score: number | null;
   readonly best: number | null;
@@ -35,7 +42,10 @@ export type ScoreResponse = {
   readonly name: string | null;
 };
 
-/** GET spread. No spread below the minimum. Exact integer bands preserve ties. */
+/**
+ * GET spread. Below 20 ranked people, 204 means there is no spread yet.
+ * It has no body, so clients must skip parsing. Exact integer bands preserve ties.
+ */
 export const spreadMinimum = 20;
 export type ScoreBand = { readonly score: number; readonly count: number };
 export type SpreadResponse = {
@@ -52,13 +62,18 @@ export type LeaderboardRow = {
 };
 export type LeaderboardResponse = {
   readonly top: readonly LeaderboardRow[];
-  /** One neighbour each side of the viewer's row, empty without a listing. */
+  /** The viewer's row and one neighbour each side, empty when signed out or unranked. */
   readonly around: readonly LeaderboardRow[];
+  /** The viewer's own listed name, if any. */
+  readonly you: string | null;
 };
 
-/** PUT name, or DELETE with no body. The response carries a plain reason on refusal. */
 export const nameMinimum = 3;
 export const nameMaximum = 20;
 export type NamePut = { readonly name: string };
+/**
+ * PUT answers 200 {name}. DELETE takes no body and answers 200 {name: null}.
+ * A refusal is 400 {reason} with a plain sentence.
+ */
 export type NameResponse =
   { readonly name: string | null } | { readonly reason: string };
