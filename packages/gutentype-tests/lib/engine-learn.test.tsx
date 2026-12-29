@@ -530,6 +530,41 @@ test("ISC-159: an open spot shows then and now, a closed one its day, and a retu
   isTrue(shut[1].includes("The letter k") && shut[1].includes("Closed Jun 3"));
 });
 
+test("the averages the spots close at: one line, or one for each kind, and never one without its numbers", () => {
+  const at = (speed: number) => ({
+    average: { speed, missRate: 0.04, samples: 500 },
+  });
+  const him: Spot = { level: "word", value: "him" };
+  const b: Spot = { level: "letter", value: "b" };
+  const e: Spot = { level: "letter", value: "e" };
+  const foot = (list: readonly WeakSpot[]) => {
+    const r = render(
+      <App>
+        <Spots list={list} index={null} />
+      </App>,
+    );
+    const lines = [...part("weak-spots")!.querySelectorAll("tfoot tr")].map(
+      (tr) =>
+        [...tr.querySelectorAll("th, td[data-of]")].map(
+          (cell) => cell.textContent,
+        ),
+    );
+    r.unmount();
+    return lines;
+  };
+  deepEqual(foot([weak(him, at(250)), weak(b, at(250))]), [
+    ["A spot closes at your own average", "50", "4%"],
+  ]);
+  deepEqual(foot([weak(him, at(300)), weak(b, at(250))]), [
+    ["A letter closes at your own average", "50", "4%"],
+    ["A word closes at your own average", "60", "4%"],
+  ]);
+  deepEqual(foot([weak(him, at(300)), weak(b, at(250)), weak(e, at(275))]), [
+    ["A word closes at your own average", "60", "4%"],
+  ]);
+  deepEqual(foot([weak(b, at(250)), weak(e, at(275))]), []);
+});
+
 test("a spot the translation has too few verses for has no lesson to open", () => {
   const spot: Spot = { level: "word", value: "selah" };
   const r = render(
