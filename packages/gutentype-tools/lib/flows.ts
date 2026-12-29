@@ -1285,7 +1285,7 @@ export const flows: readonly Flow[] = [
     reach: "Press Use the King James Version.",
     can: "Type the KJV in Learn, Read and the Typing Test.",
     proof:
-      "The KJV is in use, the footer names it, and after a reload John 5:4 is a verse to type. The reader's BSB progress is not shown as KJV progress.",
+      "The KJV is in use, the footer names it, and after a reload John 5:4 is a verse to type. The marks and the chapter's count are each translation's own, so John 5 says 0 of 47 in the KJV after two verses typed in the BSB; where typing goes on, and the whole-Bible count, take the verses typed in either.",
     run: async (visit) => {
       await visit.goTo("/translations");
       await visit.pressButton("Use the King James Version");

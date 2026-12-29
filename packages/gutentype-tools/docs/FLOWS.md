@@ -452,7 +452,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/translations`
 - **Reached by:** Press Use the King James Version.
 - **A person can:** Type the KJV in Learn, Read and the Typing Test.
-- **Proof:** The KJV is in use, the footer names it, and after a reload John 5:4 is a verse to type. The reader's BSB progress is not shown as KJV progress.
+- **Proof:** The KJV is in use, the footer names it, and after a reload John 5:4 is a verse to type. The marks and the chapter's count are each translation's own, so John 5 says 0 of 47 in the KJV after two verses typed in the BSB; where typing goes on, and the whole-Bible count, take the verses typed in either.
 - **Capture:** `translations-kjv-1440.png`, `translations-kjv-390.png`
 
 ### chapter-kjv
