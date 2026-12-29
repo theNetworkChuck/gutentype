@@ -24,6 +24,7 @@ export function ScoreReadout({
   const inline = size === "inline";
   const Root = inline ? "span" : "div";
   const score = view.state === "ready" ? view.score : null;
+  const detail = detailOf(view, showBest);
   return (
     <Root
       className={clsx("gt-score", !inline && `gt-score--${size}`)}
@@ -38,9 +39,23 @@ export function ScoreReadout({
           <b>{formatCount(score)}</b>
         )}{" "}
         <span>{scoreCopy.label}</span>
-      </span>{" "}
-      {/* Drawn in every state, so the readout keeps its height while the score and the rank arrive. */}
-      <span className="gt-score__parts">{detailOf(view, showBest)}</span>
+      </span>
+      {inline ? (
+        // Read keeps the typed line in the middle, so inside its words nothing is held or rewrapped.
+        detail != null && (
+          <>
+            {" "}
+            <br />
+            <span>{detail}</span>
+          </>
+        )
+      ) : (
+        // Drawn in every state, so the readout keeps its height while the score and the rank arrive.
+        <>
+          {" "}
+          <span className="gt-score__parts">{detail}</span>
+        </>
+      )}
     </Root>
   );
 }

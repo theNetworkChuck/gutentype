@@ -1,8 +1,11 @@
+import { readFile } from "node:fs/promises";
 import { afterEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { cleanup, fireEvent, render } from "@testing-library/react";
+import less from "less";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
-import { equal, isFalse, isNull, isTrue } from "rich-assert";
+import { deepEqual, equal, isFalse, isNull, isTrue } from "rich-assert";
 import {
   ScoreReadout,
   type ScoreReadoutProps,
@@ -74,7 +77,7 @@ test("ISC-160: the best can be left out; the score and the rank stay", () => {
 });
 
 test("ISC-161: every state draws the line under the score, and none wears the counter's classes", () => {
-  for (const size of ["line", "side", "inline"] as const) {
+  for (const size of ["line", "side"] as const) {
     for (const view of [
       { state: "pending" },
       { state: "ready", score: 515, rank: null },
@@ -162,4 +165,53 @@ test("ISC-161: the server can wait without a router, a score, a rank or a countd
   const { part, text } = show({ state: "unavailable" });
   isFalse(part.hasAttribute("aria-busy"));
   equal(text, "– Gutentype score Not available");
+});
+
+test("ISC-177: inside Read's words the readout holds no height and changes no wrapping", async () => {
+  const sheets = await Promise.all(
+    ["./score.less", "../../../gutentype-ink/lib/styles/challenge.less"].map(
+      async (path) => {
+        const file = fileURLToPath(new URL(path, import.meta.url));
+        const { css } = await less.render(await readFile(file, "utf8"), {
+          filename: file,
+        });
+        return css.replace(/\/\*[\s\S]*?\*\//g, "");
+      },
+    ),
+  );
+  // Every rule, those inside a media query too.
+  const rules = [...sheets.join("\n").matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const shaping =
+    /(?<![-\w])(?:(?:min-)?(?:block-size|height)|display|text-wrap|white-space)\s*:[^;]+/g;
+  const reaching = new Set<string>();
+  for (const view of [
+    { state: "pending" },
+    { state: "ready", score: 515, rank: null },
+    { state: "ready", score: 515, rank: account },
+    {
+      state: "ready",
+      score: 515,
+      rank: { kind: "spread", place: 21, ranked: 20 },
+    },
+  ] as const) {
+    const { part } = show(view, "inline");
+    const nodes = [part, ...part.querySelectorAll("*")];
+    for (const [, selectors, body] of rules) {
+      for (const selector of selectors.split(",").map((one) => one.trim())) {
+        if (!selector.includes("gt-score")) continue;
+        if (!nodes.some((node) => node.matches(selector))) continue;
+        for (const [declaration] of body.matchAll(shaping)) {
+          reaching.add(`${selector} { ${declaration.trim()} }`);
+        }
+      }
+    }
+    equal(part.querySelector(".gt-score__parts, .gt-score__n"), null);
+    cleanup();
+  }
+  // What the released readout had, and nothing more.
+  deepEqual([...reaching].sort(), [
+    ".gt-score a { display: inline-block }",
+    ".gt-score__best { white-space: nowrap }",
+    ".gt-score__estimate { display: inline-block }",
+  ]);
 });
