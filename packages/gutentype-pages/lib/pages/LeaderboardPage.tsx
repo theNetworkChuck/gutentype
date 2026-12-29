@@ -13,6 +13,7 @@ import {
   scoreMinimum,
   scorePath,
   type ScoreResponse,
+  spreadMinimum,
 } from "@gutentype/engine";
 import { BandAside, Heading, PageName } from "@gutentype/ink";
 import { usePageData } from "@keybr/pages-shared";
@@ -74,7 +75,7 @@ export function LeaderboardPage({ score }: LeaderboardPageProps): ReactNode {
   const rankedLabel =
     scoreView.state === "ready" &&
     scoreView.rank != null &&
-    scoreView.rank.ranked >= 20
+    scoreView.rank.ranked >= spreadMinimum
       ? `${formatCount(scoreView.rank.ranked)} people`
       : undefined;
 
@@ -84,6 +85,15 @@ export function LeaderboardPage({ score }: LeaderboardPageProps): ReactNode {
         <PageName>{leaderboardCopy.title}</PageName>
         <BandAside>
           <ScoreReadout view={scoreView} size="side" />
+          {/* The readout shows a place from 20 ranked people; a listed person reads theirs in their row. */}
+          {state.kind === "ready" &&
+            state.data.you == null &&
+            standing?.place != null &&
+            standing.ranked < spreadMinimum && (
+              <p className={styles.later}>
+                Your place shows here once {spreadMinimum} people are ranked.
+              </p>
+            )}
         </BandAside>
         <Heading label={rankedLabel}>{leaderboardCopy.heading}</Heading>
         <p className="gt-lead">{leaderboardCopy.intro}</p>
@@ -163,21 +173,14 @@ function StandingNotice({
   readonly state: LoadState;
 }): ReactNode {
   const rank = scoreView.state === "ready" ? scoreView.rank : null;
-  const emptyUntilTwenty =
-    state.kind === "ready" &&
-    state.data.top.length === 0 &&
-    state.data.around.length === 0 &&
-    state.data.you == null &&
-    scoreView.state === "ready" &&
-    (rank?.ranked ?? standing?.ranked ?? 0) < 20;
-
   let notice: ReactNode = null;
   if (!signedIn) {
     if (scoreView.state === "ready") {
       notice = (
         <Notice link="Sign in to be listed">
           Signed out, a score is worked out in this browser and is not on the
-          board. Sign in and agree to be listed there.
+          board. To be listed there, sign in, agree to keep your typing and
+          choose a name.
         </Notice>
       );
     } else if (
@@ -186,7 +189,8 @@ function StandingNotice({
     ) {
       notice = (
         <Notice link="Sign in">
-          Sign in to be ranked and choose a name on the leaderboard.
+          To be listed, sign in, agree to keep your typing, type {scoreMinimum}{" "}
+          verses on a keyboard in Read and choose a name.
         </Notice>
       );
     }
@@ -200,23 +204,15 @@ function StandingNotice({
     } else if (standing != null) {
       notice = (
         <Notice link="Go to your account">
-          To get on the board, type {scoreMinimum} verses in Read on a keyboard
-          and agree on your account page to keep your keystrokes.
+          To get on the board, type {scoreMinimum} verses in Read on a keyboard,
+          agree on your account page to keep your keystrokes, and choose a name
+          there.
         </Notice>
       );
     }
   }
 
-  return (
-    <>
-      {emptyUntilTwenty && (
-        <p className="gt-notice">
-          The board fills in once 20 people are ranked.
-        </p>
-      )}
-      {notice}
-    </>
-  );
+  return notice;
 }
 
 function Notice({
@@ -280,7 +276,14 @@ function BoardBody({
       const appendedAround: readonly DisplayRow[] =
         fallbackYouRow == null ? extraAround : [...extraAround, fallbackYouRow];
       if (top.length === 0 && appendedAround.length === 0) {
-        return <p className="gt-notice">No scores listed yet.</p>;
+        return (
+          <p className="gt-notice">
+            Nobody is listed yet. To be on the board, a person needs a score (
+            {scoreMinimum} verses typed on a keyboard in Read), an account that
+            has agreed to keep its typing, and a name chosen on the account
+            page.
+          </p>
+        );
       }
       const overlapsTop = around.length !== extraAround.length;
       const lastTop = top[top.length - 1];

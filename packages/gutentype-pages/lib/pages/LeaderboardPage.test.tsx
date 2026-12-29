@@ -24,9 +24,14 @@ afterEach(() => {
 });
 
 const signedOutWords =
-  "Signed out, a score is worked out in this browser and is not on the board. Sign in and agree to be listed there.";
+  "Signed out, a score is worked out in this browser and is not on the board. To be listed there, sign in, agree to keep your typing and choose a name.";
+const emptyWords =
+  "Nobody is listed yet. To be on the board, a person needs a score (25 verses typed on a keyboard in Read), an account that has agreed to keep its typing, and a name chosen on the account page.";
+const waitingWords =
+  "To be listed, sign in, agree to keep your typing, type 25 verses on a keyboard in Read and choose a name.";
+const laterWords = "Your place shows here once 20 people are ranked.";
 const getOnWords =
-  "To get on the board, type 25 verses in Read on a keyboard and agree on your account page to keep your keystrokes.";
+  "To get on the board, type 25 verses in Read on a keyboard, agree on your account page to keep your keystrokes, and choose a name there.";
 
 /** The server's record of the signed-in person. */
 function standingIs(place: number | null, ranked: number) {
@@ -97,7 +102,7 @@ test("shows a loading status before the leaderboard response arrives", async () 
     resolve();
   });
   isNull(view.queryByRole("status"));
-  isNotNull(view.getByText("No scores listed yet."));
+  isNotNull(view.getByText(emptyWords));
 });
 
 test("shows empty message when no scores are listed", async () => {
@@ -112,7 +117,7 @@ test("shows empty message when no scores are listed", async () => {
 
   isNotNull(view.getByText(leaderboardCopy.heading));
   isNotNull(view.getByText(leaderboardCopy.intro));
-  isNotNull(view.getByText("No scores listed yet."));
+  isNotNull(view.getByText(emptyWords));
   isNull(view.queryByRole("list"));
 });
 
@@ -357,7 +362,7 @@ test("asks a signed-in ranked viewer to choose a name even when no scores are li
   );
 });
 
-test("shows a signed-in viewer's own row, with no threshold words over it, while fewer than 20 are ranked", async () => {
+test("shows a signed-in viewer's own row, with no waiting words over it, while fewer than 20 are ranked", async () => {
   fakeAdapter.on.GET(leaderboardPath).replyWith({
     top: [],
     around: [],
@@ -367,7 +372,7 @@ test("shows a signed-in viewer's own row, with no threshold words over it, while
   const view = renderBoard(underTwentyScore, signedInUser);
   await act(async () => {});
 
-  isNull(view.queryByText("The board fills in once 20 people are ranked."));
+  isNull(view.queryByText(/fills in/));
   isNull(view.queryByText("You are ranked, but not listed yet."));
   const items = view.getAllByRole("listitem");
   equal(items.length, 1);
@@ -375,7 +380,7 @@ test("shows a signed-in viewer's own row, with no threshold words over it, while
   equal(items[0].textContent, "—YouMarginalia513");
 });
 
-test("shows the 20-person notice alongside the choose-a-name ask for an unnamed signed-in viewer", async () => {
+test("says nothing of 20 people alongside the choose-a-name ask for an unnamed signed-in viewer", async () => {
   fakeAdapter.on.GET(leaderboardPath).replyWith({
     top: [],
     around: [],
@@ -386,7 +391,7 @@ test("shows the 20-person notice alongside the choose-a-name ask for an unnamed 
   const view = renderBoard(underTwentyScore, signedInUser);
   await act(async () => {});
 
-  isNotNull(view.getByText("The board fills in once 20 people are ranked."));
+  isNull(view.queryByText(/fills in/));
   isNotNull(view.getByText("You are ranked, but not listed yet."));
   equal(
     view.getByRole("link", { name: "Choose a name" }).getAttribute("href"),
@@ -394,7 +399,7 @@ test("shows the 20-person notice alongside the choose-a-name ask for an unnamed 
   );
 });
 
-test("shows the 20-person notice alongside the sign-in notice for a signed-out viewer with a score", async () => {
+test("says nothing of 20 people alongside the sign-in notice for a signed-out viewer with a score", async () => {
   fakeAdapter.on.GET(leaderboardPath).replyWith({
     top: [],
     around: [],
@@ -404,7 +409,7 @@ test("shows the 20-person notice alongside the sign-in notice for a signed-out v
   const view = renderBoard(underTwentyScore);
   await act(async () => {});
 
-  isNotNull(view.getByText("The board fills in once 20 people are ranked."));
+  isNull(view.queryByText(/fills in/));
   isNotNull(view.getByText(signedOutWords));
   equal(
     view
@@ -428,11 +433,7 @@ test("shows a sign-in notice for a signed-out viewer with no score yet", async (
   });
   await act(async () => {});
 
-  isNotNull(
-    view.getByText(
-      "Sign in to be ranked and choose a name on the leaderboard.",
-    ),
-  );
+  isNotNull(view.getByText(waitingWords));
   equal(
     view.getByRole("link", { name: "Sign in" }).getAttribute("href"),
     GutentypePaths.account,
@@ -449,11 +450,7 @@ test("does not flash a sign-in notice while the score is still pending", async (
   const view = renderBoard({ state: "pending" });
   await act(async () => {});
 
-  isNull(
-    view.queryByText(
-      "Sign in to be ranked and choose a name on the leaderboard.",
-    ),
-  );
+  isNull(view.queryByText(waitingWords));
   isNull(view.queryByText(signedOutWords));
 });
 
@@ -467,7 +464,7 @@ test("appends the signed-in viewer own row when top has others and around is emp
   const view = renderBoard(underTwentyScore, signedInUser);
   await act(async () => {});
 
-  isNull(view.queryByText("The board fills in once 20 people are ranked."));
+  isNull(view.queryByText(/fills in/));
   const items = view.getAllByRole("listitem");
   equal(items.length, 2);
   equal(items[1].getAttribute("data-you"), "true");
@@ -522,5 +519,52 @@ test("ISC-162: a board that shows names never says it is still to fill in", asyn
   const view = renderBoard(underTwentyScore);
   await act(async () => {});
 
-  isNull(view.queryByText("The board fills in once 20 people are ranked."));
+  isNull(view.queryByText(/fills in/));
+});
+
+test("ISC-164: an empty board says what puts a person on it, whether 0, 1 or 25 people are ranked", async () => {
+  for (const ranked of [0, 1, 25]) {
+    for (const signedIn of [false, true]) {
+      fakeAdapter.on.GET(leaderboardPath).replyWith({
+        top: [],
+        around: [],
+        you: null,
+      } satisfies LeaderboardResponse);
+      // A signed-in viewer is one of the ranked, when there are any.
+      standingIs(ranked === 0 ? null : 1, ranked);
+
+      const view = renderBoard(
+        ranked < 20
+          ? underTwentyScore
+          : signedIn
+            ? signedInScore
+            : signedOutScore,
+        signedIn ? signedInUser : null,
+      );
+      await act(async () => {});
+
+      isNotNull(view.getByText(emptyWords));
+      const text = view.container.textContent!;
+      isTrue(!/fills in/.test(text));
+      // Only a place the page holds back is said to wait for 20.
+      equal(view.queryByText(laterWords) != null, signedIn && ranked === 1);
+      equal(/20 people/.test(text), signedIn && ranked === 1);
+      cleanup();
+      fakeAdapter.reset();
+    }
+  }
+});
+
+test("says nothing of a place to come to a listed viewer, who reads it in their row", async () => {
+  fakeAdapter.on.GET(leaderboardPath).replyWith({
+    top: [{ place: 2, name: "Marginalia", score: 513 }],
+    around: [],
+    you: "Marginalia",
+  } satisfies LeaderboardResponse);
+  standingIs(2, 2);
+
+  const view = renderBoard(underTwentyScore, signedInUser);
+  await act(async () => {});
+
+  isNull(view.queryByText(laterWords));
 });
