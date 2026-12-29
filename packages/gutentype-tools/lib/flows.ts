@@ -2,6 +2,14 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  compactVerse,
+  expandVerse,
+  makeTypist,
+  recordVerse,
+  replay,
+} from "@gutentype/engine";
+import { TextInput, textInputSettings } from "@keybr/textinput";
 import { accountFlows } from "./account-flows.ts";
 import { type Browser, type Page } from "./browser.ts";
 import { syncFlows } from "./challenge-sync.ts";
@@ -1375,6 +1383,78 @@ export const flows: readonly Flow[] = [
   ...nextVerseFlows,
   ...firstPaintFlows,
   ...todayFlows,
+  {
+    id: "engine-replay",
+    address: "/read/john/1",
+    fresh: true,
+    reach: "Type the first verse in Read, correcting three wrong keys.",
+    can: "Finish a verse and see its speed and accuracy.",
+    proof:
+      "Replaying a compact record made from the test input timings gives exactly the speed and accuracy Read saved.",
+    run: async (visit) => {
+      await visit.goTo("/read/john/1");
+      await visit.startTyping();
+      const text = (await visit.keys()).join("");
+      const keys = makeTypist({ seed: 148, missRate: 0.06 }).type(text);
+      const presses = keys.flatMap(({ expected, wrong }) =>
+        wrong == null ? [expected] : [wrong, expected],
+      );
+      // Only the clock comes from the browser. All characters come from the seeded typist.
+      await visit.page.evaluate(`(() => {
+        const times = window.gtTestTimes = [];
+        document.querySelector("textarea").addEventListener("input", function timed(event) {
+          times.push(event.timeStamp);
+          if (times.length === ${presses.length}) this.removeEventListener("input", timed, true);
+        }, true);
+      })()`);
+      await visit.typeKeys(presses, 60);
+      await visit.check("the first verse was finished", verseState(1, "typed"));
+      const times = await visit.page.evaluate<number[]>("window.gtTestTimes");
+      if (times.length !== presses.length)
+        throw new Error("Missing input timing");
+      const input = new TextInput(text, textInputSettings);
+      const wrong = new Map<number, string>();
+      for (const [i, key] of presses.entries()) {
+        const pos = input.pos;
+        input.appendChar(times[i], key.codePointAt(0)!, 0);
+        if (input.pos === pos) wrong.set(pos, key);
+      }
+      const ref = { pack: "bsb", book: "john", chapter: 1, verse: 1 };
+      const row = await visit.page.until<{
+        ts: number;
+        speed: number;
+        accuracy: number;
+      }>(`new Promise((resolve,reject) => {
+        const request = indexedDB.open("gutentype-read");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const get = db.transaction("rows").objectStore("rows").get(["bsb","john",1,1]);
+          get.onsuccess = () => resolve(get.result);
+          get.onerror = () => reject(get.error);
+          db.close();
+        };
+      })`);
+      const record = recordVerse(
+        { ...ref, ts: row.ts },
+        false,
+        text,
+        input.steps,
+        wrong,
+      );
+      const stats = replay(expandVerse(compactVerse(record)));
+      if (
+        stats.errors !== 3 ||
+        stats.speed !== row.speed ||
+        stats.accuracy !== row.accuracy
+      ) {
+        throw new Error("The replay differs from the stored verse");
+      }
+      await visit.page.call("Emulation.setEmulatedVisionDeficiency", {
+        type: "achromatopsia",
+      });
+    },
+  },
 ];
 
 export type Outcome = {

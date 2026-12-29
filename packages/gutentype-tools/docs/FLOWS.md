@@ -886,3 +886,11 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Find the count of verses, the goal bar, the streak and the days as they were.
 - **Proof:** All of them are the same after the reload and in the browser started again on the same profile.
 - **Capture:** `challenge-persists-1440.png`, `challenge-persists-390.png`
+
+### engine-replay (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Type the first verse in Read, correcting three wrong keys.
+- **A person can:** Finish a verse and see its speed and accuracy.
+- **Proof:** Replaying a compact record made from the test input timings gives exactly the speed and accuracy Read saved.
+- **Capture:** `engine-replay-1440.png`, `engine-replay-390.png`
