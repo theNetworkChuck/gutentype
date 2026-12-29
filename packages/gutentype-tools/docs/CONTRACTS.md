@@ -45,7 +45,9 @@ Text rule: verses are stored exactly as the source has them. Keybr's text input 
 
 ## 3. Routes
 
-One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, each also under `/{locale}`.
+One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, `/leaderboard`, each also under `/{locale}`.
+
+- `/leaderboard` is the all-time Gutentype leaderboard (§ 9). It is public and independent of Keybr's disabled `/high-scores`.
 
 - Learn lives at `/learn`. Its old address `/index` (and `/{locale}/index`) goes there, on the server and in the browser.
 - The share link carries the card in its query: `pack, book, wpm, acc, date, typed, total, books`, and nothing else. `typed` of `total` is the person's whole-Bible standing (ISC-109) and `books` the strip of all 66 books, one digit each in Bible order: 0 not started, 9 finished, 1 to 8 the ninths typed. A link made before the card had them lacks them, and its card shows without; so does one whose `books` is not a real strip. A link whose numbers contradict each other is never an error page: `books` is dropped when the card's own book is not a 9 in it, or when `typed` is a number of verses its 66 digits cannot add up to; `typed`, `total` and `books` are all dropped when `typed` is less than the verses of the card's own book, or more than `total`. `/share.png` takes the same query and answers a PNG; the pages add `v`, the drawing's version, which the server ignores.
@@ -69,7 +71,8 @@ Lesson buckets (ISC-75, ISC-76; Chuck, 2026-11-02: compare against Gutentype's o
 - `GET /auth/oauth-init/google?birthYear=&consent=true` stores both in the session beside Keybr's `authState`; the callback refuses to create a user without them. Google requests the `email` scope only; facebook and microsoft are not registered.
 - `GET /login/{token}` renders a page with one "Sign in" button; `POST /login/{token}` consumes the token: single use, 15 minutes, made with `crypto.randomBytes`. Mail scanners that prefetch links cannot burn it.
 - `DELETE /_/account` (Keybr's route) names the account it deletes in the header `X-Gutentype-Account`, the page's `user.id`; 409, and nothing deleted, when another one is signed in by now or none is named. It also deletes the person's login requests, read progress, day records, sign-in attempts, their stats and settings files (and Keybr's renamed stats copies) and their entries in `highscores.json`.
-- The consent sentence, shown before the first sync, plain words: "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices."
+- The consent sentence, shown before the first sync, plain words: "Signing in stores your email, which books and chapters you typed, on which days and for how many minutes you typed, and every key you press in Read, with its timing and whether it was right, so they follow you to other devices. Key timing like this can identify a person."
+- Agreement to an older sentence does not authorize keystroke sync or ranking. Until the person agrees to this wording, the record stays in the browser.
 
 ## 6. Stored data (for `/privacy`, `purgeUser` and the schema check)
 
@@ -92,3 +95,26 @@ Signed out: nothing on the server; in the browser, Keybr's settings and results 
 - Merge: `mergeDayRecords`, on both sides: the larger minutes win, a met day stays met and keeps the smallest goal it was met by.
 - Time typed with the goal switched off (goal 0) stays in its browser, apart from what was typed that day with the goal on, which is sent. Signing out asks about it, whichever day it was typed.
 - On the pages: `TodayLine` at the foot of the typing screens, `TodaySide` beside Continue on `/`, both around the one `GoalBar`. `daysStore.reached()` is the day whose goal was met by typing on this page, for the one goal notice; `useDailyGoal` ends it (`seen`) when the page is left. It is held in memory only.
+
+## 9. Read keystrokes and ranking
+
+The following tables extend § 6. All times are epoch milliseconds.
+
+- `gutentype_keystrokes(user_id, pack, book, chapter, verse, finished_at, touch, speed, accuracy, keys)` keeps one row per typing of a verse. The primary key is `(user_id, finished_at)` because an account cannot have overlapping attempts. A second index orders each pack by finish time. The server computes speed and accuracy in the units of § 2. The compact keys occupy one text column.
+- `gutentype_score(user_id, score, best, keyboard_verses, updated_at, dropped)` keeps one row per account. Current and best scores are null until the person qualifies. The count starts at zero and the exclusion flag starts off. Rank uses best scores among accounts that have agreed and have not been dropped.
+- `gutentype_name(user_id, name, name_lower)` stores one deliberately chosen name per account. The lowercase copy is unique. Names are 3 to 20 characters. Never take a name from an account profile.
+- `gutentype_name_removed(name, removed_at)` records each administrative removal without an account id. Account deletion clears the other three tables for that account.
+
+For rollback, stop the server and copy the database first. From the version with the engine, run `node --import @keybr/tsl packages/gutentype-server/lib/cli/initdb.ts --drop-engine` against that database before starting the previous version. This deletes only these four tables and all their rows. Running it twice is safe. Normal startup creates missing tables again.
+
+### Engine API
+
+For `keys`, `score` and `name`, send `X-Gutentype-Account` as in § 8. The server checks for a session (403) and a matching account (409) before reading any body. All engine replies use `Cache-Control: no-store`. The public routes require neither header nor session. A signed-out browser sends no score, keystrokes or id.
+
+- `GET /_/gutentype/keys?pack=<id>` reads a batch for one translation. The last empty batch is `{rows: [], next: null}`. `PUT /_/gutentype/keys` takes JSON `{pack, rows}` up to 4 MiB and answers 204.
+- `GET /_/gutentype/score` returns `{score, best, place, ranked}`. The score handler calls `rankFor(userId)` for `{place, ranked}`. An account without a score has null score, best and place.
+- Public `GET /_/gutentype/spread` provides counts by best score band. Below 20 ranked people it answers 204 without a body.
+- Public `GET /_/gutentype/leaderboard` returns `{top, near}`. Up to 100 named best scores appear in `top`. The person's own row and one neighbour each side go in `near` when available. A row contains only `name`, `score` and `place`.
+- `PUT /_/gutentype/name` takes JSON `{name}` up to 1 KiB. `DELETE /_/gutentype/name` removes the name. Both answer 204 on success.
+
+At the contract stage, the handlers return the empty state and acknowledge writes without saving them. The stored record and score handlers are in `keys.ts` and `score.ts`. Ranking and names use `rank.ts`, `spread.ts`, `leaderboard.ts` and `name.ts`.

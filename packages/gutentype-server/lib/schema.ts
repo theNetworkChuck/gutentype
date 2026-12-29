@@ -3,27 +3,85 @@ import { type Knex } from "knex";
 import { Model } from "objection";
 
 /*
- * Gutentype's own tables. None carries an IP address, and only the read progress and the day records carry a user id
- * (CONTRACTS § 2, § 4, § 5, § 8). Timestamps Gutentype writes are epoch milliseconds, so sqlite and MySQL store them the same way.
+ * Gutentype's own tables (CONTRACTS § 2, § 4, § 5, § 8, § 9). None carries an IP address.
+ * Timestamps are epoch milliseconds, so sqlite and MySQL store them the same way.
  */
 
 export const readProgressTable = "gutentype_read_progress";
 export const dayTable = "gutentype_day";
 export const counterTable = "gutentype_counter";
 export const signInAttemptTable = "gutentype_sign_in_attempt";
+export const keystrokesTable = "gutentype_keystrokes";
+export const scoreTable = "gutentype_score";
+export const nameTable = "gutentype_name";
+export const nameRemovedTable = "gutentype_name_removed";
 
-const tables: readonly {
+type Table = {
   readonly name: string;
   readonly create: (table: Knex.CreateTableBuilder) => void;
-}[] = [
+};
+
+function verseAddress(table: Knex.CreateTableBuilder): void {
+  table.integer("user_id").unsigned().notNullable();
+  table.string("pack", 16).notNullable();
+  table.string("book", 32).notNullable();
+  table.integer("chapter").unsigned().notNullable();
+  table.integer("verse").unsigned().notNullable();
+}
+
+// The same set is used for creation and for initdb --drop-engine.
+const engineSchema: readonly Table[] = [
+  {
+    name: keystrokesTable,
+    create: (table) => {
+      verseAddress(table);
+      table.bigInteger("finished_at").notNullable();
+      table.boolean("touch").notNullable();
+      table.double("speed").notNullable();
+      table.double("accuracy").notNullable();
+      table.text("keys").notNullable();
+      // A retry has the same finish. Typing the verse again has a new one.
+      table.primary(["user_id", "finished_at"]);
+      table.index(["user_id", "pack", "finished_at"]);
+    },
+  },
+  {
+    name: scoreTable,
+    create: (table) => {
+      table.integer("user_id").unsigned().primary();
+      // An account can have keyboard verses before it has a score.
+      table.integer("score").unsigned().nullable();
+      table.integer("best").unsigned().nullable();
+      table.integer("keyboard_verses").unsigned().notNullable().defaultTo(0);
+      table.bigInteger("updated_at").notNullable();
+      table.boolean("dropped").notNullable().defaultTo(false);
+      table.index(["dropped", "best"]);
+    },
+  },
+  {
+    name: nameTable,
+    create: (table) => {
+      table.integer("user_id").unsigned().primary();
+      table.string("name", 20).notNullable();
+      table.string("name_lower", 20).notNullable().unique();
+    },
+  },
+  {
+    name: nameRemovedTable,
+    create: (table) => {
+      table.string("name", 20).notNullable();
+      table.bigInteger("removed_at").notNullable();
+    },
+  },
+];
+
+export const engineTables: readonly string[] = engineSchema.map((t) => t.name);
+
+const tables: readonly Table[] = [
   {
     name: readProgressTable,
     create: (table) => {
-      table.integer("user_id").unsigned().notNullable();
-      table.string("pack", 16).notNullable();
-      table.string("book", 32).notNullable();
-      table.integer("chapter").unsigned().notNullable();
-      table.integer("verse").unsigned().notNullable();
+      verseAddress(table);
       table.float("speed").notNullable();
       table.float("accuracy").notNullable();
       table.bigInteger("ts").notNullable();
@@ -61,6 +119,7 @@ const tables: readonly {
       table.index(["created_at"]);
     },
   },
+  ...engineSchema,
 ];
 
 export const gutentypeTables: readonly string[] = tables.map((t) => t.name);

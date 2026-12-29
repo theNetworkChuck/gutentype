@@ -9,6 +9,12 @@ export type CopySection = {
   readonly paragraphs: readonly string[];
 };
 
+export const leaderboardCopy = {
+  title: "Leaderboard",
+  heading: "Best scores ever",
+  intro: "Only people who choose a leaderboard name appear here.",
+} as const;
+
 /** `/privacy` (ISC-41, ISC-64, ISC-57, ISC-65): what is stored, where, and for how long. */
 export const privacyCopy: {
   readonly title: string;
@@ -20,6 +26,7 @@ export const privacyCopy: {
       heading: "If you never sign in",
       paragraphs: [
         "As long as nobody signs in or asks for a sign-in email in this browser, nothing about you is stored on our server apart from the error log described below. Your lesson results, your settings, the verses you have typed and your day records (how many minutes you typed each day, and your goal) stay in this browser (local storage and IndexedDB) until you clear them.",
+        "While you are signed out, your Read keystrokes and score stay in this browser. To estimate your rank, the browser uses counts of scores from the site without sending yours.",
         "When someone does sign in here, the verses and the day records typed in this browser without an account become part of that person's account, whoever typed them. So do verses that someone typed here while signed in before them: this browser keeps the verses typed in it after a sign-out. They are sent to our server as described below, and the day records are deleted from this browser when that person signs out with the Sign out button.",
         "A cookie named prefs remembers your color theme. It holds no identifier.",
         "When you finish a book, and when you pass your tenth Learn lesson, the browser sends one anonymous count to our server.",
@@ -31,7 +38,11 @@ export const privacyCopy: {
     {
       heading: "If you sign in",
       paragraphs: [
-        "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices.",
+        "Signing in stores your email, which books and chapters you typed, on which days and for how many minutes you typed, and every key you press in Read, with its timing and whether it was right, so they follow you to other devices. Key timing like this can identify a person.",
+        "We only send your Read keystrokes after you agree to the wording above. Until then they stay in this browser and your score is not ranked.",
+        "Each time you type a verse in Read, we keep the translation, book, chapter and verse with your account. We keep when you finished, whether you used a touch keyboard, and your speed and accuracy. For each character we keep the expected key, the time since the previous key and one wrong key if you made a mistake.",
+        "Your account holds your current score, your best score, how many verses you typed on a keyboard, when we updated your score and whether we removed you from the ranking.",
+        "If you choose a leaderboard name, that name and your best score are public. We keep the name you type and a lowercase copy to check that it is unique. Without a name you can rank without appearing on the leaderboard. If we remove a name, we keep the removed name and the time of removal without your account number.",
         "On our server we keep: your account (email, a display name, the date you joined, and whether you chose to stay anonymous); if you use Google, the Google account id, name, profile link and picture link Google sends us; pending sign-in links; your settings and lesson statistics; your best lesson results in a high-score list (kept for the high-score table, which is switched off); your reading progress per verse (speed and accuracy); a day record for each day you typed; and a session file that keeps you signed in for 14 days.",
         "A day record holds four things: the date, the minutes you typed that day, your daily goal in minutes, and whether you met it. We keep it until you delete your account. No day record is sent before you have agreed to the sentence that names days and minutes, and one typed with the daily goal switched off is never sent.",
         "A browser you sign in with holds a copy of your day records too, under your account's id. When you press Sign out, it first sends what your account does not have yet. If that does not work, the page says so, and you choose whether to stay signed in or to sign out anyway. Signing out with the button deletes the copy from that browser, and so does deleting your account there. If the browser does not let us delete it, the page says so and how to remove it yourself. If the browser lets us keep a note of it, we try again when the site is next opened there, before any day is shown. If you open the sign-out address yourself, without the button, nothing is sent and nothing is deleted. The copy stays in that browser, as it does when a session runs out.",
@@ -71,6 +82,7 @@ export const privacyCopy: {
     {
       heading: "Deleting your account",
       paragraphs: [
+        "Deleting your account erases your Read keystrokes, current and best scores, rank, any mark excluding you from the ranking and your leaderboard name.",
         "On your account page you can delete your account. That removes your account, your sign-in links, your settings, your lesson statistics, your reading progress and your day records from our server. The copy of your day records in the browser you do it in is deleted too. A copy in another browser you had signed in with is not shown on pages opened after that; it stays there until someone signs in there or you clear this site's data in that browser.",
       ],
     },

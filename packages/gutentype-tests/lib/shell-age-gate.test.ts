@@ -35,7 +35,7 @@ test("anything that is not a plausible four-digit year is refused", () => {
 test("the consent sentence is the CONTRACTS § 5 sentence, word for word, and /privacy says the same", () => {
   equal(
     consentSentence,
-    "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices.",
+    "Signing in stores your email, which books and chapters you typed, on which days and for how many minutes you typed, and every key you press in Read, with its timing and whether it was right, so they follow you to other devices. Key timing like this can identify a person.",
   );
   isTrue(
     privacyCopy.sections.some((s) => s.paragraphs.includes(consentSentence)),

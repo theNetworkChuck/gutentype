@@ -1,4 +1,4 @@
-import { GutentypePaths } from "@gutentype/content";
+import { GutentypePaths, leaderboardCopy } from "@gutentype/content";
 import {
   ReadBookPage,
   ReadChapterPage,
@@ -11,6 +11,7 @@ import { Navigate, Route, useLocation } from "react-router";
 import { LearnPage } from "./learn/LearnPage.tsx";
 import { DonatePage } from "./pages/DonatePage.tsx";
 import { HelpPage } from "./pages/HelpPage.tsx";
+import { LeaderboardPage } from "./pages/LeaderboardPage.tsx";
 import { NotFoundPage } from "./pages/NotFoundPage.tsx";
 import { PrivacyPage } from "./pages/PrivacyPage.tsx";
 import { TranslationsPage } from "./pages/TranslationsPage.tsx";
@@ -83,6 +84,15 @@ export const gutentypeRouteTable: readonly GutentypeRoute[] = [
     path: GutentypePaths.learn,
     page: page(GutentypePaths.learn, "learn", "Learn"),
     element: () => <LearnPage />,
+  },
+  {
+    path: GutentypePaths.leaderboard,
+    page: page(
+      GutentypePaths.leaderboard,
+      "leaderboard",
+      leaderboardCopy.title,
+    ),
+    element: () => <LeaderboardPage />,
   },
 ];
 

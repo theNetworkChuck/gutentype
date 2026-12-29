@@ -12,13 +12,18 @@ import { Logger } from "@keybr/logger";
 import { namesItsAccount } from "./account.ts";
 import { bumpCounter, lessonPopulation } from "./counter.ts";
 import { loadDays, parseDays, saveDays } from "./days.ts";
+import { getKeys, putKeys } from "./keys.ts";
+import { getLeaderboard } from "./leaderboard.ts";
 import { canSendMail, canUseGoogle } from "./mail.ts";
+import { deleteName, putName } from "./name.ts";
 import {
   loadReadProgress,
   parsePackId,
   parseVerseRows,
   saveReadProgress,
 } from "./read.ts";
+import { getScore } from "./score.ts";
+import { getSpread } from "./spread.ts";
 
 type AuthState = { readonly user: User | null };
 
@@ -74,13 +79,33 @@ async function daysOr503(
 }
 
 /**
- * Comes first on both day record routes. No cache keeps any answer of theirs, an error included. Then 403 without a
- * session and 409 when the page asking belongs to another account, both before the body is read.
+ * The day records and private engine routes belong to the account that opened the page.
+ * Refuse a missing session (403) or a stale page (409) before reading the body.
  */
-const ownDays: Middleware<RouterState & AuthState> = async (ctx, next) => {
+const ownAccount: Middleware<RouterState & AuthState> = async (ctx, next) => {
   ctx.response.headers.set("Cache-Control", "no-store");
   if (namesItsAccount(ctx, requireUser(ctx))) {
     await next();
+  }
+};
+
+/** Keep failed uploads and queries out of the general error log, including request headers. */
+const engineReply: Middleware = async (ctx, next) => {
+  ctx.response.headers.set("Cache-Control", "no-store");
+  try {
+    await next();
+  } catch (err) {
+    if (err instanceof ApplicationError) {
+      ctx.response.status = err.status;
+      ctx.response.body = err.body;
+    } else if (err instanceof HttpError && err.expose) {
+      ctx.response.status = err.status;
+      ctx.response.body = { error: { message: err.message } };
+    } else {
+      ctx.response.status = 503;
+      ctx.response.body = { error: { message: "Service unavailable" } };
+    }
+    ctx.response.type = ApplicationError.MIME_TYPE;
   }
 };
 
@@ -151,6 +176,7 @@ const countEmpty: Middleware<RouterState> = async (ctx) => {
 };
 
 export function apiRoutes(): RouteOptions[] {
+  const account = [engineReply, ownAccount as Middleware];
   return [
     { path: "/_/gutentype/read", method: "GET", middleware: getRead as any },
     {
@@ -165,16 +191,61 @@ export function apiRoutes(): RouteOptions[] {
     {
       path: "/_/gutentype/days",
       method: "GET",
-      middleware: [ownDays as any, getDays as any],
+      middleware: [ownAccount as any, getDays as any],
     },
     {
       path: "/_/gutentype/days",
       method: "PUT",
       middleware: [
-        ownDays as any,
+        ownAccount as any,
         expectJson("application/json", { maxLength: 512 * 1024 }) as any,
         putDays as any,
       ],
+    },
+    {
+      path: "/_/gutentype/keys",
+      method: "GET",
+      middleware: [...account, getKeys as Middleware],
+    },
+    {
+      path: "/_/gutentype/keys",
+      method: "PUT",
+      middleware: [
+        ...account,
+        expectJson("application/json", {
+          maxLength: 4 * 1024 * 1024,
+        }) as Middleware,
+        putKeys as Middleware,
+      ],
+    },
+    {
+      path: "/_/gutentype/score",
+      method: "GET",
+      middleware: [...account, getScore as Middleware],
+    },
+    {
+      path: "/_/gutentype/spread",
+      method: "GET",
+      middleware: [engineReply, getSpread],
+    },
+    {
+      path: "/_/gutentype/leaderboard",
+      method: "GET",
+      middleware: [engineReply, getLeaderboard as Middleware],
+    },
+    {
+      path: "/_/gutentype/name",
+      method: "PUT",
+      middleware: [
+        ...account,
+        expectJson("application/json", { maxLength: 1024 }) as Middleware,
+        putName as Middleware,
+      ],
+    },
+    {
+      path: "/_/gutentype/name",
+      method: "DELETE",
+      middleware: [...account, deleteName as Middleware],
     },
     { path: populationPath, method: "GET", middleware: population as any },
     { path: signInDoorsPath, method: "GET", middleware: signInDoors as any },
