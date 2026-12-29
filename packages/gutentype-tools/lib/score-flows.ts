@@ -8,7 +8,7 @@ import {
   scorePath,
   type TypedVerse,
 } from "@gutentype/engine";
-import { deleteAccount, removeOldAccount, signIn } from "./challenge-sync.ts";
+import { removeOldAccount, signIn } from "./challenge-sync.ts";
 import { type Flow, type Visit } from "./flows.ts";
 import { pictures } from "./front-flows.ts";
 
@@ -144,10 +144,15 @@ async function learnAsItArrives(visit: Visit): Promise<void> {
   }
 }
 
-async function rankShown(visit: Visit, out: string) {
+async function checkRank(
+  visit: Visit,
+  out: string,
+  made: (string | undefined)[],
+): Promise<void> {
   const { page } = visit;
   // Twenty-four other people, each a little faster than the one before.
   for (const [i, email] of others.entries()) {
+    made.push(email);
     await account(
       visit,
       email,
@@ -156,6 +161,7 @@ async function rankShown(visit: Visit, out: string) {
   }
   await removeOldAccount(visit);
   // Six weeks: fast at first and slower in the last two, so the best is above the score of today.
+  made.push(undefined);
   await account(
     visit,
     undefined,
@@ -224,15 +230,25 @@ async function rankShown(visit: Visit, out: string) {
       return at === ${JSON.stringify(front.place)}.match(/^[\\d,]+/)[0] && ${JSON.stringify(best)} === "Best " + score;
     })()`,
   );
+}
 
-  // Leave the ranking as it was for the flows that follow.
-  return async () => {
-    await page.evaluate(deleteAccount);
-    for (const email of others) {
-      await signIn(visit, await visit.newToken!(email));
-      await page.evaluate(deleteAccount);
+async function rankShown(visit: Visit, out: string) {
+  // Every account this flow makes, listed before it is made: they go after a pass and after a fault alike.
+  const made: (string | undefined)[] = [];
+  const clear = async () => {
+    for (const email of made) {
+      await removeOldAccount(visit, await visit.newToken!(email));
     }
   };
+  try {
+    await checkRank(visit, out, made);
+  } catch (err) {
+    // The fault of the flow is the one to report.
+    await clear().catch((cause) => console.error("Accounts are left:", cause));
+    throw err;
+  }
+  // Leave the ranking as it was for the flows that follow.
+  return clear;
 }
 
 export const scoreFlows: readonly Flow[] = [
