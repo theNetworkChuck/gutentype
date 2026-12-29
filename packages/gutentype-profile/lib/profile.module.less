@@ -41,3 +41,21 @@
 .unbroken {
   white-space: nowrap;
 }
+
+/* The whole-Bible counter and the Gutentype score side by side over the book strip. */
+.tallyPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 48px;
+  align-items: end;
+
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:global(.gt-tally) .tallyPair :global(.gt-bible) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-inline-size: 0;
+}
