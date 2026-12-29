@@ -148,6 +148,10 @@ export function sharedAverage(
     : null;
 }
 
+/** How many times as often, a whole number but for the small ones, where a half still says something. */
+export const timesWords = (times: number): string =>
+  times.toLocaleString("en-US", { maximumFractionDigits: times < 3 ? 1 : 0 });
+
 export const dayName = (date: Date): string =>
   date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 

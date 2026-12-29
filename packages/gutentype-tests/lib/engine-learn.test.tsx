@@ -202,9 +202,17 @@ const indexFor = (spot: Spot, from = 0): VerseIndex => ({
 
 const base = await scriptureLesson(Pack.BSB);
 
+const bible = (
+  await Promise.all(Pack.BSB.info.books.map(({ id }) => loadBook(Pack.BSB, id)))
+).flatMap(({ chapters }) => chapters.flat());
+
 const lessonFor = (spot: WeakSpot, index: VerseIndex) => (
   <KeyboardProvider>
-    <LessonPage base={base} spot={spot} verses={{ state: "ready", index }} />
+    <LessonPage
+      base={base}
+      spot={spot}
+      verses={{ state: "ready", index, bible }}
+    />
   </KeyboardProvider>
 );
 
@@ -304,7 +312,8 @@ test("an address that names no open weak spot shows the answer page", async () =
   await waitFor(() => isNotNull(part("learn-answer")));
 });
 
-test("ISC-154: every lesson of the engine names its spot, its speed beside the average, and its misses", () => {
+test("ISC-154: every lesson of the engine names its spot, its speed beside the average, its misses, and how much more often than usual its verses have it", async () => {
+  const index = await loadVerseIndex(Pack.BSB);
   const all: Spot[] = [
     ..."etaoinqz"
       .split("")
@@ -326,16 +335,79 @@ test("ISC-154: every lesson of the engine names its spot, its speed beside the a
     const it = weak(spot, {
       now: { speed: 150 + i * 5, missRate: 0.1 + i / 100, samples: 50 },
     });
-    const { unmount } = render(<App>{lessonFor(it, indexFor(spot, i))}</App>);
+    const { unmount } = render(<App>{lessonFor(it, index)}</App>);
     const reason = textOf("lesson-reason");
     const name = it.name.slice(1);
     isTrue(reason.includes(name), reason);
     isTrue(reason.includes(`words a minuteHere${30 + i}Average50`), reason);
     isTrue(reason.includes(`missed keysHere${10 + i}%Average4%`), reason);
-    isTrue(reason.includes("These 4 verses have it 10 times."), reason);
+    const [, count, times] =
+      /These 4 verses have it (\d+) times, about ([\d,.]+) times as often as the rest of the Bible\.$/.exec(
+        reason,
+      ) ?? [];
+    isTrue(Number(count) >= 4, reason);
+    isTrue(Number(times.replace(",", "")) >= 1.2, reason); // The index takes no verse under that.
     isNotNull(document.querySelector("textarea"));
     unmount();
   }
+});
+
+test("ISC-154: the comparison is these verses' own against the rest of the translation", () => {
+  // John 1:1-4 has "him" three times; elsewhere it comes twice in 1,000 keys.
+  const spot: Spot = { level: "word", value: "him" };
+  const index = indexFor(spot);
+  const own = index.verses.map(({ text }) => text);
+  const keys = own.join("").length;
+  equal(own.join(" ").match(/\bhim\b/gi)?.length, 3);
+  const elsewhere = ["him", " ".repeat(994), "him"];
+  const reasonWith = (bible: readonly string[]) => {
+    const { unmount } = render(
+      <App>
+        <KeyboardProvider>
+          <LessonPage
+            base={base}
+            spot={weak(spot)}
+            verses={{ state: "ready", index, bible }}
+          />
+        </KeyboardProvider>
+      </App>,
+    );
+    const reason = textOf("lesson-reason");
+    unmount();
+    return reason;
+  };
+  const times = Math.round(3 / keys / (2 / 1000));
+  isTrue(
+    reasonWith([...own, ...elsewhere]).endsWith(
+      `have it 3 times, about ${times} times as often as the rest of the Bible.`,
+    ),
+    times,
+  );
+  // Nothing to compare with is no comparison, and never a number of any kind.
+  isTrue(reasonWith(own).endsWith("These 4 verses have it 3 times."));
+});
+
+test("an engine lesson has its number over the text, the results before it counted, and keeps it to its end", () => {
+  const spot: Spot = { level: "word", value: "him" };
+  const kept: Result[] = [];
+  const r = render(
+    <App kept={kept}>{lessonFor(weak(spot), indexFor(spot))}</App>,
+  );
+  const number = () =>
+    /^Lesson (\d+) · John/.exec(
+      document.querySelector(".gt-type")!.textContent!,
+    )?.[1];
+  for (let i = 0; i < 4; i++) {
+    equal(number(), "1");
+    type(onScreen());
+  }
+  act(() => {
+    fireEvent.click(r.getByRole("button", { name: "Type it again" }));
+  });
+  equal(kept.length, 4);
+  equal(number(), "5");
+  // Under the text are the verses, and nothing to press.
+  equal(part("engine-lesson")!.querySelectorAll("a, button").length, 0);
 });
 
 test("ISC-155, ISC-175: a lesson typed to its end is four Learn results, and nothing of Read's", () => {
@@ -484,7 +556,7 @@ test("another verse can be typed first, and the one passed over comes back", () 
   const r = render(<App kept={kept}>{lessonFor(weak(spot), index)}</App>);
   const first = onScreen();
   act(() => {
-    fireEvent.click(r.getByRole("button", { name: "Another verse" }));
+    fireEvent.keyDown(window, { key: "ArrowRight", ctrlKey: true });
   });
   isTrue(textOf("engine-lesson").includes("Verse 2 of 4"));
   for (let i = 0; i < 3; i++) type(onScreen());

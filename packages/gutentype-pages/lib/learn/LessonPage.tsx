@@ -1,6 +1,7 @@
 import { ScoreReadout, useScore } from "@gutentype/challenge";
 import {
   lesson as makeLesson,
+  timesAsOften,
   type VerseIndex,
   type WeakSpot,
 } from "@gutentype/engine";
@@ -8,6 +9,7 @@ import { BandAside, Sym } from "@gutentype/ink";
 import { VerseLesson } from "@gutentype/lesson";
 import { type Lesson } from "@keybr/lesson";
 import { LoadingProgress } from "@keybr/pages-shared";
+import { useResults } from "@keybr/result";
 import { clsx } from "clsx";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -47,7 +49,12 @@ export function LessonPage({
             This lesson could not be loaded. Reload the page to try again.
           </NoLesson>
         ) : (
-          <SpotLesson base={base} spot={spot} index={verses.index} />
+          <SpotLesson
+            base={base}
+            spot={spot}
+            index={verses.index}
+            bible={verses.bible}
+          />
         )}
       </div>
     </>
@@ -58,15 +65,27 @@ function SpotLesson({
   base,
   spot,
   index,
+  bible,
 }: {
   readonly base: Lesson;
   readonly spot: WeakSpot;
   readonly index: VerseIndex;
+  readonly bible: readonly string[];
 }): ReactNode {
+  const { results } = useResults();
   // Picked once: nothing that happens elsewhere changes the verses while they are typed.
   const [picked] = useState(() => makeLesson(index, spot));
+  const [times] = useState(() =>
+    picked != null ? timesAsOften(picked.verses, spot.spot, bible) : null,
+  );
   const make = () =>
-    picked != null ? new VerseLesson(base, picked, index) : null;
+    picked != null
+      ? new VerseLesson(base, picked, {
+          // Counted as on Keybr's lesson, by the results before it. Its own verses do not change it while they are typed.
+          number: base.filter(results).length + 1,
+          timesAsOften: times,
+        })
+      : null;
   const [lesson, setLesson] = useState(make);
   const [finished, setFinished] = useState(false);
   if (lesson == null) {

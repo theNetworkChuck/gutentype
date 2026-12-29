@@ -6,6 +6,7 @@ import {
   answerOf,
   inSentence,
   sharedAverage,
+  timesWords,
   weeksOf,
   weeksShown,
 } from "./progress.ts";
@@ -104,6 +105,17 @@ test("one average stands under the list only when the spots share it", () => {
   deepEqual(sharedAverage([a, { ...a, speed: 251 }]), { speed: 50, missed: 4 });
   isNull(sharedAverage([a, { ...a, speed: 300 }]));
   isNull(sharedAverage([]));
+});
+
+test("how many times as often is a whole number, but for the small ones", () => {
+  deepEqual([1.38, 1.97, 2.42, 3.4, 13.2, 1204.4].map(timesWords), [
+    "1.4",
+    "2",
+    "2.4",
+    "3",
+    "13",
+    "1,204",
+  ]);
 });
 
 test("a spot's name inside a sentence keeps everything but its capital", () => {
