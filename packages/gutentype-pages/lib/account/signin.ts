@@ -7,6 +7,8 @@ import {
   signInDoorsPath,
 } from "@gutentype/content";
 import { request } from "@keybr/request";
+import { type KeysService } from "./keys.ts";
+import { type NameService } from "./name.ts";
 
 /** CONTRACTS § 5: shown before anything is sent (ISC-56); the doors stay shut until it is accepted (ISC-63). */
 export const consentSentence =
@@ -69,6 +71,8 @@ export type AccountService = {
   readonly days: DaysStore;
   /** After the account is deleted: whoever signs in next is asked about their days again. */
   readonly forgetDays: (userId: string) => void;
+  readonly keys: KeysService;
+  readonly names: NameService;
 };
 
 /** Before the words that say the page is out of date, when that is why the server did not delete the account. */
