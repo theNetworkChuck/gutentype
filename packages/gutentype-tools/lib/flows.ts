@@ -5,9 +5,15 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   compactVerse,
   expandVerse,
+  leaderboardLimit,
+  leaderboardPath,
+  type LeaderboardResponse,
   makeTypist,
   recordVerse,
   replay,
+  spreadMinimum,
+  spreadPath,
+  type SpreadResponse,
 } from "@gutentype/engine";
 import { TextInput, textInputSettings } from "@keybr/textinput";
 import { accountFlows } from "./account-flows.ts";
@@ -1160,6 +1166,60 @@ export const flows: readonly Flow[] = [
         "no verse is omitted",
         `document.querySelector('[data-gt-state="omitted"]') == null`,
       );
+    },
+  },
+  {
+    id: "public-ranking",
+    address: "/leaderboard",
+    reach: "Open the leaderboard while signed out.",
+    can: "Read listed best scores without sending a name or score.",
+    proof:
+      "Only name, score and place are public. There is no viewer row. When the spread is available its counts reproduce every listed place.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/leaderboard");
+      const [board, spread] = await visit.page.evaluate<
+        [LeaderboardResponse, SpreadResponse]
+      >(`Promise.all(${JSON.stringify([leaderboardPath, spreadPath])}.map(async (path) => {
+        const reply = await fetch(path, { credentials: "omit" });
+        if (reply.headers.get("Cache-Control") !== "no-store") throw new Error("Cacheable ranking");
+        if (path === ${JSON.stringify(spreadPath)} && reply.status === 204 && (await reply.text()) === "") return null;
+        if (reply.status !== 200) throw new Error("Ranking unavailable");
+        const body = await reply.json();
+        if (!body) throw new Error("Missing ranking");
+        return body;
+      }))`);
+      const fields = (row: object) => Object.keys(row).sort().join(",");
+      if (
+        fields(board) !== "around,top,you" ||
+        board.you != null ||
+        !Array.isArray(board.around) ||
+        board.around.length !== 0 ||
+        board.top.length > leaderboardLimit ||
+        board.top.some((row) => fields(row) !== "name,place,score" || !row.name)
+      ) {
+        throw new Error("Unexpected public leaderboard fields");
+      }
+      if (spread) {
+        if (
+          fields(spread) !== "bands,ranked" ||
+          spread.ranked < spreadMinimum ||
+          spread.bands.some((b) => fields(b) !== "count,score") ||
+          spread.bands.reduce((sum, b) => sum + b.count, 0) !== spread.ranked
+        ) {
+          throw new Error("Unexpected public score bands");
+        }
+        for (const row of board.top) {
+          const higher = spread.bands.reduce(
+            (n, band) => n + (band.score > row.score ? band.count : 0),
+            0,
+          );
+          if (row.place !== higher + 1) throw new Error("Places disagree");
+        }
+      }
+      await visit.page.call("Emulation.setEmulatedVisionDeficiency", {
+        type: "achromatopsia",
+      });
     },
   },
   {

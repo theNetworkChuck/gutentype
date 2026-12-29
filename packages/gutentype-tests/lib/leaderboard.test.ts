@@ -1,7 +1,13 @@
 import { deepEqual, equal, match, ok, throws } from "node:assert/strict";
 import { test } from "node:test";
 import { Application } from "@fastr/core";
-import { accountHeader, namePath } from "@gutentype/engine";
+import {
+  accountHeader,
+  leaderboardPath,
+  type LeaderboardResponse,
+  namePath,
+} from "@gutentype/engine";
+import { removeName } from "@gutentype/server/lib/cli/name-remove.ts";
 import { Model } from "objection";
 import blocklist from "../../gutentype-thirdparties/name-blocklist.json" with { type: "json" };
 import { scoreRow, withRankDatabase } from "./rank-fixtures.ts";
@@ -13,6 +19,7 @@ const { findUser, kMain, startApp, TestContext } =
   await import("./server-harness.ts");
 const { nameRemovedTable, nameTable, scoreTable } =
   await import("@gutentype/server");
+const { rankFor } = await import("@gutentype/server/lib/rank.ts");
 
 const context = new TestContext();
 const app = () => startApp(context.get(Application, kMain));
@@ -32,6 +39,14 @@ async function signedIn(id: number) {
 }
 
 type Page = Awaited<ReturnType<typeof signedIn>>;
+
+async function board(page?: Page) {
+  const response = await (page?.request ?? app()).GET(leaderboardPath).send();
+  equal(response.status, 200);
+  equal(response.headers.get("Cache-Control"), "no-store");
+  if (!page) equal(response.headers.has("Set-Cookie"), false);
+  return response.body.json<LeaderboardResponse>();
+}
 
 async function save(page: Page, name: string) {
   const response = await page.put(name);
@@ -178,5 +193,101 @@ test("ISC-165: name-remove records the original spelling and time alone, once pe
     );
     throws(() => run("Reed"));
     equal(db.prepare("SELECT name FROM gutentype_name").get()?.name, "Reed");
+  });
+});
+
+test("ISC-164, ISC-165, ISC-166: an unnamed best moves places but only deliberate listings are public", async () => {
+  const db = Model.knex();
+  const a = await signedIn(1);
+  const b = await signedIn(2);
+  await db(scoreTable).insert([
+    scoreRow(1, 700),
+    { ...scoreRow(2, 600), score: 100 },
+  ]);
+  await save(b, "Sail");
+  const sail = { name: "Sail", score: 600, place: 2 };
+  const single = { top: [sail], around: [], you: null };
+  deepEqual(await board(), single);
+  deepEqual(await board(a), single);
+  deepEqual(await board(b), { ...single, around: [sail], you: "Sail" });
+  await save(a, "Maple");
+  const maple = { name: "Maple", score: 700, place: 1 };
+  const top = [maple, sail];
+  deepEqual(await board(), { top, around: [], you: null });
+  deepEqual(await board(a), { top, around: top, you: "Maple" });
+  equal(await removeName(db, "maple"), true);
+  deepEqual(await board(a), single);
+  deepEqual(await rankFor(1), { place: 1, ranked: 2 });
+  await save(a, "Oak");
+  equal((await board(a)).you, "Oak");
+  await (await a.remove()).body.json();
+  deepEqual(await board(), single);
+});
+
+test("ISC-162, ISC-164: tied bests share a place, named neighbours are stable and unranked names stay private", async () => {
+  const db = Model.knex();
+  const a = await signedIn(1);
+  const b = await signedIn(2);
+  const c = await signedIn(3);
+  await db(scoreTable).insert([
+    scoreRow(1, 400),
+    scoreRow(2, 400),
+    scoreRow(3, 0),
+  ]);
+  await save(a, "Zinc");
+  await save(b, "amber");
+  await save(c, "Rose");
+  const top = [
+    { name: "amber", score: 400, place: 1 },
+    { name: "Zinc", score: 400, place: 1 },
+    { name: "Rose", score: 0, place: 3 },
+  ];
+  deepEqual(await board(a), { top, around: top, you: "Zinc" });
+  deepEqual((await board(b)).around, top.slice(0, 2));
+  deepEqual((await board(c)).around, top.slice(1));
+  await db(scoreTable).where({ user_id: 2 }).update({ dropped: true });
+  await db(scoreTable)
+    .where({ user_id: 3 })
+    .update({ score: null, best: null });
+  const remaining = { top: [top[1]], around: [], you: null };
+  deepEqual(await board(b), remaining);
+  deepEqual(await board(c), remaining);
+});
+
+test("ISC-164, ISC-166: 100 named rows, plus just the viewer and adjacent listings far below the cutoff", async () => {
+  const db = Model.knex();
+  const viewer = await signedIn(1);
+  await db(scoreTable).insert([
+    scoreRow(1, 50),
+    scoreRow(2, 1000),
+    scoreRow(3, 51),
+    scoreRow(4, 40),
+    ...Array.from({ length: 110 }, (_, i) => scoreRow(i + 5, 900 - i)),
+  ]);
+  // The best (1000) and the closest score above the viewer (51) are both unnamed.
+  const listing = (user_id: number, name: string) => ({
+    user_id,
+    name,
+    name_lower: name.toLowerCase(),
+  });
+  await db(nameTable).insert([
+    listing(4, "Last"),
+    ...Array.from({ length: 110 }, (_, i) => listing(i + 5, `Reader ${i}`)),
+  ]);
+  await save(viewer, "Near End");
+  const top = Array.from({ length: 100 }, (_, i) => ({
+    name: `Reader ${i}`,
+    score: 900 - i,
+    place: i + 2,
+  }));
+  deepEqual(await board(), { top, around: [], you: null });
+  deepEqual(await board(viewer), {
+    top,
+    around: [
+      { name: "Reader 109", score: 791, place: 111 },
+      { name: "Near End", score: 50, place: 113 },
+      { name: "Last", score: 40, place: 114 },
+    ],
+    you: "Near End",
   });
 });
