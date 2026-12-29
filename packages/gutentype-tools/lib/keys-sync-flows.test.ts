@@ -1,7 +1,7 @@
 import "./flows.ts"; // First: the flow files read one another.
 import { test } from "node:test";
-import { equal } from "rich-assert";
-import { telling } from "./keys-sync-flows.ts";
+import { deepEqual, equal } from "rich-assert";
+import { capture, telling } from "./keys-sync-flows.ts";
 
 const origin = "https://example.com";
 const request = (method: string, path: string, more = {}) => ({
@@ -48,4 +48,26 @@ test("ISC-163: what would say how a person types, or who they are", () => {
   ] as const) {
     equal(telling(each, origin), why);
   }
+});
+
+test("ISC-163: every hop of a redirect is kept, under the one id Chrome gives it", async () => {
+  let hear: (event: { method: string; params: unknown }) => void = () => {};
+  const page = {
+    listen: (listener: typeof hear) => {
+      hear = listener;
+      return () => {};
+    },
+    call: async () => ({}),
+  };
+  const { sent } = await capture({ page: page as never });
+  for (const headers of [{ Cookie: "session=a" }, {}]) {
+    hear({
+      method: "Network.requestWillBeSentExtraInfo",
+      params: { requestId: "1", headers },
+    });
+  }
+  deepEqual(
+    [...sent.values()].map((each) => telling(each, origin)),
+    ["sends Cookie", null],
+  );
 });

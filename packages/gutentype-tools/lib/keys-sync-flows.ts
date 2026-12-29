@@ -15,7 +15,7 @@ type Sent = {
 };
 
 /** Everything the page asks for, beacons and sockets included, with the headers the browser itself adds. */
-async function capture({ page }: Visit) {
+export async function capture({ page }: Pick<Visit, "page">) {
   const sent = new Map<string, Sent>();
   const sockets: string[] = [];
   const stop = page.listen(({ method, params }) => {
@@ -28,8 +28,8 @@ async function capture({ page }: Visit) {
         body: request.hasPostData === true || request.postData != null,
       });
     } else if (method === "Network.requestWillBeSentExtraInfo") {
-      // Its own entry: it can come before the request it belongs to.
-      sent.set(`${params.requestId} extra`, {
+      // Its own entry: it can come before the request it belongs to, and a redirect sends another under the same id.
+      sent.set(`${params.requestId} extra ${sent.size}`, {
         method: "",
         url: "",
         headers: params.headers,
