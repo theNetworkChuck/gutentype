@@ -5,6 +5,7 @@ import {
   type NextVerse,
 } from "@gutentype/challenge/lib/contract.ts";
 import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
+import { scoreCopy } from "@gutentype/challenge/lib/score/copy.ts";
 import { readBookPath, translationLabel } from "@gutentype/content";
 import { Pages, usePageData } from "@keybr/pages-shared";
 import { type CSSProperties, type ReactNode } from "react";
@@ -60,6 +61,7 @@ export function FrontBand({ count, next, known }: FrontProps): ReactNode {
           {translationLabel(count.pack)}
         </p>
       </div>
+      <ScoreWaiting />
       <div className="gt-front__go">
         <Go next={next} known={known} />
         <TodayWaiting />
@@ -71,6 +73,18 @@ export function FrontBand({ count, next, known }: FrontProps): ReactNode {
 /** The words of the waiting state, as the app draws them. */
 export const Waiting = () => (
   <span className="gt-wait">{challengeCopy.loading}</span>
+);
+
+/** The score readout before the browser reads its store, matching `<ScoreReadout view={{ state: "pending" }} />`. */
+const ScoreWaiting = () => (
+  <div className="gt-score gt-score--line" data-gt="score" aria-busy="true">
+    <span className="gt-score__n">
+      <b aria-hidden="true">–</b> <span>{scoreCopy.label}</span>
+    </span>{" "}
+    <span className="gt-score__parts">
+      <span className="gt-wait">{scoreCopy.pending}</span>
+    </span>
+  </div>
 );
 
 /** Today's minutes and the streak are the browser's to tell: their place, unseen, as the app keeps it until then. */

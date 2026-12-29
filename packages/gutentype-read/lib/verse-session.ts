@@ -1,6 +1,7 @@
 import { type BookText, type Pack } from "@gutentype/content";
+import { recordVerse, type TypedVerse } from "@gutentype/engine";
 import {
-  type Feedback,
+  Feedback,
   type LineList,
   makeStats,
   TextInput,
@@ -33,6 +34,18 @@ export function chapterVerses(
   }));
 }
 
+/** Phones can send coded keydowns, and a laptop can have a touch screen. */
+function primaryTouch(): boolean {
+  try {
+    return (
+      globalThis.matchMedia?.("(hover: none) and (pointer: coarse)").matches ??
+      false
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * One verse on Keybr's TextInput: the stored text is handed over unchanged (TextInput normalizes only when it
  * compares a keystroke, so curly quotes are typed as straight ones), and the moment the last character lands the
@@ -43,6 +56,7 @@ export class VerseSession {
   readonly text: string;
   readonly textInput: TextInput;
   #row: VerseRow | null = null;
+  readonly #wrong = new Map<number, string>();
 
   constructor(
     ref: VerseRef,
@@ -70,14 +84,47 @@ export class VerseSession {
     return this.#row;
   }
 
-  onInput(event: IInputEvent): {
-    readonly feedback: Feedback | null;
-    readonly row: VerseRow | null;
-  } {
+  onInput(event: IInputEvent):
+    | {
+        readonly feedback: Feedback | null;
+        readonly row: null;
+        readonly record: null;
+      }
+    | {
+        readonly feedback: Feedback;
+        readonly row: VerseRow;
+        readonly record: TypedVerse | null;
+      } {
     if (this.textInput.completed) {
-      return { feedback: null, row: null };
+      return { feedback: null, row: null, record: null };
     }
+    const pos = this.textInput.pos;
     const feedback = this.textInput.onInput(event);
+    // Keybr keeps the typo flag, but forgets the actual key when the typist recovers.
+    if (event.inputType === "clearWord") {
+      for (const index of this.#wrong.keys()) {
+        if (index >= this.textInput.pos) this.#wrong.delete(index);
+      }
+    } else if (feedback === Feedback.Failed && !this.#wrong.has(pos)) {
+      this.#wrong.set(
+        pos,
+        event.inputType === "appendLineBreak"
+          ? " "
+          : String.fromCodePoint(event.codePoint),
+      );
+    } else if (
+      feedback === Feedback.Recovered &&
+      this.textInput.pos > pos + 1
+    ) {
+      // For an auto-recovered skip, Keybr uses the next hit for both steps.
+      const steps = this.textInput.steps;
+      if (
+        steps[pos].timeStamp === steps[pos + 1].timeStamp &&
+        this.#wrong.get(pos) === String.fromCodePoint(steps[pos + 1].codePoint)
+      ) {
+        this.#wrong.delete(pos);
+      }
+    }
     if (this.textInput.completed && this.#row == null) {
       const { speed, accuracy } = makeStats(this.textInput.steps);
       this.#row = {
@@ -86,8 +133,20 @@ export class VerseSession {
         accuracy,
         ts: Date.now(),
       };
-      return { feedback, row: this.#row };
+      let record: TypedVerse | null = null;
+      try {
+        record = recordVerse(
+          this.#row,
+          primaryTouch(),
+          this.text,
+          this.textInput.steps,
+          this.#wrong,
+        );
+      } catch {
+        // A timing the recorder cannot represent still finishes the verse.
+      }
+      return { feedback, row: this.#row, record };
     }
-    return { feedback, row: null };
+    return { feedback, row: null, record: null };
   }
 }

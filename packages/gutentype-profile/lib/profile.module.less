@@ -41,3 +41,41 @@
 .unbroken {
   white-space: nowrap;
 }
+
+/* The whole-Bible counter and the Gutentype score side by side over the book strip. */
+.tallyPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 48px;
+  align-items: end;
+
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Under the score, the name a signed-in person is listed under. */
+:root .listed {
+  min-block-size: 2lh;
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font: 500 14px / 1.6 var(--mono);
+
+  b {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+:global(.gt-tally) .tallyPair :global(.gt-bible),
+:global(.gt-tally) .tallyPair :global(.gt-score) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-inline-size: 0;
+}

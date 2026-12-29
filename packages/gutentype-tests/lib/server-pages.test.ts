@@ -7,7 +7,7 @@
 import { deepEqual, equal, match, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { Application } from "@fastr/core";
-import { type TypedVerse } from "@gutentype/challenge";
+import { type ScoreView, type TypedVerse } from "@gutentype/challenge";
 import {
   donateCopy,
   Pack,
@@ -29,6 +29,7 @@ const {
   ContinueLink,
   countBible,
   findNextVerse,
+  ScoreReadout,
   TodaySide,
 } = await import("@gutentype/challenge");
 const { readServed } = await import("@gutentype/challenge/lib/served.ts");
@@ -115,7 +116,11 @@ test("the front page's band, title, description and card state the challenge and
 });
 
 /** What the browser app draws for these verses. `pending` is its first moment, before it has read any. */
-function appParts(rows: readonly TypedVerse[], pending = false) {
+function appParts(
+  rows: readonly TypedVerse[],
+  pending = false,
+  scoreView: ScoreView = { state: "pending" },
+) {
   const view = {
     count: countBible(rows, Pack.BSB),
     next: findNextVerse(rows, Pack.BSB),
@@ -127,6 +132,7 @@ function appParts(rows: readonly TypedVerse[], pending = false) {
         MemoryRouter,
         null,
         createElement(BibleCounter, { view }),
+        createElement(ScoreReadout, { view: scoreView }),
         createElement(ContinueLink, { view }),
         createElement(TodaySide),
         createElement(BibleShelf, { view }),
@@ -144,6 +150,8 @@ test("signed out, the front page waits as the app does, and claims nothing of th
   equal($.html(".gt-front .gt-bible__parts"), app.html(".gt-bible__parts"));
   equal($(".gt-front .gt-go").text(), app(".gt-go").text());
   equal($(".gt-front .gt-go").attr("class"), app(".gt-go").attr("class"));
+  equal($(".gt-front > [data-gt=score]").length, 1);
+  equal($.html(".gt-front [data-gt=score]"), app.html("[data-gt=score]"));
   equal($(".gt-front__go .gt-side").length, 1);
   equal($.html(".gt-front .gt-side"), app.html(".gt-side"));
   // The default translation's size is not theirs to be told: it is held back wherever the app will run.
@@ -168,11 +176,14 @@ test("signed in, the front page counts the verses of every translation and says 
   equal(go.attr("href"), "/read/ruth/1?verse=2");
   const app = appParts(rows);
   equal($.html("[data-gt=bible-shelf]"), app.html("[data-gt=bible-shelf]"));
-  equal($(".gt-front .gt-bible").html(), app(".gt-bible").html());
+  equal($(".gt-front .gt-bible--lead").html(), app(".gt-bible--lead").html());
+  equal($(".gt-front > [data-gt=score]").length, 1);
+  equal($.html(".gt-front [data-gt=score]"), app.html("[data-gt=score]"));
   equal(go.text(), app(".gt-go").text());
   equal($.html(".gt-front .gt-side"), app.html(".gt-side"));
   equal($(".gt-front--held").length, 0, "nothing waits: the account knows");
-  equal($(".gt-wait, .gt-go--pending, [data-state=wait]").length, 0);
+  equal($(".gt-go--pending, [data-state=wait]").length, 0);
+  equal($(".gt-wait").not("[data-gt=score] .gt-wait").length, 0);
 
   // The app is handed the same numbers, for until it has read the account itself.
   const count = countBible(rows, Pack.BSB);

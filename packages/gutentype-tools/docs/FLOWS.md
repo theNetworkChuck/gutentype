@@ -95,6 +95,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The button says Continue at John 5:3 and the caret is on verse 3. With nothing typed it says Start at John 1:1 and the caret is on verse 1.
 - **Capture:** `continue-1440.png`, `continue-390.png`
 
+### engine-no-model (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Open Learn signed out. The check runs the lesson builder in this browser with a simulated Read history.
+- **A person can:** Practice a weak spot in whole verses with the network disconnected.
+- **Proof:** Ten four-verse lessons per translation in Chrome, no network attempts from the engine and no model credential setting in server source.
+- **Capture:** `engine-no-model-1440.png`, `engine-no-model-390.png`
+
 ### learn-first-frame (new browser)
 
 - **Address:** `/learn`
@@ -139,7 +147,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 - **Address:** `/learn`
 - **Reached by:** With thirty lessons behind you, open Learn.
-- **A person can:** Read speed, accuracy and score with the change since the last lesson, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.
+- **A person can:** Read speed, accuracy and the lesson's score with the change since the last lesson, the Gutentype score, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.
 - **Proof:** Every one of those rows has its numbers.
 - **Capture:** `learn-readouts-1440.png`, `learn-readouts-390.png`
 
@@ -455,6 +463,30 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Verse 3 is current, after the two typed in the BSB, and no verse is omitted.
 - **Capture:** `chapter-kjv-1440.png`, `chapter-kjv-390.png`
 
+### public-ranking (new browser)
+
+- **Address:** `/leaderboard`
+- **Reached by:** Open the leaderboard while signed out.
+- **A person can:** Read listed best scores without sending a name or score.
+- **Proof:** Only name, score and place are public. There is no viewer row. When the spread is available its counts reproduce every listed place.
+- **Capture:** `public-ranking-1440.png`, `public-ranking-390.png`
+
+### leaderboard-route (new browser)
+
+- **Address:** `/leaderboard`
+- **Reached by:** Open the address while signed out.
+- **A person can:** See the all-time leaderboard without signing in.
+- **Proof:** The server answers at `/leaderboard` and `/de/leaderboard`. The browser shows Leaderboard and Best scores ever.
+- **Capture:** `leaderboard-route-1440.png`, `leaderboard-route-390.png`
+
+### privacy-keystrokes (new browser)
+
+- **Address:** `/privacy`
+- **Reached by:** Follow Privacy in the footer of the front page.
+- **A person can:** Find out what Read saves and who can see a score.
+- **Proof:** The page explains consent, identifying key timings, repeated verses, mistakes, public names and scores, and what deletion removes.
+- **Capture:** `privacy-keystrokes-1440.png`, `privacy-keystrokes-390.png`
+
 ### privacy (new browser)
 
 - **Address:** `/privacy`
@@ -508,7 +540,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/login/{token}`
 - **Reached by:** Press Sign in on a link that was already used or is too old.
 - **A person can:** Read why, and start over.
-- **Proof:** The server's error page says the link was used or is more than 15 minutes old.
+- **Proof:** The server's error page says the link was used or is more than 15 minutes old. The ISC-178 server test in `signin.test.ts` checks that the old link still returns 403 when a stalled save fails after account deletion and sign-in with a replacement link.
 - **Capture:** `sign-in-used-link-1440.png`, `sign-in-used-link-390.png`
 
 ### sign-in-mail-retry (new browser)
@@ -694,6 +726,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** End signed out, with the account's days still in the browser, unseen, and find them again after signing in.
 - **Proof:** After it the browser's database still has every day of the account, put away, one that was never sent included, and signing in brings them back; the Sign out button then leaves none. A link to it on another site signs nobody out and takes no day. A session that only runs out leaves the day there, also when a link on another site or the person then opens the sign-out address, and it is back after signing in.
 - **Capture:** `account-sign-out-address-1440.png`, `account-sign-out-address-390.png`
+
+### signed-out-capture (new browser)
+
+- **Address:** `/leaderboard`
+- **Reached by:** Signed out, type two verses in Read, type in Learn, then open Profile, Account, the front page and the leaderboard.
+- **A person can:** Do all of that without the site hearing how you type.
+- **Proof:** Every request the browser makes on the way is captured. None has a body, an account, a session cookie or a query on an API address, none goes to another site, none asks for an account's records, and nothing but the anonymous counter pings is posted.
+- **Capture:** `signed-out-capture-1440.png`, `signed-out-capture-390.png`
+
+### account-keystrokes (new browser, signed in)
+
+- **Address:** `/account`
+- **Reached by:** Sign in with an account that agreed before the sentence named keystrokes.
+- **A person can:** Read what would be kept, agree, and choose a name for the leaderboard.
+- **Proof:** No keystroke is sent before I agree is pressed, and the card does not come back after it. The name starts empty, a refused one shows the server's reason with the name still in the field, and an accepted one is shown. All of it in Night, Kraft and grayscale.
+- **Capture:** `account-keystrokes-1440.png`, `account-keystrokes-390.png`
 
 ### profile-before-days (new browser, signed in)
 
@@ -902,3 +950,83 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **A person can:** Find the count of verses, the goal bar, the streak and the days as they were.
 - **Proof:** All of them are the same after the reload and in the browser started again on the same profile.
 - **Capture:** `challenge-persists-1440.png`, `challenge-persists-390.png`
+
+### engine-learn-glance (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** With six weeks of typing in Read in this browser, open Learn.
+- **A person can:** Read in one word whether you are getting better, see the score, and start the next lesson; further down, every weak spot then and now, and the weeks.
+- **Proof:** The answer, the score and the button are on the screen without scrolling, with 7 numbers at most. The answer says Better, with words a minute and keys right now and four weeks ago. The open spots have a lesson each, and the one that is gone is closed with its day.
+- **Capture:** `engine-learn-glance-1440.png`, `engine-learn-glance-390.png`
+
+### engine-lesson-reason (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** On Learn's answer page press Practice, twenty times over.
+- **A person can:** Type four verses picked for one weak spot, and read beside them why they were picked. At the end go on in Read, type them again or go back.
+- **Proof:** All 20 lessons name their spot, its words a minute beside the average, and the share of keys missed beside the average. A lesson typed to its end adds four Learn results, and no verse, no keystroke and no Bible count.
+- **Capture:** `engine-lesson-reason-1440.png`, `engine-lesson-reason-390.png`
+
+### engine-lesson-offline (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** With six weeks of typing in Read in this browser open Learn, take the network away, and press Practice, ten times over.
+- **A person can:** Get a lesson of whole verses for a weak spot with no network at all.
+- **Proof:** On the site's own page, with every request blocked, ten lessons open. Each has four different whole verses of the translation, word for word, and each of the four has the named spot more often for its length than the whole translation has. The page asks nothing of any other site.
+- **Capture:** `engine-lesson-offline-1440.png`, `engine-lesson-offline-390.png`
+
+### learn-history-parity (new browser)
+
+- **Address:** `/profile`
+- **Reached by:** With thirty lessons in this browser open Profile; then type in Read until Learn hands over, and open Profile again.
+- **A person can:** Find every lesson, every unlocked letter and every chart as they were.
+- **Proof:** The kept lessons are the same to the byte. Profile's Learn part reads and draws the same before and after Learn hands over to the engine: the charts, the letters, how many of the 26 are unlocked, and the lessons, the time, the speed and the accuracy, for all time and for today. `learn-history-parity-before` and `learn-history-parity-after` are the two pictures.
+- **Capture:** `learn-history-parity-1440.png`, `learn-history-parity-390.png`
+
+### score-rank-shown (new browser, signed in)
+
+- **Address:** `/`
+- **Reached by:** Sign in with six weeks of keyboard typing in Read, a listed name and the agreement, among 24 other ranked accounts.
+- **A person can:** See the same score and the same place on the front page, in Read, on Learn and on Profile, and find that place on the leaderboard.
+- **Proof:** The four pages say one score and one place, and the leaderboard's own row says that place and the best. Learn's first screen has 7 numbers at most, without the best, and its button does not move as the score and the rank arrive. Profile names the listing.
+- **Capture:** `score-rank-shown-1440.png`, `score-rank-shown-390.png`
+
+### engine-record-reload (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Type John 1:1 twice signed out, with corrections, then reload. Use a touch screen at 390 px.
+- **A person can:** Keep both attempts and one verse of progress. Only keyboard typing counts for the score.
+- **Proof:** Both records survive unchanged, the last replays to the saved row, and no keys or score request leaves the page.
+- **Capture:** `engine-record-reload-1440.png`, `engine-record-reload-390.png`
+
+### typing-latency-read (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Set GUTENTYPE_TYPING_BASELINE to the control from typing-speed.ts --save or to a report with at least five interleaved base/head pairs. The default is typing-speed-before.json in the capture folder.
+- **A person can:** Type across verse boundaries with 30 stored keyboard verses and an active score.
+- **Proof:** After 20 warm-up keys the median and 95th percentile of 200 keys stay within 10% of the slowest baseline. The updated score matches all saved finishes.
+- **Capture:** `typing-latency-read-1440.png`, `typing-latency-read-390.png`
+
+### engine-replay (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Type the first verse in Read, correcting three wrong keys.
+- **A person can:** Finish a verse and see its speed and accuracy.
+- **Proof:** Replaying a compact record made from the test input timings gives exactly the speed and accuracy Read saved.
+- **Capture:** `engine-replay-1440.png`, `engine-replay-390.png`
+
+### engine-weak-spots (new browser)
+
+- **Address:** `/read/john/1`
+- **Reached by:** Type the first verse in Read and correct mistakes on Word.
+- **A person can:** Finish the verse and keep typing.
+- **Proof:** Read marks the verse as typed. On simulated repeat readings of that text the engine names only Word, closes it at the usual pace and remembers the closure after a slip.
+- **Capture:** `engine-weak-spots-1440.png`, `engine-weak-spots-390.png`
+
+### score-readout (new browser)
+
+- **Address:** `/`
+- **Reached by:** The check puts the shared readout in the band and on the page with made-up scores.
+- **A person can:** Read the current score, the rank of the best score, a signed-out estimate and how to get a first score.
+- **Proof:** All three sizes link only the rank to the leaderboard. The estimate links to sign-in. The words and numbers fit at both widths, in Night, Kraft and grayscale.
+- **Capture:** `score-readout-1440.png`, `score-readout-390.png`

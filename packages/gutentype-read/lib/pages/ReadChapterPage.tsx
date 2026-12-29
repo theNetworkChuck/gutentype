@@ -1,10 +1,13 @@
 import {
+  accountOfPage,
   type BibleView,
   ContinueLink,
   ProgressFailed,
+  ScoreReadout,
   TodayLine,
   useBibleView,
   useDailyGoal,
+  useScore,
   verseFromQuery,
   waitText,
 } from "@gutentype/challenge";
@@ -17,6 +20,7 @@ import {
   readChapterPath,
   translationLabel,
 } from "@gutentype/content";
+import { keysStore, syncKeys, type TypedVerse } from "@gutentype/engine";
 import {
   BandAside,
   PageName,
@@ -231,6 +235,7 @@ export function Chapter({
   );
   const textInput = useMemo(() => toTextInputSettings(settings), [settings]);
   const { rows } = useReadProgress(pack);
+  const score = useScore();
   // The marks, the numbers and the card are the active translation's; only the cursor goes by every translation's verses.
   const chapterRows = useMemo(
     () => rowsOf(rows, pack, info.id, chapter),
@@ -283,7 +288,7 @@ export function Chapter({
   }, []);
 
   const handleFinish = useCallback(
-    (row: VerseRow) => {
+    (row: VerseRow, record: TypedVerse | null) => {
       const again = typedAnywhere(info.id, chapter).has(row.verse);
       finishVerse(readProgress, row, pack);
       const done = typedAnywhere(info.id, chapter);
@@ -294,6 +299,17 @@ export function Chapter({
       );
       goesFrom.current = row.verse;
       setActive(next ?? (again ? nextVerse(verses, here, row.verse) : null));
+
+      if (record) {
+        try {
+          keysStore.record(record);
+        } catch {
+          // Progress and the next verse are independent of local capture.
+        }
+      }
+      void syncKeys(accountOfPage()?.id ?? null, keysStore).catch(() => {
+        // Unacknowledged finishes stay queued for the next verse.
+      });
     },
     [pack, info.id, chapter, verses],
   );
@@ -351,6 +367,8 @@ export function Chapter({
               {versesTypedText.slice(String(shown.typed).length)}
               <br />
               <BibleStanding view={bible} />
+              <br />
+              <ScoreReadout view={score} size="inline" />
             </>
           )}
           <br />
@@ -501,7 +519,7 @@ const ActiveVerse = memo(function ActiveVerse({
   readonly textDisplay: TextDisplaySettings;
   readonly versesTypedText: string;
   readonly onType: () => void;
-  readonly onFinish: (row: VerseRow) => void;
+  readonly onFinish: (row: VerseRow, record: TypedVerse | null) => void;
 }): ReactNode {
   const begin = (): Typing => {
     const session = new VerseSession(
@@ -522,6 +540,7 @@ const ActiveVerse = memo(function ActiveVerse({
   const [minutes] = useState(() => new VerseMinutes());
   const [tapped, setTapped] = useState(false);
   const [, setCapsLock] = useState(false);
+  const [focusCount, setFocusCount] = useState(0);
 
   const activeRef = useRef<HTMLElement>(null);
   const focusRef = useRef<Focusable>(null);
@@ -551,18 +570,26 @@ const ActiveVerse = memo(function ActiveVerse({
 
   useLayoutEffect(() => follow("key"), [lines, follow]);
 
+  // Keybr draws the caret in the same render that counts the focus here, so there is a caret to follow by now. A frame
+  // asked for when the focus came could run before that render, and leave the line where it was until the next key.
+  useLayoutEffect(() => {
+    if (focusCount > 0) {
+      follow();
+    }
+  }, [focusCount, follow]);
+
   const handleInput = useCallback(
     (event: IInputEvent) => {
       minutes.key(event.timeStamp);
       onType();
-      const { feedback, row } = session.onInput(event);
+      const { feedback, row, record } = session.onInput(event);
       setTyping({
         session,
         lines: session.lines,
         miss: feedback === Feedback.Failed,
       });
       if (row != null) {
-        onFinish(row);
+        onFinish(row, record);
       }
     },
     [session, minutes, onType, onFinish],
@@ -582,8 +609,8 @@ const ActiveVerse = memo(function ActiveVerse({
 
   const handleFocus = useCallback(() => {
     setCapsLock(ModifierState.capsLock);
-    requestAnimationFrame(() => follow());
-  }, [follow]);
+    setFocusCount((count) => count + 1);
+  }, []);
 
   const handleBlur = useCallback(() => {
     setTyping((prev) => (prev.miss ? { ...prev, miss: false } : prev));

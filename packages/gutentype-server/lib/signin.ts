@@ -290,7 +290,7 @@ export async function createLoginToken(
   now = Date.now(),
 ): Promise<string> {
   const accessToken = randomBytes(32).toString("base64url");
-  // Replace in one statement. A failed press restoring its link cannot slip between a delete and an insert.
+  // Replace even a link whose session save is still in progress.
   await UserLoginRequest.query()
     .insert({ email, accessToken, createdAt: new Date(now) })
     .onConflict("email")
@@ -319,11 +319,21 @@ export async function liveLink(
     : null;
 }
 
-/** Signs in with a token once: the row is deleted whatever happens next, and a link older than 15 minutes fails. */
+type LoginClaim = `!${string}`;
+
+type UsedLoginToken = {
+  readonly email: string;
+  readonly userId: number;
+  readonly token: string;
+  readonly madeAt: number;
+  readonly claim: LoginClaim;
+};
+
+/** Spend a link once. Only this press can finish or undo its use while the session is being saved. */
 export async function consumeLoginToken(
   token: string,
   now = Date.now(),
-): Promise<User | null> {
+): Promise<UsedLoginToken | null> {
   if (!isLoginToken(token)) {
     return null;
   }
@@ -331,46 +341,67 @@ export async function consumeLoginToken(
   if (request == null) {
     return null;
   }
-  // Replacing a link keeps the same row id. Only delete the token we actually read.
-  const deleted = await UserLoginRequest.query()
-    .where({ id: request.id!, accessToken: token })
-    .delete();
-  if (deleted !== 1) {
-    return null; // Someone else used it a moment ago.
-  }
-  const createdAt = new Date(request.createdAt!).getTime();
-  if (!(now - createdAt < linkLifetimeMs)) {
+  const current = UserLoginRequest.query().where({
+    id: request.id!,
+    accessToken: token,
+  });
+  const madeAt = new Date(request.createdAt!).getTime();
+  if (!(now - madeAt < linkLifetimeMs)) {
+    await current.delete();
     return null;
   }
-  return await User.login(request.email!);
+
+  // Spend the code and claim its row in one write, before looking up the account.
+  // "!" cannot occur in a login token. Each press needs a fresh value because a
+  // replacement keeps the row id and a restored link can be pressed again.
+  const claim: LoginClaim = `!${randomBytes(32).toString("base64url")}`;
+  if ((await current.patch({ accessToken: claim })) !== 1) {
+    return null;
+  }
+  const email = request.email!;
+  try {
+    const user = await User.login(email);
+    return { email, userId: user.id!, token, madeAt, claim };
+  } catch (error) {
+    await finishLoginToken(claim);
+    throw error;
+  }
+}
+
+/** Remove only this press's pending row. A newer link may already have replaced it. */
+export async function finishLoginToken(
+  claim: LoginClaim,
+  knex: Knex = Model.knex(),
+): Promise<void> {
+  await UserLoginRequest.query(knex).where({ accessToken: claim }).delete();
 }
 
 /**
- * Restore the original, unexpired link after a failed save only if its address has
- * exactly one retained send attempt and no pending link.
+ * Restore the original, unexpired link after a failed save only if the same account
+ * still owns the address, with exactly one retained send attempt and no pending link.
  */
 export async function putLoginTokenBack({
   dataDir,
   email,
+  userId,
   token,
   madeAt,
-}: {
-  readonly dataDir: DataDir;
-  readonly email: string;
-  readonly token: string;
-  readonly madeAt: number;
-}): Promise<boolean> {
+  claim,
+}: UsedLoginToken & { readonly dataDir: DataDir }): Promise<boolean> {
   const knex = Model.knex();
   const emailHash = await signInEmailHash(dataDir, email);
   return await knex.transaction(async (trx) => {
-    // Reserve the SQLite writer before reading, as in checkSignInRate. A replacement
-    // must not be issued and consumed between the history check and the insert.
+    // Reserve the SQLite writer before reading, as in checkSignInRate.
     if (isSqlite(knex)) {
       await trx.raw("UPDATE ?? SET email_hash = email_hash WHERE 0", [
         signInAttemptTable,
       ]);
     }
-    if (Date.now() - madeAt >= linkLifetimeMs) return false;
+    const refuse = async () => {
+      await finishLoginToken(claim, trx);
+      return false;
+    };
+    if (Date.now() - madeAt >= linkLifetimeMs) return refuse();
     // Both sends can reserve their places before either link is made. A spent
     // replacement leaves only its reservation, so two matches are enough to refuse.
     const requests = trx(signInAttemptTable)
@@ -378,16 +409,20 @@ export async function putLoginTokenBack({
       .select("email_hash")
       .limit(2);
     if (!isSqlite(knex)) requests.forUpdate();
-    if ((await requests).length !== 1) return false;
+    if ((await requests).length !== 1) return refuse();
 
-    // A pending replacement still owns the unique email, even if its request overlapped ours.
-    const restore = UserLoginRequest.query(trx)
-      .insert({ email, accessToken: token, createdAt: new Date(madeAt) })
-      .onConflict("email")
-      .ignore();
-    // SQLite's last insert id can belong to a previous statement. Ask for this insert's id only.
-    if (isSqlite(knex)) restore.returning("id");
-    return ((await restore).id ?? 0) > 0;
+    // Deletion clears the send history. Its one remaining entry could belong to
+    // a new account at the same address, even if that link has already been used.
+    const account = User.query(trx).select("id").findOne({ email, id: userId });
+    if (!isSqlite(knex)) account.forUpdate();
+    if ((await account) == null) return refuse();
+
+    // Deletion removes the claim and a new link overwrites it. Neither can be
+    // undone, even if the new link was spent and the address has just one send.
+    const restored = await UserLoginRequest.query(trx)
+      .where({ email, accessToken: claim })
+      .patch({ accessToken: token });
+    return restored === 1;
   });
 }
 

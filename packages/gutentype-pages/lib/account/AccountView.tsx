@@ -1,9 +1,12 @@
 import { daysAgreement, daysStore } from "@gutentype/challenge";
+import { keysAgreement } from "@gutentype/engine";
 import { BandAside, PageName } from "@gutentype/ink";
 import { syncReadProgress } from "@gutentype/read";
 import { usePageData } from "@keybr/pages-shared";
 import { clsx } from "clsx";
 import * as styles from "./account.module.less";
+import { keysService } from "./keys.ts";
+import { nameService } from "./name.ts";
 import { SignedIn } from "./SignedIn.tsx";
 import {
   type AccountService,
@@ -13,15 +16,22 @@ import {
 } from "./signin.ts";
 import { SignInForm } from "./SignInForm.tsx";
 
-/** The form opens both doors only after its sentence, which names days and minutes, is accepted (ISC-131). */
+/**
+ * The form opens both doors only after its sentence is accepted. That sentence names days and minutes (ISC-131) and
+ * keystrokes (ISC-167), so both agreements hear of it.
+ */
 export const accountService: AccountService = {
   emailDoor: getEmailDoor,
   registerEmail: async (body) => {
     await postSignInBody(body);
     daysAgreement.onForm({ email: body.email });
+    keysAgreement.onForm({ email: body.email });
   },
   goTo: (url) => {
-    if (url.startsWith("/auth/oauth-init/")) daysAgreement.onForm("google");
+    if (url.startsWith("/auth/oauth-init/")) {
+      daysAgreement.onForm("google");
+      keysAgreement.onForm("google");
+    }
     window.location.assign(url);
   },
   deleteAccount: deleteAccountRequest,
@@ -29,6 +39,8 @@ export const accountService: AccountService = {
   syncReadProgress,
   days: daysStore,
   forgetDays: daysAgreement.forget,
+  keys: keysService,
+  names: nameService,
 };
 
 /** `/account`, in place of Keybr's account page and its checkout (ISC-45). */

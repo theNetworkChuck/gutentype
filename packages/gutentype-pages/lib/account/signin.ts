@@ -7,10 +7,12 @@ import {
   signInDoorsPath,
 } from "@gutentype/content";
 import { request } from "@keybr/request";
+import { type KeysService } from "./keys.ts";
+import { type NameService } from "./name.ts";
 
 /** CONTRACTS § 5: shown before anything is sent (ISC-56); the doors stay shut until it is accepted (ISC-63). */
 export const consentSentence =
-  "Signing in stores your email, which books and chapters you typed, and on which days and for how many minutes you typed, so they follow you to other devices.";
+  "Signing in stores your email, which books and chapters you typed, on which days and for how many minutes you typed, and every key you press in Read, with its timing and whether it was right, so they follow you to other devices. Key timing like this can identify a person.";
 
 export type AgeGate = "invalid" | "under13" | "ok";
 
@@ -69,6 +71,8 @@ export type AccountService = {
   readonly days: DaysStore;
   /** After the account is deleted: whoever signs in next is asked about their days again. */
   readonly forgetDays: (userId: string) => void;
+  readonly keys: KeysService;
+  readonly names: NameService;
 };
 
 /** Before the words that say the page is out of date, when that is why the server did not delete the account. */

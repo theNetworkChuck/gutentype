@@ -11,17 +11,27 @@ import { forgetMemberMail } from "./mail.ts";
 import {
   dayTable,
   ensureDatabase,
+  isSqlite,
+  keystrokesTable,
+  nameTable,
   readProgressTable,
+  scoreTable,
   signInAttemptTable,
 } from "./schema.ts";
 import { signInEmailHash } from "./signin.ts";
 
 /** Every Gutentype table with a user id. */
-export const purgedTables: readonly string[] = [readProgressTable, dayTable];
+export const purgedTables: readonly string[] = [
+  readProgressTable,
+  dayTable,
+  keystrokesTable,
+  scoreTable,
+  nameTable,
+];
 
 /**
  * Deletes everything stored about one person (ISC-24, CONTRACTS § 6): their user row and the rows that hang off it
- * (Google ids, orders, login requests, read progress, day records, sign-in attempts made with their email), their
+ * (Google ids, orders, login requests, read progress, day records, keystrokes, score, leaderboard name and sign-in attempts), their
  * settings and stats files with every copy Keybr's "reset statistics" renamed aside, their session files on every device, and
  * their rows in `highscores.json`. sqlite does not enforce Keybr's ON DELETE CASCADE, so each table is cleared here.
  */
@@ -35,6 +45,11 @@ export async function purgeUser(
   await ensureDatabase(knex);
   const emailHash = await signInEmailHash(dataDir, email);
   await knex.transaction(async (trx) => {
+    // Take the same account lock as a keystroke upload before clearing its rows.
+    // SQLite serializes writers from the first delete.
+    if (!isSqlite(knex)) {
+      await trx("user").where({ id }).forUpdate().first("id");
+    }
     for (const table of purgedTables) {
       await trx(table).where("user_id", id).delete();
     }

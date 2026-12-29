@@ -172,6 +172,8 @@ async function openDoors(read: AccountService["emailDoor"] = serverDoors) {
     syncReadProgress: async () => {},
     days: daysStore, // Signed out, the page does not touch it.
     forgetDays: () => {},
+    keys: accountService.keys, // Nor these two.
+    names: accountService.names,
   };
   const r = render(
     // eslint-disable-next-line react/no-children-prop -- the helper's type asks for it as a prop

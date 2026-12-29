@@ -1,0 +1,66 @@
+/* The readout keeps the rank under the number, even beside the book strip. */
+div.gt-score {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: end;
+  min-inline-size: 0;
+}
+
+.gt-score a,
+.gt-score__estimate {
+  display: inline-block;
+  max-inline-size: 100%;
+}
+
+.gt-score a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Two lines from the first draw, a rank or none: nothing under the readout moves when one arrives. */
+.gt-score__parts {
+  display: block;
+  min-block-size: 2lh;
+  text-wrap: balance;
+}
+
+.gt-score__best {
+  white-space: nowrap;
+}
+
+.gt-screen .gt-score .gt-score__n {
+  color: var(--screen-hi);
+
+  b {
+    color: var(--accent);
+  }
+}
+
+.gt-screen .gt-score .gt-score__parts {
+  color: var(--screen-text);
+}
+
+.gt-score.gt-score--side .gt-score__n {
+  font-size: 20px;
+
+  b {
+    font-size: 44px;
+
+    @media (max-width: 760px) {
+      font-size: 40px;
+    }
+  }
+}
+
+@media (min-width: 1101px) {
+  .gt-front > .gt-score {
+    padding-inline-start: 28px;
+    border-inline-start: 1.5px dashed var(--screen-line);
+
+    .gt-score__n {
+      display: grid;
+      gap: 6px;
+      font-size: 20px;
+    }
+  }
+}

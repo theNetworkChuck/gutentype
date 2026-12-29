@@ -1,25 +1,58 @@
+import { execFileSync } from "node:child_process";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import {
+  type CompactVerse,
+  compactVerse,
+  expandVerse,
+  keysDbName,
+  keysPath,
+  keysStoreName,
+  leaderboardLimit,
+  leaderboardPath,
+  type LeaderboardResponse,
+  makeTypist,
+  recordVerse,
+  replay,
+  score,
+  scorePath,
+  spotId,
+  spots,
+  spreadMinimum,
+  spreadPath,
+  type SpreadResponse,
+  type Weakness,
+} from "@gutentype/engine";
+import { TextInput, textInputSettings } from "@keybr/textinput";
 import { accountFlows } from "./account-flows.ts";
 import { type Browser, type Page } from "./browser.ts";
 import { syncFlows } from "./challenge-sync.ts";
 import { firstPaintFlows } from "./first-paint-flows.ts";
-import { frontFlows } from "./front-flows.ts";
+import { frontFlows, pictures } from "./front-flows.ts";
+import { keysSyncFlows } from "./keys-sync-flows.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
+import { learnEngineFlows } from "./learn-engine-flows.ts";
 import { nextVerseFlows } from "./next-verse-flows.ts";
 import { profileAccountFlows } from "./profile-account.ts";
 import { profileBibleFlows } from "./profile-bible.ts";
 import { profileStreakFlows } from "./profile-streak.ts";
 import { readCounterFlows } from "./read-counter-flows.ts";
 import { readMiddleFlows } from "./read-middle-flows.ts";
+import { scoreFlows } from "./score-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { signInFlows } from "./sign-in-flows.ts";
 import { stripFlows } from "./strip-flows.ts";
 import { todayFlows } from "./today-flows.ts";
 import { typingFlows } from "./typing-line.ts";
-import { currentText, keysFor } from "./typing-speed.ts";
+import {
+  checkReadLatency,
+  currentText,
+  keysFor,
+  latencyHistorySize,
+} from "./typing-speed.ts";
 
 /*
  * ISC-93: every address the site served and every state a person could reach before the ink look, as a list that
@@ -186,8 +219,140 @@ const verseThree = `document.querySelector("[data-gt-active-verse]")?.dataset.gt
 const verseState = (verse: number, state: string) =>
   `document.querySelector('[data-gt-verse="${verse}"]')?.dataset.gtState === "${state}"`;
 
+/** Inspect the records written by the page itself. A missing database never counts as an empty one. */
+const captured = (
+  dbName: string,
+  store: string,
+  count: number,
+) => `new Promise((resolve,reject) => {
+  const open = indexedDB.open(${JSON.stringify(dbName)});
+  open.onupgradeneeded = () => open.transaction.abort();
+  open.onerror = () => reject(open.error);
+  open.onsuccess = () => {
+    const db = open.result;
+    const get = db.transaction(${JSON.stringify(store)}).objectStore(${JSON.stringify(store)}).getAll();
+    get.onsuccess = () => resolve(get.result.length === ${count} && get.result);
+    get.onerror = () => reject(get.error);
+    db.close();
+  };
+})`;
+
 export const flows: readonly Flow[] = [
   ...frontFlows,
+  {
+    id: "engine-no-model",
+    address: "/learn",
+    reach:
+      "Open Learn signed out. The check runs the lesson builder in this browser with a simulated Read history.",
+    can: "Practice a weak spot in whole verses with the network disconnected.",
+    proof:
+      "Ten four-verse lessons per translation in Chrome, no network attempts from the engine and no model credential setting in server source.",
+    fresh: true,
+    run: async (visit, out) => {
+      // Check the source that declares and reads settings. Never inspect
+      // deployment credentials or the contents of the environment.
+      const modelSetting =
+        /\b(?:openai|anthropic|gemini|groq|xai|mistral|deepseek|openrouter|cohere|model|llm|ai|azure_openai)[_-]?(?:api[_-]?)?(?:key|token)\b/i;
+      for (const pkg of ["keybr-config", "server", "gutentype-server"]) {
+        const dir = join(import.meta.dirname, "../..", pkg, "lib");
+        for (const name of await readdir(dir, { recursive: true })) {
+          if (!/\.tsx?$/.test(name) || name.includes(".test.")) continue;
+          if (modelSetting.test(await readFile(join(dir, name), "utf8")))
+            throw new Error(`Model setting in ${pkg}/lib/${name}`);
+        }
+      }
+      // Bundle the actual browser modules, including both local packs, so the
+      // component check is independent of the Learn screen's current lesson.
+      const bundle = (entry: string) => {
+        const code = execFileSync(
+          "bun",
+          [
+            "build",
+            fileURLToPath(import.meta.resolve(entry)),
+            "--target=browser",
+            "--format=cjs",
+            "--minify",
+            "--loader",
+            ".svg:text",
+          ],
+          { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
+        );
+        return `(() => { const module = { exports: {} }; ${code}\nreturn module.exports; })()`;
+      };
+      const engine = bundle("@gutentype/engine");
+      const content = bundle("@gutentype/content/lib/pack.ts");
+      const { page } = visit;
+      const origin = new URL(visit.origin).origin;
+      await page.call("Network.enable");
+      let requests = 0;
+      let external = 0;
+      let control = false;
+      const stop = page.listen(({ method, params }) => {
+        if (method === "Network.webSocketCreated") {
+          requests++;
+          external++;
+        }
+        if (method !== "Network.requestWillBeSent") return;
+        const url = new URL(params.request.url);
+        // Chrome also reports inline data URLs, including its grayscale filter.
+        if (url.protocol === "data:") return;
+        if (url.origin !== origin) external++;
+        if (url.href === visit.url("/robots.txt")) control = true;
+        requests++;
+      });
+      try {
+        await page.call("Emulation.setEmulatedVisionDeficiency", {
+          type: "achromatopsia",
+        });
+        await visit.learn();
+        await page.call("Network.setBlockedURLs", { urls: ["*"] });
+        control = false;
+        const blocked = await page.evaluate(
+          'fetch("/robots.txt",{cache:"no-store"}).then(() => false, () => true)',
+        );
+        if (!blocked || !control)
+          throw new Error("Cannot observe blocked requests");
+        requests = 0;
+        const runs = await page.evaluate(`(async () => {
+          const { Pack, loadVerseIndex } = ${content};
+          const { lesson, makeTypist, spots } = ${engine};
+          const runs = [];
+          for (const pack of [Pack.BSB, Pack.KJV]) {
+            const index = await loadVerseIndex(pack);
+            const spot = { level: "letter", value: "t" };
+            const typist = makeTypist({ seed: 169, weaknesses: [{ spot }] });
+            const rows = index.verses.slice(0, 200).map((v, i) =>
+              typist.verse({ ...v, pack: pack.id }, v.text, Date.now() - (200-i)*120000));
+            const target = spots(rows).find(s => !s.closed && s.spot.level === spot.level && s.spot.value === spot.value);
+            if (!target) throw new Error("Missing planted weak spot");
+            let verses = 0;
+            for (let i = 0; i < 10; i++) {
+              const next = lesson(index, target);
+              if (!next?.reason || next.pack !== pack.id || next.verses.length !== 4)
+                throw new Error("Incomplete lesson");
+              for (const v of next.verses) {
+                if (!typist.type(v.text).length) throw new Error("Empty verse");
+                verses++;
+              }
+            }
+            runs.push({ pack: pack.id, verses });
+          }
+          return runs;
+        })()`);
+        await delay(500);
+        await writeFile(
+          join(out, `engine-no-model-${visit.width}.json`),
+          JSON.stringify({ runs, requests, external, control }),
+        );
+        if (requests !== 0 || external !== 0)
+          throw new Error(
+            `${requests} engine requests, ${external} off-site requests during the flow`,
+          );
+      } finally {
+        stop();
+      }
+    },
+  },
   {
     id: "learn-first-frame",
     address: "/learn",
@@ -284,14 +449,15 @@ export const flows: readonly Flow[] = [
     id: "learn-readouts",
     address: "/learn",
     reach: "With thirty lessons behind you, open Learn.",
-    can: "Read speed, accuracy and score with the change since the last lesson, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.",
+    can: "Read speed, accuracy and the lesson's score with the change since the last lesson, the Gutentype score, all 26 letters (open, being learned, locked), the letter being worked on, the accuracy streak and the daily goal.",
     proof: "Every one of those rows has its numbers.",
     run: async (visit) => {
       await visit.learn();
       await visit.sees(
         "Words a minute",
         "Accuracy",
-        "Score",
+        "Lesson score",
+        "Gutentype score",
         "Letters",
         "30 lessons",
         "minutes today",
@@ -1155,6 +1321,107 @@ export const flows: readonly Flow[] = [
     },
   },
   {
+    id: "public-ranking",
+    address: "/leaderboard",
+    reach: "Open the leaderboard while signed out.",
+    can: "Read listed best scores without sending a name or score.",
+    proof:
+      "Only name, score and place are public. There is no viewer row. When the spread is available its counts reproduce every listed place.",
+    fresh: true,
+    run: async (visit) => {
+      await visit.goTo("/leaderboard");
+      const [board, spread] = await visit.page.evaluate<
+        [LeaderboardResponse, SpreadResponse]
+      >(`Promise.all(${JSON.stringify([leaderboardPath, spreadPath])}.map(async (path) => {
+        const reply = await fetch(path, { credentials: "omit" });
+        if (reply.headers.get("Cache-Control") !== "no-store") throw new Error("Cacheable ranking");
+        if (path === ${JSON.stringify(spreadPath)} && reply.status === 204 && (await reply.text()) === "") return null;
+        if (reply.status !== 200) throw new Error("Ranking unavailable");
+        const body = await reply.json();
+        if (!body) throw new Error("Missing ranking");
+        return body;
+      }))`);
+      const fields = (row: object) => Object.keys(row).sort().join(",");
+      if (
+        fields(board) !== "around,top,you" ||
+        board.you != null ||
+        !Array.isArray(board.around) ||
+        board.around.length !== 0 ||
+        board.top.length > leaderboardLimit ||
+        board.top.some((row) => fields(row) !== "name,place,score" || !row.name)
+      ) {
+        throw new Error("Unexpected public leaderboard fields");
+      }
+      if (spread) {
+        if (
+          fields(spread) !== "bands,ranked" ||
+          spread.ranked < spreadMinimum ||
+          spread.bands.some((b) => fields(b) !== "count,score") ||
+          spread.bands.reduce((sum, b) => sum + b.count, 0) !== spread.ranked
+        ) {
+          throw new Error("Unexpected public score bands");
+        }
+        for (const row of board.top) {
+          const higher = spread.bands.reduce(
+            (n, band) => n + (band.score > row.score ? band.count : 0),
+            0,
+          );
+          if (row.place !== higher + 1) throw new Error("Places disagree");
+        }
+      }
+      await visit.page.call("Emulation.setEmulatedVisionDeficiency", {
+        type: "achromatopsia",
+      });
+    },
+  },
+  {
+    id: "leaderboard-route",
+    address: "/leaderboard",
+    reach: "Open the address while signed out.",
+    can: "See the all-time leaderboard without signing in.",
+    proof:
+      "The server answers at `/leaderboard` and `/de/leaderboard`. The browser shows Leaderboard and Best scores ever.",
+    fresh: true,
+    run: async (visit, out) => {
+      await visit.answers("/leaderboard", 200, "text/html");
+      await visit.answers("/de/leaderboard", 200, "text/html");
+      await visit.goTo("/leaderboard");
+      await visit.check(
+        "the browser shows the leaderboard title and all-time heading",
+        `${one('[data-gt="band"] h1')}?.textContent === "Leaderboard" &&
+          ${one("main h2")}?.textContent === "Best scores ever"`,
+      );
+      await pictures(visit, out, "leaderboard-route");
+    },
+  },
+  {
+    id: "privacy-keystrokes",
+    address: "/privacy",
+    reach: "Follow Privacy in the footer of the front page.",
+    can: "Find out what Read saves and who can see a score.",
+    proof:
+      "The page explains consent, identifying key timings, repeated verses, mistakes, public names and scores, and what deletion removes.",
+    fresh: true,
+    run: async (visit, out) => {
+      await visit.goTo("/");
+      await visit.followLink("Privacy");
+      await visit.check("Privacy opened", at("/privacy"));
+      // The footer can leave the page scrolled on a phone. Start the full
+      // page captures at the top so the sticky menu clears the title.
+      await visit.page.evaluate('window.scrollTo({top:0, behavior:"instant"})');
+      await visit.sees(
+        "Key timing like this can identify a person",
+        "If you agreed to an earlier version",
+        "even one you have typed before",
+        "the time since the previous key",
+        "only the first wrong key",
+        "that name, your best score and your place are public",
+        "Deleting it erases those keystrokes",
+      );
+      await pictures(visit, out, "privacy-keystrokes");
+    },
+  },
+  {
     id: "privacy",
     address: "/privacy",
     reach: "Press Privacy in the footer.",
@@ -1247,7 +1514,8 @@ export const flows: readonly Flow[] = [
     reach: "Press Sign in on a link that was already used or is too old.",
     can: "Read why, and start over.",
     proof:
-      "The server's error page says the link was used or is more than 15 minutes old.",
+      "The server's error page says the link was used or is more than 15 minutes old. " +
+      "The ISC-178 server test in `signin.test.ts` checks that the old link still returns 403 when a stalled save fails after account deletion and sign-in with a replacement link.",
     fresh: true,
     run: async (visit) => {
       await visit.goTo(`/login/${"x".repeat(43)}`);
@@ -1370,6 +1638,7 @@ export const flows: readonly Flow[] = [
   ...profileBibleFlows,
   ...profileStreakFlows,
   ...accountFlows,
+  ...keysSyncFlows,
   ...profileAccountFlows,
   ...readCounterFlows,
   ...readMiddleFlows,
@@ -1377,6 +1646,318 @@ export const flows: readonly Flow[] = [
   ...nextVerseFlows,
   ...firstPaintFlows,
   ...todayFlows,
+  ...learnEngineFlows,
+  ...scoreFlows,
+  {
+    id: "engine-record-reload",
+    address: "/read/john/1",
+    fresh: true,
+    windowOnly: true,
+    reach:
+      "Type John 1:1 twice signed out, with corrections, then reload. Use a touch screen at 390 px.",
+    can: "Keep both attempts and one verse of progress. Only keyboard typing counts for the score.",
+    proof:
+      "Both records survive unchanged, the last replays to the saved row, and no keys or score request leaves the page.",
+    run: async (visit, out) => {
+      const { page, width } = visit;
+      const touch = width === 390;
+      if (touch) await page.touchScreen({ width, height: 844 });
+      await page.call("Network.enable");
+      let privateRequests = 0;
+      const stop = page.listen(({ method, params }) => {
+        if (
+          method === "Network.requestWillBeSent" &&
+          [keysPath, scorePath].includes(new URL(params.request.url).pathname)
+        )
+          privateRequests++;
+      });
+      try {
+        await visit.goTo("/read/john/1");
+        await visit.startTyping();
+        const text = (await visit.keys()).join("");
+        const keys = makeTypist({ seed: 148, missRate: 0.06 }).type(text);
+        const presses = keys.flatMap(({ expected, wrong }) =>
+          wrong == null ? [expected] : [wrong, expected],
+        );
+        const misses = keys.flatMap(({ wrong }, i) =>
+          wrong == null ? [] : [[i, wrong]],
+        );
+        const saved = (n: number) =>
+          page.until<CompactVerse[]>(captured(keysDbName, keysStoreName, n));
+        // Try coded keys and plain text on each device. Both attempts must agree.
+        await visit.typeKeys(presses, 60); // At 25 ms a key the verse is faster than a person can type and would not count.
+        await visit.check("one finished verse", verseState(1, "typed"));
+        await saved(1);
+        await page.click(one('[data-gt-verse="1"] button'));
+        await visit.startTyping();
+        for (const text of presses) {
+          await page.call("Input.insertText", { text });
+          await delay(60);
+        }
+        const before = await saved(2);
+        await page.reload();
+        await visit.check(
+          "the next verse is active",
+          `document.querySelector('[data-gt-active-verse="2"]') != null`,
+        );
+        const after = await saved(2);
+        if (JSON.stringify(before) !== JSON.stringify(after))
+          throw new Error("Records changed across reload");
+        for (const row of after) {
+          if (
+            row.pack !== "bsb" ||
+            row.book !== "john" ||
+            row.chapter !== 1 ||
+            row.verse !== 1 ||
+            row.touch !== touch ||
+            row.keys[0] !== text ||
+            misses.length !== 3 ||
+            JSON.stringify(row.keys[2]) !== JSON.stringify(misses)
+          )
+            throw new Error("Incorrect finish, input type or missed keys");
+        }
+        const [progress] = await page.until<
+          { ts: number; speed: number; accuracy: number }[]
+        >(captured("gutentype-read", "rows", 1));
+        const stats = replay(expandVerse(after[1]));
+        if (
+          progress.ts !== after[1].finishedAt ||
+          stats.speed !== progress.speed ||
+          stats.accuracy !== progress.accuracy
+        )
+          throw new Error("Stored keys do not replay to Read's progress row");
+        await visit.sees(
+          "Gutentype score",
+          touch ? "A score needs a keyboard" : "23 more verses",
+        );
+        await page.evaluate('window.scrollTo({top:0,behavior:"instant"})');
+        await pictures(visit, out, "engine-record-reload");
+        if (privateRequests)
+          throw new Error("A guest contacted a private engine route");
+      } finally {
+        stop();
+      }
+    },
+  },
+  {
+    id: "typing-latency-read",
+    address: "/read/john/1",
+    fresh: true,
+    windowOnly: true,
+    reach:
+      "Set GUTENTYPE_TYPING_BASELINE to the control from typing-speed.ts --save or to a report with at least five interleaved base/head pairs. The default is typing-speed-before.json in the capture folder.",
+    can: `Type across verse boundaries with ${latencyHistorySize} stored keyboard verses and an active score.`,
+    proof:
+      "After 20 warm-up keys the median and 95th percentile of 200 keys stay within 10% of the slowest baseline. The updated score matches all saved finishes.",
+    run: async ({ page, origin }, out) => {
+      await checkReadLatency(
+        page,
+        origin,
+        process.env.GUTENTYPE_TYPING_BASELINE ??
+          join(out, "typing-speed-before.json"),
+      );
+      const finished = await page.evaluate<number>(
+        `document.querySelectorAll('[data-gt-state="typed"][data-gt-verse]').length`,
+      );
+      if (!finished) throw new Error("No verse finished in the trace");
+      const rows = await page.until<CompactVerse[]>(
+        captured(keysDbName, keysStoreName, latencyHistorySize + finished),
+      );
+      const records = rows.map(expandVerse);
+      for (const [i, row] of records.slice(latencyHistorySize).entries()) {
+        if (row.touch || row.verse !== i + 1 || replay(row).accuracy !== 1)
+          throw new Error("A traced verse was not captured correctly");
+      }
+      await page.until(
+        `Number(document.querySelector('[data-gt="score"]')?.dataset.score) === ${score(records).score}`,
+      );
+      await page.call("Emulation.setEmulatedVisionDeficiency", {
+        type: "achromatopsia",
+      });
+    },
+  },
+  {
+    id: "engine-replay",
+    address: "/read/john/1",
+    fresh: true,
+    reach: "Type the first verse in Read, correcting three wrong keys.",
+    can: "Finish a verse and see its speed and accuracy.",
+    proof:
+      "Replaying a compact record made from the test input timings gives exactly the speed and accuracy Read saved.",
+    run: async (visit) => {
+      await visit.goTo("/read/john/1");
+      await visit.startTyping();
+      const text = (await visit.keys()).join("");
+      const keys = makeTypist({ seed: 148, missRate: 0.06 }).type(text);
+      const presses = keys.flatMap(({ expected, wrong }) =>
+        wrong == null ? [expected] : [wrong, expected],
+      );
+      // Only the clock comes from the browser. All characters come from the seeded typist.
+      await visit.page.evaluate(`(() => {
+        const times = window.gtTestTimes = [];
+        document.querySelector("textarea").addEventListener("input", function timed(event) {
+          times.push(event.timeStamp);
+          if (times.length === ${presses.length}) this.removeEventListener("input", timed, true);
+        }, true);
+      })()`);
+      await visit.typeKeys(presses, 60);
+      await visit.check("the first verse was finished", verseState(1, "typed"));
+      const times = await visit.page.evaluate<number[]>("window.gtTestTimes");
+      if (times.length !== presses.length)
+        throw new Error("Missing input timing");
+      const input = new TextInput(text, textInputSettings);
+      const wrong = new Map<number, string>();
+      for (const [i, key] of presses.entries()) {
+        const pos = input.pos;
+        input.appendChar(times[i], key.codePointAt(0)!, 0);
+        if (input.pos === pos) wrong.set(pos, key);
+      }
+      const ref = { pack: "bsb", book: "john", chapter: 1, verse: 1 };
+      const row = await visit.page.until<{
+        ts: number;
+        speed: number;
+        accuracy: number;
+      }>(`new Promise((resolve,reject) => {
+        const request = indexedDB.open("gutentype-read");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const get = db.transaction("rows").objectStore("rows").get(["bsb","john",1,1]);
+          get.onsuccess = () => resolve(get.result);
+          get.onerror = () => reject(get.error);
+          db.close();
+        };
+      })`);
+      const record = recordVerse(
+        { ...ref, ts: row.ts },
+        false,
+        text,
+        input.steps,
+        wrong,
+      );
+      const stats = replay(expandVerse(compactVerse(record)));
+      if (
+        stats.errors !== 3 ||
+        stats.speed !== row.speed ||
+        stats.accuracy !== row.accuracy
+      ) {
+        throw new Error("The replay differs from the stored verse");
+      }
+      await visit.page.call("Emulation.setEmulatedVisionDeficiency", {
+        type: "achromatopsia",
+      });
+    },
+  },
+  {
+    id: "engine-weak-spots",
+    address: "/read/john/1",
+    fresh: true,
+    windowOnly: true,
+    reach: "Type the first verse in Read and correct mistakes on Word.",
+    can: "Finish the verse and keep typing.",
+    proof:
+      "Read marks the verse as typed. On simulated repeat readings of that text the engine names only Word, closes it at the usual pace and remembers the closure after a slip.",
+    run: async (visit) => {
+      await visit.goTo("/read/john/1");
+      await visit.startTyping();
+      const text = (await visit.keys()).join("");
+      const spot = { level: "word", value: "word" } as const;
+      const ref = { pack: "bsb", book: "john", chapter: 1, verse: 1 };
+      const batch = (offset: number, weaknesses: Weakness[]) => {
+        const typist = makeTypist({
+          seed: 159,
+          jitter: 0,
+          missRate: 0,
+          weaknesses,
+        });
+        return Array.from({ length: 32 }, (_, i) =>
+          typist.verse(ref, text, (offset + i + 1) * 60_000),
+        );
+      };
+      const weak = batch(0, [{ spot, slowdown: 2, missRate: 0.5 }]);
+      const presses = weak[0].keys.flatMap(({ expected, wrong }) =>
+        wrong == null ? [expected] : [wrong, expected],
+      );
+      await visit.typeKeys(presses, 60);
+      await visit.check("the first verse was finished", verseState(1, "typed"));
+      // Exercise the detector directly. The timings are the typist's, not
+      // the browser driver's, and no test records are put in the store.
+      const fixed = [...weak, ...batch(32, [])];
+      const slipped = [...fixed, ...batch(64, [{ spot, missRate: 1 }])];
+      for (const rows of [weak, fixed, slipped]) {
+        const [item, extra] = spots(rows);
+        if (
+          !item ||
+          extra ||
+          spotId(item.spot) !== spotId(spot) ||
+          item.closed !== (rows === fixed) ||
+          item.closedAt !== (rows === weak ? null : fixed.at(-1)!.finishedAt)
+        ) {
+          throw new Error(
+            `Unexpected weak spots after ${rows.length} readings`,
+          );
+        }
+      }
+      await visit.page.call("Emulation.setEmulatedVisionDeficiency", {
+        type: "achromatopsia",
+      });
+    },
+  },
+  {
+    id: "score-readout",
+    address: "/",
+    reach:
+      "The check puts the shared readout in the band and on the page with made-up scores.",
+    can: "Read the current score, the rank of the best score, a signed-out estimate and how to get a first score.",
+    proof:
+      "All three sizes link only the rank to the leaderboard. The estimate links to sign-in. The words and numbers fit at both widths, in Night, Kraft and grayscale.",
+    fresh: true,
+    run: async (visit, out) => {
+      const { scoreExamples } =
+        await import("@gutentype/challenge/lib/score/fixtures.tsx");
+      await visit.goTo("/");
+      await visit.page.evaluate(
+        `document.body.innerHTML = ${JSON.stringify(scoreExamples())}`,
+      );
+      await visit.page.evaluate("document.fonts.ready.then(() => true)");
+      await visit.sees(
+        "Gutentype score",
+        "Best 548",
+        "Would be 312th of 2,419.",
+        "1 more verse",
+        "needs a keyboard",
+      );
+      await visit.check(
+        "three linked ranks, one sign-in link, and no clipped readout",
+        `(() => {
+          const parts = [...document.querySelectorAll('[data-gt="score"]')];
+          const links = [...document.querySelectorAll("a")];
+          return parts.length === 6 && links.length === 4 &&
+            links.slice(0, 3).every(a => a.pathname === "/leaderboard" &&
+              a.textContent === "312th of 2,418 people" && a.closest('[data-score="515"]')) &&
+            links[3].pathname === "/account" && links[3].textContent === "Sign in to be ranked" &&
+            parts.every(part => {
+              const letters = document.createRange();
+              letters.selectNodeContents(part);
+              const box = letters.getBoundingClientRect();
+              return box.width > 0 && box.left >= 0 && box.right <= innerWidth;
+            });
+        })()`,
+      );
+      await visit.check(
+        "the estimated place and the sign-in link each fit on one line",
+        `(() => {
+          const link = document.querySelector('[data-gt="score"] a[href="/account"]');
+          return [link, link.parentNode.firstChild].every(words => {
+            const text = document.createRange();
+            text.selectNodeContents(words);
+            return text.getClientRects().length === 1;
+          });
+        })()`,
+      );
+      await pictures(visit, out, "score-readout", false);
+    },
+  },
 ];
 
 export type Outcome = {

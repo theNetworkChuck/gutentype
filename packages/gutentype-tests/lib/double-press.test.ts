@@ -715,19 +715,16 @@ test("a link put back is as old as it was, and never beside a newer one", async 
     { now: madeAt - 1 },
   );
   const token = await createLoginToken("reader@example.com", madeAt);
-  await consumeLoginToken(token);
-  const old = {
-    dataDir: context.get(DataDir),
-    email: "reader@example.com",
-    token,
-    madeAt,
-  };
+  const used = await consumeLoginToken(token);
+  ok(used);
+  const old = { dataDir: context.get(DataDir), ...used };
   equal(await putLoginTokenBack(old), true);
   equal((await liveLink(token))?.madeAt, madeAt);
   equal(await liveLink(token, madeAt + 15 * 60 * 1000), null);
-  await consumeLoginToken(token);
+  const again = await consumeLoginToken(token);
+  ok(again);
   const newer = await createLoginToken("reader@example.com");
-  equal(await putLoginTokenBack(old), false);
+  equal(await putLoginTokenBack({ dataDir: old.dataDir, ...again }), false);
   deepEqual(
     (await UserLoginRequest.query()).map(({ accessToken }) => accessToken),
     [newer],

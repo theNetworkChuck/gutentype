@@ -8,6 +8,7 @@
   "dependencies": {
     "@gutentype/challenge": "*",
     "@gutentype/content": "*",
+    "@gutentype/engine": "*",
     "@gutentype/lesson": "*",
     "@keybr/content": "*",
     "@keybr/content-words": "*",

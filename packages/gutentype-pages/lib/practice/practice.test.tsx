@@ -425,6 +425,9 @@ test("TopIndicators shows delta comparison text, and leaves the daily goal to th
   isNull(r.container.querySelector(`#${names.dailyGoal}`));
   isFalse(/minute(s)? today|goal/i.test(r.container.textContent!));
   isTrue(r.container.textContent!.includes("Words a minute"));
+  // Keybr's number for one lesson, and the person's score from Read beside it (ISC-161).
+  isNotNull(r.queryByText("Lesson score"));
+  isNotNull(r.container.querySelector('[data-gt="score"]'));
   // Deltas explain what they compare against.
   isTrue(
     r.container.textContent!.includes("compared to previous average") ||

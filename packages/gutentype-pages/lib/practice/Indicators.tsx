@@ -1,3 +1,4 @@
+import { ScoreReadout, useScore } from "@gutentype/challenge";
 import { fraction, Heading, Readout, Readouts } from "@gutentype/ink";
 import {
   KeyExtendedDetails,
@@ -46,8 +47,8 @@ function deltaText(formatted: string, delta: number): ReactNode {
 }
 
 /**
- * Top bar of the Learn screen: Speed, Accuracy, Score and Lesson
- * readouts. Memoized on `summaryStats` (a stable reference during a lesson)
+ * Top bar of the Learn screen: Speed, Accuracy, Lesson score and Lesson
+ * readouts, and the person's Gutentype score. Memoized on `summaryStats` (a stable reference during a lesson)
  * so it never re-renders on a keystroke. The daily goal counts Read as well,
  * so it is the shared line at the foot of the typing screen (`TodayLine`).
  */
@@ -115,7 +116,7 @@ export const TopIndicators = memo(function TopIndicators({
         />
         <Readout
           id={names.score}
-          name="Score"
+          name="Lesson score"
           value={formatNumber(summaryStats.score.last, 0)}
           change={scoreChange}
           large={true}
@@ -126,9 +127,15 @@ export const TopIndicators = memo(function TopIndicators({
           large={true}
         />
       </Readouts>
+      <PersonScore />
     </div>
   );
 });
+
+/** The person's one score, from Read, beside this lesson's numbers (ISC-161). It draws again only when it changes. */
+function PersonScore(): ReactNode {
+  return <ScoreReadout view={useScore()} size="side" />;
+}
 
 const LETTER_LEGEND = (
   <ul className="gt-legend">
