@@ -30,7 +30,7 @@ export function SignInForm({
   readonly thisYear: number;
 }) {
   const [step, setStep] = useState<Step>({ type: "age", error: false });
-  const doors = useSignInDoors(service);
+  const doors = useSignInDoors(service, step.type !== "under13");
   switch (step.type) {
     case "age":
       return (
@@ -88,28 +88,68 @@ function KeepTyping({ children }: { readonly children: string }) {
   );
 }
 
-/** While the answer is unknown, keep Google and wait to offer email (ISC-124, ISC-144). */
-function useSignInDoors(service: AccountService): Partial<SignInDoors> {
+const retryDelays = [1000, 3000, 10_000];
+
+/** Ask while the form is visible. Only a definite mail answer ends the retries (ISC-143). */
+function useSignInDoors(
+  service: AccountService,
+  enabled: boolean,
+): Partial<SignInDoors> {
   const [doors, setDoors] = useState<Partial<SignInDoors>>({});
   useEffect(() => {
-    let mounted = true;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    async function check() {
-      try {
-        const value = await service.emailDoor();
-        if (mounted) setDoors(value);
-        if (value.email !== undefined) return;
-      } catch {
-        // No answer. Keep Google available.
-      }
-      if (mounted && retry == null) retry = setTimeout(check, 1000);
+    if (!enabled) return;
+    let failures = 0;
+    let active: AbortController | undefined;
+    // There is either a deadline for the current request or a wait for the next one.
+    let timer: ReturnType<typeof setTimeout>;
+
+    function retry() {
+      const delay = retryDelays[failures++] ?? 27_000 + Math.random() * 6000;
+      timer = setTimeout(check, delay);
     }
+
+    async function check() {
+      if (document.visibilityState === "hidden") return;
+      const controller = new AbortController();
+      active = controller;
+      timer = setTimeout(() => {
+        controller.abort();
+        retry(); // Even a transport that never settles cannot stop the next check.
+      }, 10_000);
+      let answer: Partial<SignInDoors> = {};
+      try {
+        answer = await service.emailDoor(controller.signal);
+      } catch {
+        // No answer. Keep Google available and wait to offer email.
+      }
+      if (controller.signal.aborted) return;
+      clearTimeout(timer);
+      active = undefined;
+      setDoors(answer);
+      if (typeof answer.email === "boolean") {
+        document.removeEventListener("visibilitychange", visibilityChanged);
+      } else {
+        retry();
+      }
+    }
+
+    function cancel() {
+      clearTimeout(timer);
+      active?.abort();
+    }
+
+    function visibilityChanged() {
+      cancel();
+      void check();
+    }
+
+    document.addEventListener("visibilitychange", visibilityChanged);
     void check();
     return () => {
-      mounted = false;
-      clearTimeout(retry);
+      document.removeEventListener("visibilitychange", visibilityChanged);
+      cancel();
     };
-  }, [service]);
+  }, [service, enabled]);
   return doors;
 }
 

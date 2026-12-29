@@ -59,7 +59,7 @@ function checkAge(birthYear: number, thisYear: number): void {
 /** Everything the account page does that leaves the page, so tests can watch it. */
 export type AccountService = {
   /** An absent or invalid flag leaves that option unknown. */
-  readonly emailDoor: () => Promise<Partial<SignInDoors>>;
+  readonly emailDoor: (signal: AbortSignal) => Promise<Partial<SignInDoors>>;
   readonly registerEmail: (body: SignInBody) => Promise<void>;
   readonly goTo: (url: string) => void;
   /** Deletes this person's account, and nothing when someone else is signed in by now. */
@@ -121,8 +121,10 @@ function nextMidnightUtc(now: number): string {
   });
 }
 
-export async function getEmailDoor(): Promise<Partial<SignInDoors>> {
-  const response = await request.GET(signInDoorsPath).send();
+export async function getEmailDoor(
+  signal: AbortSignal,
+): Promise<Partial<SignInDoors>> {
+  const response = await request.GET(signInDoorsPath).signal(signal).send();
   const doors = await response.json<Partial<SignInDoors> | null>();
   return {
     email: typeof doors?.email === "boolean" ? doors.email : undefined,

@@ -511,6 +511,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The server's error page says the link was used or is more than 15 minutes old.
 - **Capture:** `sign-in-used-link-1440.png`, `sign-in-used-link-390.png`
 
+### sign-in-mail-retry (new browser)
+
+- **Address:** `/account`
+- **Reached by:** Give a birth year and agree while the first two checks for email sign-in fail.
+- **A person can:** Use Google while waiting, then sign in by email on the same page.
+- **Proof:** Google stays visible through two failed checks. Only the third answer enables email, with consent still checked and no reload.
+- **Capture:** `sign-in-mail-retry-1440.png`, `sign-in-mail-retry-390.png`
+
 ### sign-in-double-press (new browser, signed in)
 
 - **Address:** `/login/{token}`
