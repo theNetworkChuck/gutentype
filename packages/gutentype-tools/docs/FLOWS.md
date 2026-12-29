@@ -967,6 +967,14 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** All 20 lessons name their spot, its words a minute beside the average, and the share of keys missed beside the average. A lesson typed to its end adds four Learn results, and no verse, no keystroke and no Bible count.
 - **Capture:** `engine-lesson-reason-1440.png`, `engine-lesson-reason-390.png`
 
+### engine-lesson-offline (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** With six weeks of typing in Read in this browser open Learn, take the network away, and press Practice, ten times over.
+- **A person can:** Get a lesson of whole verses for a weak spot with no network at all.
+- **Proof:** On the site's own page, with every request blocked, ten lessons open. Each has four different whole verses of the translation, word for word, and each of the four has the named spot more often for its length than the whole translation has. The page asks nothing of any other site.
+- **Capture:** `engine-lesson-offline-1440.png`, `engine-lesson-offline-390.png`
+
 ### learn-history-parity (new browser)
 
 - **Address:** `/profile`

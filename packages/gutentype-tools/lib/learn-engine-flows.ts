@@ -14,7 +14,7 @@ import { type Flow, type Visit } from "./flows.ts";
 import { pictures } from "./front-flows.ts";
 import { makeSeed, seedExpression } from "./seed.ts";
 import { wearSkin } from "./typing-line.ts";
-import { currentText } from "./typing-speed.ts";
+import { currentText, keysFor } from "./typing-speed.ts";
 
 /* Learn past the letters: the answer (ISC-160), a lesson's reason (ISC-154), and Learn's own history (ISC-175). */
 
@@ -129,6 +129,79 @@ async function same(
   if ((await visit.page.evaluate<string>(expression)) !== before) {
     throw new Error(`Not so: ${what}`);
   }
+}
+
+type ShownVerse = { readonly name: string; readonly text: string };
+
+/** Every verse of a translation by its name, `John 1:1`. */
+async function packVerses(pack: Pack): Promise<ReadonlyMap<string, string>> {
+  const books = await Promise.all(
+    pack.info.books.map(({ id }) => loadBook(pack, id)),
+  );
+  return new Map(
+    books.flatMap(({ name, chapters }) =>
+      chapters.flatMap((verses, c) =>
+        verses.map((text, v) => [`${name} ${c + 1}:${v + 1}`, text] as const),
+      ),
+    ),
+  );
+}
+
+/** Counted here from the text alone, so that a fault in the engine's own counting shows. */
+function hits(id: string, text: string): number {
+  const [level, value] = id.split(":");
+  const lower = text.toLowerCase();
+  switch (level) {
+    case "letter":
+      return lower.split(value).length - 1;
+    case "word":
+      return (lower.match(/[a-z]+(?:['’][a-z]+)*/g) ?? []).filter(
+        (word) => word === value,
+      ).length;
+    default:
+      throw new Error(`The made-up person has no weak spot such as ${id}`);
+  }
+}
+
+/** Throws unless these are four whole verses, each of them denser in the spot than the translation is. */
+function checkLesson(
+  id: string,
+  shown: readonly ShownVerse[],
+  pack: ReadonlyMap<string, string>,
+) {
+  if (new Set(shown.map(({ name }) => name)).size !== 4) {
+    throw new Error(`Not so: the lesson for ${id} has four verses`);
+  }
+  let count = 0;
+  let keys = 0;
+  for (const text of pack.values()) {
+    count += hits(id, text);
+    keys += text.length;
+  }
+  const usual = count / keys;
+  const verses = shown.map(({ name, text }) => {
+    const whole = pack.get(name);
+    // The typing line draws its spaces as marks of their own.
+    if (!whole || keysFor(text).join("") !== keysFor(whole).join("")) {
+      throw new Error(`Not so: ${name} is a whole verse (${text})`);
+    }
+    const times = hits(id, whole) / whole.length / usual;
+    if (!(times > 1)) {
+      throw new Error(`Not so: ${name} has ${id} more often than usual`);
+    }
+    return { name, times };
+  });
+  return { id, usual, verses };
+}
+
+/** Waits until the page has asked for nothing new for a second. */
+async function quiet(asked: readonly string[]): Promise<void> {
+  for (let tries = 0; tries < 20; tries++) {
+    const before = asked.length;
+    await delay(1000);
+    if (asked.length === before) return;
+  }
+  throw new Error("The page never stopped asking for more");
 }
 
 /** Both skins as the window shows them, and in gray. */
@@ -265,6 +338,85 @@ export const learnEngineFlows: readonly Flow[] = [
       );
       await same(visit, "no verse was added to Read", readRows, verses);
       await same(visit, "no keystroke was kept", recordRows, record);
+    },
+  },
+  {
+    id: "engine-lesson-offline",
+    address: "/learn",
+    fresh: true,
+    reach:
+      "With six weeks of typing in Read in this browser open Learn, take the network away, and press Practice, ten times over.",
+    can: "Get a lesson of whole verses for a weak spot with no network at all.",
+    proof:
+      "On the site's own page, with every request blocked, ten lessons open. Each has four different whole verses of the translation, word for word, and each of the four has the named spot more often for its length than the whole translation has. The page asks nothing of any other site.",
+    run: async (visit, out) => {
+      const { page } = visit;
+      const pack = await packVerses(Pack.BSB);
+      await putRecord(visit, await sixWeeks(Date.now()));
+      const origin = new URL(visit.origin).origin;
+      const asked: string[] = [];
+      await page.call("Network.enable");
+      const stop = page.listen(({ method, params }) => {
+        if (method === "Network.webSocketCreated") asked.push(params.url);
+        if (method === "Network.requestWillBeSent") {
+          const { url } = params.request;
+          if (!url.startsWith("data:")) asked.push(url);
+        }
+      });
+      try {
+        await visit.goTo("/learn");
+        await visit.check("the answer page is there", answerPage);
+        await quiet(asked);
+        await page.call("Network.setBlockedURLs", { urls: ["*"] });
+        const loaded = asked.length;
+        const blocked = await page.evaluate<boolean>(
+          `fetch("/robots.txt", { cache: "no-store" }).then(() => false, () => true)`,
+        );
+        if (!blocked || asked.length === loaded) {
+          throw new Error("Not so: requests are blocked, and seen");
+        }
+        const links = `[...document.querySelectorAll('[data-gt="weak-spots"] a')]`;
+        const lessons: unknown[] = [];
+        for (let n = 0; n < 10; n++) {
+          await visit.check("the list is there", `${links}.length > 0`);
+          const id = await page.evaluate<string>(`(() => {
+            const link = ${links}[${n} % ${links}.length];
+            const { spot } = link.closest("tr").dataset;
+            link.click();
+            return spot;
+          })()`);
+          await visit.check(
+            `lesson ${n + 1} is there`,
+            `(${currentText})?.length > 0 && ${one("lesson-to-type")}?.querySelectorAll("li").length === 3`,
+          );
+          const shown = await page.evaluate<ShownVerse[]>(`[
+            {
+              name: ${one("engine-lesson")}.querySelector(".gt-type__meta").textContent.match(/· (.+ \\d+:\\d+)/)[1],
+              text: ${currentText},
+            },
+            ...[...${one("lesson-to-type")}.querySelectorAll("li")].map((li) => ({
+              name: li.querySelector("small").textContent.trim(),
+              text: li.querySelector("p").textContent,
+            })),
+          ]`);
+          lessons.push(checkLesson(id, shown, pack));
+          await page.evaluate("history.back()");
+        }
+        const elsewhere = asked.filter((url) => new URL(url).origin !== origin);
+        await writeFile(
+          join(out, `engine-lesson-offline-${visit.width}.json`),
+          JSON.stringify(
+            { lessons, askedOffline: asked.slice(loaded), elsewhere },
+            null,
+            1,
+          ),
+        );
+        if (elsewhere.length > 0) {
+          throw new Error(`Not so: no other site is asked (${elsewhere[0]})`);
+        }
+      } finally {
+        stop();
+      }
     },
   },
   {
