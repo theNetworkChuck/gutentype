@@ -211,13 +211,13 @@ for (const storage of ["IndexedDB", "temporary"] as const) {
       deepStrictEqual(page.getSnapshot().records, [first]);
       deepStrictEqual(await page.unsent("a"), agreedFirst ? [first] : []);
       await openKeys(null, page);
-      deepStrictEqual(page.getSnapshot().records, agreedFirst ? [] : [first]);
+      deepStrictEqual(page.getSnapshot().records, []);
       if (db) page = createKeysStore(db);
       await openKeys({ id: "b" }, page);
       deepStrictEqual(page.getSnapshot().records, []);
       deepStrictEqual(await page.unsent("b"), []);
       await openKeys(null, page);
-      deepStrictEqual(page.getSnapshot().records, agreedFirst ? [] : [first]);
+      deepStrictEqual(page.getSnapshot().records, []);
       if (!agreedFirst) {
         await openKeys({ id: "a" }, page);
         deepStrictEqual(page.getSnapshot().records, [first]);

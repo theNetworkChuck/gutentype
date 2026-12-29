@@ -29,10 +29,7 @@ export class MemoryKeysStore implements KeysLedger {
   getSnapshot = () => ({
     owner: this.owner,
     records: this.rows
-      .filter(
-        ({ owner, heldFor }) =>
-          owner === this.owner || (owner == null && heldFor === this.owner),
-      )
+      .filter(({ owner, heldFor }) => (owner ?? heldFor ?? null) === this.owner)
       .filter(
         ({ sent, notKept }) => !sent || notKept == null || notKept === "pace",
       )

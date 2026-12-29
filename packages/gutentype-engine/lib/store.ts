@@ -29,7 +29,7 @@ export type KeysStore = {
   record(verse: TypedVerse): void;
   /**
    * Whose record this browser shows. Verses typed signed out are held for the first account that signs in after them:
-   * in its view at once, its own once it has agreed, and never in the view of another.
+   * in its view at once, its own once it has agreed, and never in the view of another, or of nobody.
    */
   setOwner(owner: string | null): Promise<void>;
   /** This owner's local finishes that have not been sent yet, without those only held for it. */
@@ -151,13 +151,17 @@ async function transaction(
 function read(store: IDBObjectStore, view: History, rows: Stored[]) {
   const { owner } = view;
   const index = store.index("owner");
-  const load = () => {
-    const request = index.getAll(owner ?? guest);
-    request.onsuccess = () => {
-      for (const row of request.result) rows.push(row);
-    };
+  const own = new Map<number, Stored>();
+  const request = index.getAll(owner ?? guest);
+  request.onsuccess = () => {
+    for (const row of request.result as Stored[]) {
+      // Signed out, what is held for an account is not shown to whoever is at the browser now.
+      if (owner == null && row.heldFor != null) continue;
+      rows.push(row);
+      own.set(row.finishedAt, row);
+    }
   };
-  if (owner == null) return load();
+  if (owner == null) return;
   // A new binding after clear must be distinct even if the same person signs in again.
   const accounts = store.transaction.objectStore(bindings);
   const binding = accounts.get(owner);
@@ -165,23 +169,43 @@ function read(store: IDBObjectStore, view: History, rows: Stored[]) {
     view.binding = binding.result ?? crypto.randomUUID();
     if (binding.result == null) accounts.put(view.binding, owner);
   };
-  const request = index.getAll(guest);
-  request.onsuccess = () => {
-    for (const { heldFor, ...row } of request.result as Stored[]) {
+  const guests = index.getAll(guest);
+  guests.onsuccess = () => {
+    for (const { heldFor, ...row } of guests.result as Stored[]) {
       if (heldFor != null && heldFor !== owner) continue;
-      if (!view.agreed) {
-        // Still a guest row: it is shown to this account and not sent.
+      const there = own.get(row.finishedAt);
+      // A different verse of the account's own has this finish time. It stays, and this one waits until it is gone.
+      const taken = there != null && !sameVerse(there, row);
+      if (!view.agreed || taken) {
+        // Still a guest row: it is shown to this account, unless its place is taken, and not sent.
         const held = { ...row, heldFor: owner };
         if (heldFor == null) store.put(held);
-        rows.push(held);
+        if (there == null) rows.push(held);
         continue;
       }
-      store.put({ ...row, owner });
       store.delete([guest, row.finishedAt]);
+      if (there != null) continue;
+      const moved = { ...row, owner };
+      store.put(moved);
+      rows.push(moved);
     }
-    load();
   };
 }
+
+/** The same typing of the same verse, and not only one with the same finish time. */
+const sameVerse = <T extends CompactVerse | TypedVerse>(a: T, b: T) =>
+  identity(a) === identity(b);
+
+const identity = (row: CompactVerse | TypedVerse) =>
+  JSON.stringify([
+    row.pack,
+    row.book,
+    row.chapter,
+    row.verse,
+    row.finishedAt,
+    row.touch,
+    row.keys,
+  ]);
 
 type History = ReturnType<typeof historyOf>;
 
@@ -374,9 +398,11 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
         if (owner != null) {
           entry.first ??= owner;
           if (entry.first !== owner) continue;
+          const there = next.records.get(time);
+          if (there != null && !sameVerse(there, entry.verse)) continue;
           if (agreed) temporaryGuests.delete(time);
           else next.held.add(time);
-        }
+        } else if (entry.first != null) continue;
         next.records.set(time, entry.verse);
       }
       if (current === next) publish({ records: records(), pending: false });
@@ -394,8 +420,13 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
     const { owner, records } = target;
     if (records.has(verse.finishedAt)) return;
     records.set(verse.finishedAt, verse);
-    const put = (store: IDBObjectStore, owner: Stored["owner"]) =>
-      store.put({ ...compactVerse(verse), owner, sent: false });
+    const put = (store: IDBObjectStore, owner: Stored["owner"]) => {
+      const row: Stored = { ...compactVerse(verse), owner, sent: false };
+      // The signed-out view does not show the rows held for an account, so one of them can have this finish time. It
+      // stays, and this verse is kept as one that storage refused.
+      if (owner === guest) store.add(row);
+      else store.put(row);
+    };
     void queue(async () => {
       let signedOut = owner == null;
       const saved = await write(
@@ -427,10 +458,13 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
         const time = row.finishedAt;
         const reason = notKept?.get(time);
         if (target.sent.has(time)) continue;
-        if (!target.records.has(time)) {
+        const here = target.records.get(time);
+        if (here == null) {
           if (!merge) continue;
           target.records.set(time, row);
           regroup = true;
+        } else if (merge && !sameVerse(here, row)) {
+          continue; // The account has another verse with this finish time. This one is still to be sent, and refused.
         }
         if (reason === "clock" && target.notKept.get(time) === reason) continue;
         if (reason !== "clock") target.sent.add(time);

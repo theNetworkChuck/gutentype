@@ -87,8 +87,7 @@ async function site(t: { after: (fn: () => void) => void }) {
 }
 
 /** One browser. Every page has a store of its own over the same database. */
-function browser() {
-  const db = new IDBFactory();
+function browser(db: IDBFactory | null = new IDBFactory()) {
   return async (account: { readonly id: string } | null) => {
     const store = createKeysStore(db);
     const result = await openKeys(account && { id: account.id }, store);
@@ -240,6 +239,79 @@ test("another account never sees or gets them, before it agrees or after", async
   await a.signIn();
   equal(await agreeToKeys(a.id, (await open(a)).store), "synced");
   deepEqual(await a.stored(), [1, 2]);
+});
+
+for (const storage of ["IndexedDB", "temporary"] as const) {
+  test(`${storage}: signed out again, the next person at the browser sees none of the verses held for an account`, async (t) => {
+    const { a, signedOut } = await site(t);
+    const db = storage === "IndexedDB" ? new IDBFactory() : null;
+    const open = browser(db);
+    const page = (await open(null)).store;
+    await type(page, 1, 2);
+    await a.signIn();
+    equal(await openKeys(a, page), "consent-required");
+    deepEqual(verses(page), [1, 2]);
+    equal(await signOut(a, page), "sent");
+    await signedOut();
+    await openKeys(null, page);
+    deepEqual(verses(page), []);
+    await type(page, 3);
+    deepEqual(verses(page), [3]);
+    if (db != null) deepEqual(verses((await open(null)).store), [3]);
+
+    await a.signIn();
+    await openKeys(a, page);
+    deepEqual(verses(page), [1, 2, 3]);
+  });
+}
+
+/** Another verse with this one's finish time, as after a clock that was set back. */
+const at = (time: number, verse: number) => ({
+  ...typed(verse),
+  finishedAt: typed(time).finishedAt,
+});
+
+test("a verse typed signed out never takes the place of one held for an account with the same finish time", async (t) => {
+  const { a, signedOut } = await site(t);
+  const open = browser();
+  await type((await open(null)).store, 1);
+  await a.signIn();
+  equal(await signOut(a, (await open(a)).store), "sent");
+  await signedOut();
+  const guest = (await open(null)).store;
+  guest.record(at(1, 2));
+  await guest.settled();
+  deepEqual(verses(guest), [2]);
+  await a.signIn();
+  deepEqual(verses((await open(a)).store), [1]);
+});
+
+test("a verse typed signed out never takes the place of the account's own with the same finish time", async (t) => {
+  const { a, network, signedOut } = await site(t);
+  const open = browser();
+  await a.signIn();
+  await type((await open(a)).store, 1);
+  await signedOut(); // The session ran out, so nothing was erased.
+  const guest = (await open(null)).store;
+  guest.record(at(1, 2));
+  await guest.settled();
+  await a.signIn();
+  network.down = true;
+  const { store } = await open(a);
+  deepEqual(verses(store), [1]);
+  equal(await agreeToKeys(a.id, store), "unavailable");
+  deepEqual(verses(store), [1]);
+  network.down = false;
+  equal(await syncKeys(a.id, store), "synced");
+  deepEqual(await a.stored(), [1]);
+  equal(await signOut(a, store), "sent");
+
+  // The other one is still held for the account, and is counted once the server has refused it.
+  await signedOut();
+  deepEqual(verses((await open(null)).store), []);
+  await a.signIn();
+  equal((await (await open(a)).store.missing(a.id)).overlap, 1);
+  deepEqual(await a.stored(), [1]);
 });
 
 test("verses typed after a sign-out are held for whoever signs in next, and only those", async (t) => {

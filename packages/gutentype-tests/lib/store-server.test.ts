@@ -268,6 +268,34 @@ test("ISC-172: overlap covers either end, containment, touch, other packs and th
   deepEqual((await me.page("kjv")).rows, []);
 });
 
+test("ISC-172: of two different verses finished in the same millisecond, the second is named as not kept", async () => {
+  const me = await device();
+  const { finishedAt } = typing(1);
+  const second = { ...typing(2), finishedAt };
+  await me.send([typing(1)]);
+  await me.send([second], "bsb", [[finishedAt, "overlap"]]);
+  const other = { ...typing(4), finishedAt: typing(3).finishedAt };
+  await me.send([typing(3), other], "bsb", [[other.finishedAt, "overlap"]]);
+  deepEqual((await me.page()).rows, [typing(1), typing(3)]);
+  equal((await me.score()).keyboardVerses, 2);
+});
+
+test("ISC-172: the same keys with another touch flag are not a retry, stored or in one batch", async () => {
+  const me = await device();
+  for (const [i, touch] of [true, false].entries()) {
+    const row = { ...typing(i), touch };
+    const flipped = { ...row, touch: !touch };
+    await me.send([row]);
+    await me.send([row, row]);
+    await me.send([flipped], "bsb", [[row.finishedAt, "overlap"]]);
+    const next = { ...typing(i + 5), touch };
+    await me.send([next, { ...next, touch: !touch }], "bsb", [
+      [next.finishedAt, "overlap"],
+    ]);
+  }
+  equal((await me.score()).keyboardVerses, 2);
+});
+
 test("ISC-172: concurrent sessions cannot double-count the same time", async () => {
   const a = await device();
   const b = await device();
