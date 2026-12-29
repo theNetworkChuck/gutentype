@@ -95,7 +95,7 @@ test("ISC-167: /privacy says what the browser keeps of the keystrokes, for how l
     "If you never sign in": [
       /this browser also keeps every key you pressed, with its timing and whether it was right \(in IndexedDB/,
       /The record stays until you clear this site's data, and your score is worked out from it/,
-      /Typing on a phone's touch keyboard is recorded too and does not count toward the score/,
+      /Typing on a phone's touch keyboard is recorded too and does not count toward the score, and neither does a verse typed faster than a person can type/,
     ],
     "If you sign in": [
       /held in this browser for the first account that signs in after them/,
@@ -103,6 +103,7 @@ test("ISC-167: /privacy says what the browser keeps of the keystrokes, for how l
       /signs out without agreeing, the keystrokes stay in this browser for that account, and no other account gets them/,
       /holds a copy of your Read keystrokes as well, under your account's id/,
       /signing out anyway removes them for good/,
+      /typed faster than a person can type do not count and are not kept with your account/,
       /The leaderboard shows nothing else about you/,
       /how far it has read your keystrokes from your account and whether it still has a copy to delete/,
     ],

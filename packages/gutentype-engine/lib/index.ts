@@ -1,4 +1,5 @@
 export * from "./lessons/index.ts";
+export * from "./pace.ts";
 export * from "./record.ts";
 export * from "./replay.ts";
 export {
