@@ -4,7 +4,7 @@
  * the one answer (ISC-160), and the Learn results every lesson still writes (ISC-175).
  */
 import "./swapped.ts";
-import { after, afterEach, mock, test } from "node:test";
+import { after, afterEach, type Mock, mock, test } from "node:test";
 import {
   lessonBucketName,
   loadBook,
@@ -13,6 +13,7 @@ import {
 } from "@gutentype/content";
 import {
   countOccurrences,
+  createKeysStore,
   type KeysSnapshot,
   keysStore,
   makeTypist,
@@ -45,6 +46,7 @@ import {
   useResults,
 } from "@keybr/result";
 import { FakeSettingsContext, Settings } from "@keybr/settings";
+import { IDBFactory } from "fake-indexeddb";
 import { type ReactNode, useMemo, useState } from "react";
 import {
   deepEqual,
@@ -59,7 +61,7 @@ import { read } from "./read-lane.ts";
 
 const { act, cleanup, fireEvent, render, waitFor } =
   await import("@testing-library/react");
-const { MemoryRouter } = await import("react-router");
+const { MemoryRouter, Route, Routes } = await import("react-router");
 const { countBible } = await import("@gutentype/challenge");
 const { LearnView } = await import("@gutentype/pages");
 const { AnswerPage } =
@@ -202,9 +204,19 @@ const indexFor = (spot: Spot, from = 0): VerseIndex => ({
 
 const base = await scriptureLesson(Pack.BSB);
 
-const bible = (
-  await Promise.all(Pack.BSB.info.books.map(({ id }) => loadBook(Pack.BSB, id)))
-).flatMap(({ chapters }) => chapters.flat());
+/** `John 1:1` and its text, for every verse. */
+const bibleByName = new Map<string, string>(
+  (
+    await Promise.all(
+      Pack.BSB.info.books.map(({ id }) => loadBook(Pack.BSB, id)),
+    )
+  ).flatMap(({ name, chapters }) =>
+    chapters.flatMap((verses, c) =>
+      verses.map((text, v) => [`${name} ${c + 1}:${v + 1}`, text] as const),
+    ),
+  ),
+);
+const bible = [...bibleByName.values()];
 
 const lessonFor = (spot: WeakSpot, index: VerseIndex) => (
   <KeyboardProvider>
@@ -218,7 +230,10 @@ const lessonFor = (spot: WeakSpot, index: VerseIndex) => (
 
 let clock = 0;
 /** Types the verse on the screen; the pack's curly marks are taken from the keyboard's straight ones. */
-function type(text: string): void {
+function type(
+  text: string,
+  box: Element = document.querySelector("textarea")!,
+): void {
   for (const char of text) {
     clock += 120;
     const event = new InputEvent("input", {
@@ -227,19 +242,17 @@ function type(text: string): void {
     });
     Object.defineProperty(event, "timeStamp", { value: clock });
     act(() => {
-      fireEvent(document.querySelector("textarea")!, event);
+      fireEvent(box, event);
     });
   }
 }
 
 /** The verse on the screen: the engine draws them in any order. */
 function onScreen(): string {
-  const [, chapter, verse] = /John (\d+):(\d+)\s*Verse \d of 4/.exec(
+  const [, name] = /· (.+ \d+:\d+)\s*Verse \d of 4/.exec(
     part("engine-lesson")!.querySelector(".gt-type")!.textContent!,
   )!;
-  return john.find(
-    (v) => v.chapter === Number(chapter) && v.verse === Number(verse),
-  )!.text;
+  return bibleByName.get(name)!;
 }
 
 test("ISC-156: a new person opens Keybr's lesson, with the line, the button and the score as before", async () => {
@@ -381,7 +394,7 @@ test("ISC-154: the comparison is these verses' own against the rest of the trans
     reasonWith([...own, ...elsewhere]).endsWith(
       `have it 3 times, about ${times} times as often as the rest of the Bible.`,
     ),
-    times,
+    `${times} times`,
   );
   // Nothing to compare with is no comparison, and never a number of any kind.
   isTrue(reasonWith(own).endsWith("These 4 verses have it 3 times."));
@@ -590,38 +603,112 @@ test("a lesson that could not be loaded, or has too few verses, says so and send
   isTrue(textOf("no-lesson").includes("not enough verses"));
 });
 
-test("ISC-155, ISC-158: fifty lessons change no count, no score, no spot and no answer", () => {
-  const records = typedInRead(60, 220);
-  withRecords(records);
-  const today = Date.now();
-  const rows = () =>
-    [...Pack.ALL].flatMap((pack) => [...read.readProgress.rows(pack.id)]);
-  const all = () =>
-    structuredClone({
-      count: countBible(rows(), Pack.BSB).typed,
-      rows: rows(),
-      records: keysStore.getSnapshot().records,
-      score: score(keysStore.getSnapshot().records),
-      verdict: verdict(keysStore.getSnapshot().records, today),
-      spots: spots(keysStore.getSnapshot().records),
-    });
-  const before = all();
-  const kept: Result[] = [];
-  const spot: Spot = { level: "letter", value: "e" };
-  const short = john
-    .toSorted((a, b) => a.text.length - b.text.length)
-    .slice(0, 4);
-  const index: VerseIndex = { ...indexFor(spot), verses: short };
-  const r = render(<App kept={kept}>{lessonFor(weak(spot), index)}</App>);
-  for (let n = 1; n <= 50; n++) {
-    for (let i = 0; i < 4; i++) type(onScreen());
-    isNotNull(part("lesson-finished"), `lesson ${n}`);
-    act(() => {
-      fireEvent.click(r.getByRole("button", { name: "Type it again" }));
-    });
+test("ISC-155, ISC-158: ten lessons change no count, no score, no spot and no answer, and one verse in Read does", async () => {
+  // The site's own store, on a database of this test's own. Only its calls are counted: nothing it says is made up.
+  const db = new IDBFactory();
+  const store = createKeysStore(db);
+  for (const key of Object.keys(store) as (keyof typeof store)[]) {
+    mock.method(keysStore, key, store[key]);
   }
-  equal(kept.length, 200);
-  deepEqual(all(), before);
+  const calls = (key: "record" | "merge") =>
+    (keysStore[key] as Mock<() => void>).mock.callCount();
+  mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 204 }),
+  );
+  const typist = makeTypist({
+    seed: 158,
+    wpm: 50,
+    missRate: 0.03,
+    weaknesses: [
+      { spot: { level: "letter", value: "b" }, slowdown: 1.4, missRate: 0.25 },
+      { spot: { level: "word", value: "him" }, slowdown: 2.2, missRate: 0.2 },
+    ],
+  });
+  await keysStore.load();
+  const typed = 440;
+  for (let i = 0; i < typed; i++) {
+    const { text, ...ref } = john[i % john.length];
+    const at = Date.now() - (typed - i) * 60_000;
+    keysStore.record(typist.verse({ pack: "bsb", ...ref }, text, at));
+  }
+  await keysStore.settled();
+  equal(calls("record"), typed);
+
+  const today = Date.now();
+  const state = async () => {
+    await keysStore.settled();
+    await read.readProgress.settled();
+    const { records } = keysStore.getSnapshot();
+    const again = createKeysStore(db); // What a reload of the page would find.
+    await again.load();
+    const rows = [...Pack.ALL].flatMap((pack) => [
+      ...read.readProgress.rows(pack.id),
+    ]);
+    return structuredClone({
+      count: countBible(rows, Pack.BSB).typed,
+      rows,
+      records,
+      saved: again.getSnapshot().records,
+      score: score(records),
+      verdict: verdict(records, today),
+      spots: spots(records),
+    });
+  };
+  const before = await state();
+  equal(before.saved.length, typed);
+  isTrue(before.score.score != null);
+  isTrue(before.spots.some(({ closed }) => !closed));
+
+  const kept: Result[] = [];
+  const r = render(<App kept={kept}>{learn}</App>);
+  const lessons = () => [
+    ...document.querySelectorAll<HTMLElement>('[data-gt="weak-spots"] a'),
+  ];
+  await waitFor(() => isTrue(lessons().length > 0));
+  const page = () => textOf("learn-glance") + textOf("weak-spots");
+  await waitFor(() => isTrue(page().includes(String(before.score.score))));
+  const shown = page();
+  for (let n = 0; n < 10; n++) {
+    act(() => {
+      fireEvent.click(lessons()[n % lessons().length]);
+    });
+    await waitFor(() => isNotNull(part("lesson-reason")));
+    for (let i = 0; i < 4; i++) type(onScreen());
+    isNotNull(part("lesson-finished"), `lesson ${n + 1}`);
+    act(() => {
+      fireEvent.click(r.getByRole("link", { name: "Back to Learn" }));
+    });
+    await waitFor(() => equal(page(), shown)); // The score comes a moment after the page.
+  }
+  equal(kept.length, 40);
+  equal(calls("record"), typed);
+  equal(calls("merge"), 0);
+  deepEqual(await state(), before);
+  r.unmount();
+
+  // The same measure is moved by one verse typed in Read, so it would have shown a lesson that was let in.
+  const { text } = john.find((v) => v.chapter === 1 && v.verse === 5)!;
+  const reading = render(
+    <App path="/read/john/1?verse=5">
+      <Routes>
+        <Route path="/read/:book/:chapter" element={<read.ReadChapterPage />} />
+      </Routes>
+    </App>,
+  );
+  const box = await reading.findByRole("textbox", { name: "Verse" });
+  for (const char of text) {
+    fireEvent.keyDown(box, { key: char, code: "KeyA" });
+    type(char, box);
+    fireEvent.keyUp(box, { key: char, code: "KeyA" });
+  }
+  const after = await state();
+  equal(calls("record"), typed + 1);
+  equal(after.records.length, typed + 1);
+  equal(after.saved.length, typed + 1);
+  equal(after.count, before.count + 1);
+  isTrue(after.score.score !== before.score.score);
 });
 
 test("ISC-159: an open spot shows then and now, a closed one its day, and a returned one says so", () => {
