@@ -3,16 +3,20 @@
 
 /* Counter. "lead" stands on the dark band; "line" takes the ink of wherever it stands. */
 
-.gt-bible {
+/* The score readout has the counter's look under classes of its own, so neither is read as the other. */
+.gt-bible,
+div.gt-score {
   display: grid;
   gap: 6px;
 }
 
-.gt-bible__n {
+.gt-bible__n,
+.gt-score__n {
   font: 700 25px / 1.1 var(--hand);
 }
 
-.gt-bible .gt-bible__n b {
+.gt-bible .gt-bible__n b,
+.gt-score .gt-score__n b {
   color: inherit;
   font-size: 60px;
   font-weight: 700;
@@ -20,7 +24,8 @@
   letter-spacing: 1px;
 }
 
-.gt-bible__parts {
+.gt-bible__parts,
+div.gt-score .gt-score__parts {
   color: var(--ink-2);
   font: 500 14px / 1.6 var(--mono);
 }
@@ -46,11 +51,13 @@
 }
 
 @media (max-width: 760px) {
-  .gt-bible .gt-bible__n b {
+  .gt-bible .gt-bible__n b,
+  .gt-score .gt-score__n b {
     font-size: 48px;
   }
 
-  .gt-bible--line .gt-bible__n {
+  .gt-bible--line .gt-bible__n,
+  div.gt-score .gt-score__n {
     font-size: 18px;
   }
 
@@ -85,10 +92,6 @@
   .gt-band .gt-front:has(> .gt-score) {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.gt-front--held .gt-score .gt-bible__parts {
-  min-block-size: 0;
 }
 
 /* Continue: it names a verse, so it keeps the verse's capitals and may take two lines. */

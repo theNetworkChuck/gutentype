@@ -77,15 +77,11 @@ export const Waiting = () => (
 
 /** The score readout before the browser reads its store, matching `<ScoreReadout view={{ state: "pending" }} />`. */
 const ScoreWaiting = () => (
-  <div
-    className="gt-score gt-bible gt-bible--line"
-    data-gt="score"
-    aria-busy="true"
-  >
-    <span className="gt-bible__n">
+  <div className="gt-score gt-score--line" data-gt="score" aria-busy="true">
+    <span className="gt-score__n">
       <b aria-hidden="true">–</b> <span>{scoreCopy.label}</span>
     </span>{" "}
-    <span className="gt-bible__parts">
+    <span className="gt-score__parts">
       <span className="gt-wait">{scoreCopy.pending}</span>
     </span>
   </div>

@@ -3,6 +3,7 @@
  * page itself and on Read's own store, in the browser of a person 40 days in.
  */
 import { after, afterEach, mock, test } from "node:test";
+import { fakeAdapter } from "@fastr/fetch";
 import {
   countBible,
   daysStore,
@@ -18,6 +19,7 @@ import {
   keysStore,
   makeTypist,
   score as computeScore,
+  scorePath,
   type TypedVerse,
 } from "@gutentype/engine";
 import { IdbReadRows } from "@gutentype/read/lib/progress/local.ts";
@@ -347,7 +349,7 @@ test("ISC-161, ISC-115: Profile's Bible section renders the default-size ScoreRe
   isNotNull(strip);
   isTrue(tally.contains(score));
   // Default "line" size beside the counter, not the "side" variant.
-  isTrue(score.classList.contains("gt-bible--line"));
+  isTrue(score.classList.contains("gt-score--line"));
   isTrue(!score.classList.contains("gt-score--side"));
   // Counter -> ScoreReadout -> BibleStrip in DOM order.
   isTrue(
@@ -492,4 +494,36 @@ test("ISC-161: score readout reacts to keyboard verses, while Bible verses, stre
   const noLessons = await openProfile(Pack.BSB, []);
   equal(scoreReadout(noLessons).dataset.score, before);
   equal(scoreReadout(noLessons).textContent, beforeText);
+});
+
+test("ISC-164: under the score, a signed-in person with a listed name reads it and can change it; nobody else gets the line", async () => {
+  const user = { id: "user-1" } as NonNullable<PageData["user"]>;
+  for (const [signedIn, listed, words] of [
+    [true, "Marginalia", "On the leaderboard as Marginalia Change name"],
+    [true, null, ""],
+    [false, "Marginalia", null],
+  ] as const) {
+    fakeAdapter.on.GET(scorePath).replyWith({ name: listed });
+    const page = render(
+      <FakeIntlProvider>
+        <PageDataContext.Provider
+          value={{ publicUser: {}, user: signedIn ? user : null } as PageData}
+        >
+          <FakeSettingsContext initialSettings={new Settings()}>
+            <MemoryRouter>
+              <WholeBible readScore={() => ({ state: "pending" })} />
+            </MemoryRouter>
+          </FakeSettingsContext>
+        </PageDataContext.Provider>
+      </FakeIntlProvider>,
+    );
+    await act(async () => {});
+    const line = page.container.querySelector('[data-gt="listed-name"]');
+    equal(line?.textContent ?? null, words);
+    if (words) {
+      equal(line!.querySelector("a")!.getAttribute("href"), "/account");
+    }
+    cleanup();
+    fakeAdapter.reset();
+  }
 });

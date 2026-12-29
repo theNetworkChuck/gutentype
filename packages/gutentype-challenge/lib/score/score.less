@@ -1,6 +1,5 @@
-/* The line counter keeps the rank under the number, even beside the book strip. */
-.gt-bible.gt-score,
-.gt-tally .gt-bible.gt-score {
+/* The readout keeps the rank under the number, even beside the book strip. */
+div.gt-score {
   grid-template-columns: minmax(0, 1fr);
   align-content: end;
   min-inline-size: 0;
@@ -18,7 +17,10 @@
   text-underline-offset: 3px;
 }
 
-.gt-score .gt-bible__parts {
+/* Two lines from the first draw, a rank or none: nothing under the readout moves when one arrives. */
+.gt-score__parts {
+  display: block;
+  min-block-size: 2lh;
   text-wrap: balance;
 }
 
@@ -26,7 +28,7 @@
   white-space: nowrap;
 }
 
-.gt-screen .gt-score .gt-bible__n {
+.gt-screen .gt-score .gt-score__n {
   color: var(--screen-hi);
 
   b {
@@ -34,11 +36,11 @@
   }
 }
 
-.gt-screen .gt-score .gt-bible__parts {
+.gt-screen .gt-score .gt-score__parts {
   color: var(--screen-text);
 }
 
-.gt-bible.gt-score--side .gt-bible__n {
+.gt-score.gt-score--side .gt-score__n {
   font-size: 20px;
 
   b {
@@ -55,7 +57,7 @@
     padding-inline-start: 28px;
     border-inline-start: 1.5px dashed var(--screen-line);
 
-    .gt-bible__n {
+    .gt-score__n {
       display: grid;
       gap: 6px;
       font-size: 20px;

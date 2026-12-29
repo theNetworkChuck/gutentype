@@ -11,11 +11,15 @@ import {
   useScore,
   Waiting,
 } from "@gutentype/challenge";
-import { activePack } from "@gutentype/content";
+import { activePack, GutentypePaths } from "@gutentype/content";
+import { accountHeader, scorePath } from "@gutentype/engine";
 import { Heading } from "@gutentype/ink";
 import { readProgress } from "@gutentype/read/lib/progress/store.ts";
+import { usePageData } from "@keybr/pages-shared";
+import { request } from "@keybr/request";
 import { useSettings } from "@keybr/settings";
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Link } from "react-router";
 import * as styles from "./profile.module.less";
 
 /**
@@ -30,6 +34,8 @@ export function WholeBible({
   const { settings } = useSettings();
   const view = useBibleView(readProgress, activePack(settings));
   const score = readScore();
+  const account = usePageData().user?.id ?? null;
+  const name = useListedName(account);
   return (
     <section className="gt-stack" data-gt="whole-bible">
       <div className="gt-row">
@@ -39,13 +45,64 @@ export function WholeBible({
       <div className="gt-tally">
         <div className={styles.tallyPair}>
           <BibleCounter view={view} size="line" />
-          <ScoreReadout view={score} />
+          <div>
+            <ScoreReadout view={score} />
+            {account != null && (
+              // The line keeps its place while the name is asked for, and without one.
+              <p className={styles.listed} data-gt="listed-name">
+                {name != null && (
+                  <>
+                    On the leaderboard as <b>{name}</b>{" "}
+                    <Link to={GutentypePaths.account}>Change name</Link>
+                  </>
+                )}
+              </p>
+            )}
+          </div>
         </div>
         <BibleStrip view={view} />
       </div>
       <ByBookList view={view} />
     </section>
   );
+}
+
+/** The name a signed-in person is listed under; null without one, or while the server has not said. */
+function useListedName(account: string | null): string | null {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (account == null) return;
+    const controller = new AbortController();
+    void loadListedName(account, controller.signal).then(
+      (value) => {
+        if (!controller.signal.aborted) setName(value);
+      },
+      () => {
+        // Not known: no line, as for a person without a name.
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [account]);
+  return name;
+}
+
+async function loadListedName(
+  account: string,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const response = await request
+    .GET(scorePath)
+    .header(accountHeader, account)
+    .signal(signal)
+    .send();
+  const body = await response.json<unknown>();
+  const { name } = (body ?? {}) as Record<string, unknown>;
+  if (!response.ok || !(name == null || typeof name === "string")) {
+    throw new Error("Invalid score response");
+  }
+  return name ?? null;
 }
 
 /** The whole Bible's number as the band says it, before the Learn numbers. */
