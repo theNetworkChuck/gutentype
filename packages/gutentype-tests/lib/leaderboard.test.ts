@@ -161,6 +161,23 @@ test("ISC-165: Unicode whitespace folds before length, storage, display and admi
   deepEqual(await db(nameRemovedTable).pluck("name"), ["Seed Person 24"]);
 });
 
+for (const name of ["___", "- - -"]) {
+  test(`ISC-165: a name needs a letter or digit, refusing "${name}" preserves the listing`, async () => {
+    const a = await signedIn(1);
+    await Model.knex()(scoreTable).insert(scoreRow(1, 500));
+    await save(a, "Reed");
+    await refused(a, name, /letter or digit/i);
+    equal((await board(a)).you, "Reed");
+  });
+}
+
+test("ISC-165: a single letter or digit among separators is enough", async () => {
+  const a = await signedIn(1);
+  for (const name of ["_A_", "-7-", "界--", "_٢_"]) {
+    await save(a, name);
+  }
+});
+
 test("ISC-168: a late name write cannot survive a deleted account", async () => {
   const a = await signedIn(1);
   const db = Model.knex();

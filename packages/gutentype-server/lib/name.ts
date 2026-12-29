@@ -55,6 +55,9 @@ async function chooseName(
       reason: "Use only letters, digits, spaces, hyphens and underscores.",
     };
   }
+  if (!/[\p{L}\p{Nd}]/u.test(name)) {
+    return { reason: "Include at least one letter or digit in your name." };
+  }
   if (blocked(values.name_lower)) {
     return {
       reason: "That name contains a blocked word. Choose another name.",
