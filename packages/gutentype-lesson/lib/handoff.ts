@@ -1,7 +1,7 @@
 import { type TypedVerse } from "@gutentype/engine";
 import { type Lesson, type LessonKeys, lessonProps } from "@keybr/lesson";
 import { type Letter } from "@keybr/phonetic-model";
-import { makeKeyStatsMap, type Result } from "@keybr/result";
+import { MutableKeyStatsMap, type Result } from "@keybr/result";
 
 /** How many of a letter's latest keys its speed in Read is taken over, and the fewest that say anything. */
 export const readLetterWindow = 10;
@@ -16,6 +16,23 @@ export function lettersUnlocked(lessonKeys: LessonKeys): boolean {
     ({ isIncluded, isForced, bestConfidence }) =>
       isIncluded && (!isForced || (bestConfidence ?? 0) >= 1),
   );
+}
+
+/**
+ * ISC-156: every letter was unlocked after some result, be it the last one or one long before. Keybr can lock a letter
+ * again: when a next key also needs the previous keys above the target speed, a few slow results take the last one
+ * away. Learn has handed over by then, and that stays.
+ */
+export function lettersOnceUnlocked(
+  lesson: Lesson,
+  results: readonly Result[],
+): boolean {
+  const stats = new MutableKeyStatsMap(lesson.letters);
+  for (const result of lesson.filter(results)) {
+    stats.append(result);
+    if (lettersUnlocked(lesson.update(stats))) return true;
+  }
+  return false;
 }
 
 /**
@@ -59,9 +76,7 @@ export function pastLetters(
   records: readonly TypedVerse[],
 ): boolean {
   return (
-    lettersUnlocked(
-      lesson.update(makeKeyStatsMap(lesson.letters, lesson.filter(results))),
-    ) ||
+    lettersOnceUnlocked(lesson, results) ||
     lettersKnownInRead(
       lesson.letters,
       lesson.settings.get(lessonProps.targetSpeed),

@@ -20,14 +20,24 @@ import {
   type VerseIndex,
   type WeakSpot,
 } from "@gutentype/engine";
+import { lettersUnlocked } from "@gutentype/lesson";
 import { englishModel } from "@gutentype/tools/lib/learn-model.ts";
-import { scriptureLesson } from "@gutentype/tools/lib/learn-sim.ts";
+import {
+  fixedTypist,
+  scriptureLesson,
+  simulate,
+} from "@gutentype/tools/lib/learn-sim.ts";
 import { FakeIntlProvider } from "@keybr/intl";
 import { KeyboardProvider } from "@keybr/keyboard";
 import { lessonProps, LessonType } from "@keybr/lesson";
 import { type PageData, PageDataContext } from "@keybr/pages-shared";
 import { PhoneticModelLoader } from "@keybr/phonetic-model-loader";
-import { type Result, ResultContext } from "@keybr/result";
+import {
+  makeKeyStatsMap,
+  type Result,
+  ResultContext,
+  useResults,
+} from "@keybr/result";
 import { FakeSettingsContext, Settings } from "@keybr/settings";
 import { type ReactNode, useMemo, useState } from "react";
 import {
@@ -38,6 +48,7 @@ import {
   isNull,
   isTrue,
 } from "rich-assert";
+import { typeSlower } from "./engine-handoff-helpers.ts";
 import { read } from "./read-lane.ts";
 
 const { act, cleanup, fireEvent, render, waitFor } =
@@ -222,6 +233,39 @@ test("ISC-156: a new person opens Keybr's lesson, with the line, the button and 
   isNotNull(part("score"));
   isNull(part("learn-answer"));
   isNull(part("lesson-reason"));
+});
+
+test("ISC-156: slower verses typed after the hand-off leave the person on the engine's page", async () => {
+  withRecords([]);
+  const settings = new Settings().set(lessonProps.guided.recoverKeys, true);
+  const strict = await scriptureLesson(Pack.BSB, settings);
+  const { results } = simulate(strict, fixedTypist);
+  const slower = typeSlower(strict, john.slice(0, 20), results);
+  const locked = makeKeyStatsMap(strict.letters, [...results, ...slower]);
+  isFalse(lettersUnlocked(strict.update(locked)));
+
+  let append: (results: readonly Result[]) => void;
+  const Person = () => {
+    append = useResults().appendResults;
+    return learn;
+  };
+  const r = render(
+    <App settings={settings}>
+      <Person />
+    </App>,
+  );
+  isNotNull(await r.findByText("Lesson score"));
+  // One result short of the last letter the person is on Keybr's lesson still.
+  act(() => append(results.slice(0, -1)));
+  isNull(part("learn-answer"));
+  isNotNull(r.queryByText("Lesson score"));
+  act(() => append(results.slice(-1)));
+  isNotNull(part("learn-answer"));
+  for (const result of slower) {
+    act(() => append([result]));
+    isNotNull(part("learn-answer"));
+    isNull(r.queryByText("Lesson score"));
+  }
 });
 
 test("ISC-157: a Read record at the target speed on every letter opens the answer page", async () => {

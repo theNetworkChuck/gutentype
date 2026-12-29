@@ -24,8 +24,10 @@ import {
 } from "@gutentype/tools/lib/learn-sim.ts";
 import { lessonProps } from "@keybr/lesson";
 import { LCG } from "@keybr/rand";
+import { makeKeyStatsMap } from "@keybr/result";
 import { Settings } from "@keybr/settings";
 import { equal, isFalse, isTrue } from "rich-assert";
+import { typeSlower } from "./engine-handoff-helpers.ts";
 import { stageStats } from "./learn-helpers.ts";
 
 const lesson = await scriptureLesson(Pack.BSB);
@@ -74,6 +76,28 @@ test("ISC-156: a person's own Learn results decide it, on the result that unlock
   isFalse(pastLetters(lesson, [], []));
   isFalse(pastLetters(lesson, results.slice(0, -1), []));
   isTrue(pastLetters(lesson, results, []));
+});
+
+test("ISC-156: slower verses after the hand-off send nobody back, where Keybr locks the last letter again", async () => {
+  const strict = await scriptureLesson(
+    Pack.BSB,
+    new Settings().set(lessonProps.guided.recoverKeys, true),
+  );
+  const { results, lessonsToUnlockAll } = simulate(strict, fixedTypist);
+  isTrue(lessonsToUnlockAll != null);
+  // Learn hands over on the result that unlocks the last letter, and not before.
+  isFalse(pastLetters(strict, results.slice(0, -1), []));
+  isTrue(pastLetters(strict, results, []));
+
+  const slower = typeSlower(strict, texts.slice(0, 20), results);
+  let lockedAgain = 0;
+  for (let n = 1; n <= slower.length; n++) {
+    const all = [...results, ...slower.slice(0, n)];
+    const keys = strict.update(makeKeyStatsMap(strict.letters, all));
+    if (!lettersUnlocked(keys)) lockedAgain += 1;
+    isTrue(pastLetters(strict, all, []), `${n} slower verses`);
+  }
+  isTrue(lockedAgain > 0);
 });
 
 test("ISC-156: the text under 26 letters is the one Keybr's lesson gave before", () => {
