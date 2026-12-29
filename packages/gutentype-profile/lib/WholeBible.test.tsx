@@ -347,7 +347,7 @@ test("ISC-161, ISC-115: Profile's Bible section renders the default-size ScoreRe
   isNotNull(strip);
   isTrue(tally.contains(score));
   // Default "line" size beside the counter, not the "side" variant.
-  isTrue(score.classList.contains("gt-bible--line"));
+  isTrue(score.classList.contains("gt-score--line"));
   isTrue(!score.classList.contains("gt-score--side"));
   // Counter -> ScoreReadout -> BibleStrip in DOM order.
   isTrue(

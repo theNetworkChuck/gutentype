@@ -57,6 +57,38 @@ test("ISC-161, ISC-162: every size shows the current score and the place of the 
   }
 });
 
+test("ISC-160: the best can be left out; the score and the rank stay", () => {
+  const { container } = render(
+    <MemoryRouter>
+      <ScoreReadout
+        view={{ state: "ready", score: 515, rank: account }}
+        size="side"
+        showBest={false}
+      />
+    </MemoryRouter>,
+  );
+  equal(
+    container.textContent!.replace(/\s+/g, " ").trim(),
+    "515 Gutentype score 312th of 2,418 people",
+  );
+});
+
+test("ISC-161: every state draws the line under the score, and none wears the counter's classes", () => {
+  for (const size of ["line", "side", "inline"] as const) {
+    for (const view of [
+      { state: "pending" },
+      { state: "ready", score: 515, rank: null },
+      { state: "ready", score: 515, rank: account },
+    ] as const) {
+      const { part } = show(view, size);
+      equal(part.querySelectorAll(".gt-score__parts").length, 1);
+      isNull(part.closest('[class*="gt-bible"]'));
+      isNull(part.querySelector('[class*="gt-bible"]'));
+      cleanup();
+    }
+  }
+});
+
 test("ISC-162: write the place in words, without repeating the current score", () => {
   for (const [place, word] of [
     [1, "1st"],

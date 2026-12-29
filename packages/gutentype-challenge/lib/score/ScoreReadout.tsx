@@ -11,50 +11,41 @@ export type ScoreReadoutProps = {
   readonly view: ScoreView;
   /** Beside the counter, at the side of Learn, or inside Read's band paragraph. */
   readonly size?: "line" | "side" | "inline";
+  /** Learn's answer screen leaves the best out (ISC-160). */
+  readonly showBest?: boolean;
 };
 
 /** The number is the current score. Only the rank uses a person's best. */
 export function ScoreReadout({
   view,
   size = "line",
+  showBest = true,
 }: ScoreReadoutProps): ReactNode {
   const inline = size === "inline";
   const Root = inline ? "span" : "div";
   const score = view.state === "ready" ? view.score : null;
-  const detail = detailOf(view);
   return (
     <Root
-      className={clsx(
-        "gt-score",
-        !inline && "gt-bible gt-bible--line",
-        size === "side" && "gt-score--side",
-      )}
+      className={clsx("gt-score", !inline && `gt-score--${size}`)}
       data-gt="score"
       data-score={score ?? undefined}
       aria-busy={view.state === "pending" || undefined}
     >
-      <span className={inline ? undefined : "gt-bible__n"}>
+      <span className={inline ? undefined : "gt-score__n"}>
         {score == null ? (
           <b aria-hidden="true">–</b>
         ) : (
           <b>{formatCount(score)}</b>
         )}{" "}
         <span>{scoreCopy.label}</span>
-      </span>
-      {detail != null && (
-        <>
-          {" "}
-          {inline && <br />}
-          <span className={inline ? undefined : "gt-bible__parts"}>
-            {detail}
-          </span>
-        </>
-      )}
+      </span>{" "}
+      {/* Drawn in every state, so the readout keeps its height while the score and the rank arrive. */}
+      <span className="gt-score__parts">{detailOf(view, showBest)}</span>
     </Root>
   );
 }
 
-function detailOf(view: ScoreView): ReactNode {
+function detailOf(view: ScoreView, showBest: boolean): ReactNode {
   switch (view.state) {
     case "pending":
       return <span className="gt-wait">{scoreCopy.pending}</span>;
@@ -86,7 +77,7 @@ function detailOf(view: ScoreView): ReactNode {
           >
             {place}
           </Link>
-          {rank.best !== score && (
+          {showBest && rank.best !== score && (
             <>
               {" "}
               ·{" "}
