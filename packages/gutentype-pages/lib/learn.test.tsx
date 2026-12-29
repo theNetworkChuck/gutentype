@@ -3,17 +3,27 @@
  * tour cleared before practice mounts (ISC-69), and the lesson-ten counter.
  */
 import { afterEach, test } from "node:test";
+import { fakeAdapter } from "@fastr/fetch";
 import { counterPath, learnLine, Pack } from "@gutentype/content";
 import { LessonState, Progress } from "@gutentype/ink/lib/practice-kit.ts";
 import { KeyboardProvider, Layout, loadKeyboard } from "@keybr/keyboard";
 import { CustomTextLesson, lessonProps } from "@keybr/lesson";
 import { FakeResultContext, type Result, ResultContext } from "@keybr/result";
 import { Settings, useSettings } from "@keybr/settings";
+import { useView, ViewSwitch } from "@keybr/widget";
 import { act, fireEvent, render } from "@testing-library/react";
 import { Route, Routes } from "react-router";
-import { deepEqual, equal, isFalse, isNotNull, isTrue } from "rich-assert";
+import {
+  deepEqual,
+  equal,
+  isFalse,
+  isNotNull,
+  isNull,
+  isTrue,
+} from "rich-assert";
 import { LearnView, LessonTenCounter } from "./index.ts";
 import { focusPracticeText } from "./learn/helpers.ts";
+import { learnViews } from "./learn/LearnPractice.tsx";
 import { Presenter } from "./practice/Presenter.tsx";
 import { TestProviders } from "./providers.test-helper.tsx";
 
@@ -40,6 +50,48 @@ test("Learn's line names the Bible and the active translation, then one button t
   const start = r.getByRole("button", { name: "Start typing" });
   fireEvent.click(start);
   equal(document.activeElement, r.getByLabelText("practice text"));
+  r.unmount();
+});
+
+function ToSettings() {
+  const { setView } = useView(learnViews);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setView("settings");
+      }}
+    >
+      To settings
+    </button>
+  );
+}
+
+test("ISC-160: Learn's settings have no Start typing, which could start nothing there", async (t) => {
+  // The settings ask for the letter model, which this test does not need.
+  fakeAdapter.on.ANY("*").reply(() => new Promise(() => {}));
+  t.after(() => {
+    fakeAdapter.reset();
+  });
+  const r = render(
+    <TestProviders>
+      <LearnView
+        practice={
+          <FakeResultContext initialResults={[]}>
+            <ViewSwitch views={{ ...learnViews, practice: ToSettings }} />
+          </FakeResultContext>
+        }
+      />
+    </TestProviders>,
+  );
+  await act(async () => {});
+  const start = () => r.queryByRole("button", { name: "Start typing" });
+  isNotNull(start());
+  await act(async () => {
+    fireEvent.click(r.getByRole("button", { name: "To settings" }));
+  });
+  isNull(r.queryByRole("button", { name: "To settings" }));
+  isNull(start());
   r.unmount();
 });
 

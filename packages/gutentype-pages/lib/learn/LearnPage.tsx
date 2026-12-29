@@ -41,19 +41,21 @@ export function LearnView({ practice }: { readonly practice: ReactNode }) {
   return (
     <div className={styles.learn} data-gt="learn" data-stage={stage}>
       {stage !== "answer" && <PageName>Learn</PageName>}
-      {stage === "letters" && (
+      {(stage === "letters" || stage === "settings") && (
         <>
           <BandAside>
             <p>{learnLine(activePack(settings))}</p>
-            <button
-              type="button"
-              className="gt-btn gt-btn--main gt-btn--lg"
-              onClick={() => {
-                focusPracticeText(practiceRef.current);
-              }}
-            >
-              Start typing
-            </button>
+            {stage === "letters" && (
+              <button
+                type="button"
+                className="gt-btn gt-btn--main gt-btn--lg"
+                onClick={() => {
+                  focusPracticeText(practiceRef.current);
+                }}
+              >
+                Start typing
+              </button>
+            )}
           </BandAside>
           <div className={styles.phoneNote}>
             <p className="gt-notice" data-gt="phone-note">
