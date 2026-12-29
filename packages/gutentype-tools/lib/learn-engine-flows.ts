@@ -275,7 +275,7 @@ export const learnEngineFlows: readonly Flow[] = [
       "With thirty lessons in this browser open Profile; then type in Read until Learn hands over, and open Profile again.",
     can: "Find every lesson, every unlocked letter and every chart as they were.",
     proof:
-      "The kept lessons are the same to the byte. Profile's Learn part reads and draws the same before and after Learn hands over to the engine.",
+      "The kept lessons are the same to the byte. Profile's Learn part reads and draws the same before and after Learn hands over to the engine: the charts, the letters, how many of the 26 are unlocked, and the lessons, the time, the speed and the accuracy, for all time and for today. `learn-history-parity-before` and `learn-history-parity-after` are the two pictures.",
     run: async (visit, out) => {
       const { page } = visit;
       const now = Date.now();
@@ -286,38 +286,63 @@ export const learnEngineFlows: readonly Flow[] = [
           { overHistory: true },
         ),
       );
-      // Of the charts what they are drawn from, as the pictures of two moments are not compared.
+      // Of the charts what they are drawn from, as the pictures of two moments are not compared. The band also has the
+      // score and the verses of Read, which do change here, so only Learn's own lines are taken from it.
       const learnPart = `(() => {
-        const charts = [...document.querySelectorAll("canvas")].map((canvas) => canvas.toDataURL());
-        const letters = [...document.querySelectorAll("[data-code-point]")].map((e) => e.outerHTML);
-        return JSON.stringify({ charts, letters });
+        const text = (e) => e.textContent.replace(/\\s+/g, " ").trim();
+        const all = (selector) => [...document.querySelectorAll(selector)];
+        const band = all(".gt-band__stats").map(text).join(" ");
+        return {
+          "charts": all("canvas").map((canvas) => canvas.toDataURL()),
+          "letters": all("[data-code-point]").map((e) => e.outerHTML),
+          "letters unlocked": band.match(/\\d+ of 26 letters unlocked/g) ?? [],
+          "lessons and time": band.match(/[\\d,]+ lessons · .+? typed/g) ?? [],
+          "summary numbers": all(".gt-readouts")
+            .filter((list) => [...list.querySelectorAll("small")].some((e) => text(e) === "Lessons"))
+            .flatMap((list) => [...list.children].map((e) => text(e.querySelector("small")) + ": " + text(e.querySelector("b")))),
+        };
       })()`;
-      const profile = async () => {
+      type LearnPart = Readonly<Record<string, readonly string[]>>;
+      const profile = async (moment: "before" | "after") => {
         await visit.goTo("/profile");
         await visit.check(
           "the charts are drawn",
           `document.querySelectorAll("canvas").length > 0`,
         );
         await delay(1500);
-        return await page.evaluate<string>(learnPart);
+        await writeFile(
+          join(out, `learn-history-parity-${moment}-${visit.width}.png`),
+          await page.screenshot({ full: true }),
+        );
+        return await page.evaluate<LearnPart>(learnPart);
       };
       const lessons = await page.evaluate<string>(lessonRows);
-      const before = await profile();
-      await writeFile(
-        join(out, `learn-history-parity-before-${visit.width}.png`),
-        await page.screenshot({ full: true }),
+      const before = await profile("before");
+      // Nothing found is no comparison: every part has to be there before.
+      const summary = before["summary numbers"];
+      const missing = Object.keys(before).filter(
+        (part) => before[part].length === 0,
       );
+      if (missing.length > 0 || !summary.includes("Lessons: 30")) {
+        throw new Error(
+          `Not so: Profile shows the thirty lessons (nothing for: ${missing.join(", ")}; ${summary.join(", ")})`,
+        );
+      }
       await putRecord(visit, await sixWeeks(now));
       await visit.goTo("/learn");
       await visit.check("Learn has handed over", answerPage);
-      const after = await profile();
-      if (after !== before) {
-        const [a, b] = [JSON.parse(before), JSON.parse(after)];
-        const charts = a.charts.filter(
-          (chart: string, i: number) => chart !== b.charts[i],
-        ).length;
+      const after = await profile("after");
+      const changed = Object.keys(before).filter(
+        (part) => JSON.stringify(before[part]) !== JSON.stringify(after[part]),
+      );
+      if (changed.length > 0) {
+        const shown = changed
+          .filter((part) => part !== "charts" && part !== "letters")
+          .map(
+            (part) => `${before[part].join(", ")} > ${after[part].join(", ")}`,
+          );
         throw new Error(
-          `Not so: Profile is the same (${charts} of ${a.charts.length} charts differ, letters ${JSON.stringify(a.letters) === JSON.stringify(b.letters) ? "the same" : "differ"})`,
+          `Not so: Profile is the same (${[changed.join(", "), ...shown].join("; ")})`,
         );
       }
       await same(visit, "the kept lessons are the same", lessonRows, lessons);

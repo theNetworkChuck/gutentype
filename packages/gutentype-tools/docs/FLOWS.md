@@ -972,7 +972,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/profile`
 - **Reached by:** With thirty lessons in this browser open Profile; then type in Read until Learn hands over, and open Profile again.
 - **A person can:** Find every lesson, every unlocked letter and every chart as they were.
-- **Proof:** The kept lessons are the same to the byte. Profile's Learn part reads and draws the same before and after Learn hands over to the engine.
+- **Proof:** The kept lessons are the same to the byte. Profile's Learn part reads and draws the same before and after Learn hands over to the engine: the charts, the letters, how many of the 26 are unlocked, and the lessons, the time, the speed and the accuracy, for all time and for today. `learn-history-parity-before` and `learn-history-parity-after` are the two pictures.
 - **Capture:** `learn-history-parity-1440.png`, `learn-history-parity-390.png`
 
 ### engine-record-reload (new browser)
