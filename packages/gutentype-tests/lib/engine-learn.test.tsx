@@ -97,6 +97,7 @@ function withRecords(records: readonly TypedVerse[]): void {
     temporary: false,
   };
   mock.method(keysStore, "load", async () => {});
+  mock.method(keysStore, "setOwner", async () => {});
   mock.method(keysStore, "getSnapshot", () => snapshot);
 }
 

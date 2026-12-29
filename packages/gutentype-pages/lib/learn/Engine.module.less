@@ -19,7 +19,7 @@
 
 :root .sayWord {
   display: flex;
-  gap: 0.22em;
+  gap: 0.1em;
   align-items: center;
   color: var(--accent);
   font: 700 clamp(64px, 9vi, 124px) / 0.95 var(--hand);
@@ -37,8 +37,10 @@
 
 .dash {
   display: inline-block;
+  flex: none;
   inline-size: 0.6em;
   block-size: 0.14em;
+  margin-inline-end: 0.12em;
   background: currentColor;
 }
 
@@ -55,6 +57,7 @@
 /* Weak spots: a table on a wide screen, a card a row on a phone. */
 
 .spots {
+  table-layout: fixed; // The columns of the open and the closed ones stand under each other.
   inline-size: 100%;
   border-collapse: collapse;
 
@@ -69,6 +72,10 @@
   :is(th, td):last-child {
     padding-inline-end: 0;
     text-align: end;
+  }
+
+  thead :is(th, td):not(:first-child) {
+    inline-size: 19%;
   }
 
   thead :is(th, td) {
@@ -393,5 +400,10 @@
   h2 {
     margin: 0;
     font: 700 30px / 1.1 var(--hand);
+
+    // Focused for a screen reader when the lesson ends, and nothing to press.
+    &:focus {
+      outline: none;
+    }
   }
 }
