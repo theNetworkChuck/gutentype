@@ -414,6 +414,15 @@ export class Page {
     );
   }
 
+  /** Presses a key that types nothing, such as `ArrowLeft`, and lets it go. */
+  async pressNamed(key: NamedKey): Promise<void> {
+    const common = { key, code: key, windowsVirtualKeyCode: namedKeys[key] };
+    // `rawKeyDown` is a key down without a character: with one, the page would be typed into.
+    for (const type of ["rawKeyDown", "keyUp"]) {
+      await this.call("Input.dispatchKeyEvent", { ...common, type });
+    }
+  }
+
   /** Presses the key that types one character on a US keyboard, holds it for a while and lets it go. */
   async press(char: string, heldMs = 0): Promise<void> {
     const { code, keyCode, shift } = usKey(char);
@@ -466,6 +475,20 @@ export class Page {
     });
   }
 }
+
+/** The keys that move, by the name and the code that browsers give them. */
+const namedKeys = {
+  PageUp: 33,
+  PageDown: 34,
+  End: 35,
+  Home: 36,
+  ArrowLeft: 37,
+  ArrowUp: 38,
+  ArrowRight: 39,
+  ArrowDown: 40,
+} as const;
+
+export type NamedKey = keyof typeof namedKeys;
 
 export type UsKey = {
   readonly code: string;

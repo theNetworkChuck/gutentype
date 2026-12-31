@@ -18,8 +18,11 @@ import {
 } from "@gutentype/engine";
 import { deleteAccount, removeOldAccount, signIn } from "./challenge-sync.ts";
 import {
+  bestsTruth,
   bookCardAgrees,
   chapterResultLacks,
+  chartLacks,
+  chartReads,
   lacksNothing,
   resultInView,
 } from "./coach-checks.ts";
@@ -317,46 +320,31 @@ async function coachDoing(visit: Visit, out: string): Promise<void> {
 
 async function coachChart(visit: Visit, out: string): Promise<void> {
   const now = Date.now();
-  await seedBrowser(visit, await coachSeed(530, now));
+  const seed = await coachSeed(530, now);
+  await seedBrowser(visit, seed);
   await visit.goTo(learnRowPath("chart"));
-  await visit.check(
-    "How you're improving row is open",
-    `document.querySelector('details[data-row="chart"]')?.open === true`,
+  await lacksNothing(
+    visit,
+    "the chart has every verse, both lines and the five bests",
+    chartLacks(530, bestsTruth(seed.read, now)),
   );
-  await visit.check(
-    "chart draws 530 points, names both rolling lines, and lists five bests",
-    `(() => {
-      const row = document.querySelector('details[data-row="chart"]');
-      if (!row) return false;
-      const text = row.innerText.replace(/\\s+/g, " ");
-      const svgs = [...row.querySelectorAll("svg")];
-      const maxPoints = Math.max(0, ...svgs.map((s) => s.querySelectorAll("circle, path[data-off], [data-point]").length));
-      return maxPoints >= 500 &&
-        /last 10\\b/i.test(text) &&
-        /last 100\\b/i.test(text) &&
-        /fastest verse/i.test(text) &&
-        /fastest 10 in a row/i.test(text) &&
-        /fastest 100 in a row/i.test(text) &&
-        /fastest chapter/i.test(text) &&
-        /verses with no miss/i.test(text);
-    })()`,
+  // The arrow keys move the reading line, and the line under the chart says the verse it is at.
+  await visit.page.evaluate(
+    `document.querySelector('[data-gt="history-chart"]').focus()`,
   );
-  // Keyboard navigation moves the reading line and updates the readout.
-  const beforeReadout = await visit.page.evaluate<string>(`(() => {
-    const group = document.querySelector('details[data-row="chart"] [tabindex="0"]');
-    group?.focus();
-    return document.querySelector('details[data-row="chart"] [aria-live]')?.textContent?.trim() ?? "";
-  })()`);
-  await visit.page.press("ArrowLeft");
-  await delay(150);
-  await visit.page.press("ArrowLeft");
-  await delay(150);
-  const afterReadout = await visit.page.evaluate<string>(
-    `document.querySelector('details[data-row="chart"] [aria-live]')?.textContent?.trim() ?? ""`,
-  );
-  if (afterReadout === "" || afterReadout === beforeReadout) {
-    throw new Error(
-      `Not so: arrow keys move the chart readout ("${beforeReadout}" -> "${afterReadout}")`,
+  const last = seed.read.length - 1;
+  let at = last;
+  for (const [key, by] of [
+    ["ArrowLeft", -1],
+    ["ArrowLeft", -1],
+    ["ArrowLeft", -1],
+    ["ArrowRight", 1],
+  ] as const) {
+    await visit.page.pressNamed(key);
+    at += by;
+    await visit.check(
+      `${key} reads out verse ${at + 1} of ${last + 1}`,
+      chartReads(seed.read[at], now, at / last),
     );
   }
   await assertNoOverflow(visit, "coach-chart");
@@ -1050,7 +1038,7 @@ export const coachFlows: readonly Flow[] = [
     reach: "Open the How you're improving row on Learn with 530 seeded verses.",
     can: "Read every verse plotted with 10- and 100-verse lines, move the reading line with arrow keys, and read five bests.",
     proof:
-      "530 points plotted, both rolling lines named in words, arrow keys update the live readout, and all five bests appear.",
+      "530 points in each plot, those under the scale said in words, two rolling lines named in words and drawn differently, and the five bests with the values and dates worked out from the seeded rows. Each arrow key moves the reading line to the next verse, and the line under the chart says its name, date and numbers.",
     fresh: true,
     run: coachChart,
   },

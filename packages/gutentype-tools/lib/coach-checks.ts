@@ -1,4 +1,6 @@
+import { Pack } from "@gutentype/content";
 import { type Visit } from "./flows.ts";
+import { type ReadRow } from "./seed.ts";
 
 /*
  * What a coach screen must show, as expressions that run in the page. Each gives the list of what is missing, so that a
@@ -131,3 +133,134 @@ export const resultInView = `(() => {
   const top = document.querySelector('[data-gt="chapter-result"]')?.getBoundingClientRect().top;
   return top != null && top >= -1 && top < innerHeight / 2;
 })()`;
+
+/** `Nov 3`, and `Nov 3, 2025` where that was not this year, as the pages say a day. */
+const dayOf = (ts: number, now: number): string =>
+  new Date(ts).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(new Date(ts).getFullYear() !== new Date(now).getFullYear() && {
+      year: "numeric",
+    }),
+  });
+
+const wpm = (speed: number) => (speed / 5).toFixed(1);
+const meanSpeed = (rows: readonly ReadRow[]) =>
+  rows.reduce((sum, { speed }) => sum + speed, 0) / rows.length;
+
+export type BestTruth = {
+  readonly name: string;
+  readonly value: string;
+  readonly date: string;
+};
+
+/**
+ * The five bests of a seeded history, worked out from its rows alone and not by the engine. The rows are in the order
+ * typed, each verse once.
+ */
+export function bestsTruth(
+  read: readonly ReadRow[],
+  now: number,
+): readonly BestTruth[] {
+  const fastest = (name: string, runs: readonly (readonly ReadRow[])[]) => {
+    const best = runs.reduce((a, b) => (meanSpeed(b) > meanSpeed(a) ? b : a));
+    return {
+      name,
+      value: wpm(meanSpeed(best)),
+      date: dayOf(best.at(-1)!.ts, now),
+    };
+  };
+  const inARow = (size: number) =>
+    read.slice(size - 1).map((_, i) => read.slice(i, i + size));
+  const chapters = [
+    ...Map.groupBy(read, (r) => `${r.pack}/${r.book}/${r.chapter}`).values(),
+  ].filter(([{ pack: id, book, chapter }, ...others]) => {
+    const pack = Pack.ALL.get(id);
+    const verses = pack.book(book)!.chapters[chapter - 1];
+    const omitted = Array.from({ length: verses }, (_, i) =>
+      pack.isOmitted(book, chapter, i + 1),
+    ).filter(Boolean).length;
+    return others.length + 1 === verses - omitted;
+  });
+  let run = 0;
+  let longest = 0;
+  let last = read[0];
+  for (const row of read) {
+    run = row.accuracy === 1 ? run + 1 : 0;
+    if (run > longest) {
+      longest = run;
+      last = row;
+    }
+  }
+  const clean = read.filter(({ accuracy }) => accuracy === 1).length;
+  return [
+    fastest("Fastest verse", inARow(1)),
+    fastest("Fastest 10 in a row", inARow(10)),
+    fastest("Fastest 100 in a row", inARow(100)),
+    fastest("Fastest chapter", chapters),
+    {
+      name: "Verses with no miss",
+      value: `${clean} of ${read.length}, best run ${longest}`,
+      date: dayOf(last.ts, now),
+    },
+  ];
+}
+
+/** ISC-186: the open row "How you're improving", for a history of `count` verses. */
+export const chartLacks = (
+  count: number,
+  bests: readonly BestTruth[],
+): string =>
+  list(`
+  const row = document.querySelector('details[data-row="chart"]');
+  if (row?.open !== true) return ["the open row"];
+  for (const kind of ["speed", "accuracy"]) {
+    const plot = row.querySelector('[data-plot="' + kind + '"]');
+    // All dots are one path: each starts with an M. A verse under the scale has an arrow at the floor in place of a dot.
+    const starts = (part) => (plot?.querySelector(part)?.getAttribute("d")?.match(/M/g) ?? []).length;
+    const [dots, off] = [starts("[data-dots]"), starts("[data-off]")];
+    need(kind + ": a point for each of ${count} verses (" + dots + " and " + off + " off the chart)", dots + off === ${count});
+    const said = [...row.querySelectorAll('[data-gt="off-chart"]')].filter((e) => e.closest("div") === plot?.parentElement);
+    need(kind + ": the verses off the chart said in words", off === 0 ? said.length === 0 :
+      said.length === 1 && new RegExp("^" + off + " verses? .*off the chart").test(flat(said[0])));
+    const [ten, hundred] = [10, 100].map((n) => plot?.querySelector('[data-line="' + n + '"]'));
+    need(kind + ": both lines", ten != null && hundred != null);
+    const look = (e) => { const s = getComputedStyle(e); return s.strokeWidth + " " + s.strokeDasharray; };
+    need(kind + ": the two lines drawn differently, not by colour alone", ten != null && hundred != null && look(ten) !== look(hundred));
+    const names = flat(plot?.previousElementSibling);
+    need(kind + ": both lines named in words", /last 10\\b/i.test(names) && /last 100\\b/i.test(names));
+  }
+  need("a mark at each new best", row.querySelectorAll('[data-plot="speed"] [data-best]').length > 0 && /new best/i.test(flat(row)));
+  need("the days along the bottom", row.querySelectorAll('[data-plot="accuracy"] [data-day]').length > 1);
+  const shown = [...row.querySelectorAll('[data-gt="bests"] > div')];
+  for (const { name, value, date } of ${JSON.stringify(bests)}) {
+    const text = flat(shown.find((e) => flat(e.querySelector("dt")).toLowerCase() === name.toLowerCase())?.querySelector("dd"));
+    need(name + ": " + value + " on " + date + ' (the page says "' + text + '")', text.startsWith(value) && text.endsWith(date));
+  }
+`);
+
+const chartReadout = `document.querySelector('[data-gt="history-at"]')`;
+
+/** The verse, its date and its numbers under the chart, and the reading line at that verse in both plots. */
+export const chartReads = (
+  { book, chapter, verse, speed, accuracy, ts, pack }: ReadRow,
+  now: number,
+  /** How far from the left edge of the points to the right edge, from 0 to 1. */
+  share: number,
+): string => {
+  const parts = [
+    `${Pack.ALL.get(pack).book(book)!.name} ${chapter}:${verse}`,
+    dayOf(ts, now),
+    wpm(speed),
+    `${(accuracy * 100).toFixed(1)}%`,
+  ];
+  return `(() => {
+    const text = ${chartReadout}?.innerText ?? "";
+    const plots = [...document.querySelectorAll('[data-gt="history-chart"] [data-plot]')];
+    return ${JSON.stringify(parts)}.every((part) => text.includes(part)) && plots.length === 2 && plots.every((plot) => {
+      const line = plot.querySelector('[data-gt="reading-line"] line')?.getBoundingClientRect();
+      const lines = plot.querySelector('[data-line="10"]')?.getBoundingClientRect();
+      return line != null && lines != null && Math.abs(line.left - (lines.left + ${share} * lines.width)) < 2;
+    });
+  })()`;
+};

@@ -796,7 +796,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/learn#chart`
 - **Reached by:** Open the How you're improving row on Learn with 530 seeded verses.
 - **A person can:** Read every verse plotted with 10- and 100-verse lines, move the reading line with arrow keys, and read five bests.
-- **Proof:** 530 points plotted, both rolling lines named in words, arrow keys update the live readout, and all five bests appear.
+- **Proof:** 530 points in each plot, those under the scale said in words, two rolling lines named in words and drawn differently, and the five bests with the values and dates worked out from the seeded rows. Each arrow key moves the reading line to the next verse, and the line under the chart says its name, date and numbers.
 - **Capture:** `coach-chart-1440.png`, `coach-chart-390.png`
 
 ### coach-chapters (new browser)
