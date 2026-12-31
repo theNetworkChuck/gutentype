@@ -4,7 +4,7 @@
  * and exact sum), ISC-196 ("likely a stop"), ISC-192 (no "sample", no made-up numbers),
  * ISC-209 (word + shape for every change/direction).
  */
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import { type ScoreView } from "@gutentype/challenge";
 import { GutentypePaths, Pack } from "@gutentype/content";
 import {
@@ -25,7 +25,10 @@ import {
   type ScorePageViewProps,
 } from "./ScorePage.tsx";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mock.restoreAll();
+});
 
 const TODAY = Date.UTC(2026, 11, 31, 18, 0, 0);
 
@@ -315,4 +318,53 @@ test("ISC-195: ScorePage mounts cleanly with useHistory and useScore", () => {
     view.getByRole("link", { name: "Back to Learn" }).getAttribute("href"),
     GutentypePaths.learn,
   );
+});
+
+test("ISC-195, ISC-209: the chart is drawn at the width of the page, so nothing on it shrinks or overlaps on a phone", () => {
+  const { moves, standing, scoreView } = buildContractData(120);
+  // Verses side by side, whose squares would lie on each other.
+  const jumps = [4, 5, 6, 7, 8].map((index) => ({
+    move: moves[index],
+    back: moves[index + 100],
+  }));
+  const draw = (width: number) => {
+    mock.getter(Element.prototype, "clientWidth", () => width);
+    const { container } = renderView({
+      score: scoreView,
+      moves,
+      standing,
+      jumps,
+      withoutRecord: 0,
+      today: TODAY,
+    });
+    const svg = container.querySelector('[data-gt="score-chart"] svg')!;
+    equal(svg.getAttribute("viewBox"), `0 0 ${width} 260`);
+    const number = (el: Element, name: string) => Number(el.getAttribute(name));
+    const days = [...svg.querySelectorAll("text")]
+      .filter((el) => /^[A-Z]/.test(el.textContent!))
+      .map((el) => {
+        const from = number(el, "x");
+        return { from, to: from + el.textContent!.length * 7.8 };
+      });
+    isTrue(days.length > 0);
+    days.forEach(({ from, to }, i) => {
+      isTrue(from >= 0 && to <= width);
+      isTrue(i === 0 || from > days[i - 1].to);
+    });
+    const squares = [...svg.querySelectorAll("rect")].map((el) => ({
+      x: number(el, "x"),
+      y: number(el, "y"),
+    }));
+    squares.forEach(({ x, y }, i) => {
+      isTrue(x >= 42 && x + 18 <= width && y >= 0 && y + 18 <= 260 - 26);
+      for (const other of squares.slice(0, i)) {
+        isTrue(Math.abs(other.x - x) >= 18 || Math.abs(other.y - y) >= 18);
+      }
+    });
+    cleanup();
+    mock.restoreAll();
+    return squares.length;
+  };
+  equal(draw(358), 5, "a phone numbers the verses that came in");
+  equal(draw(1064), 10, "a wide page numbers the ones that left too");
 });

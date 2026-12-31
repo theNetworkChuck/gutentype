@@ -14,7 +14,9 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { Link } from "react-router";
@@ -272,13 +274,20 @@ export function ScorePageView({
   );
 }
 
-const CHART_W = 860;
+/** Before there is a page to measure. */
+const USUAL_WIDTH = 860;
+/** Narrower than this, only the verses that came in are numbered: there is no room for the ones that left. */
+const NARROW_WIDTH = 600;
 const CHART_H = 260;
 const CHART_L = 42;
 const CHART_R = 12;
 const CHART_TOP = 26;
 const CHART_BOTTOM = 26;
 const MAX_PATH_POINTS = 1200;
+/** The side of a numbered square. */
+const FLAG = 18;
+/** The width of a letter of the chart's text, 0.6 of its 13 pixels. */
+const LETTER = 7.8;
 
 const n1 = (value: number) => value.toFixed(1);
 
@@ -304,6 +313,33 @@ function sampleIndices(length: number): number[] {
   return [...out].sort((a, b) => a - b);
 }
 
+type Flag = {
+  readonly key: string;
+  readonly no: number;
+  /** The middle of the square, and its top. */
+  readonly fx: number;
+  readonly fy: number;
+};
+
+/** The top nearest to the wanted one where a square covers no other and stays above the days. */
+function freePlace(flags: readonly Flag[], fx: number, wanted: number): number {
+  const lowest = CHART_H - CHART_BOTTOM - FLAG - 2;
+  const top = Math.min(lowest, Math.max(4, wanted));
+  const near = flags.filter((flag) => Math.abs(flag.fx - fx) < FLAG + 2);
+  for (let off = 0; off < CHART_H; off += 2) {
+    for (const fy of [top + off, top - off]) {
+      if (
+        fy >= 4 &&
+        fy <= lowest &&
+        near.every((flag) => Math.abs(flag.fy - fy) >= FLAG + 2)
+      ) {
+        return fy;
+      }
+    }
+  }
+  return top;
+}
+
 function ScoreChart({
   moves,
   jumps,
@@ -313,6 +349,22 @@ function ScoreChart({
   readonly jumps: readonly ScoreJump[];
   readonly today?: number;
 }): ReactNode {
+  const box = useRef<HTMLDivElement>(null);
+  // Drawn at the width it has on the page and never scaled, so its words keep their size on a phone.
+  const [width, setWidth] = useState(USUAL_WIDTH);
+  useLayoutEffect(() => {
+    const chart = box.current!;
+    const measure = () => {
+      if (chart.clientWidth > 0) setWidth(chart.clientWidth);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(chart);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   const [pointed, setPointed] = useState<number | null>(null);
   const many = moves.length > 1;
   const currentIndex =
@@ -338,8 +390,8 @@ function ScoreChart({
 
     const x = (index: number) =>
       many
-        ? CHART_L + (index / (moves.length - 1)) * (CHART_W - CHART_L - CHART_R)
-        : (CHART_L + CHART_W - CHART_R) / 2;
+        ? CHART_L + (index / (moves.length - 1)) * (width - CHART_L - CHART_R)
+        : (CHART_L + width - CHART_R) / 2;
     const y = (value: number) =>
       CHART_TOP +
       (1 - (Math.min(hi, Math.max(lo, value)) - lo) / (hi - lo)) *
@@ -347,19 +399,17 @@ function ScoreChart({
 
     const days: { index: number; x: number; label: string | null }[] = [];
     let lastDay = "";
-    let lastLabelX = -99;
+    let free = 0; // Where the next day has room to stand.
     for (let i = 0; i < moves.length; i++) {
       const key = dayKey(moves[i].typing.finishedAt);
       if (key === lastDay) continue;
       lastDay = key;
       const px = x(i);
-      const showLabel = px - lastLabelX > 62 && px < CHART_W - 34;
-      if (showLabel) lastLabelX = px;
-      days.push({
-        index: i,
-        x: px,
-        label: showLabel ? dayText(moves[i].typing.finishedAt, today) : null,
-      });
+      const label = dayText(moves[i].typing.finishedAt, today);
+      const end = px + label.length * LETTER;
+      const fits = px >= free && end <= width;
+      if (fits) free = end + 12;
+      days.push({ index: i, x: px, label: fits ? label : null });
     }
 
     const indices = sampleIndices(moves.length);
@@ -379,33 +429,30 @@ function ScoreChart({
       indexByTyping.set(moves[i].typing.index, i);
     }
 
-    const flags: { key: string; no: number; fx: number; fy: number }[] = [];
+    const flags: Flag[] = [];
+    const place = (key: string, no: number, at: number, wanted: number) => {
+      const fx = Math.min(
+        width - CHART_R - FLAG / 2,
+        Math.max(CHART_L + FLAG / 2, at),
+      );
+      flags.push({ key, no, fx, fy: freePlace(flags, fx, wanted) });
+    };
     jumps.forEach((jump, idx) => {
       const no = idx + 1;
       const inPos = indexByTyping.get(jump.move.typing.index);
       if (inPos != null) {
-        flags.push({
-          key: `in-${no}`,
-          no,
-          fx: x(inPos),
-          fy: Math.min(CHART_H - CHART_BOTTOM - 20, y(jump.move.score) + 10),
-        });
+        place(`in-${no}`, no, x(inPos), y(jump.move.score) + 10);
       }
-      if (jump.back != null) {
+      if (jump.back != null && width >= NARROW_WIDTH) {
         const outPos = indexByTyping.get(jump.back.typing.index);
         if (outPos != null) {
-          flags.push({
-            key: `out-${no}`,
-            no,
-            fx: x(outPos),
-            fy: Math.max(4, y(jump.back.score) - 26),
-          });
+          place(`out-${no}`, no, x(outPos), y(jump.back.score) - 26);
         }
       }
     });
 
     return { ticks, x, y, days, path, flags };
-  }, [moves, jumps, many, today]);
+  }, [moves, jumps, many, today, width]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!many) return;
@@ -430,8 +477,8 @@ function ScoreChart({
     if (!many) return;
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width <= 0) return;
-    const px = ((event.clientX - rect.left) / rect.width) * CHART_W;
-    const ratio = (px - CHART_L) / (CHART_W - CHART_L - CHART_R);
+    const px = ((event.clientX - rect.left) / rect.width) * width;
+    const ratio = (px - CHART_L) / (width - CHART_L - CHART_R);
     const next = Math.max(
       0,
       Math.min(moves.length - 1, Math.round(ratio * (moves.length - 1))),
@@ -441,6 +488,7 @@ function ScoreChart({
 
   return (
     <div
+      ref={box}
       className={styles.hist}
       tabIndex={0}
       role="group"
@@ -451,7 +499,7 @@ function ScoreChart({
       <p className={styles.histName}>Your score after every verse</p>
       <svg
         className={styles.plot}
-        viewBox={`0 0 ${CHART_W} ${CHART_H}`}
+        viewBox={`0 0 ${width} ${CHART_H}`}
         aria-hidden="true"
         onPointerMove={onPointer}
         onPointerDown={onPointer}
@@ -460,7 +508,7 @@ function ScoreChart({
           <g key={tick}>
             <path
               className={styles.gridLine}
-              d={`M${CHART_L} ${n1(layout.y(tick))}H${CHART_W - CHART_R}`}
+              d={`M${CHART_L} ${n1(layout.y(tick))}H${width - CHART_R}`}
             />
             <text x={CHART_L - 7} y={n1(layout.y(tick) + 4)} textAnchor="end">
               {tick}
@@ -501,7 +549,12 @@ function ScoreChart({
 
         {layout.flags.map((flag) => (
           <g key={flag.key} className={styles.flag}>
-            <rect x={n1(flag.fx - 9)} y={n1(flag.fy)} width={18} height={18} />
+            <rect
+              x={n1(flag.fx - FLAG / 2)}
+              y={n1(flag.fy)}
+              width={FLAG}
+              height={FLAG}
+            />
             <text x={n1(flag.fx)} y={n1(flag.fy + 13)}>
               {flag.no}
             </text>
