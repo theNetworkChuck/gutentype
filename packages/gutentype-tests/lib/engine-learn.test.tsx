@@ -5,14 +5,11 @@
 import "./swapped.ts";
 import "./read-lane.ts"; // A page to render on.
 import { after, afterEach, mock, test } from "node:test";
-import { loadBook, loadVerseIndex, Pack } from "@gutentype/content";
+import { loadBook, Pack } from "@gutentype/content";
 import {
-  countOccurrences,
   type KeysSnapshot,
   keysStore,
   makeTypist,
-  type Spot,
-  spotId,
   type TypedVerse,
 } from "@gutentype/engine";
 import { lettersUnlocked } from "@gutentype/lesson";
@@ -329,23 +326,3 @@ test("the address of a lesson that was on Learn once shows the coach, and nothin
   }
   isNull(document.querySelector("textarea"));
 });
-
-for (const pack of Pack.ALL) {
-  test(`ISC-154: ${pack.id}, the places counted in a verse are the ones the verse index has, on every verse and spot of it`, async () => {
-    const { verses, bySpot } = await loadVerseIndex(pack);
-    let seen = 0;
-    for (const [id, postings] of Object.entries(bySpot)) {
-      const colon = id.indexOf(":");
-      const spot = {
-        level: id.slice(0, colon),
-        value: id.slice(colon + 1),
-      } as Spot;
-      equal(spotId(spot), id);
-      for (const [i, hits] of postings) {
-        equal(countOccurrences(verses[i].text, spot), hits, id);
-        seen++;
-      }
-    }
-    isTrue(seen > 10_000);
-  });
-}

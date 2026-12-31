@@ -285,10 +285,6 @@ function build(sourcesDir: string, outRoot: string) {
       join(dir, "learn.json"),
       JSON.stringify({ fragments: [], blocklist: [], divineNames: [] }),
     );
-    writeFileSync(
-      join(dir, "verse-index.json"),
-      JSON.stringify({ pack: src.id, verses: [], bySpot: {} }),
-    );
     summary[src.id] = {
       verses,
       omitted: omitted.length,
@@ -331,7 +327,6 @@ export function writeGenerated(contentLib: string, ids: string[]) {
   for (const [kind, fn] of [
     ["words", "importWords"],
     ["learn", "importLearn"],
-    ["verse-index", "importVerseIndex"],
   ]) {
     lines.push(
       `export async function ${fn}(pack: string): Promise<unknown> {`,

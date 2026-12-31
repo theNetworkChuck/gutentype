@@ -126,7 +126,6 @@ function writeGenerated() {
   for (const [kind, fn] of [
     ["words", "importWords"],
     ["learn", "importLearn"],
-    ["verse-index", "importVerseIndex"],
   ]) {
     lines.push(
       `export async function ${fn}(pack: string): Promise<unknown> {`,
@@ -144,7 +143,7 @@ function writeGenerated() {
 }
 
 async function check() {
-  const { Pack, loadBook, loadLearn, loadVerseIndex, loadWords } =
+  const { Pack, loadBook, loadLearn, loadWords } =
     await import("@gutentype/content");
   const { loadCorpus, meetsLearnFloor } = await import("@gutentype/lesson");
   const es = Pack.ALL.get("es");
@@ -160,9 +159,6 @@ async function check() {
   if (!words.some(([w]) => w === "verbo")) fail("word list");
   const learn = await loadLearn(es);
   if (learn.fragments.length === 0) fail("learn.json fragments");
-  const index = await loadVerseIndex(es);
-  if (index.pack !== es.id || Object.keys(index.bySpot).length !== 0)
-    fail("a three-verse pack cannot supply a four-verse lesson");
   const corpus = await loadCorpus(es);
   console.log(
     `PASS es pack loads: ${Pack.ALL.map(String).join(", ")}; Juan 1:1 "${book.chapters[0][0]}"; ` +

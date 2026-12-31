@@ -6,17 +6,10 @@ import {
   throws,
 } from "node:assert/strict";
 import { test } from "node:test";
-import {
-  keysToClose,
-  makeTypist,
-  sentencePatterns,
-  type Spot,
-  spotName,
-} from "./index.ts";
+import { makeTypist, sentencePatterns, type Spot, spotName } from "./index.ts";
 
 const word = { level: "word", value: "day" } as const;
 const plain = { seed: 42, wpm: 60, jitter: 0, missRate: 0 };
-const exam = { ...plain, weakness: { spot: word, slowdown: 2 } };
 
 test("the same seed reproduces a stream of fabricated readings, with one wrong key per miss", () => {
   const text = "One day, two days. One day!";
@@ -90,55 +83,10 @@ test("a speed plant and a mistake plant can be made independently on one record"
   );
 });
 
-test("a whole word earns one repetition, and the exam stops at the closing key inside a lesson", () => {
-  const dense = keysToClose(exam, () => ["day ".repeat(40), "unused"]);
-  equal(dense.closed, true);
-  equal(dense.lessons, 1);
-  equal(dense.keys, 24 * 4 - 1);
-  const sparse = keysToClose(exam, () => "a day");
-  equal(sparse.keys, 24 * 5);
-  equal(sparse.lessons, 24);
-  equal(sparse.closed, true);
-  equal(keysToClose({ ...exam, maxKeys: 120 }, () => "a day").closed, true);
-  equal(keysToClose({ ...exam, maxKeys: 119 }, () => "a day").closed, false);
-  equal(keysToClose(exam, (n) => (n === 0 ? "days" : null)).closed, false);
-});
-
-test("the exam counts corrections, learns from the typist's own misses and bounds a never-closing feed", () => {
-  const weakness = {
-    spot: { level: "letter", value: "q" } as const,
-    missRate: 1,
-  };
-  const trial = () => keysToClose({ ...plain, weakness }, () => "q");
-  deepStrictEqual(trial(), trial());
-  ok(trial().closed);
-  ok(trial().keys > trial().lessons);
-  ok(trial().lessons > 24);
-  const capped = keysToClose({ ...exam, maxKeys: 17 }, () => "a ".repeat(10));
-  equal(capped.closed, false);
-  equal(capped.keys, 17);
-  equal(keysToClose(exam, () => []).closed, false);
-  equal(keysToClose(exam, () => null).keys, 0);
-  throws(() =>
-    keysToClose(
-      { ...plain, weakness: { spot: word, slowdown: 1 } },
-      () => "day",
-    ),
+test("a typist has to be possible, and a weakness has to be one", () => {
+  throws(() => makeTypist({ ...plain, wpm: 0 }), RangeError);
+  throws(
+    () => makeTypist({ ...plain, weaknesses: [{ spot: word, slowdown: 1 }] }),
+    RangeError,
   );
-  throws(() => makeTypist({ ...plain, wpm: 0 }));
-});
-
-test("the same exam accepts drills or whole verses at all four levels", () => {
-  for (const [spot, text] of [
-    [{ level: "letter", value: "q" }, "quick"],
-    [word, "day"],
-    [{ level: "pattern", value: "after-period" }, "a. B"],
-    [{ level: "symbol", value: "capitals" }, "A"],
-  ] as const) {
-    const options = { seed: 123, weakness: { spot } };
-    const focused = keysToClose(options, () => [text, text, text, text]);
-    const other = keysToClose(options, () => "other words " + text);
-    ok(focused.closed && other.closed);
-    ok(focused.keys < other.keys);
-  }
 });
