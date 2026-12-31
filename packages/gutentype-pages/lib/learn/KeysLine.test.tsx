@@ -129,7 +129,7 @@ test("ISC-204: not agreed, the sentence and I agree; after the press, saved with
   });
   equal(agree.mock.callCount(), 1);
   equal(agree.mock.calls[0].arguments[0], account.id);
-  equal(state(), "saved");
+  equal(state(), "kept");
   equal(shape(), "tick");
   equal(text(), "Saved to your account · 3 verses.");
 });
@@ -137,9 +137,7 @@ test("ISC-204: not agreed, the sentence and I agree; after the press, saved with
 test("ISC-204: not agreed with nothing typed does not claim keystrokes are in the browser", async () => {
   const { service, store } = world({ records: 0 });
   const { text } = await show({ account, service, store });
-  isTrue(
-    text().startsWith("Your keystrokes are not saved to your account yet."),
-  );
+  isTrue(text().startsWith("Your account does not keep your keystrokes yet."));
 });
 
 test("ISC-204: some still waiting are counted apart from the saved ones", async () => {
@@ -163,7 +161,7 @@ test("ISC-204: an account that could not be reached is not said to have them", a
     [
       0,
       "unknown",
-      "Not checked. Your account could not be reached, so it is not known whether all your keystrokes are saved.",
+      "Not checked. Your account could not be reached, so it is not known whether it has all your keystrokes.",
     ],
     [1, "waiting", "1 verse waiting to be sent to your account."],
   ] as const) {
@@ -210,7 +208,7 @@ test("ISC-204, ISC-167: with the real record and agree, no keystroke is sent bef
   equal(writes().length, 0);
   isFalse(keysAgreement.has(id));
   fireEvent.click(line().querySelector("button")!);
-  await waitFor(() => equal(state(), "saved"));
+  await waitFor(() => equal(state(), "kept"));
   isTrue(keysAgreement.has(id));
   equal(writes().length, 1);
   keysAgreement.forget(id);

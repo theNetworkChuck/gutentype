@@ -104,8 +104,8 @@ function SignedInLine({
     return (
       <Line state="moved" sym="square">
         <p>
-          <b>Not saved from this page.</b> This browser is no longer signed in
-          as the person the page was made for. Reload the page.
+          <b>Nothing is sent from this page.</b> This browser is no longer
+          signed in as the person the page was made for. Reload the page.
         </p>
       </Line>
     );
@@ -113,7 +113,7 @@ function SignedInLine({
   if (result == null || missing == null || snapshot.pending) {
     return (
       <Line state="checking" sym="dot">
-        <p>Checking whether your keystrokes are saved.</p>
+        <p>Checking where your keystrokes are.</p>
       </Line>
     );
   }
@@ -124,7 +124,7 @@ function SignedInLine({
           <b>
             {snapshot.records.length > 0
               ? "Your keystrokes are only in this browser."
-              : "Your keystrokes are not saved to your account yet."}
+              : "Your account does not keep your keystrokes yet."}
           </b>{" "}
           {keysCopy.ask}
         </p>
@@ -144,21 +144,21 @@ function SignedInLine({
   const waiting = missing.unsent;
   // Only after a full sync is all the rest known to be with the account. A verse faster than a person types is never
   // taken by it, and one refused for good is already out of the records.
-  const saved =
+  const kept =
     result === "synced"
       ? Math.max(0, snapshot.records.filter(plausiblePace).length - waiting)
       : null;
-  const state = waiting > 0 ? "waiting" : saved == null ? "unknown" : "saved";
+  const state = waiting > 0 ? "waiting" : kept == null ? "unknown" : "kept";
   return (
     <Line
       state={state}
-      sym={state === "saved" ? "tick" : state === "waiting" ? "half" : "square"}
+      sym={state === "kept" ? "tick" : state === "waiting" ? "half" : "square"}
     >
       <div>
         <p>
-          {saved != null && (saved > 0 || waiting === 0) && (
+          {kept != null && (kept > 0 || waiting === 0) && (
             <>
-              <b>Saved to your account</b> · {verses(saved)}.{" "}
+              <b>Saved to your account</b> · {verses(kept)}.{" "}
             </>
           )}
           {waiting > 0 && (
@@ -169,7 +169,7 @@ function SignedInLine({
           {state === "unknown" && (
             <>
               <b>Not checked.</b> Your account could not be reached, so it is
-              not known whether all your keystrokes are saved.
+              not known whether it has all your keystrokes.
             </>
           )}
         </p>
