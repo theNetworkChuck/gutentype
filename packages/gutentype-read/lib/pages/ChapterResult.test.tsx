@@ -169,7 +169,7 @@ test("ISC-193: one sentence, and both numbers with the usual and a word with a s
   const { missed, numbers } = chapterOutcome(history, place)!;
   equal(
     part("result-sentence").textContent,
-    `You typed it faster than usual, with more misses: ${missed} missed keys in 52 verses.`,
+    `You typed it faster than usual, with more misses for their length: ${missed} missed keys in 52 verses.`,
   );
   includes(text, `Words a minute${speedText(numbers.speed)}faster than usual`);
   includes(
@@ -186,8 +186,8 @@ test("ISC-193: one sentence, and both numbers with the usual and a word with a s
   );
   // Every direction has a shape beside its words.
   for (const [speed, accuracy, sentence] of [
-    ["up", "down", "faster than usual, with more misses"],
-    ["down", "up", "slower than usual, with fewer misses"],
+    ["up", "down", "faster than usual, with more misses for their length"],
+    ["down", "up", "slower than usual, with fewer misses for their length"],
     ["same", "same", "as fast as usual, with the usual misses"],
   ] as const) {
     const r = draw({ compared: compared(speed, accuracy) });
@@ -277,7 +277,7 @@ test("ISC-193: what the score did and why, the verses that came in against the o
   equal(
     down.textContent,
     "Your score: 855 to 854down 1These 52 verses were faster than the 52 older ones they replaced (97.3 against 91.4 words a minute), " +
-      "but with more misses (97.4% against 97.8% of keys right). Why the score moves",
+      "but with more misses for their length (97.4% against 97.8% of keys right). Why the score moves",
   );
   isNotNull(down.querySelector('[data-sym="down"]'));
   equal(down.querySelector("a")!.getAttribute("href"), "/learn/score");
@@ -307,7 +307,7 @@ test("ISC-193: the score's sentence names no difference that the engine calls th
   includes(
     early.part("score-moved").textContent!,
     `These 52 verses were about as fast as the ${in12.length} before (91.4 against 93.5 words a minute), ` +
-      "and with about as many misses (96.0% against 96.1% of keys right). " +
+      "and with about as many misses for their length (96.0% against 96.1% of keys right). " +
       "A difference this small still moves the score. None is pushed out until you have 100.",
   );
   const still = draw({
@@ -330,7 +330,7 @@ test("ISC-193: the score's sentence names no difference that the engine calls th
     span: { ...span, left: before },
   }).part("score-moved").textContent!;
   includes(half, "were faster than the");
-  includes(half, "and with about as many misses");
+  includes(half, "and with about as many misses for their length");
   isFalse(half.includes("still moves the score"));
 });
 
@@ -352,6 +352,96 @@ test("ISC-193: the verses pushed out are compared by the engine, and are the one
   // With fewer than 100 in all, none is.
   const { replaced: none, span: early } = chapterOutcome(history, place)!;
   deepEqual([none, early!.left], [null, null]);
+});
+
+/** Chapters of a book, and how often a key of them is missed. */
+type Step = readonly [book: string, chapters: readonly number[], rate: number];
+
+/** What is drawn when someone goes from the first to the second, and the typing it is about. */
+async function going(seed: number, from: Step, to: Step) {
+  const texts = new Map<string, readonly (readonly string[])[]>();
+  for (const [book] of [from, to]) {
+    texts.set(book, (await loadBook(Pack.BSB, book)).chapters);
+  }
+  const chapterOf = (book: string, chapter: number) =>
+    texts.get(book)![chapter - 1];
+  const typed = ([book, chapters, missRate]: Step, until: number) =>
+    typeHistory(
+      chapters.flatMap((chapter) =>
+        chapterOf(book, chapter)
+          .map((text, i) => ({
+            ...{ pack: "bsb", book, chapter, verse: i + 1, text },
+          }))
+          .filter(({ text }) => text !== ""),
+      ),
+      { until, missRate, seed },
+    );
+  const all = historyOf(
+    [],
+    [...typed(from, now - 10 * 86_400_000), ...typed(to, now)],
+    {
+      versesIn: ({ book, chapter }) =>
+        chapterOf(book, chapter).filter((text) => text !== "").length,
+      textOf: ({ book, chapter, verse }) =>
+        chapterOf(book, chapter)[verse - 1] ?? null,
+    },
+  );
+  const [book, [chapter]] = to;
+  const outcome = chapterOutcome(all, { pack: "bsb", book, chapter })!;
+  const { typings } = outcome;
+  const first = typings[0].index;
+  const { part } = draw(outcome, typings.length);
+  return {
+    now: typings,
+    usual: all.typings.slice(0, first),
+    out: all.typings.slice(first - 100, first - 100 + typings.length),
+    how: part("result-sentence").textContent!,
+    why: part("score-moved").textContent!,
+  };
+}
+
+const missesEach = (typings: readonly Typing[]) =>
+  typings.reduce((sum, { missed }) => sum + missed!, 0) / typings.length;
+
+/** Whether what a sentence says of the misses is so: of their number, unless it says that it is for their length. */
+function isSo(
+  sentence: string,
+  now: readonly Typing[],
+  before: readonly Typing[],
+): boolean {
+  const [, word, share] =
+    /with (fewer|more) misses( for their length)?/.exec(sentence) ?? [];
+  isTrue(word != null, sentence);
+  const by =
+    share != null
+      ? mean(before, "accuracy") - mean(now, "accuracy")
+      : missesEach(now) - missesEach(before);
+  return word === "fewer" ? by < 0 : by > 0;
+}
+
+test("ISC-193: more or fewer misses is true of longer verses and of shorter ones", async () => {
+  const short = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
+  // To longer verses with a better share of the keys right, and to shorter ones with a worse share.
+  const longer = await going(
+    1,
+    ["proverbs", short, 0.03],
+    ["acts", [13], 0.022],
+  );
+  const shorter = await going(
+    7,
+    ["acts", [9, 10, 11, 12, 13], 0.022],
+    ["ezra", [2], 0.035],
+  );
+  // The number of misses goes the other way in both, so a sentence that only counts is false.
+  isTrue(missesEach(longer.now) > missesEach(longer.out));
+  isTrue(missesEach(shorter.now) < missesEach(shorter.out));
+  for (const { now, usual, out, how, why } of [longer, shorter]) {
+    equal(now.length, out.length);
+    isTrue(isSo(why, now, out), why);
+    isTrue(isSo(how, now, usual), how);
+  }
+  includes(longer.why, "with fewer misses for their length (");
+  includes(shorter.why, "with more misses for their length (");
 });
 
 test("ISC-193: the words that cost most stand in their own phrases, with misses, seconds and verse", () => {

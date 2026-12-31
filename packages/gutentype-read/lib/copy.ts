@@ -165,7 +165,8 @@ export const markText = {
 
 /**
  * Some verses against others, in the words of a sentence, with both pairs of numbers. Whether there is a difference to
- * name is the engine's to say, as in the sentence at the top of the result.
+ * name is the engine's to say, as in the sentence at the top of the result. It compares the share of the keys, and the
+ * words say so: longer verses can have more misses and still the better share.
  */
 function against(
   { now, before, speed, accuracy }: Comparison,
@@ -177,9 +178,9 @@ function against(
     down: "slower than",
   }[speed.way];
   const misses = {
-    same: "with about as many misses",
-    up: "with fewer misses",
-    down: "with more misses",
+    same: "with about as many misses for their length",
+    up: "with fewer misses for their length",
+    down: "with more misses for their length",
   }[accuracy.way];
   const differ =
     speed.way !== "same" &&
@@ -215,8 +216,8 @@ export const resultText = {
     };
     const accuracy = {
       same: "with the usual misses",
-      up: "with fewer misses",
-      down: "with more misses",
+      up: "with fewer misses for their length",
+      down: "with more misses for their length",
     };
     const went =
       compared == null
