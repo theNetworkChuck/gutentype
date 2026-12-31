@@ -12,7 +12,7 @@ import {
 import { CoachRow } from "./CoachRow.tsx";
 import {
   dayText,
-  oneDecimal,
+  missedText,
   percentText,
   plural,
   speedText,
@@ -131,23 +131,18 @@ export function DoingTable({
   );
 }
 
-/** Missed keys are left out where a verse without its text does not know its own. */
 function doingText(
   { today: latest, isToday, todayAgainst, usual }: Doing,
   now: number,
 ): string {
   const day = dayText(latest.to, now);
-  const missed =
-    latest.missed == null
-      ? null
-      : `about ${oneDecimal(latest.missed)} missed keys a verse`;
+  const missed = `about ${missedText(latest.accuracy)} missed keys in every 100`;
   if (todayAgainst == null) {
     const first = isToday
       ? "Today is your first day, so today is your usual"
       : `${day} is your only day so far, so it is your usual`;
-    return missed == null ? `${first}.` : `${first}: ${missed}.`;
+    return `${first}: ${missed}.`;
   }
   const said = `${isToday ? "Today" : `On ${day}`} you typed ${againstUsual(todayAgainst)}`;
-  if (missed == null || usual.missed == null) return `${said}.`;
-  return `${said}: ${missed}. You usually miss ${oneDecimal(usual.missed)}.`;
+  return `${said}: ${missed}. You usually miss ${missedText(usual.accuracy)}.`;
 }
