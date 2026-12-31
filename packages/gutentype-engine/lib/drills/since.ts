@@ -1,10 +1,8 @@
 import { type History } from "../history.ts";
 import { type TypedVerse } from "../record.ts";
 import { type Spot, spotId } from "../spots/catalogue.ts";
-import { spotPlaces } from "../spots/index.ts";
-import { type Span } from "../words.ts";
 import { type DrillNumbers } from "./index.ts";
-import { verseKey } from "./items.ts";
+import { fold, placesOf, verseKey } from "./items.ts";
 import { mean, measure } from "./measure.ts";
 import { type DrillResult, type DrillResultItem } from "./store.ts";
 
@@ -50,9 +48,6 @@ export function drilledSince(
   }
   return [...things.values()];
 }
-
-/** Lowercase with straight apostrophes, as a word spot's value is. */
-const fold = (text: string) => text.toLowerCase().replaceAll("’", "'");
 
 /** The spot whose places were drilled. A word that was drilled as a spot is a word like any other. */
 const spotOf = ({ request }: DrillResult): Spot | null =>
@@ -116,32 +111,4 @@ function textsOnce() {
     }
     return text;
   };
-}
-
-/** Where the thing comes in a verse, in code points. */
-function placesOf(
-  text: string,
-  word: string,
-  spot: Spot | null,
-): readonly Span[] {
-  const wanted = fold(word);
-  const folded = fold(text);
-  if (!folded.includes(wanted)) return []; // Most verses, and it costs little to know.
-  if (spot != null) {
-    const chars = [...text];
-    return spotPlaces(text, spot).filter(
-      (place) => fold(chars.slice(...place).join("")) === wanted,
-    );
-  }
-  const places: Span[] = [];
-  let at = folded.indexOf(wanted);
-  for (; at >= 0; at = folded.indexOf(wanted, at + wanted.length)) {
-    const before = folded.slice(0, at);
-    // By itself, and not as a part of another word: "king" is not in "king's" or "kingdom".
-    if (/\p{L}'?$/u.test(before)) continue;
-    if (/^'?\p{L}/u.test(folded.slice(at + wanted.length))) continue;
-    const start = [...before].length;
-    places.push([start, start + [...wanted].length]);
-  }
-  return places;
 }

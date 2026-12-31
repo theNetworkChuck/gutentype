@@ -109,7 +109,7 @@ export function makeDrill(
       // All of them, because the lists can keep some of the dearest out.
       return words(
         "words",
-        wordItems(costlyWords(typings, history, Infinity), safe),
+        wordItems(costlyWords(typings, history, Infinity), typings, safe),
       );
     }
     case "spot": {
