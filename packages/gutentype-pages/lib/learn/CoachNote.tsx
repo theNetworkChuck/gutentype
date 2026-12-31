@@ -29,6 +29,7 @@ import { type Coach } from "./coach.ts";
 import { doingOf, trendOf, useWeekGoal } from "./coach-numbers.ts";
 import {
   againstUsual,
+  chapterToFinish,
   dayName,
   markText,
   nothingYet,
@@ -70,6 +71,7 @@ export function CoachNote({ coach }: { readonly coach: Coach }): ReactNode {
                   doing={doing}
                   goal={goal}
                   progress={progress}
+                  next={bible.next}
                   today={today}
                 />
               ) : (
@@ -131,6 +133,8 @@ export type NoteTextProps = {
   readonly doing: Doing;
   readonly goal: WeekGoal;
   readonly progress: GoalProgress;
+  /** Null while it is not known, and once every verse is typed. */
+  readonly next: NextVerse | null;
   /** When the page was opened. */
   readonly today: number;
 };
@@ -142,6 +146,7 @@ export function NoteText({
   doing,
   goal,
   progress,
+  next,
   today,
 }: NoteTextProps): ReactNode {
   const speed = <b>{speedText(latest.speed)}</b>;
@@ -166,7 +171,7 @@ export function NoteText({
             ? "Today"
             : `The last day you typed, ${dayName(doing, today)},`
         } was ${againstUsual(doing.todayAgainst)}.`}{" "}
-      {goalText(goal, progress)}
+      {goalText(goal, progress, next)}
     </>
   );
 }
@@ -183,8 +188,15 @@ function verdictText({ status, all }: Trend, today: number): string {
   }.`;
 }
 
-function goalText(goal: WeekGoal, { week, met, done }: GoalProgress): string {
-  const chapters = `${goal.chapters === 1 ? "one chapter" : `${goal.chapters} chapters`} at ${markText(goal.mark)}`;
+function goalText(
+  goal: WeekGoal,
+  { week, met, done }: GoalProgress,
+  next: NextVerse | null,
+): string {
+  const what =
+    chapterToFinish(goal, done, next) ??
+    (goal.chapters === 1 ? "one chapter" : `${goal.chapters} chapters`);
+  const chapters = `${what} at ${markText(goal.mark)}`;
   if (done) return `This week’s goal is met: ${chapters}.`;
   const todo = `This week, do one thing: finish ${chapters}.`;
   if (week.length === 0) return todo;

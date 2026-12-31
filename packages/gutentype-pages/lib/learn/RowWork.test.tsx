@@ -8,10 +8,11 @@ import {
   type CoachSpot,
   type Comparison,
   type Doing,
+  type History,
   type HistoryView,
   type Stretch,
 } from "@gutentype/engine";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import {
   deepEqual,
   equal,
@@ -21,6 +22,7 @@ import {
   isTrue,
 } from "rich-assert";
 import { TestProviders } from "../providers.test-helper.tsx";
+import { typedHistory } from "./coach-truth.test-helper.ts";
 import { type KeysRight, keysRight, RowWork, WorkList } from "./RowWork.tsx";
 import { coachOf, day, now, typedVerses } from "./work.test-helper.ts";
 
@@ -265,6 +267,93 @@ const row = (history = long, view: Partial<HistoryView> = {}) => {
     inside: container.querySelector<HTMLElement>("details > div")!,
   };
 };
+
+/** What the row says while it is closed, once the page has drawn it. */
+async function closedLine(history: History): Promise<string> {
+  const { container } = render(
+    <TestProviders>
+      <RowWork coach={coachOf(history)} open={false} onToggle={() => {}} />
+    </TestProviders>,
+  );
+  const said = () => container.querySelector("summary > span")!.textContent!;
+  await waitFor(() => {
+    isFalse(said() === "Reading your verses");
+  });
+  isNull(container.querySelector("details > div"));
+  const line = said();
+  cleanup();
+  return line;
+}
+
+const slowComma = {
+  spot: { level: "pattern", value: "after-comma" },
+  slowdown: 2.4,
+  missRate: 0.05,
+} as const;
+const slowThe = {
+  spot: { level: "word", value: "the" },
+  slowdown: 2.2,
+  missRate: 0.05,
+} as const;
+const slowCapitals = {
+  spot: { level: "symbol", value: "capitals" },
+  slowdown: 2,
+  missRate: 0.05,
+} as const;
+
+for (const [who, count, lately, first] of [
+  ["1 verse", 1, undefined, /^Acts 13:1$/],
+  ["12 verses", 12, undefined, /^Acts 13:\d+$/],
+  ["87 verses", 87, undefined, /^Acts 1[23]:\d+$/],
+  ["530 verses, nothing worse", 530, undefined, null],
+  [
+    "530 verses, slower at a comma and at “the”",
+    530,
+    { verses: 100, seed: 7, weaknesses: [slowComma, slowThe] },
+    /^The word “the”$/,
+  ],
+  [
+    "530 verses, slower at capitals as well",
+    530,
+    { verses: 100, seed: 7, weaknesses: [slowComma, slowThe, slowCapitals] },
+    /^The word “the”$/,
+  ],
+  [
+    "530 verses, slower at capitals alone",
+    530,
+    { verses: 100, seed: 7, weaknesses: [slowCapitals] },
+    /capital/i,
+  ],
+  [
+    "530 verses, more missed keys today",
+    530,
+    { verses: 30, seed: 9, missRate: 0.07 },
+    /^Keys right$/,
+  ],
+] as const) {
+  test(`ISC-184: the closed line is the first thing the open row says: ${who}`, async () => {
+    const history = await typedHistory(count, { lately });
+    const line = await closedLine(history);
+    const { line: open, inside } = row(history);
+    equal(line, open);
+    const [item] = items(inside);
+    if (first == null) {
+      isTrue(item == null);
+      equal(line, "Nothing is worse than it was");
+      isTrue(
+        inside
+          .querySelector("[data-gt=work-nothing]")!
+          .textContent!.startsWith(line),
+      );
+      return;
+    }
+    const name = item.querySelector("h3")!.textContent!;
+    isTrue(first.test(name), name);
+    isTrue(line.startsWith(name), `${line} | ${name}`);
+    const cost = item.querySelector("[data-gt=work-cost] b")!.textContent!;
+    isTrue(line.includes(cost), `${line} | ${cost}`);
+  });
+}
 
 for (const count of [1, 12]) {
   test(`ISC-191: after ${count} of his verses the row names the one with the most missed keys and nothing smaller`, () => {

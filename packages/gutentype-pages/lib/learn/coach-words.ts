@@ -1,3 +1,4 @@
+import { type NextVerse } from "@gutentype/challenge";
 import {
   asShown,
   type Comparison,
@@ -5,6 +6,7 @@ import {
   type Mark,
   type TrendStatus,
   type Way,
+  type WeekGoal,
 } from "@gutentype/engine";
 import { type SymName } from "@gutentype/ink";
 import { type Coach } from "./coach.ts";
@@ -62,6 +64,16 @@ export const verdictWords: Readonly<Record<TrendStatus, VerdictWords>> = {
   "faster-more-misses": { word: "Faster, with more misses", sym: "up" },
   "slower-fewer-misses": { word: "Slower, with fewer misses", sym: "down" },
 };
+
+/** `John 1`: the chapter to finish, where the goal is one more and it is known which comes next (ISC-202). */
+export const chapterToFinish = (
+  { chapters }: WeekGoal,
+  done: boolean,
+  next: NextVerse | null,
+): string | null =>
+  chapters === 1 && !done && next != null
+    ? `${next.book.name} ${next.chapter}`
+    : null;
 
 /** `98% right or better`, `98.5% right or better`, `97 words a minute or faster`. */
 export function markText({ lever, at, above }: Mark): string {

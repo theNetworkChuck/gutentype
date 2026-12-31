@@ -14,7 +14,7 @@ import {
 } from "@gutentype/engine";
 import { Sym } from "@gutentype/ink";
 import { type ScriptureLesson } from "@gutentype/lesson";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { type Coach, type RowProps } from "./coach.ts";
 import { CoachRow } from "./CoachRow.tsx";
@@ -67,10 +67,11 @@ export function RowWork({ coach, open, onToggle }: RowProps): ReactNode {
     () => keysRight(history, doing(history, today)),
     [history, today],
   );
+  const spots = useSpots(history, open);
   return (
     <CoachRow
       row="work"
-      line={workLine(coach, worst?.verse ?? null, right)}
+      line={workLine(coach, spots, worst, right)}
       open={open}
       onToggle={onToggle}
     >
@@ -146,21 +147,85 @@ function timeOfAMiss(typings: readonly Typing[]): number {
 
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 
-/** The row's own line. It is always drawn, so the spots, which take longer, are not in it. */
+/**
+ * The spots, or null until they are worked out. In a long history that takes long enough to hold the page up, and the
+ * closed row is on it from the start, so there they come once it is drawn.
+ */
+function useSpots(
+  history: History,
+  open: boolean,
+): readonly CoachSpot[] | null {
+  const [drawn, setDrawn] = useState<History | null>(null);
+  const now = open || history.typings.length < latest || drawn === history;
+  useEffect(() => {
+    if (now) return;
+    const timer = setTimeout(() => {
+      setDrawn(history);
+    });
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [now, history]);
+  return useMemo(() => (now ? coachSpots(history) : null), [now, history]);
+}
+
+type WorkItem =
+  | { readonly ms: number; readonly right: KeysRight; readonly spot: null }
+  | { readonly ms: number; readonly right: null; readonly spot: CoachSpot };
+
+type WorkFound = {
+  /** The verse that answers while there is too little typing to name a letter, a word or a pattern (ISC-191). */
+  readonly early: Worst | null;
+  /** What is worse, the dearest first. */
+  readonly items: readonly WorkItem[];
+};
+
+/** What the row has to say, for its closed line and for what is under it, so that the two never disagree (ISC-184). */
+function workFound(
+  { typings, withoutRecord }: Pick<History, "typings" | "withoutRecord">,
+  spots: readonly CoachSpot[],
+  worst: Worst | null,
+  right: KeysRight | null,
+): WorkFound {
+  const items: WorkItem[] = spots
+    .filter((spot) => spot.open)
+    .map((spot) => ({ ms: spot.cost.ms, right: null, spot }));
+  if (right) items.unshift({ ms: right.cost.ms, right, spot: null });
+  return {
+    early:
+      items.length === 0 && typings.length - withoutRecord < latest
+        ? worst
+        : null,
+    items: items.sort((a, b) => b.ms - a.ms).slice(0, spotsListed),
+  };
+}
+
+/** The first thing the open row says. */
 function workLine(
   { view }: Coach,
-  worst: WorstVerse | null,
+  spots: readonly CoachSpot[] | null,
+  worst: Worst | null,
   right: KeysRight | null,
 ): string {
-  if (stillReading(view) && worst == null) return "Reading your verses";
-  if (view.history.typings.length === 0) return "Nothing typed in Read yet";
-  if (worst == null) return "No keystrokes in this browser to say it from";
-  if (right != null) {
-    return `Keys right: ${plural(right.cost.misses, "more miss", "more misses")} in a chapter than usual`;
+  const { history } = view;
+  if (!hasKeystrokes(history)) {
+    return stillReading(view)
+      ? "Reading your verses"
+      : history.typings.length === 0
+        ? "Nothing typed in Read yet"
+        : "No keystrokes in this browser to say it from";
   }
-  return worst.misses > 0
-    ? `${verseText(worst)}, with ${plural(worst.misses, "missed key")}`
-    : "No missed key in your latest verses";
+  if (spots == null) return "Reading your verses";
+  const { early, items } = workFound(history, spots, worst, right);
+  if (early) {
+    const { verse } = early;
+    return `${verseText(verse)}, with ${plural(verse.misses, "missed key")}`;
+  }
+  if (items.length === 0) return "Nothing is worse than it was";
+  const [first] = items;
+  return first.spot
+    ? `${first.spot.name}: ${costTexts(first.spot.cost)[0]} in a chapter`
+    : `Keys right: ${moreMisses(first.right)} in a chapter than usual`;
 }
 
 function WorkOn({
@@ -208,7 +273,7 @@ function WorkOn({
 
 /** Everything the open row says, from what the engine found. */
 export function WorkList({
-  history: { typings, withoutRecord },
+  history,
   spots,
   right,
   worst,
@@ -224,26 +289,20 @@ export function WorkList({
   readonly next: DrillRequest | null;
   readonly today: number;
 }): ReactNode {
-  const open = spots.filter((spot) => spot.open);
+  const { typings, withoutRecord } = history;
   const recorded = typings.length - withoutRecord;
   const closed = spots.filter((spot) => !spot.open).slice(0, spotsListed);
-  // Too little typing to name a letter, a word or a pattern: the verse with the most missed keys answers (ISC-191).
-  if (open.length === 0 && right == null && recorded < latest && worst) {
+  const { early, items } = workFound(history, spots, worst, right);
+  if (early) {
     return (
       <>
         <ol className={styles.list} data-gt="work-list" data-state="early">
-          <WorstItem worst={worst} alone={recorded === 1} />
+          <WorstItem worst={early} alone={recorded === 1} />
         </ol>
         <p className={styles.small}>Rests on {plural(recorded, "verse")}.</p>
       </>
     );
   }
-  const items = [
-    ...(right ? [{ ms: right.cost.ms, right, spot: null }] : []),
-    ...open.map((spot) => ({ ms: spot.cost.ms, right: null, spot })),
-  ]
-    .sort((a, b) => b.ms - a.ms)
-    .slice(0, spotsListed);
   return (
     <>
       {items.length === 0 ? (
@@ -258,7 +317,7 @@ export function WorkList({
                 today={today}
               />
             ) : (
-              <KeysRightItem key="right" item={right!} today={today} />
+              <KeysRightItem key="right" item={right} today={today} />
             ),
           )}
         </ol>
@@ -373,12 +432,13 @@ function SpotItem({
 }
 
 function KeysRightItem({
-  item: { was, now, before, day, isToday, cost },
+  item,
   today,
 }: {
   readonly item: KeysRight;
   readonly today: number;
 }): ReactNode {
+  const { was, now, before, day, isToday } = item;
   return (
     <Item
       name="Keys right"
@@ -393,8 +453,7 @@ function KeysRightItem({
       }
       cost={
         <>
-          <b>{plural(cost.misses, "more miss", "more misses")}</b> in a{" "}
-          {chapterVerses}-verse chapter
+          <b>{moreMisses(item)}</b> in a {chapterVerses}-verse chapter
         </>
       }
       request={{ kind: "clean" }}
@@ -504,15 +563,30 @@ function When({
   );
 }
 
-function Cost({ cost: { ms, misses } }: { readonly cost: SpotCost }) {
+const moreMisses = ({ cost }: KeysRight): string =>
+  plural(cost.misses, "more miss", "more misses");
+
+/** The time, the missed keys, or both: what there is of a cost, never nothing. */
+function costTexts({ ms, misses }: SpotCost): readonly string[] {
   const missed = Math.round(misses * 10) / 10;
   const slow = ms >= 50; // Less is 0 seconds as shown.
+  return [
+    ...(slow || missed === 0 ? [secondsText(ms)] : []),
+    ...(missed > 0 ? [plural(missed, "missed key")] : []),
+  ];
+}
+
+function Cost({ cost }: { readonly cost: SpotCost }): ReactNode {
+  const [first, second] = costTexts(cost);
   return (
     <>
-      {(slow || missed === 0) && <b>{secondsText(ms)}</b>}
-      {slow && missed > 0 && ", with "}
-      {missed > 0 && <b>{plural(missed, "missed key")}</b>} in a {chapterVerses}
-      -verse chapter
+      <b>{first}</b>
+      {second && (
+        <>
+          , with <b>{second}</b>
+        </>
+      )}{" "}
+      in a {chapterVerses}-verse chapter
     </>
   );
 }

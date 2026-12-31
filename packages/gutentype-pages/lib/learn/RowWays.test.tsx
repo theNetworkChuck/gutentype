@@ -3,7 +3,7 @@
  * Read since (ISC-200).
  */
 import { afterEach, test } from "node:test";
-import { drillPath } from "@gutentype/content";
+import { drillPath, Pack } from "@gutentype/content";
 import {
   createDrillStore,
   createKeptStore,
@@ -24,6 +24,7 @@ import {
   isTrue,
 } from "rich-assert";
 import { TestProviders } from "../providers.test-helper.tsx";
+import { typedHistory } from "./coach-truth.test-helper.ts";
 import { Drilled, DrillList, Drills } from "./DrillList.tsx";
 import { RowWays } from "./RowWays.tsx";
 import { GoalCard, markText, useWeekGoal } from "./WeekGoal.tsx";
@@ -55,9 +56,15 @@ const card = (
   goal: WeekGoal,
   progress: Partial<GoalProgress> = {},
   soFar: Parameters<typeof GoalCard>[0]["soFar"] = null,
+  next: Parameters<typeof GoalCard>[0]["next"] = null,
 ) =>
   render(
-    <GoalCard goal={goal} progress={{ ...none, ...progress }} soFar={soFar} />,
+    <GoalCard
+      goal={goal}
+      progress={{ ...none, ...progress }}
+      soFar={soFar}
+      next={next}
+    />,
   ).container;
 
 const part = (root: HTMLElement, name: string) =>
@@ -81,6 +88,27 @@ test("ISC-202: the goal is one sentence on one lever, with its mark to one decim
   equal(
     markText({ lever: "speed", at: 506.6, above: true }),
     "faster than 101.3 words a minute",
+  );
+});
+
+test("ISC-202: a goal of one chapter names the chapter that comes next, until it is met", () => {
+  const next = {
+    kind: "start",
+    book: Pack.BSB.book("john")!,
+    chapter: 1,
+    verse: 1,
+  } as const;
+  const one: WeekGoal = { ...accurate, chapters: 1 };
+  const said = (...args: Parameters<typeof card>) =>
+    card(...args).querySelector("p")!.textContent;
+  equal(said(one, {}, null, next), "Finish John 1 at 98.5% right or better.");
+  equal(
+    said(accurate, {}, null, next),
+    "Finish 2 chapters at 98.5% right or better.",
+  );
+  equal(
+    said(one, { met: 1, done: true }, null, next),
+    "Finish 1 chapter at 98.5% right or better.",
   );
 });
 
@@ -433,4 +461,48 @@ test("the open row has the goal and the drills, and waits without a number until
   const open = row();
   isNotNull(part(open, "week-goal"));
   isNotNull(part(open, "drill-list"));
+});
+
+test("ISC-184: the closed line of Ways to improve counts the drills that are in the row", async () => {
+  const counts: number[] = [];
+  for (const [count, records] of [
+    [0, 0],
+    [1, 1],
+    [12, 12],
+    [120, 120],
+    [120, 0],
+  ]) {
+    const coach = coachOf(await typedHistory(count, { withRecords: records }));
+    const draw = (open: boolean) =>
+      render(
+        <TestProviders>
+          <RowWays coach={coach} open={open} onToggle={() => {}} />
+        </TestProviders>,
+      ).container;
+    const line = draw(false).querySelector("summary > span")!.textContent;
+    cleanup();
+    const drills = draw(true).querySelectorAll("[data-gt=drill]").length;
+    cleanup();
+    counts.push(drills);
+    equal(
+      line,
+      drills === 0
+        ? "A goal and two ways to type the next chapter"
+        : `A goal, two ways to type the next chapter, ${drills} drill${drills === 1 ? "" : "s"}`,
+    );
+  }
+  isTrue(counts.includes(0) && counts.includes(2) && counts.includes(3));
+});
+
+test("until the verses are read the closed line of Ways to improve counts nothing", async () => {
+  const coach = coachOf(await typedHistory(12), { pending: true });
+  const { container } = render(
+    <TestProviders>
+      <RowWays coach={coach} open={false} onToggle={() => {}} />
+    </TestProviders>,
+  );
+  equal(
+    container.querySelector("summary > span")!.textContent,
+    "Reading your verses",
+  );
 });
