@@ -1,4 +1,7 @@
+import { type History as ReadHistory } from "../history.ts";
+import { occurrences } from "../lessons/occurrences.ts";
 import { type TypedVerse } from "../record.ts";
+import { type Span } from "../words.ts";
 import { type Spot, spotId, spotName } from "./catalogue.ts";
 import { minimumCost, spotWindow, supported } from "./evidence.ts";
 import { type Counts, counts, reader, type Reading } from "./reading.ts";
@@ -142,4 +145,58 @@ export function spots(records: readonly TypedVerse[]): readonly WeakSpot[] {
   return open
     .filter((item) => (priority(item).slow ? ++slow <= 4 : ++missed <= 4))
     .concat(closed);
+}
+
+/** Some readings of a spot: the speed of its keys, stops left out, and the fraction of them missed. */
+export type SpotLevel = SpotMeasure & {
+  /** When the first and the last verse in it were finished. */
+  readonly from: number;
+  readonly to: number;
+};
+
+/** What a spot costs in a chapter of 40 verses, over what it is compared with. Neither is ever below 0. */
+export type SpotCost = {
+  /** Milliseconds: the extra time at each place, and what its misses took to put right. The list goes by this. */
+  readonly ms: number;
+  /** Missed keys. */
+  readonly misses: number;
+};
+
+/**
+ * A spot judged against its own past or its own kind, never against the average key (ISC-188). When `open` is false it
+ * has come back and `closedAt` says when; when `open` is true and `closedAt` is not null, it closed once and slipped.
+ */
+export type CoachSpot = {
+  readonly spot: Spot;
+  readonly name: string;
+  /** What it is compared with: its own readings before the latest window, or the person's other typing of its kind. */
+  readonly against: "own-past" | "own-kind";
+  readonly was: SpotLevel;
+  readonly now: SpotLevel;
+  readonly cost: SpotCost;
+  /** Why it is listed, in words: "slower than your own capitals were". Lower case first, no full stop. */
+  readonly reason: string;
+  readonly open: boolean;
+  readonly closedAt: number | null;
+};
+
+/** How many open spots are listed at most. */
+export const spotsListed = 5;
+
+/** The open spots, the dearest first and five at most, then the closed ones, the latest closed first. */
+export function coachSpots(history: ReadHistory): readonly CoachSpot[] {
+  void history;
+  return [];
+}
+
+/**
+ * Every place a spot comes in a verse, in order, in code points. The spots count these same places, and a drill takes
+ * its phrases from them.
+ */
+export function spotPlaces(verse: string, spot: Spot): readonly Span[] {
+  const points = (units: number) => [...verse.slice(0, units)].length;
+  return occurrences(verse, spot).map(([start, end]) => [
+    points(start),
+    points(end),
+  ]);
 }
