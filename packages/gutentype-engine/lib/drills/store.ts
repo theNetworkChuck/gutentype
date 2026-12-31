@@ -13,7 +13,7 @@ export type DrillResultItem = VerseLocation & {
   readonly word: string | null;
   /** In Read before the drill. */
   readonly before: DrillNumbers;
-  /** In the drill. Null: it was not reached. */
+  /** In the drill. Null: no typing of it could be timed or, in a drill left partway, it was not reached. */
   readonly drilled: DrillNumbers | null;
   readonly passed: boolean;
 };

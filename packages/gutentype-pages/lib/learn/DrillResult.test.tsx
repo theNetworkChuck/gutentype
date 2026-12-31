@@ -102,7 +102,7 @@ test("ISC-199: a word that did not pass says so, and the drill does not say it p
     result([
       item("Pisidian", 38, 66),
       item("entirety", 62, 70, false),
-      item("fulfilled", 51, null, false),
+      item("fulfilled", 51, 50, false),
     ]),
   );
   equal(top(), "1 of 3 words passed.");
@@ -111,8 +111,30 @@ test("ISC-199: a word that did not pass says so, and the drill does not say it p
     `The rest did not come clean 3 times in a row within 12 rounds on ${dayText(at)}. They can wait for another day.`,
   );
   deepEqual(rows()[1].at(-1), "faster, not passed");
-  deepEqual(rows()[2], ["fulfilled", "51.0", "1.4", "not reached"]);
-  deepEqual(ways(), ["up", "up"]);
+  deepEqual(rows()[2].at(-1), "slower, not passed");
+  deepEqual(ways(), ["up", "up", "down"]);
+});
+
+test("ISC-199: a word that no round could time has its numbers before, and no speed and no change", () => {
+  const { top, rows, ways } = show(
+    result([item("Pisidian", 38, null), item("entirety", 62, null, false)]),
+  );
+  equal(top(), "1 of 2 words passed.");
+  deepEqual(rows(), [
+    [
+      "Pisidian",
+      "38.0 a minute before",
+      "1.4 misses before",
+      "clean, but not timed",
+    ],
+    [
+      "entirety",
+      "62.0 a minute before",
+      "1.4 misses before",
+      "not timed, not passed",
+    ],
+  ]);
+  deepEqual(ways(), ["same", "same"]);
 });
 
 test("the change is of the numbers as shown, and fewer misses is up", () => {

@@ -183,6 +183,27 @@ test("each thing once, from the latest drill it was typed in", () => {
   ok(things[0].times < drilledSince([earlier], history)[0].times);
 });
 
+test("ISC-200: what was drilled and could not be timed is in the list all the same", () => {
+  const history = historyOf([], [...before, ...after], facts);
+  const listed = (more: Partial<DrillResult>, passed: boolean) =>
+    drilledSince(
+      [drill([item("synagogue", { drilled: null, passed })], more)],
+      history,
+    ).map(({ item, times }) => [item.word, item.passed, times > 0]);
+  deepEqual(listed({}, true), [["synagogue", true, true]]);
+  // Everything in a finished drill was typed, and a word that passed was, wherever the drill was left.
+  deepEqual(listed({ passed: false }, false), [["synagogue", false, true]]);
+  const left = { finished: false, passed: false };
+  deepEqual(listed(left, true), [["synagogue", true, true]]);
+  deepEqual(listed(left, false), []);
+  // Of two places of one thing, the one that was timed has the speed.
+  const [thing] = drilledSince(
+    [drill([item("synagogue", { drilled: null }), item("synagogue")])],
+    history,
+  );
+  deepEqual(thing.item.drilled, { speed: 330, misses: 0 });
+});
+
 test("a verse drill's thing is its verse, whichever way it was drilled", () => {
   const history = historyOf([], [...before, ...after], facts);
   const clean = drill([item(null, { verse: 9 })], {
