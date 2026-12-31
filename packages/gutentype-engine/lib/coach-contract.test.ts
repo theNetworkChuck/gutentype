@@ -4,12 +4,14 @@ import {
   asShown,
   createDrillStore,
   createKeptStore,
+  type DrillBlocklist,
   drillQuery,
   type DrillRequest,
   type DrillResult,
   historyCounts,
   historyOf,
   holdsStop,
+  makeDrill,
   makeTypist,
   meets,
   parseDrillQuery,
@@ -153,6 +155,15 @@ test("a drill's address says the same drill when it is read", () => {
     "drill=spot&level=letter",
   ])
     equal(parseDrillQuery(new URLSearchParams(query)), null, query);
+});
+
+test("ISC-197: a drill's blocklist names its translation, and nothing typed is no drill", () => {
+  const blocked: DrillBlocklist = {
+    pack: "bsb",
+    blocklist: [],
+    divineNames: [],
+  };
+  equal(makeDrill({ kind: "clean" }, historyOf([], [], facts), blocked), null);
 });
 
 test("what is kept belongs to one owner, and a week's goal does not move", () => {

@@ -22,8 +22,10 @@ export type DrillRequest =
 
 export type DrillKind = DrillRequest["kind"];
 
-/** The beginner's: `loadLearn(pack)` of the content package gives one. */
+/** The beginner's lists, of one translation: `{ pack: pack.id, ...(await loadLearn(pack)) }` with the content package. */
 export type DrillBlocklist = {
+  /** The translation the lists were made from. A drill takes only verses of it. */
+  readonly pack: string;
   readonly blocklist: readonly string[];
   readonly divineNames: readonly string[];
 };
@@ -73,8 +75,9 @@ export type VerseDrill = VerseLocation & {
 export type Drill = WordDrill | VerseDrill;
 
 /**
- * The drill, from the person's own Read typing and the real text (ISC-197). Null where there is nothing to drill: no
- * typing, no record of it, or only words the blocklist keeps out.
+ * The drill, from the person's own Read typing and the real text of the blocklist's translation (ISC-197). Null where
+ * there is nothing to drill: no typing in that translation, no record of it, only words the blocklist keeps out, or a
+ * chapter asked for in another translation.
  */
 export function makeDrill(
   request: DrillRequest,
