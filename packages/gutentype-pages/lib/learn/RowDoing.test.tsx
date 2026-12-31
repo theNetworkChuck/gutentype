@@ -58,11 +58,12 @@ const parts = ({ typings }: History) => ({
   today: trueStretch(typings.slice(-30)),
   week: trueStretch(typings.slice(-210)),
   usual: trueStretch(typings.slice(0, -30)),
+  beforeWeek: trueStretch(typings.slice(0, -210)),
 });
 
 test("ISC-185: today and the last 7 days beside the usual, with the verses behind each", async () => {
   const history = await typedHistory(530);
-  const { today, week, usual } = parts(history);
+  const { today, week, usual, beforeWeek } = parts(history);
   const { said, heads, numbers, ways } = show(trueDoing(history));
   deepEqual(heads, [
     ["Today", "30 verses"],
@@ -74,8 +75,19 @@ test("ISC-185: today and the last 7 days beside the usual, with the verses behin
     [today, week, usual].map((of) => percentText(of.accuracy)),
   ]);
   deepEqual(ways, [
-    [["same", "same as usual"], ["same", "same as usual"], null],
-    [["same", "same as usual"], ["same", "same as usual"], null],
+    [
+      ["same", "same as usual"],
+      ["same", `about the same as the ${speedText(beforeWeek.speed)} before`],
+      null,
+    ],
+    [
+      ["same", "same as usual"],
+      [
+        "same",
+        `about the same as the ${percentText(beforeWeek.accuracy)} before`,
+      ],
+      null,
+    ],
   ]);
   equal(
     said,
@@ -149,6 +161,68 @@ for (const [name, before, latest, word] of [
     equal(Number(today) < Number(usual), word === "fewer misses");
     // A count of misses a verse goes against the word here, as the one's verses are longer than the other's.
     equal(doing.today.missed! < doing.usual.missed!, word !== "fewer misses");
+  });
+}
+
+// Few verses before the week, so "Your usual" is mostly the week's own and lies on the other side of its number.
+for (const [name, before, week, last, shown, words] of [
+  [
+    "a better week and a worse day",
+    [40, 0.95],
+    [50, 0.98],
+    [42, 0.955],
+    [
+      ["42.0", "47.7", "48.8"],
+      ["95.5%", "97.3%", "97.6%"],
+    ],
+    [
+      ["up", "faster than the 40.0 before"],
+      ["up", "fewer misses, 95.0% before"],
+    ],
+  ],
+  [
+    "a worse week and a better day",
+    [50, 0.98],
+    [40, 0.95],
+    [48, 0.975],
+    [
+      ["48.0", "42.3", "41.2"],
+      ["97.5%", "95.7%", "95.4%"],
+    ],
+    [
+      ["down", "slower than the 50.0 before"],
+      ["down", "more misses, 98.0% before"],
+    ],
+  ],
+] as const) {
+  test(`ISC-185: after ${name} the week's words stand with the numbers they were decided against`, () => {
+    const typed = (
+      count: number,
+      daysAgo: (i: number) => number,
+      [wpm, accuracy]: readonly [number, number],
+    ) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...{ speed: wpm * 5, accuracy },
+        ts: now - daysAgo(i) * 86_400_000 - (count - i) * 60_000,
+      }));
+    const history = historyOf(
+      [
+        ...typed(20, () => 8, before),
+        ...typed(150, (i) => 6 - Math.floor(i / 25), week),
+        ...typed(60, () => 0, last),
+      ].map((row, i) => ({
+        ...{ pack: Pack.BSB.id, book: "psalms", chapter: 119, verse: i + 1 },
+        ...row,
+      })),
+      [],
+      { versesIn: () => 0, textOf: () => null },
+    );
+    const { numbers, ways } = show(doingNow(history, now)!);
+    deepEqual(numbers, shown);
+    deepEqual(
+      ways.map((line) => line[1]),
+      words,
+    );
   });
 }
 
