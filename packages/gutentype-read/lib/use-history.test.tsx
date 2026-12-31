@@ -150,6 +150,29 @@ test("every part of a page gets the same history, and a finished verse is in it 
   equal(first.result.current.history, second.result.current.history);
 });
 
+test("ISC-199: a signed-in person's history is theirs before the server answers, and when it refuses", async (t) => {
+  globals.__PAGE_DATA__ = {
+    user: { id: "reader", externalId: [], email: "reader@example.com" },
+  };
+  let refuse = () => {};
+  t.mock.method(
+    globalThis,
+    "fetch",
+    () =>
+      new Promise<Response>((resolve) => {
+        refuse = () => resolve(new Response(null, { status: 403 }));
+      }),
+  );
+  answer();
+  const { result } = renderHook(() => useHistory());
+  await act(async () => {});
+  equal(result.current.owner, "reader");
+  await act(async () => refuse());
+  await waitFor(() => equal(result.current.pending, false));
+  equal(keysStore.getSnapshot().owner, null);
+  equal(result.current.owner, "reader");
+});
+
 test("a page waits for the rows no longer than a few seconds, and says that they are not all there", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { result } = renderHook(() => useHistory());

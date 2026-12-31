@@ -195,6 +195,7 @@ export function useHistory({
     };
   }, [wanted]);
 
+  const owner = account?.id ?? null;
   const answered = opened && !keys.pending && (complete || failed);
   const read = wanted === "" || wanted === tried;
   // The server's page and the first one here draw the same, also with both stores already read.
@@ -203,21 +204,13 @@ export function useHistory({
     () => ({
       history,
       rows,
-      owner: keys.owner,
+      // The page's account and not the keystroke store's owner, which waits for the server and stays null if it refuses.
+      owner,
       pending,
       complete: opened && !keys.pending && complete,
       failed,
     }),
-    [
-      history,
-      rows,
-      keys.owner,
-      keys.pending,
-      pending,
-      opened,
-      complete,
-      failed,
-    ],
+    [history, rows, owner, keys.pending, pending, opened, complete, failed],
   );
 }
 
