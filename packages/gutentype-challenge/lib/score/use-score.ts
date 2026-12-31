@@ -1,5 +1,6 @@
 import {
   accountHeader,
+  type HistoryView,
   keysAgreement,
   keysStore,
   type KeysSyncResult,
@@ -7,6 +8,8 @@ import {
   score,
   scorePath,
   type ScoreResponse,
+  type ScoreStanding,
+  scoreStanding,
   spreadMinimum,
   spreadPath,
   type SpreadResponse,
@@ -35,7 +38,19 @@ export type ScoreView =
       readonly state: "ready";
       readonly score: number;
       readonly rank: ScoreRank | null;
+      /** Only where the score was worked out from the history. */
+      readonly detail?: ScoreDetail;
     };
+
+/** What the score rests on, and what a rank still waits for (ISC-182, ISC-195, ISC-204). */
+export type ScoreDetail = {
+  /** How many verses it is from, and where it stood on the last day typed before. */
+  readonly standing: ScoreStanding | null;
+  /** Keyboard verses with a keystroke record still to type before a rank, as far as this browser knows. */
+  readonly toRank: number;
+  /** Signed in, and the account does not have the keystrokes, because the person has not agreed to that. */
+  readonly notSaved: boolean;
+};
 
 const integer = (n: number) => Number.isSafeInteger(n) && n >= 0;
 
@@ -102,7 +117,13 @@ async function accountRank(
 
 type Access = { owner: string | null; result: KeysSyncResult };
 
-export function useScore(): ScoreView {
+/**
+ * The person's score and rank, live. The score comes from the history, which `useHistory` of the Read package gathers;
+ * a page calls `useHistoryScore` there. Without one it comes from this browser's keystroke records alone.
+ */
+export function useScore(
+  source?: Pick<HistoryView, "history" | "complete" | "failed">,
+): ScoreView {
   const snapshot = useSyncExternalStore(
     keysStore.subscribe,
     keysStore.getSnapshot,
@@ -125,10 +146,23 @@ export function useScore(): ScoreView {
   }, []);
 
   const { owner, records, pending } = snapshot;
-  const local = useMemo(() => score(records), [records]);
-  const ready = !pending && access?.owner === owner && local.score != null;
-  // Fetch once when a guest qualifies. A new verse changes only the local calculation.
-  const guest = ready && owner == null;
+  const history = source?.history;
+  const recorded = useMemo(() => score(records), [records]);
+  const local = useMemo(
+    () => (history != null ? score(history.typings) : recorded),
+    [history, recorded],
+  );
+  const standing = useMemo(
+    () => (history != null ? scoreStanding(history) : null),
+    [history],
+  );
+  // The account's verses can change the score, so it waits for them, or for word that they cannot be read.
+  const waits =
+    pending || (source != null && !source.complete && !source.failed);
+  const ready = !waits && access?.owner === owner && local.score != null;
+  // Fetch once when a guest qualifies for a rank, by the same records the server would go by. A new verse changes only
+  // the local calculation.
+  const guest = ready && owner == null && recorded.remaining === 0;
   useEffect(() => {
     if (!guest) return;
     const abort = new AbortController();
@@ -140,15 +174,11 @@ export function useScore(): ScoreView {
     return () => abort.abort();
   }, [guest]);
 
+  const agreed = ready && owner != null && keysAgreement.has(owner);
+
   // The store publishes an acknowledgement even if the rows themselves did not change.
   useEffect(() => {
-    if (
-      !ready ||
-      owner == null ||
-      access?.result === "refused" ||
-      access?.result === "consent-required" ||
-      !keysAgreement.has(owner)
-    )
+    if (!ready || owner == null || access?.result === "refused" || !agreed)
       return;
     const abort = new AbortController();
     const refresh = async () => {
@@ -160,19 +190,27 @@ export function useScore(): ScoreView {
     };
     void refresh();
     return () => abort.abort();
-  }, [access, owner, ready, snapshot]);
+  }, [access, agreed, owner, ready, snapshot]);
 
-  if (!access || pending) return { state: "pending" };
+  if (!access || waits) return { state: "pending" };
   if (access.owner !== owner) return { state: "unavailable" };
   if (local.score == null)
     return {
       state: "waiting",
       remaining: local.remaining,
-      touchOnly: local.needsKeyboard,
+      // The history leaves out what was typed on a touch screen, so the records say whether there was anything else.
+      touchOnly: local.keyboardVerses === 0 && recorded.needsKeyboard,
     };
   return {
     state: "ready",
     score: local.score,
     rank: guest ? spreadRank(local.score, spread) : rank,
+    ...(history != null && {
+      detail: {
+        standing,
+        toRank: recorded.remaining,
+        notSaved: access.result === "consent-required" && !agreed,
+      },
+    }),
   };
 }

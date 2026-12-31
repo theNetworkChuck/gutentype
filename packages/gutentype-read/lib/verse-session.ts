@@ -1,9 +1,13 @@
 import { type BookText, type Pack } from "@gutentype/content";
-import { recordVerse, type TypedVerse } from "@gutentype/engine";
+import {
+  cappedStats,
+  recordVerse,
+  replay,
+  type TypedVerse,
+} from "@gutentype/engine";
 import {
   Feedback,
   type LineList,
-  makeStats,
   TextInput,
   type TextInputSettings,
   textInputSettings,
@@ -49,7 +53,8 @@ function primaryTouch(): boolean {
 /**
  * One verse on Keybr's TextInput: the stored text is handed over unchanged (TextInput normalizes only when it
  * compares a keystroke, so curly quotes are typed as straight ones), and the moment the last character lands the
- * verse's row is made from Keybr's makeStats (ISC-15). There is no clock: speed comes from the keystroke times.
+ * verse's row is made from Keybr's makeStats (ISC-15). There is no clock: speed comes from the keystroke times, with a
+ * stop counted as 5 seconds (ISC-196).
  */
 export class VerseSession {
   readonly ref: VerseRef;
@@ -126,17 +131,11 @@ export class VerseSession {
       }
     }
     if (this.textInput.completed && this.#row == null) {
-      const { speed, accuracy } = makeStats(this.textInput.steps);
-      this.#row = {
-        ...this.ref,
-        speed,
-        accuracy,
-        ts: Date.now(),
-      };
+      const ts = Date.now();
       let record: TypedVerse | null = null;
       try {
         record = recordVerse(
-          this.#row,
+          { ...this.ref, ts },
           primaryTouch(),
           this.text,
           this.textInput.steps,
@@ -145,6 +144,10 @@ export class VerseSession {
       } catch {
         // A timing the recorder cannot represent still finishes the verse.
       }
+      // The row has its own record's numbers, so nothing that replays the record can disagree with it.
+      const { speed, accuracy } =
+        record != null ? replay(record) : cappedStats(this.textInput.steps);
+      this.#row = { ...this.ref, speed, accuracy, ts };
       return { feedback, row: this.#row, record };
     }
     return { feedback, row: null, record: null };

@@ -5,9 +5,11 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
+  coachSpots,
   type CompactVerse,
   compactVerse,
   expandVerse,
+  historyOf,
   keysDbName,
   keysPath,
   keysStoreName,
@@ -20,7 +22,6 @@ import {
   score,
   scorePath,
   spotId,
-  spots,
   spreadMinimum,
   spreadPath,
   type SpreadResponse,
@@ -30,6 +31,7 @@ import { TextInput, textInputSettings } from "@keybr/textinput";
 import { accountFlows } from "./account-flows.ts";
 import { type Browser, type Page } from "./browser.ts";
 import { named, syncFlows } from "./challenge-sync.ts";
+import { coachFlows } from "./coach-flows.ts";
 import { firstPaintFlows } from "./first-paint-flows.ts";
 import { frontFlows, pictures } from "./front-flows.ts";
 import { keysLineFlows } from "./keys-line-flows.ts";
@@ -238,16 +240,37 @@ const captured = (
   };
 })`;
 
+/**
+ * The made-up scores as HTML, from a process of its own. The signed-in flows run with the server's settings, and with
+ * NODE_ENV=production among them Bun cannot load React's server half ("Expected CommonJS module to have a function
+ * wrapper").
+ */
+export function scoreExamples(): string {
+  return execFileSync(
+    "bun",
+    [
+      "-e",
+      'import { scoreExamples } from "@gutentype/challenge/lib/score/fixtures.tsx"; process.stdout.write(scoreExamples());',
+    ],
+    {
+      cwd: import.meta.dirname,
+      encoding: "utf8",
+      env: { ...process.env, NODE_ENV: "development" },
+      timeout: 30_000,
+    },
+  );
+}
+
 export const flows: readonly Flow[] = [
   ...frontFlows,
   {
     id: "engine-no-model",
     address: "/learn",
     reach:
-      "Open Learn signed out. The check runs the lesson builder in this browser with a simulated Read history.",
-    can: "Practice a weak spot in whole verses with the network disconnected.",
+      "Open Learn signed out. The check runs the engine in this browser with a simulated Read history of each translation.",
+    can: "Be told what to work on with the network disconnected.",
     proof:
-      "Ten four-verse lessons per translation in Chrome, no network attempts from the engine and no model credential setting in server source.",
+      "In Chrome the engine names the one planted weak spot and the five words that cost most, in each translation, with no network attempts and no model credential setting in server source.",
     fresh: true,
     run: async (visit, out) => {
       // Check the source that declares and reads settings. Never inspect
@@ -315,28 +338,25 @@ export const flows: readonly Flow[] = [
           throw new Error("Cannot observe blocked requests");
         requests = 0;
         const runs = await page.evaluate(`(async () => {
-          const { Pack, loadVerseIndex } = ${content};
-          const { lesson, makeTypist, spots } = ${engine};
+          const { Pack, loadBook } = ${content};
+          const { coachSpots, costlyWords, historyOf, makeTypist } = ${engine};
           const runs = [];
           for (const pack of [Pack.BSB, Pack.KJV]) {
-            const index = await loadVerseIndex(pack);
+            const { chapters } = await loadBook(pack, "john");
+            const verses = chapters.flatMap((texts, c) => texts.flatMap((text, v) =>
+              text ? [{ pack: pack.id, book: "john", chapter: c + 1, verse: v + 1, text }] : []));
             const spot = { level: "letter", value: "t" };
-            const typist = makeTypist({ seed: 169, weaknesses: [{ spot }] });
-            const rows = index.verses.slice(0, 200).map((v, i) =>
-              typist.verse({ ...v, pack: pack.id }, v.text, Date.now() - (200-i)*120000));
-            const target = spots(rows).find(s => !s.closed && s.spot.level === spot.level && s.spot.value === spot.value);
-            if (!target) throw new Error("Missing planted weak spot");
-            let verses = 0;
-            for (let i = 0; i < 10; i++) {
-              const next = lesson(index, target);
-              if (!next?.reason || next.pack !== pack.id || next.verses.length !== 4)
-                throw new Error("Incomplete lesson");
-              for (const v of next.verses) {
-                if (!typist.type(v.text).length) throw new Error("Empty verse");
-                verses++;
-              }
-            }
-            runs.push({ pack: pack.id, verses });
+            const steady = makeTypist({ seed: 169 });
+            const slowed = makeTypist({ seed: 169, weaknesses: [{ spot }] });
+            const records = verses.slice(0, 200).map((v, i) =>
+              (i < 120 ? steady : slowed).verse(v, v.text, Date.now() - (200 - i) * 120000));
+            const history = historyOf([], records, { versesIn: () => 0, textOf: () => null });
+            const [found, extra] = coachSpots(history).filter((s) => s.open);
+            if (found?.spot.value !== spot.value || found.spot.level !== spot.level || extra)
+              throw new Error("Not the planted weak spot alone");
+            const words = costlyWords(history.typings.slice(-40), history);
+            if (words.length !== 5) throw new Error("Missing costly words");
+            runs.push({ pack: pack.id, reason: found.reason, words: words.map((w) => w.word) });
           }
           return runs;
         })()`);
@@ -1641,6 +1661,7 @@ export const flows: readonly Flow[] = [
   ...accountFlows,
   ...keysSyncFlows,
   ...keysLineFlows,
+  ...coachFlows,
   ...profileAccountFlows,
   ...readCounterFlows,
   ...readMiddleFlows,
@@ -1747,7 +1768,7 @@ export const flows: readonly Flow[] = [
     fresh: true,
     windowOnly: true,
     reach:
-      "Set GUTENTYPE_TYPING_BASELINE to the control from typing-speed.ts --save or to a report with at least five interleaved base/head pairs. The default is typing-speed-before.json in the capture folder.",
+      "Set GUTENTYPE_TYPING_BASELINE to a report made on this machine: the control from typing-speed.ts --save, or the pairs from typing-pairs.ts (docs/TYPING-SPEED.md). The default is typing-speed-before.json in the capture folder.",
     can: `Type across verse boundaries with ${latencyHistorySize} stored keyboard verses and an active score.`,
     proof:
       "After 20 warm-up keys the median and 95th percentile of 200 keys stay within 10% of the slowest baseline. The updated score matches all saved finishes.",
@@ -1858,7 +1879,7 @@ export const flows: readonly Flow[] = [
     reach: "Type the first verse in Read and correct mistakes on Word.",
     can: "Finish the verse and keep typing.",
     proof:
-      "Read marks the verse as typed. On simulated repeat readings of that text the engine names only Word, closes it at the usual pace and remembers the closure after a slip.",
+      "Read marks the verse as typed. On simulated repeat readings of that text the engine names nothing while the typing is steady, then only Word once it is slower than it was, closes it when it is back and remembers the closure after a slip.",
     run: async (visit) => {
       await visit.goTo("/read/john/1");
       await visit.startTyping();
@@ -1876,7 +1897,8 @@ export const flows: readonly Flow[] = [
           typist.verse(ref, text, (offset + i + 1) * 60_000),
         );
       };
-      const weak = batch(0, [{ spot, slowdown: 2, missRate: 0.5 }]);
+      const steady = [...batch(0, []), ...batch(32, [])];
+      const weak = batch(64, [{ spot, slowdown: 2, missRate: 0.5 }]);
       const presses = weak[0].keys.flatMap(({ expected, wrong }) =>
         wrong == null ? [expected] : [wrong, expected],
       );
@@ -1884,16 +1906,24 @@ export const flows: readonly Flow[] = [
       await visit.check("the first verse was finished", verseState(1, "typed"));
       // Exercise the detector directly. The timings are the typist's, not
       // the browser driver's, and no test records are put in the store.
-      const fixed = [...weak, ...batch(32, [])];
-      const slipped = [...fixed, ...batch(64, [{ spot, missRate: 1 }])];
-      for (const rows of [weak, fixed, slipped]) {
-        const [item, extra] = spots(rows);
+      const listed = [...steady, ...weak];
+      const fixed = [...listed, ...batch(96, [])];
+      const slipped = [...fixed, ...batch(128, [{ spot, missRate: 1 }])];
+      const facts = { versesIn: () => 0, textOf: () => null };
+      let closedAt: number | null = null;
+      for (const rows of [steady, listed, fixed, slipped]) {
+        const found = coachSpots(historyOf([], rows, facts));
+        const [item] = found;
+        // It closes once, inside the window that follows.
+        if (rows === fixed) closedAt = item?.closedAt ?? 0;
         if (
-          !item ||
-          extra ||
-          spotId(item.spot) !== spotId(spot) ||
-          item.closed !== (rows === fixed) ||
-          item.closedAt !== (rows === weak ? null : fixed.at(-1)!.finishedAt)
+          rows === steady
+            ? item
+            : found.length !== 1 ||
+              spotId(item.spot) !== spotId(spot) ||
+              item.open !== (rows !== fixed) ||
+              item.closedAt !== closedAt ||
+              (closedAt != null && closedAt <= listed.at(-1)!.finishedAt)
         ) {
           throw new Error(
             `Unexpected weak spots after ${rows.length} readings`,
@@ -1915,11 +1945,10 @@ export const flows: readonly Flow[] = [
       "All three sizes link only the rank to the leaderboard. The estimate links to sign-in. The words and numbers fit at both widths, in Night, Kraft and grayscale.",
     fresh: true,
     run: async (visit, out) => {
-      const { scoreExamples } =
-        await import("@gutentype/challenge/lib/score/fixtures.tsx");
+      const examples = scoreExamples();
       await visit.goTo("/");
       await visit.page.evaluate(
-        `document.body.innerHTML = ${JSON.stringify(scoreExamples())}`,
+        `document.body.innerHTML = ${JSON.stringify(examples)}`,
       );
       await visit.page.evaluate("document.fonts.ready.then(() => true)");
       await visit.sees(

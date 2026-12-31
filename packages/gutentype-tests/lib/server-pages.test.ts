@@ -75,6 +75,8 @@ async function putRows(
 const gutentypePages = [
   "/",
   "/learn",
+  "/learn/score",
+  "/learn/drill",
   "/read",
   "/read/john",
   "/read/john/1",
@@ -259,6 +261,14 @@ test("the server's links to a verse and to a book stay in the page's language", 
   equal(
     front.$("[data-gt=bible-shelf] a").first().attr("href"),
     "/de/read/genesis",
+  );
+});
+
+test("ISC-195: the score page says the score's rule, true for a person with fewer than 100 verses too", async () => {
+  const { $ } = await page("/learn/score");
+  equal(
+    $("p.gt-lead").text(),
+    "Your score is the average speed of your latest 100 verses typed on a keyboard, cut down for missed keys; once you have 100, each new one pushes out the oldest one.",
   );
 });
 

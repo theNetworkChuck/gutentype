@@ -1,0 +1,123 @@
+/* How you're doing (ISC-185): the latest day and the week beside the usual. On a phone each line is a block of three. */
+
+.doing {
+  table-layout: fixed;
+  inline-size: 100%;
+  border-collapse: collapse;
+
+  @media (max-width: 760px) {
+    display: block;
+  }
+
+  th,
+  td {
+    vertical-align: top;
+    padding: 14px 16px 14px 0;
+    border-block-end: 1.5px dashed var(--dash);
+    text-align: start;
+  }
+
+  thead {
+    @media (max-width: 760px) {
+      display: none;
+    }
+
+    th,
+    td {
+      vertical-align: bottom;
+      padding-block: 0 8px;
+      color: var(--ink-2);
+      font: 500 14px / 1.35 var(--mono);
+    }
+
+    b {
+      display: block;
+      color: var(--ink);
+      font: 700 21px / 1.2 var(--hand);
+    }
+  }
+
+  tbody {
+    @media (max-width: 760px) {
+      display: block;
+    }
+
+    tr {
+      @media (max-width: 760px) {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0 10px;
+        padding-block: 14px;
+        border-block-end: 1.5px dashed var(--dash);
+      }
+    }
+
+    th {
+      font: 700 21px / 1.2 var(--hand);
+
+      @media (max-width: 760px) {
+        grid-column: 1 / -1;
+        padding: 0 0 8px;
+        border: 0;
+      }
+    }
+
+    td {
+      /* The three labels wrap to different heights, and the numbers under them still stand in one line. */
+      @media (max-width: 760px) {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: 2 / span 3;
+        padding: 0;
+        border: 0;
+      }
+
+      > b {
+        display: block;
+        margin-block-end: 7px;
+        font: 600 34px / 1 var(--mono);
+        letter-spacing: -0.03em;
+
+        @media (max-width: 760px) {
+          font-size: 25px;
+        }
+      }
+
+      &:last-child > b {
+        color: var(--ink-2);
+        font-weight: 500;
+      }
+    }
+  }
+}
+
+.none {
+  color: var(--ink-2);
+  font: 500 14px / 1.3 var(--mono);
+
+  @media (max-width: 760px) {
+    font-size: 13px;
+  }
+}
+
+/* The column's head and its count again, where the head is not drawn. */
+.of {
+  display: none;
+
+  @media (max-width: 760px) {
+    display: block;
+    margin-block-end: 7px;
+    color: var(--ink-2);
+    font: 500 13px / 1.3 var(--mono);
+  }
+}
+
+.said {
+  max-inline-size: 62ch;
+  font: 400 18px / 1.5 var(--sans);
+  text-wrap: pretty;
+
+  @media (max-width: 760px) {
+    font-size: 17px;
+  }
+}

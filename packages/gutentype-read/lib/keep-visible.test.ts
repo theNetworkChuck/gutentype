@@ -59,6 +59,20 @@ test("ISC-176: a wrap slides one line to the destination, including for an under
   equal(scroll.mock.calls.length, 2);
 });
 
+test("ISC-176: a slide goes whole pixels, so that it is over once the line is in the middle", ({
+  mock,
+}) => {
+  const scroll = mock.method(window, "scrollBy", () => {});
+  for (const origin of [177.5, 177.75, 177.25, 122.5]) {
+    centerLine(cursor(origin, 30), keyboardOpen, "wrap");
+  }
+  // The middle is 27.5, 27.75 and 27.25 pixels down, and 27.5 up.
+  deepEqual(
+    scroll.mock.calls.map(({ arguments: args }) => args[0]),
+    [27, 28, 27, -27].map((top) => ({ top, behavior: "smooth" })),
+  );
+});
+
 test("ISC-177: an obscured line comes into view immediately, even on a wrap in a panned viewport", ({
   mock,
 }) => {

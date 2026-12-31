@@ -9,8 +9,8 @@ const suffix: Partial<Record<Intl.LDMLPluralRule, string>> = {
 const nth = (place: number) =>
   formatCount(place) + (suffix[ordinal.select(place)] ?? "th");
 
-const verses = (remaining: number) =>
-  `${remaining}${remaining === 25 ? "" : " more"} ${remaining === 1 ? "verse" : "verses"}`;
+const rankVerses = (remaining: number) =>
+  `${formatCount(remaining)}${remaining === 25 ? "" : " more"} ${remaining === 1 ? "verse" : "verses"}`;
 
 /** The readout's words, kept separate from the challenge and streak (ISC-115). */
 export const scoreCopy = {
@@ -18,9 +18,17 @@ export const scoreCopy = {
   pending: "Reading your verses",
   unavailable: "Not available",
   keyboard: (remaining: number) =>
-    `A score needs a keyboard. Type ${verses(remaining)} in Read.`,
+    remaining >= 25
+      ? "A score needs a keyboard. Type a verse in Read."
+      : `A score needs a keyboard. Type ${rankVerses(remaining)} in Read.`,
   waiting: (remaining: number) =>
-    `Type ${verses(remaining)} in Read on a keyboard.`,
+    remaining >= 25
+      ? "Type a verse in Read on a keyboard."
+      : `Type ${rankVerses(remaining)} in Read on a keyboard.`,
+  fromVerses: (count: number) =>
+    `from ${formatCount(count)} ${count === 1 ? "verse" : "verses"}`,
+  toRank: (remaining: number) => `${rankVerses(remaining)} to be ranked`,
+  why: "Why it moved",
   place: (place: number, ranked: number) =>
     `${nth(place)} of ${formatCount(ranked)} people`,
   wouldBe: (place: number, ranked: number) =>

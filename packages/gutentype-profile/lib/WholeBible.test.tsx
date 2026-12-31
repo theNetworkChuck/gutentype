@@ -9,7 +9,6 @@ import {
   daysStore,
   ScoreReadout,
   type ScoreView,
-  useScore,
 } from "@gutentype/challenge";
 import { fortyDaysRows } from "@gutentype/challenge/lib/fixtures.ts";
 import { scoreCopy } from "@gutentype/challenge/lib/score/copy.ts";
@@ -24,6 +23,7 @@ import {
 } from "@gutentype/engine";
 import { IdbReadRows } from "@gutentype/read/lib/progress/local.ts";
 import { readProgress } from "@gutentype/read/lib/progress/store.ts";
+import { useHistoryScore } from "@gutentype/read/lib/use-history.ts";
 import { FakeIntlProvider } from "@keybr/intl";
 import { type PageData, PageDataContext } from "@keybr/pages-shared";
 import { FakePhoneticModel } from "@keybr/phonetic-model";
@@ -150,7 +150,7 @@ function TestProviders({
 function ScoreProbe(): ReactNode {
   return (
     <div data-testid="probe">
-      <ScoreReadout view={useScore()} />
+      <ScoreReadout view={useHistoryScore()} />
     </div>
   );
 }
@@ -334,7 +334,7 @@ test("the total is the active translation's", async () => {
   equal(counter(await openProfile(Pack.KJV)).total, 31_102);
 });
 
-test("ISC-161, ISC-115: Profile's Bible section renders the default-size ScoreReadout from useScore() beside the counter and above the strip", async () => {
+test("ISC-161, ISC-115: Profile's Bible section renders the default-size ScoreReadout from useHistoryScore() beside the counter and above the strip", async () => {
   seedKeysStore(sampleKeyboardVerses(30));
   const page = await openProfile();
   const bible = page.querySelector('[data-gt="whole-bible"]')!;
@@ -363,7 +363,7 @@ test("ISC-161, ISC-115: Profile's Bible section renders the default-size ScoreRe
       0,
   );
 
-  // Driven by the one useScore() hook (probed inside a React component so real hooks work).
+  // Driven by the one useHistoryScore() hook (probed inside a React component so real hooks work).
   const probe = render(
     <TestProviders>
       <ScoreProbe />
@@ -526,4 +526,29 @@ test("ISC-164: under the score, a signed-in person with a listed name reads it a
     cleanup();
     fakeAdapter.reset();
   }
+});
+
+test("ISC-182, ISC-195: Profile shows a browser score from the first verse while rank waits for 25", async () => {
+  const view = render(
+    <TestProviders pack={Pack.BSB} initialResults={lessons}>
+      <WholeBible
+        readScore={() => ({
+          state: "ready",
+          score: 790,
+          rank: null,
+          detail: {
+            standing: { score: 790, verses: 1, before: null, range: null },
+            toRank: 24,
+            notSaved: false,
+          },
+        })}
+      />
+    </TestProviders>,
+  );
+  await act(() => readProgress.settled());
+  const el = scoreReadout(view.container);
+  equal(el.dataset.score, "790");
+  isTrue(el.textContent!.includes("from 1 verse"));
+  isTrue(el.textContent!.includes("Why it moved"));
+  isTrue(el.textContent!.includes("24 more verses to be ranked"));
 });

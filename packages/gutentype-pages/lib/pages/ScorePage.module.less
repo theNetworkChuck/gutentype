@@ -1,0 +1,237 @@
+/* /learn/score (ISC-195): why the score moved, drawn with the ink look tokens. */
+
+.sec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.plain {
+  max-inline-size: 62ch;
+  margin: 0;
+  font: 400 18px / 1.5 var(--sans);
+  text-wrap: pretty;
+
+  @media (max-width: 760px) {
+    font-size: 17px;
+  }
+}
+
+.rule {
+  max-inline-size: 62ch;
+  margin: 0;
+  font: 400 20px / 1.5 var(--sans);
+  text-wrap: pretty;
+
+  @media (max-width: 760px) {
+    font-size: 18px;
+  }
+}
+
+.small {
+  margin: 0;
+  color: var(--ink-2);
+  font: 400 15px / 1.45 var(--sans);
+  text-wrap: pretty;
+
+  @media (max-width: 760px) {
+    font-size: 16px;
+  }
+}
+
+.hist {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  outline-offset: 6px;
+
+  &:focus-visible {
+    outline: 3px solid var(--ink);
+  }
+}
+
+.histName {
+  margin: 0;
+  font: 700 19px / 1.2 var(--hand);
+}
+
+.plot {
+  display: block;
+  inline-size: 100%;
+  block-size: 260px;
+  cursor: crosshair;
+  touch-action: pan-y;
+
+  text {
+    fill: var(--ink-2);
+    font: 500 13px / 1 var(--mono);
+  }
+}
+
+.gridLine {
+  stroke: var(--dash);
+  stroke-width: 1;
+}
+
+.dayLine {
+  stroke: var(--dash);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+}
+
+.scoreLine {
+  fill: none;
+  stroke: var(--accent-ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.singleDot {
+  fill: var(--ink);
+}
+
+.flag rect {
+  fill: var(--ink);
+}
+
+.plot .flag text {
+  fill: var(--paper);
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.crosshair line {
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.crosshair circle {
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+
+.at {
+  min-block-size: 2.8em;
+  margin: 0;
+  font: 500 14px / 1.4 var(--mono);
+
+  @media (max-width: 760px) {
+    min-block-size: 4.2em;
+  }
+
+  b {
+    font-weight: 600;
+  }
+}
+
+.jump {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 4px 14px;
+    padding-block: 12px;
+    border-block-end: 1.5px dashed var(--dash);
+    font: 400 17px / 1.5 var(--sans);
+  }
+
+  li > b:first-child {
+    display: grid;
+    place-items: center;
+    inline-size: 24px;
+    block-size: 24px;
+    color: var(--paper);
+    background: var(--ink);
+    font: 600 14px / 1 var(--mono);
+  }
+}
+
+.tb {
+  inline-size: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 9px 12px 9px 0;
+    border-block-end: 1.5px dashed var(--dash);
+    font: 500 15px / 1.35 var(--mono);
+    text-align: start;
+
+    &:last-child {
+      padding-inline-end: 0;
+    }
+  }
+
+  thead th {
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  tbody th {
+    font: 700 18px / 1.2 var(--hand);
+  }
+
+  td:last-child [data-way] {
+    font-size: 16px;
+    font-weight: 600;
+  }
+}
+
+/* After the wide table and not inside it, so that it takes the rules and the room of that table's cells away. */
+@media (max-width: 760px) {
+  .tb {
+    display: block;
+
+    tbody {
+      display: block;
+    }
+
+    thead {
+      display: none;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 3px 14px;
+      padding-block: 11px;
+      border-block-end: 1.5px dashed var(--dash);
+    }
+
+    tr > * {
+      padding: 0;
+      border: 0;
+    }
+
+    td {
+      grid-column: 1;
+      font-size: 14px;
+
+      &:last-child {
+        grid-area: 1 / 2;
+      }
+
+      &:empty {
+        display: none;
+      }
+    }
+  }
+}
+
+.stop {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+}

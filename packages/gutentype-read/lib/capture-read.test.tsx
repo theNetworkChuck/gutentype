@@ -92,7 +92,12 @@ test("ISC-148, ISC-149, ISC-161: only finished Read verses change the record and
   const box = await r.findByRole("textbox", { name: "Verse" });
   const band = () =>
     r.container.querySelector<HTMLElement>('.gt-band__stats [data-gt="score"]');
-  await waitFor(() => ok(band()?.textContent?.includes("1 more verse")));
+  // The score shows before the 25 verses a rank needs.
+  const before = keysStore.getSnapshot().records;
+  equal(before.length, 24);
+  await waitFor(() =>
+    equal(band()?.dataset.score, String(score(before).score)),
+  );
   let at = 1000;
   function type(char: string, keyboard: boolean) {
     if (keyboard) fireEvent.keyDown(box, { key: char, code: "KeyA" });

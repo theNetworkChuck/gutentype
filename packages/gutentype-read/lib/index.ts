@@ -4,6 +4,7 @@
  */
 export { readCopy } from "./copy.ts";
 export { keepVisible, lastTypedChar, useKeepVisible } from "./keep-visible.ts";
+export { VerseMinutes } from "./minutes.ts";
 export { NextVerseOffer } from "./pages/NextVerseOffer.tsx";
 export { ReadBookPage } from "./pages/ReadBookPage.tsx";
 export { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
@@ -74,6 +75,12 @@ export {
   shareCardSize,
 } from "./share/draw.ts";
 export { ShareCardView } from "./share/ShareCardView.tsx";
+export {
+  historyPatienceMs,
+  useHistory,
+  type UseHistoryOptions,
+  useHistoryScore,
+} from "./use-history.ts";
 export {
   type ChapterVerse,
   chapterVerses,

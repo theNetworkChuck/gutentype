@@ -1,0 +1,134 @@
+/* Every verse of the history (ISC-186): a dot a verse, a thin line for 10, a thick one for 100. */
+
+.chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  outline-offset: 6px;
+
+  &:focus-visible {
+    outline: 3px solid var(--ink);
+  }
+
+  svg {
+    display: block;
+  }
+}
+
+.at {
+  min-block-size: 2.8em;
+  font: 500 14px / 1.4 var(--mono);
+
+  @media (max-width: 760px) {
+    min-block-size: 4.2em;
+  }
+
+  b {
+    font-weight: 600;
+  }
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: baseline;
+  font: 700 19px / 1.2 var(--hand);
+
+  > span {
+    display: inline-flex;
+    gap: 7px;
+    align-items: center;
+    color: var(--ink-2);
+    font: 500 13px / 1.3 var(--mono);
+
+    b {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    svg {
+      flex: none;
+      inline-size: 26px;
+      block-size: 12px;
+    }
+  }
+}
+
+.plot {
+  inline-size: 100%;
+  margin-block-start: 6px;
+  cursor: crosshair;
+  touch-action: pan-y;
+
+  text {
+    fill: var(--ink-2);
+    font: 500 12px / 1 var(--mono);
+  }
+
+  .best {
+    fill: var(--ink);
+    stroke: var(--paper);
+    stroke-width: 5px;
+    stroke-linejoin: round;
+    font-weight: 600;
+    paint-order: stroke;
+  }
+}
+
+.grid {
+  stroke: var(--dash);
+  stroke-width: 1;
+}
+
+.day {
+  fill: none;
+  stroke: var(--dash);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+}
+
+.dots {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-linecap: round;
+  opacity: 0.5;
+}
+
+.off {
+  fill: var(--ink);
+}
+
+.ring {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.ten {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+.hundred {
+  fill: none;
+  stroke: var(--accent-ink);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.reading {
+  line {
+    stroke: var(--ink);
+    stroke-width: 1;
+  }
+
+  circle {
+    fill: var(--ink);
+    stroke: var(--paper);
+    stroke-width: 2;
+  }
+}

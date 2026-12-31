@@ -317,10 +317,16 @@ async function measure(
 
 export const latencyHistorySize = 30;
 
+/**
+ * What the score says to a person with no verse typed: it has read the history, and found none. The release before the
+ * coach says how many verses the score waits for, and is still measured as the base.
+ */
+export const noScoreYet = /25 verses|Type a verse in Read/;
+
 /** Start only in a new browser context. Use the page's own database and never overwrite a record. */
 async function seedKeyboardHistory(page: Page, text: string): Promise<number> {
   await page.until(
-    `document.querySelector('[data-gt="score"]')?.textContent.includes("25 verses")`,
+    `${noScoreYet}.test(document.querySelector('[data-gt="score"]')?.textContent)`,
   );
   const typist = makeTypist({ seed: 171, wpm: 42, missRate: 0.04 });
   const ref = { pack: "bsb", book: "john", chapter: 1, verse: 1 };
@@ -353,12 +359,30 @@ async function seedKeyboardHistory(page: Page, text: string): Promise<number> {
   return score(rows).score!;
 }
 
-/** Both builds first visit the same chapter. Only the capture build has a record to seed. */
+const readMark = `document.querySelector('[data-gt="read-mark"]')`;
+const accuracySwitch = `[...(${readMark}?.querySelectorAll("button") ?? [])].find((e) => e.textContent.trim() === "Accuracy")`;
+
+/** The chosen mark is inside the window, with nothing over it, and each finished verse says whether it met the mark. */
+export const markInView = `(() => {
+  const mark = ${readMark};
+  if (mark == null || !/\\d/.test(mark.textContent)) return false;
+  const { top, bottom, left, right } = mark.getBoundingClientRect();
+  const over = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+  const typed = document.querySelectorAll('[data-gt-verse][data-gt-state="typed"]').length;
+  return top >= 0 && bottom <= innerHeight && mark.contains(over) &&
+    typed > 0 && document.querySelectorAll('[data-gt="mark-met"]').length === typed;
+})()`;
+
+/**
+ * Both builds first visit the same chapter. Only the capture build has a record to seed. With `withMark` the person has
+ * chosen to type for accuracy (ISC-207), which a build from before the coach cannot offer.
+ */
 export async function measureWithHistory(
   page: Page,
   origin: string,
   path: (typeof pages)[number],
   withHistory: boolean,
+  withMark = false,
 ): Promise<Run & { scoreBefore?: number; scoreAfter?: number }> {
   const chapter = "/read/john/1";
   await page.goTo(new URL(chapter, origin).href);
@@ -366,8 +390,16 @@ export async function measureWithHistory(
   const initial = withHistory
     ? await seedKeyboardHistory(page, text)
     : undefined;
+  if (withMark) {
+    await page.goTo(new URL(chapter, origin).href);
+    await page.click(accuracySwitch);
+    await page.until(`/\\d/.test(${readMark}.textContent)`);
+  }
   const scoreBefore = path === chapter ? initial : undefined;
   const run = await measure(page, origin, path, scoreBefore);
+  if (withMark && !(await page.evaluate<boolean>(markInView))) {
+    throw new Error("The mark was not in view while the keys were typed");
+  }
   if (scoreBefore == null) return run;
   const scoreAfter = await page.until<number>(
     `${displayedScore} !== ${scoreBefore} && ${displayedScore}`,
@@ -511,17 +543,111 @@ export function comparePage(
   });
 }
 
+/** A run of a paired report: base and head take turns, so that both have the same machine under them. */
+export type PairedRun = Run & {
+  readonly width: number;
+  readonly pair: number;
+  readonly head: boolean;
+};
+
+export const pairsPerWidth = 5;
+
+/**
+ * Measures the release before and this build in turns, at each width, a cold browser for every run. The head is typed
+ * with the mark in view. The base's Learn is in the report too, because a report has every page.
+ */
+export async function measurePairs(
+  chrome: string,
+  { base, head }: { readonly base: string; readonly head: string },
+  widths: readonly number[],
+  onRun: (run: PairedRun) => void = () => {},
+): Promise<Report & { readonly runs: readonly PairedRun[] }> {
+  const runs: PairedRun[] = [];
+  let browserVersion = "";
+  const measured = async (
+    path: (typeof pages)[number],
+    of: Pick<PairedRun, "width" | "pair" | "head">,
+  ) => {
+    const { width, head: isHead } = of;
+    const browser = await Browser.launch(chrome);
+    try {
+      browserVersion = browser.version;
+      const page = await browser.newPage({ width, height: heightOf(width) });
+      const run = await measureWithHistory(
+        page,
+        isHead ? head : base,
+        path,
+        true,
+        isHead,
+      );
+      runs.push({ ...run, ...of });
+      onRun(runs.at(-1)!);
+    } finally {
+      await browser.close();
+    }
+  };
+  for (const width of widths) {
+    for (let pair = 1; pair <= pairsPerWidth; pair++) {
+      for (const isHead of [false, true]) {
+        await measured("/read/john/1", { width, pair, head: isHead });
+      }
+    }
+  }
+  await measured("/learn", { width: widths[0], pair: 1, head: false });
+  const date = new Date().toISOString();
+  return { date, browser: browserVersion, machine, runs };
+}
+
+/** As the flows' windows are. */
+const heightOf = (width: number) => (width < 640 ? 844 : 900);
+
+/** The slowest head run of each width against the slowest base run of that width plus ten percent. */
+export function comparePairs(
+  runs: readonly PairedRun[],
+): (Verdict & { readonly width: number })[] {
+  const path = "/read/john/1";
+  return [...new Set(runs.map(({ width }) => width))].flatMap((width) => {
+    const own = runs.filter((run) => run.width === width);
+    return comparePage(
+      own.filter(({ head }) => !head),
+      own.filter(({ head }) => head),
+      path,
+    ).map((verdict) => ({ ...verdict, width }));
+  });
+}
+
+/** The runs of one page that a page of this width is compared with: a paired report has some for each width. */
+export function runsFor(
+  runs: readonly Run[],
+  path: string,
+  width: number,
+): Run[] {
+  return runs.filter(
+    (run) => run.page === path && (!("width" in run) || run.width === width),
+  );
+}
+
 /** ISC-171 uses the same trace, clocks, sample and limits as the full ISC-89 benchmark. */
 export async function checkReadLatency(
   page: Page,
   origin: string,
   file: string,
+  { withMark = false }: { readonly withMark?: boolean } = {},
 ): Promise<void> {
   const path = "/read/john/1";
-  const before = asReport(JSON.parse(await readFile(file, "utf8")));
+  const before = asReport(
+    JSON.parse(
+      await readFile(file, "utf8").catch(() => {
+        throw new Error(
+          `No baseline at ${file}. Make one on this machine with typing-pairs.ts (docs/TYPING-SPEED.md) and name it in GUTENTYPE_TYPING_BASELINE`,
+        );
+      }),
+    ),
+  );
   const { product } = await page.connection.call("Browser.getVersion");
   sameBench(before, { browser: product, machine });
-  const traces = before.runs.filter((run) => run.page === path);
+  const width = await page.evaluate<number>("innerWidth");
+  const traces = runsFor(before.runs, path, width);
   if (traces.some(({ cpu }) => cpu.keys !== countedKeys))
     throw new Error("Incomplete Read trace");
   let runs = traces;
@@ -543,7 +669,7 @@ export async function checkReadLatency(
   } else if (runs.length !== runsPerPage) {
     throw new Error("Expected three full Read runs in the baseline");
   }
-  const now = await measureWithHistory(page, origin, path, true);
+  const now = await measureWithHistory(page, origin, path, true, withMark);
   const results = comparePage(runs, [now], path);
   const summary = results
     .map(
@@ -552,7 +678,7 @@ export async function checkReadLatency(
     )
     .join(", ");
   console.log(
-    `Read, ${now.cpu.keys} keys, score ${now.scoreBefore} to ${now.scoreAfter}: ${summary}`,
+    `Read at ${width}, ${now.cpu.keys} keys${withMark ? " with the mark in view" : ""}, score ${now.scoreBefore} to ${now.scoreAfter}: ${summary}`,
   );
   if (results.some((result) => !result.pass)) throw new Error(summary);
 }

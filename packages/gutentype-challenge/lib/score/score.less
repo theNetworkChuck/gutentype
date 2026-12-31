@@ -17,15 +17,69 @@ div.gt-score {
   text-underline-offset: 3px;
 }
 
-/* Two lines from the first draw, a rank or none: nothing under the readout moves when one arrives. */
+/* Three lines from the first draw (standing, link, rank or none): nothing under the readout moves when rank arrives. */
 .gt-score__parts {
   display: block;
-  min-block-size: 2lh;
+  min-block-size: 3lh;
   text-wrap: balance;
+
+  /* On its line's top a part makes no line taller, or it would push down what is under the readout by a pixel. */
+  a,
+  .gt-score__move,
+  .gt-score__estimate {
+    vertical-align: top;
+  }
+}
+
+/*
+ * Four on a phone's front page, whose words can wrap: "Not ranked" and where to change that take two. The server draws
+ * that page before it knows whether they are needed, and the button and the books stand under it.
+ */
+@media (max-width: 760px) {
+  .gt-score--line .gt-score__parts {
+    min-block-size: 4lh;
+  }
+}
+
+/* On Learn the rank's place can take two lines, and the button stands under it: four from the first draw. */
+.gt-score--holds .gt-score__parts {
+  min-block-size: 4lh;
+}
+
+/* Set closer on a phone, so that with four lines Learn's rows still end inside the first screen. */
+@media (max-width: 760px) {
+  div.gt-score.gt-score--holds .gt-score__parts {
+    line-height: 1.4;
+  }
 }
 
 .gt-score__best {
   white-space: nowrap;
+}
+
+div.gt-score .gt-score__move {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+
+  .gt-sym {
+    flex: none;
+    font-size: 12px;
+  }
+}
+
+.gt-score__dash {
+  display: inline-block;
+  flex: none;
+  vertical-align: 0.25em;
+  inline-size: 0.7em;
+  block-size: 0.16em;
+  margin-inline-end: 6px;
+  background: currentColor;
+}
+
+div.gt-score .gt-score__dash {
+  margin-inline-end: 0;
 }
 
 .gt-screen .gt-score .gt-score__n {

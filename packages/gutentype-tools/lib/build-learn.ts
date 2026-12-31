@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Writes each pack's beginner fragments and exclusions (learn.json) and its whole-verse index (verse-index.json).
+ * Writes each pack's beginner fragments and exclusions (learn.json).
  *
  *   bun packages/gutentype-tools/lib/build-learn.ts
  *
@@ -17,9 +17,6 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { type PackedVerseIndex } from "@gutentype/content";
-import { type Spot, spotId } from "@gutentype/engine";
-import { wordsOf } from "./build-packs.ts";
 import { blocklist, divineNames } from "./learn-blocklist.ts";
 
 export type LearnJson = {
@@ -152,96 +149,6 @@ export function buildLearn(
   };
 }
 
-// Count practice opportunities, not characters inside a word. Word boundaries
-// include internal apostrophes. The exam in typist.ts stays independent.
-function countsFor(text: string, size: number): Map<string, number> {
-  const counts = new Map<string, number>();
-  const add = (spot: Spot, n = 1) => {
-    const id = spotId(spot);
-    counts.set(id, (counts.get(id) ?? 0) + n);
-  };
-  for (const [word] of text.matchAll(/\p{L}+(?:['’]\p{L}+)*/gu)) {
-    add({ level: "word", value: word.toLowerCase().replaceAll("’", "'") });
-    add({ level: "pattern", value: "word-start" });
-  }
-  for (const ch of text) {
-    if (/\p{L}/u.test(ch)) add({ level: "letter", value: ch.toLowerCase() });
-    if (/\p{Lu}/u.test(ch)) add({ level: "symbol", value: "capitals" });
-    if (/\p{P}/u.test(ch)) add({ level: "symbol", value: "punctuation" });
-    if (/[\p{Lu}\p{P}\p{N}]/u.test(ch)) add({ level: "symbol", value: ch });
-  }
-  for (const [value, re] of [
-    ["after-comma", /,(?=.)/gu],
-    ["after-period", /\.[\s"'“”‘’]*\p{Lu}/gu],
-    ["quote-marks", /["“”‘]|(?<!\p{L})['’]|['’](?!\p{L})/gu],
-  ] as const) {
-    const n = text.match(re)?.length;
-    if (n) add({ level: "pattern", value }, n);
-  }
-  if (size >= 120)
-    add({ level: "pattern", value: "last-third" }, Math.ceil(size / 3));
-  return counts;
-}
-
-// Store only the positions of selected verses. The loader reuses the canonical
-// book chunks. Positions include omitted verses so every reference stays exact.
-export function buildVerseIndex(
-  pack: string,
-  texts: readonly string[],
-): PackedVerseIndex {
-  const blocked = new Set(blocklist.map(([word]) => word));
-  const divine = new Set(divineNames);
-  const seen = new Set<string>();
-  const totals = new Map<string, number>();
-  const candidates = new Map<string, [number, number][]>();
-  const lengths = texts.map((text) => [...text].length);
-  const keys = lengths.reduce((a, b) => a + b, 0);
-  for (const [i, text] of texts.entries()) {
-    if (!text) continue;
-    const counts = countsFor(text, lengths[i]);
-    // Even an excluded or repeated verse contributes to the pack-wide baseline.
-    for (const [id, n] of counts) totals.set(id, (totals.get(id) ?? 0) + n);
-    const words = wordsOf(text);
-    if (
-      !words.length ||
-      words.some((w) => blocked.has(w)) ||
-      divine.has(words[0]) ||
-      divine.has(words.at(-1)!) ||
-      seen.has(text)
-    )
-      continue;
-    seen.add(text);
-    for (const [id, n] of counts) {
-      let list = candidates.get(id);
-      if (!list) candidates.set(id, (list = []));
-      list.push([i, n]);
-    }
-  }
-
-  // ISC-153: allow for a separator even after the last verse. Every
-  // combination from a pool then clears 1.2x, including word starts.
-  const density = ([i, n]: [number, number]) => n / (lengths[i] + 1);
-  const selected = new Set<number>();
-  const bySpot: Record<string, [number, number][]> = {};
-  for (const [id, list] of candidates) {
-    const floor = (1.2 * totals.get(id)!) / keys;
-    // Bound the long tail of word postings, with larger pools for shared keys.
-    const limit = id.startsWith("word:") ? 16 : 64;
-    const best = list
-      .filter((p) => density(p) >= floor)
-      .sort((a, b) => density(b) - density(a))
-      .slice(0, limit);
-    if (best.length < 4) continue;
-    bySpot[id] = best;
-    for (const [i] of best) selected.add(i);
-  }
-  const verses = [...selected].sort((a, b) => a - b);
-  const offset = new Map(verses.map((ordinal, i) => [ordinal, i]));
-  for (const list of Object.values(bySpot))
-    for (const entry of list) entry[0] = offset.get(entry[0])!;
-  return { pack, verses, bySpot };
-}
-
 function* bookTexts(packDir: string, pack: PackJson): Generator<string> {
   for (const { id } of pack.books) {
     const book = JSON.parse(
@@ -272,12 +179,8 @@ export function buildPackDir(packDir: string) {
   );
   const texts = [...bookTexts(packDir, pack)];
   const { learn, perStage } = buildLearn(pack, texts, words);
-  const index = buildVerseIndex(pack.id, texts);
   writeFileSync(join(packDir, "learn.json"), JSON.stringify(learn));
-  writeFileSync(join(packDir, "verse-index.json"), JSON.stringify(index));
   return {
-    indexedVerses: index.verses.length,
-    spots: Object.keys(index.bySpot).length,
     fragments: learn.fragments.length,
     blocklist: learn.blocklist.length,
     divineNames: learn.divineNames,

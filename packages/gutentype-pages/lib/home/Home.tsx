@@ -9,10 +9,9 @@ import {
   TodaySide,
   useBibleView,
   useDailyGoal,
-  useScore,
 } from "@gutentype/challenge";
 import { GutentypePaths, siteName, translationLabel } from "@gutentype/content";
-import { readProgress } from "@gutentype/read";
+import { readProgress, useHistoryScore } from "@gutentype/read";
 import { useSettings } from "@keybr/settings";
 import { type ReactNode, useEffect } from "react";
 import { Link } from "react-router";
@@ -22,7 +21,7 @@ const pendingScore: ScoreView = { state: "pending" };
 
 /** `/`: the whole-Bible challenge, on a phone too (ISC-98, ISC-135). Learn is a link here and lives at `/learn`. */
 export function GutentypeHome({
-  readScore = useScore,
+  readScore = useHistoryScore,
 }: {
   readonly readScore?: () => ScoreView;
 } = {}): ReactNode {

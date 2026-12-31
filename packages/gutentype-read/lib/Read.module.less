@@ -90,6 +90,338 @@
   justify-content: space-between;
 }
 
+/* The chosen mark stays under the masthead while the verses go by. */
+
+.mark {
+  display: flex;
+  position: sticky;
+  inset-block-start: var(--mast-h);
+  z-index: 2;
+  gap: 8px 20px;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 9px;
+  border-block-end: 1.5px dashed var(--dash);
+  background: var(--paper);
+
+  :global(.gt-seg) {
+    flex: none;
+  }
+}
+
+/* The look's own margins are set on :root, so what clears them is named as closely. */
+:root .markWords {
+  min-inline-size: 0;
+  margin: 0;
+  font: 400 18px / 1.35 var(--sans);
+
+  @media (max-width: 760px) {
+    font-size: 16px;
+  }
+}
+
+.met {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: flex-end;
+  white-space: nowrap;
+
+  @media (max-width: 760px) {
+    display: inline-flex;
+    margin-inline-start: 12px;
+  }
+}
+
+.chapterMark {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  font: 400 18px / 1.45 var(--sans);
+
+  @media (max-width: 760px) {
+    font-size: 17px;
+  }
+}
+
+/* The result grows in above the verses. The browser would keep the last verse where it was, and the result out of view. */
+
+.finished {
+  overflow-anchor: none;
+}
+
+/* A finished chapter's result (ISC-193). The look's own margins are set on :root, so what clears them is named as closely. */
+
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 26px;
+  outline: 0;
+  scroll-margin-block-start: 12px;
+
+  :root & :is(h2, h3, p, ol) {
+    margin: 0;
+  }
+}
+
+.resultTitle {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font: 700 34px / 1.1 var(--hand);
+
+  @media (max-width: 760px) {
+    font-size: 29px;
+  }
+}
+
+.resultSay,
+.resultPart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.plain {
+  max-inline-size: 62ch;
+  font: 400 18px / 1.5 var(--sans);
+  text-wrap: pretty;
+
+  @media (max-width: 760px) {
+    font-size: 17px;
+  }
+}
+
+.small {
+  color: var(--ink-2);
+  font: 400 15px / 1.45 var(--sans);
+
+  @media (max-width: 760px) {
+    font-size: 16px;
+  }
+}
+
+.lk {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.way {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font: 500 14px / 1.3 var(--mono);
+
+  :global(.gt-sym) {
+    flex: none;
+    font-size: 12px;
+  }
+}
+
+.dash {
+  flex: none;
+  inline-size: 10px;
+  block-size: 2.5px;
+  margin-inline: 1px;
+  background: currentColor;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 40px;
+
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  > div {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+  }
+
+  h3 {
+    font: 700 19px / 1.2 var(--hand);
+  }
+}
+
+.big {
+  font: 600 44px / 1 var(--mono);
+  letter-spacing: -0.03em;
+
+  @media (max-width: 760px) {
+    font-size: 38px;
+  }
+}
+
+.bars {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.barsName {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: baseline;
+  font: 700 19px / 1.2 var(--hand);
+
+  > span {
+    display: inline-flex;
+    gap: 7px;
+    align-items: center;
+    color: var(--ink-2);
+    font: 500 13px / 1.3 var(--mono);
+  }
+}
+
+.usualKey {
+  inline-size: 26px;
+  border-block-start: 1.5px dashed var(--ink);
+}
+
+/* The room over the bars is for the number of misses, the room under them for the verse's number. */
+.plot {
+  --bars: 118px;
+
+  display: flex;
+  position: relative;
+  padding-block: 30px 22px;
+}
+
+.bar {
+  display: flex;
+  position: relative;
+  flex: 1 1 0;
+  align-items: flex-end;
+  min-inline-size: 0;
+  block-size: var(--bars);
+
+  > i {
+    inline-size: 84%;
+    block-size: calc(var(--share) * 100%);
+    margin-inline: auto;
+    border-start-start-radius: 1px;
+    border-start-end-radius: 1px;
+    background: var(--ink-3);
+  }
+
+  &[data-worst] > i {
+    background: var(--accent-ink);
+  }
+
+  > b,
+  > small {
+    position: absolute;
+    inset-inline-start: 50%;
+    font: 500 12px / 1 var(--mono);
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+
+  > b {
+    inset-block-end: calc(var(--share) * 100% + 4px);
+    z-index: 1;
+    font-weight: 600;
+
+    /* The mark: a triangle that points at the bar. */
+    &::after {
+      content: "";
+      display: block;
+      inline-size: 0;
+      margin: 3px auto 0;
+      border: 5px solid transparent;
+      border-block-start: 7px solid var(--ink);
+      border-block-end: 0;
+    }
+  }
+
+  > small {
+    inset-block-start: calc(100% + 7px);
+    color: var(--ink-2);
+  }
+}
+
+.usualLine {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(22px + var(--share) * var(--bars));
+  border-block-start: 1.5px dashed var(--ink);
+  pointer-events: none;
+}
+
+.barAt {
+  min-block-size: 1.4em;
+  font: 500 14px / 1.4 var(--mono);
+
+  @media (max-width: 760px) {
+    min-block-size: 2.8em;
+  }
+}
+
+.partTitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+  font: 700 23px / 1.2 var(--hand);
+}
+
+.words {
+  list-style: none;
+  padding: 0;
+
+  > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 236px;
+    gap: 3px 20px;
+    align-items: center;
+    padding-block: 11px;
+    border-block-end: 1.5px dashed var(--dash);
+
+    @media (max-width: 760px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  p {
+    font: 400 17px / 1.5 var(--sans);
+  }
+
+  small {
+    font: 500 14px / 1.35 var(--mono);
+  }
+
+  .quiet {
+    color: var(--ink-2);
+  }
+}
+
+.word {
+  padding: 0 3px;
+  border: 1.5px solid var(--edge);
+  border-radius: 2px;
+  color: var(--ink);
+  background: var(--well);
+  font-weight: 650;
+}
+
+.resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+
+  @media (max-width: 760px) {
+    > a {
+      inline-size: 100%;
+    }
+  }
+}
+
 .activeSection {
   scroll-margin-block: 16px;
 

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { keysAgreement } from "@gutentype/engine";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import less from "less";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -139,11 +140,11 @@ test("ISC-162, ISC-179: score alone before the ranking opens or when unavailable
   }
 });
 
-test("ISC-161: the remaining keyboard verses, including the last one and touch-only typing", () => {
+test("ISC-161, ISC-182: waiting state asks for one keyboard verse, including touch-only typing", () => {
   for (const [remaining, touchOnly, words] of [
-    [25, false, "Type 25 verses in Read on a keyboard."],
+    [25, false, "Type a verse in Read on a keyboard."],
     [1, false, "Type 1 more verse in Read on a keyboard."],
-    [25, true, "A score needs a keyboard. Type 25 verses in Read."],
+    [25, true, "A score needs a keyboard. Type a verse in Read."],
   ] as const) {
     const { part, text, links } = show({
       state: "waiting",
@@ -214,4 +215,158 @@ test("ISC-177: inside Read's words the readout holds no height and changes no wr
     ".gt-score__best { white-space: nowrap }",
     ".gt-score__estimate { display: inline-block }",
   ]);
+});
+
+test("ISC-182, ISC-195, ISC-209: detail shows verse count, change with word and shape, Why it moved link, and remaining verses to rank", () => {
+  const day = Date.UTC(2026, 11, 29, 18, 0, 0);
+
+  // 1 verse, first day: shows from 1 verse, Why it moved, and 24 more verses to be ranked.
+  const one = show({
+    state: "ready",
+    score: 812,
+    rank: null,
+    detail: {
+      standing: { score: 812, verses: 1, before: null, range: null },
+      toRank: 24,
+      notSaved: false,
+    },
+  });
+  isTrue(one.text.includes("from 1 verse"));
+  isTrue(one.text.includes("24 more verses to be ranked"));
+  const why = one.part.querySelector<HTMLAnchorElement>(
+    '[data-gt="score-why"]',
+  )!;
+  equal(why.textContent, "Why it moved");
+  fireEvent.click(why);
+  equal(one.address(), "/learn/score");
+  cleanup();
+
+  // 12 verses across 2 days: shows change with word + shape AND from 12 verses, plus 13 more to rank.
+  const twelve = show({
+    state: "ready",
+    score: 820,
+    rank: null,
+    detail: {
+      standing: {
+        score: 820,
+        verses: 12,
+        before: { score: 812, finishedAt: day },
+        range: null,
+      },
+      toRank: 13,
+      notSaved: false,
+    },
+  });
+  const upMove = twelve.part.querySelector<HTMLElement>(
+    '[data-gt="score-move"]',
+  )!;
+  equal(upMove.dataset.way, "up");
+  isTrue(upMove.querySelector('.gt-sym[data-sym="up"]') != null);
+  isTrue(upMove.textContent!.includes("up 8 since"));
+  isTrue(twelve.text.includes("from 12 verses"));
+  isTrue(twelve.text.includes("13 more verses to be ranked"));
+  cleanup();
+
+  // 100 verses, down change, ranked: word + down shape, Why it moved, and rank link.
+  const down = show({
+    state: "ready",
+    score: 800,
+    rank: account,
+    detail: {
+      standing: {
+        score: 800,
+        verses: 100,
+        before: { score: 815, finishedAt: day },
+        range: { low: 780, high: 860 },
+      },
+      toRank: 0,
+      notSaved: false,
+    },
+  });
+  const downMove = down.part.querySelector<HTMLElement>(
+    '[data-gt="score-move"]',
+  )!;
+  equal(downMove.dataset.way, "down");
+  isTrue(downMove.querySelector('.gt-sym[data-sym="down"]') != null);
+  isTrue(downMove.textContent!.includes("down 15 since"));
+  isFalse(down.text.includes("from 100 verses"));
+  isTrue(down.text.includes("312th of 2,418 people"));
+  cleanup();
+
+  // No change: word + dash shape (ISC-209).
+  const same = show({
+    state: "ready",
+    score: 815,
+    rank: null,
+    detail: {
+      standing: {
+        score: 815,
+        verses: 100,
+        before: { score: 815, finishedAt: day },
+        range: { low: 780, high: 860 },
+      },
+      toRank: 0,
+      notSaved: false,
+    },
+  });
+  const sameMove = same.part.querySelector<HTMLElement>(
+    '[data-gt="score-move"]',
+  )!;
+  equal(sameMove.dataset.way, "same");
+  isTrue(sameMove.querySelector(".gt-score__dash") != null);
+  isTrue(sameMove.textContent!.includes("no change since"));
+  cleanup();
+
+  // Inline size with detail keeps inline DOM structure.
+  const inline = show(
+    {
+      state: "ready",
+      score: 815,
+      rank: null,
+      detail: {
+        standing: { score: 815, verses: 12, before: null, range: null },
+        toRank: 13,
+        notSaved: false,
+      },
+    },
+    "inline",
+  );
+  equal(inline.part.tagName, "SPAN");
+  isNull(inline.part.querySelector("div, p"));
+  isTrue(inline.text.includes("Why it moved"));
+});
+
+test("ISC-160, ISC-204: Learn holds the second line of the rank's place before it is known, for whoever can get one", () => {
+  const holds = (view: ScoreView, props?: Partial<ScoreReadoutProps>) => {
+    cleanup();
+    const { container } = render(
+      <MemoryRouter>
+        <ScoreReadout view={view} size="side" keysAt="line" {...props} />
+      </MemoryRouter>,
+    );
+    return container.querySelector(".gt-score--holds") != null;
+  };
+  const guest = { kind: "spread", place: 312, ranked: 2418 } as const;
+  const states = [
+    { state: "pending" },
+    { state: "ready", score: 515, rank: null },
+    { state: "ready", score: 515, rank: guest },
+  ] as const;
+  const page = globalThis as { __PAGE_DATA__?: unknown };
+  try {
+    for (const view of states) {
+      isTrue(holds(view), "signed out");
+      isFalse(holds(view, { keysAt: "account" }), "not on another page");
+    }
+    page.__PAGE_DATA__ = {
+      user: { id: "made-up-4", email: null, externalId: [] },
+      settings: null,
+    };
+    for (const view of states) isTrue(holds(view), "not agreed");
+    keysAgreement.give("made-up-4");
+    for (const view of states) isFalse(holds(view), "agreed: one line");
+  } finally {
+    keysAgreement.forget("made-up-4");
+    delete page.__PAGE_DATA__;
+  }
 });

@@ -91,7 +91,7 @@ const apostrophe = (chars: readonly string[], i: number) =>
   /['’]/u.test(chars[i]) && letter(chars[i - 1]) && letter(chars[i + 1]);
 
 /**
- * Ground truth for the experiment. No detector, index or lesson-builder code here.
+ * Ground truth for the tests of the engine. No detector code here.
  * One whole word is one practice opportunity, even though it affects multiple keys.
  * All positions are measured in code points. Each supplied verse has its own boundaries.
  */
@@ -147,7 +147,7 @@ function* targets(
   }
 }
 
-/** Stable abilities for making records. Only the exam below changes abilities with practice. */
+/** Stable abilities for making records. */
 export function makeTypist(
   options: TypistOptions & { readonly weaknesses?: readonly Weakness[] },
 ): Typist {
@@ -181,72 +181,58 @@ export function makeTypist(
   };
 }
 
-export type ExamResult = {
-  readonly keys: number;
-  readonly lessons: number;
-  readonly closed: boolean;
+/** The histories the coach is tested on: a first verse, a first sitting, the counts near a limit, the whole Bible. */
+export const historyCounts = [1, 12, 87, 99, 530, 31_102] as const;
+
+export type HistoryOptions = {
+  readonly seed?: number;
+  /** When the last verse is finished, Unix milliseconds. Every other verse is before it, and none overlap. */
+  readonly until: number;
+  /** The mean speed, and how much it swings from verse to verse: one standard deviation, in words a minute. */
+  readonly wpm?: number;
+  readonly swing?: number;
+  readonly missRate?: number;
+  readonly weaknesses?: readonly Weakness[];
+  /** Verses in one sitting. There is one sitting a day, and the last one ends at `until`. */
+  readonly perDay?: number;
 };
 
 /**
- * ISC-173. Both arms supply only text, one string per verse or drill. The first lesson is 0.
- * A clean occurrence earns one repetition, a corrected one half. The planted excess delay
- * and miss probability fall linearly to zero at 24 repetitions. A miss costs one extra key.
- * Stop on the closing key, even mid-lesson. Exhaustion or the cap is a censored result,
- * never a win. These are simulation assumptions, not predictions about real learners.
+ * A made-up person's typing of these verses, one after the other in the order given and flat from the first to the last:
+ * the speed swings from verse to verse, and nothing gets better or worse. The same options give the same typing.
  */
-export function keysToClose(
-  options: TypistOptions & {
-    readonly weakness: Weakness;
-    readonly maxKeys?: number;
-  },
-  nextLesson: (index: number) => string | readonly string[] | null,
-): ExamResult {
-  const { base, cost, press } = motor(options);
-  const initial = cost(options.weakness);
-  const maxKeys = options.maxKeys ?? 100_000;
-  if (!Number.isSafeInteger(maxKeys) || maxKeys <= 0)
-    throw new RangeError("Invalid key limit");
-  // The starting penalty is the typist's own, fixed before a lesson provider runs.
-  const spot = { ...options.weakness.spot };
-  const repetitions = 24;
-  let left = repetitions;
-  let current = initial;
-  let keys = 0;
-  let lessons = 0;
-  while (keys < maxKeys) {
-    const lesson = nextLesson(lessons);
-    if (lesson == null) break;
-    const texts = typeof lesson === "string" ? [lesson] : lesson;
-    if (!texts.some((text) => text.length > 0)) break;
-    lessons++;
-    for (const text of texts) {
-      const chars = [...text];
-      const spans = targets(chars, spot);
-      let span = spans.next().value;
-      let clean = true;
-      for (const [index, char] of chars.entries()) {
-        const target = span != null && index >= span[0];
-        const key = press(char, index, target ? current : base);
-        keys += key.wrong == null ? 1 : 2;
-        if (keys > maxKeys) return { keys: maxKeys, lessons, closed: false };
-        if (target && key.wrong != null) clean = false;
-        if (span != null && index === span[1] - 1) {
-          left = Math.max(0, left - (clean ? 1 : 0.5));
-          const excess = left / repetitions;
-          current = {
-            slowdown: 1 + (initial.slowdown - 1) * excess,
-            missRate:
-              base.missRate + (initial.missRate - base.missRate) * excess,
-          };
-          if (current.slowdown === 1 && current.missRate === base.missRate) {
-            return { keys, lessons, closed: true };
-          }
-          clean = true;
-          span = spans.next().value;
-        }
-        if (keys === maxKeys) return { keys, lessons, closed: false };
-      }
-    }
+export function typeHistory(
+  verses: readonly (VerseLocation & { readonly text: string })[],
+  {
+    seed = 530,
+    until,
+    wpm = 90,
+    swing = 14,
+    missRate = 0.025,
+    weaknesses,
+    perDay = 30,
+  }: HistoryOptions,
+): TypedVerse[] {
+  if (!Number.isSafeInteger(perDay) || perDay < 1)
+    throw new RangeError("Invalid sitting");
+  const random = XorShift128Plus(seed);
+  const typed = verses.map((verse, i) => {
+    const swung =
+      Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    return makeTypist({
+      seed: seed + i + 1,
+      wpm: Math.min(200, Math.max(30, wpm + swing * swung)),
+      missRate,
+      weaknesses,
+    }).verse(verse, verse.text, 0);
+  });
+  const pause = 5000;
+  let end = until;
+  for (let i = typed.length - 1; i >= 0; i--) {
+    const later = typed.length - 1 - i;
+    if (later % perDay === 0) end = until - (later / perDay) * 86_400_000;
+    typed[i] = { ...typed[i], finishedAt: end };
+    end -= typed[i].keys.reduce((sum, { ms }) => sum + ms, pause);
   }
-  return { keys, lessons, closed: false };
+  return typed;
 }

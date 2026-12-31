@@ -973,23 +973,3 @@ export async function importLearn(pack: string): Promise<unknown> {
   }
   throw new Error(`unknown pack ${pack}`);
 }
-
-export async function importVerseIndex(pack: string): Promise<unknown> {
-  switch (pack) {
-    case "bsb":
-      return (
-        await import(
-          /* webpackChunkName: "gt-bsb-verse-index" */ "./packs/bsb/verse-index.json",
-          { with: { type: "json" } }
-        )
-      ).default;
-    case "kjv":
-      return (
-        await import(
-          /* webpackChunkName: "gt-kjv-verse-index" */ "./packs/kjv/verse-index.json",
-          { with: { type: "json" } }
-        )
-      ).default;
-  }
-  throw new Error(`unknown pack ${pack}`);
-}

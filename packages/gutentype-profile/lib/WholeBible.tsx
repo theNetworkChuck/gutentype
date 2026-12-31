@@ -8,13 +8,13 @@ import {
   ScoreReadout,
   type ScoreView,
   useBibleView,
-  useScore,
   Waiting,
 } from "@gutentype/challenge";
 import { activePack, GutentypePaths } from "@gutentype/content";
 import { accountHeader, scorePath } from "@gutentype/engine";
 import { Heading } from "@gutentype/ink";
 import { readProgress } from "@gutentype/read/lib/progress/store.ts";
+import { useHistoryScore } from "@gutentype/read/lib/use-history.ts";
 import { usePageData } from "@keybr/pages-shared";
 import { request } from "@keybr/request";
 import { useSettings } from "@keybr/settings";
@@ -27,7 +27,7 @@ import * as styles from "./profile.module.less";
  * It reads the verses typed in Read, so the layout and character pickers over Profile's Learn numbers do not touch it.
  */
 export function WholeBible({
-  readScore = useScore,
+  readScore = useHistoryScore,
 }: {
   readonly readScore?: () => ScoreView;
 } = {}): ReactNode {
