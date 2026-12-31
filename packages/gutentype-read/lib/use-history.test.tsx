@@ -61,14 +61,16 @@ beforeEach(() => {
     answer = resolve;
   });
   const progress = new ReadProgressStore({
-    local: {
+    local: () => ({
       async read(pack) {
         await read;
         return stored.filter((row) => row.pack === pack);
       },
       async put() {},
-    },
-    signedIn: () => false,
+      async drop() {},
+      async erase() {},
+    }),
+    owner: () => null,
     served: null,
   });
   mock.method(readProgress, "load", (pack: string) => progress.load(pack));

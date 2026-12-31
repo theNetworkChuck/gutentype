@@ -4,7 +4,8 @@
  *
  * Cursor: the first verse that is not omitted and has no row. Chapter done: every non-omitted verse has a row.
  * Book done: every chapter done. Merge: union by (pack, book, chapter, verse), newest ts wins. Signed out: IndexedDB
- * `gutentype-read`, store `rows`, and nothing ever leaves the browser. Signed in: GET then PUT only the new rows.
+ * `gutentype-read-owned`, store `rows`, and nothing ever leaves the browser. Signed in: GET then PUT only the new rows.
+ * Whose rows they are is in `shared-browser.test.ts`.
  */
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -32,6 +33,9 @@ const row = (
   verse: number,
   { pack = "bsb", ts = 1, speed = 200, accuracy = 0.95 } = {},
 ): VerseRow => ({ pack, book, chapter, verse, speed, accuracy, ts });
+
+/** The page of a signed-in person. */
+const owner = () => "u1";
 
 /** Every non-omitted verse of a chapter of a pack, as rows. */
 const chapterRows = (pack: Pack, book: string, chapter: number, ts = 1) => {
@@ -186,7 +190,7 @@ test("IndexedDB: rows persist across store instances (a reload), keyed per verse
   equal(rows.find((r) => r.verse === 1)!.speed, 400);
 
   // A store built after the "reload" puts the cursor on the next untyped verse.
-  const store = new ReadProgressStore({ signedIn: () => false });
+  const store = new ReadProgressStore({ owner: () => null });
   await store.load("bsb");
   deepEqual(nextUntypedVerse(store.rows("bsb"), Pack.BSB, "john"), {
     chapter: 1,
@@ -226,7 +230,7 @@ test("signed in: load merges the account's rows and PUTs only the new local rows
       return true;
     },
   };
-  const store = new ReadProgressStore({ remote, signedIn: () => true });
+  const store = new ReadProgressStore({ remote: () => remote, owner });
   await store.load("bsb");
   await store.settled();
 
@@ -238,7 +242,7 @@ test("signed in: load merges the account's rows and PUTs only the new local rows
   deepEqual(puts[0].map((r) => r.verse).sort(), [1, 3]);
 
   // The server's rows reached this browser's IndexedDB too.
-  const local = await new IdbReadRows().read("bsb");
+  const local = await new IdbReadRows("u1").read("bsb");
   equal(local.length, 4);
   equal(local.find((r) => r.verse === 2)!.speed, 777);
 
@@ -262,12 +266,12 @@ test("signed in: a failing server is quiet and local progress still works", asyn
       throw new Error("down");
     },
   };
-  const store = new ReadProgressStore({ remote, signedIn: () => true });
+  const store = new ReadProgressStore({ remote: () => remote, owner });
   await store.load("bsb");
   store.record(row("john", 1, 2, { ts: 5 }));
   await store.settled();
   equal(store.rows("bsb").length, 2);
-  equal((await new IdbReadRows().read("bsb")).length, 2);
+  equal((await new IdbReadRows("u1").read("bsb")).length, 2);
 });
 
 test("signed in: a view is loading until the account answers, whatever this browser holds", async () => {
@@ -278,7 +282,7 @@ test("signed in: a view is loading until the account answers, whatever this brow
     get: () => new Promise((resolve) => (answer = resolve)),
     put: () => new Promise((resolve) => (sent = () => resolve(true))),
   };
-  const store = new ReadProgressStore({ remote, signedIn: () => true });
+  const store = new ReadProgressStore({ remote: () => remote, owner });
   const seen: string[] = [];
   store.subscribe(() => {
     const { rows, loading, failed } = store.view("bsb");
@@ -319,7 +323,7 @@ test("signed in: an account that fails once it was read takes nothing away", asy
     get: async () => (down ? null : [row("john", 1, 1)]),
     put: async () => true,
   };
-  const store = new ReadProgressStore({ remote, signedIn: () => true });
+  const store = new ReadProgressStore({ remote: () => remote, owner });
   await store.load("bsb");
   down = true;
   await store.sync("bsb");
@@ -329,9 +333,9 @@ test("signed in: an account that fails once it was read takes nothing away", asy
 
 test("the server's count is given to a signed-in person only", () => {
   const served = "{}";
-  equal(new ReadProgressStore({ served, signedIn: () => true }).served(), "{}");
-  isNull(new ReadProgressStore({ served, signedIn: () => false }).served());
-  isNull(new ReadProgressStore({ signedIn: () => true }).served());
+  equal(new ReadProgressStore({ served, owner }).served(), "{}");
+  isNull(new ReadProgressStore({ served, owner: () => null }).served());
+  isNull(new ReadProgressStore({ owner }).served());
 });
 
 test("HTTP shape: GET ?pack=, PUT {rows} with only VerseRow fields, 403 is quiet", async () => {
@@ -348,7 +352,7 @@ test("HTTP shape: GET ?pack=, PUT {rows} with only VerseRow fields, 403 is quiet
     return new Response(null, { status: 204 });
   });
   restoreFetch = spy.restore;
-  const http = new HttpReadRows();
+  const http = new HttpReadRows("u1");
   const got = await http.get("bsb");
   equal(got!.length, 1);
   equal(spy.calls[0].url, "/_/gutentype/read?pack=bsb");
@@ -359,6 +363,9 @@ test("HTTP shape: GET ?pack=, PUT {rows} with only VerseRow fields, 403 is quiet
   equal(put.url, "/_/gutentype/read");
   equal(put.init!.method, "PUT");
   deepEqual(JSON.parse(String(put.init!.body)), { rows: [row("john", 1, 1)] });
+  for (const { init } of spy.calls) {
+    equal(new Headers(init!.headers).get("X-Gutentype-Account"), "u1");
+  }
 
   spy.restore();
   const denied = spyFetch(() => new Response(null, { status: 403 }));

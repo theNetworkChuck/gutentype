@@ -13,6 +13,7 @@ import {
   names,
   Progress,
 } from "@gutentype/ink/lib/practice-kit.ts";
+import { readProgress } from "@gutentype/read";
 import {
   Geometry,
   keyboardProps,
@@ -608,7 +609,8 @@ test("Presenter renders truthful lesson meta, updates Caps Lock immediately, kee
   isNull(r.container.querySelector(`#${names.keyboard}`));
   isNull(r.container.querySelector(`#${names.speed}`));
   isNotNull(r.container.querySelector(`#${names.textInput}`));
-  // Bare view keeps NextVerseOffer!
+  // Bare view keeps NextVerseOffer! It shows once this browser's verses are read.
+  await act(() => readProgress.settled());
   isNotNull(r.container.querySelector('a[href^="/read/"]'));
 
   await act(async () => {

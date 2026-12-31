@@ -3,10 +3,12 @@ import { NotFoundError } from "@fastr/errors";
 import { type SessionOptions } from "@fastr/middleware-session";
 import { flaggedRoutes } from "@gutentype/content";
 import { DataDir } from "@keybr/config";
+import { type User } from "@keybr/database";
 import { Logger } from "@keybr/logger";
 import { View } from "@keybr/pages-server";
 import { staticTheme, ThemeContext, ThemePrefs } from "@keybr/themes";
 import { createElement } from "react";
+import { accountHeader, namesItsAccount } from "./account.ts";
 import { ErrorPage } from "./ErrorPage.tsx";
 import { ensureDatabase } from "./schema.ts";
 import { skipSameSaves } from "./session-save.ts";
@@ -85,6 +87,23 @@ function keepSignInLinkPrivate(ctx: Context): void {
 }
 
 /**
+ * Whether a settings write names another account than the one signed in, which is then answered with 409 (ISC-205). The
+ * route is Keybr's own, and takes a write that names no account: every page of ours names its own.
+ */
+function isForAnotherAccount(ctx: Context): boolean {
+  const { method, path, headers } = ctx.request;
+  if (path !== "/_/sync/settings" || method === "GET" || method === "HEAD") {
+    return false;
+  }
+  const { user } = ctx.state as { readonly user?: User | null };
+  return (
+    user != null &&
+    headers.get(accountHeader) != null &&
+    !namesItsAccount(ctx, user)
+  );
+}
+
+/**
  * Runs before Keybr's routes: switched-off routes answer 404 (multiplayer and highscores by env flag, default off;
  * Keybr's legal pages always), and the Gutentype tables and sqlite pragmas are in place before the first request. That
  * request also starts the daily sweep of expired session files.
@@ -96,6 +115,9 @@ export function gutentypeGate(): Middleware<any> {
     try {
       if (isSwitchedOff(ctx.request.path)) {
         throw new NotFoundError();
+      }
+      if (isForAnotherAccount(ctx)) {
+        return;
       }
       try {
         await ensureDatabase();

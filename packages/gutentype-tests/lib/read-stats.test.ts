@@ -88,7 +88,7 @@ test("no row exists before the last character is typed", () => {
 
 test("the row is in the progress store the moment the verse is finished, and in IndexedDB after", async () => {
   await new IdbReadRows().clear();
-  const store = new ReadProgressStore({ signedIn: () => false });
+  const store = new ReadProgressStore({ owner: () => null });
   await store.load(Pack.BSB.id);
   equal(store.rows("bsb").length, 0);
 

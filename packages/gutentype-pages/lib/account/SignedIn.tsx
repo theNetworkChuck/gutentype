@@ -1,6 +1,8 @@
 import { goalCopy, type Leaving, useDays } from "@gutentype/challenge";
+import { Pack } from "@gutentype/content";
 import { type KeysMissing, missingTotal } from "@gutentype/engine";
 import { Heading } from "@gutentype/ink";
+import { IdbReadRows, readProgress } from "@gutentype/read";
 import { type UserDetails } from "@keybr/pages-shared";
 import { clsx } from "clsx";
 import { useEffect, useRef, useState } from "react";
@@ -16,6 +18,10 @@ import {
 } from "./signin.ts";
 
 const logoutUrl = "/auth/logout";
+
+/** After the account is deleted, when the browser did not let us erase its rows of Read. */
+const versesLeft =
+  "This browser did not let us remove its copy of the verses you typed. To remove it, clear this site's data in your browser's settings.";
 
 /**
  * Signed in: who you are, your leaderboard name, sign out, delete the account (ISC-24), and the first syncs after
@@ -55,8 +61,13 @@ export function SignedIn({
     setMissing,
   );
 
-  const goOrSay = (left: Leaving, keysErased: boolean, url: string) => {
-    const kept: string[] = [];
+  const goOrSay = (
+    left: Leaving,
+    keysErased: boolean,
+    url: string,
+    said: readonly string[] = [],
+  ) => {
+    const kept = [...said];
     if (left === "erase again") kept.push(goalCopy.eraseAgain);
     if (!keysErased) kept.push(keysCopy.eraseAgain);
     if (kept.length > 0) setNext({ url, kept });
@@ -111,6 +122,7 @@ export function SignedIn({
         forget(syncMarkKey(user.id));
         const erased = await service.keys.erase(user.id, shown);
         if (typeof erased === "boolean") {
+          await readProgress.leave(user.id);
           goOrSay(left, erased, logoutUrl);
         } else {
           setDaysLeft(true);
@@ -164,9 +176,11 @@ export function SignedIn({
     service.forgetDays(user.id);
     service.keys.forget(user.id);
     const left = await service.days.leave({ send: false });
+    const versesErased = await readProgress.erase(user.id);
     const erased = await service.keys.erase(user.id, shown);
-    if (typeof erased === "boolean") goOrSay(left, erased, "/");
-    else setNext({ url: "/", kept: [keysCopy.leftBehind] });
+    const verses = versesErased ? [] : [versesLeft];
+    if (typeof erased === "boolean") goOrSay(left, erased, "/", verses);
+    else setNext({ url: "/", kept: [keysCopy.leftBehind, ...verses] });
   };
 
   if (next != null) {
@@ -397,8 +411,13 @@ function useFirstSync(userId: string, service: AccountService) {
   const started = useRef(false);
   useEffect(() => {
     const key = syncMarkKey(userId);
-    if (started.current || remembered(key)) return;
+    if (started.current) return;
     started.current = true;
+    if (remembered(key)) {
+      // A session that only ran out keeps its mark. What was typed since is this account's from here on.
+      void new IdbReadRows(userId).read(Pack.BSB.id).catch(() => {});
+      return;
+    }
     service
       .syncReadProgress()
       .then(() => {

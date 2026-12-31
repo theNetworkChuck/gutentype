@@ -32,6 +32,7 @@ import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link } from "react-router";
 import { readCopy } from "../copy.ts";
+import { AccountVersesLine } from "../progress/AccountVersesLine.tsx";
 import { countedRows, summarize } from "../progress/rows.ts";
 import { readProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
@@ -62,6 +63,8 @@ export function ReadIndexPage(): ReactNode {
         <BibleCounter view={view} size="line" />
         <BibleStrip view={view} />
       </div>
+
+      <AccountVersesLine />
 
       <OfferCard pack={pack} view={view} />
 
