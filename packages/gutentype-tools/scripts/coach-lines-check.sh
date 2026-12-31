@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ISC-208: the lines F12 drew still hold (ISC-163 signed-out silence, ISC-169 no AI model, ISC-170 thin fork).
 # Calls thin-fork-check.sh directly (never counts fork entries itself), checks server and package sources for
-# AI model settings or provider hosts, and when given --chrome <binary> --out <dir> [--url <origin>] also runs
+# AI model settings or provider hosts, and when given --chrome <binary> --out <dir> [--origin <origin>] also runs
 # the live browser flows `coach-signed-out` and `coach-no-model`.
 set -euo pipefail
 
@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
       out="${2:?missing value for --out}"
       shift 2
       ;;
-    --url)
+    --origin|--url)
       url="${2:?missing value for --url}"
       shift 2
       ;;
@@ -89,7 +89,7 @@ if [[ -n "$chrome" || -n "$out" ]]; then
   echo "== browser flows: coach-signed-out & coach-no-model (ISC-163, ISC-169) =="
   args=(--chrome "$chrome" --out "$out" --only coach-signed-out --only coach-no-model)
   if [[ -n "$url" ]]; then
-    args+=(--url "$url")
+    args+=(--origin "$url")
   fi
   if bun "$repo/packages/gutentype-tools/flows.ts" "${args[@]}"; then
     echo "ok   coach-signed-out and coach-no-model passed"
