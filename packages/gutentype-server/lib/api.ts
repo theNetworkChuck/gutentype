@@ -9,7 +9,7 @@ import {
 } from "@gutentype/content";
 import { type User } from "@keybr/database";
 import { Logger } from "@keybr/logger";
-import { namesItsAccount } from "./account.ts";
+import { accountHeader, namesItsAccount } from "./account.ts";
 import { bumpCounter, lessonPopulation } from "./counter.ts";
 import { loadDays, parseDays, saveDays } from "./days.ts";
 import { getKeys, putKeys } from "./keys.ts";
@@ -73,12 +73,27 @@ async function daysOr503(
 }
 
 /**
- * The Read rows, the day records and the private engine routes belong to the account that opened the page.
+ * The day records and the private engine routes belong to the account that opened the page.
  * Refuse a missing session (403) or a stale page (409) before reading the body.
  */
 const ownAccount: Middleware<RouterState & AuthState> = async (ctx, next) => {
   ctx.response.headers.set("Cache-Control", "no-store");
   if (namesItsAccount(ctx, requireUser(ctx))) {
+    await next();
+  }
+};
+
+/**
+ * The same for the Read rows (ISC-205), except that a request that names no account is taken for the one signed in.
+ * Every page of today names its own. A tab still open from a build before that does not, and its rows would be lost if
+ * they were refused: nothing in the browser says whose they are.
+ */
+const readAccount: Middleware<RouterState & AuthState> = async (ctx, next) => {
+  if (ctx.request.headers.get(accountHeader) != null) {
+    await ownAccount(ctx, next);
+  } else {
+    requireUser(ctx);
+    ctx.response.headers.set("Cache-Control", "no-store");
     await next();
   }
 };
@@ -175,13 +190,13 @@ export function apiRoutes(): RouteOptions[] {
     {
       path: "/_/gutentype/read",
       method: "GET",
-      middleware: [ownAccount as any, getRead as any],
+      middleware: [readAccount as any, getRead as any],
     },
     {
       path: "/_/gutentype/read",
       method: "PUT",
       middleware: [
-        ownAccount as any,
+        readAccount as any,
         expectJson("application/json", { maxLength: 4 * 1024 * 1024 }) as any,
         putRead as any,
       ],

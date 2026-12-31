@@ -38,6 +38,13 @@ Wait for `Database copy checked.` The copy is `database.sqlite.before-rollback` 
 volume. Keep it private. Use the original database for the rollback. Delete the copy as soon as the version
 you chose is serving requests.
 
+## The release that keeps verses in the browser by account
+
+There is no command to run. This is about the verses in people's browsers; what the server has is not touched.
+
+- While the earlier version is live, verses typed signed out on the newer version, and an account's verses not yet sent, are not shown. They return when the newer version returns.
+- Verses typed signed out while the earlier version is live are not picked up when the newer version returns.
+
 ## The release that adds Read keystrokes, scores and leaderboard names
 
 The earlier version can delete an account without erasing its keystrokes, scores or name. With the server still

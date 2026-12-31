@@ -1,7 +1,7 @@
 /*
  * ISC-22 and ISC-42, server side: signed-in Read progress follows the person to another browser. The API is
  * `GET /_/gutentype/read?pack=<id>` and `PUT /_/gutentype/read` with `{rows}`; both answer 403 without a session, and
- * 409 when the request does not name the account whose session it carries (ISC-205, in `shared-browser.test.ts`).
+ * 409 when the request names another account than the one whose session it carries (ISC-205, in `shared-browser.test.ts`).
  * Rows merge by (pack, book, chapter, verse) and the newest `ts` wins; bad rows are refused.
  */
 import { deepEqual, equal } from "node:assert/strict";
