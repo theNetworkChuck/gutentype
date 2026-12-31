@@ -17,15 +17,40 @@ div.gt-score {
   text-underline-offset: 3px;
 }
 
-/* Two lines from the first draw, a rank or none: nothing under the readout moves when one arrives. */
+/* Three lines from the first draw (standing, link, rank or none): nothing under the readout moves when rank arrives. */
 .gt-score__parts {
   display: block;
-  min-block-size: 2lh;
+  min-block-size: 3lh;
   text-wrap: balance;
 }
 
 .gt-score__best {
   white-space: nowrap;
+}
+
+div.gt-score .gt-score__move {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+
+  .gt-sym {
+    flex: none;
+    font-size: 12px;
+  }
+}
+
+.gt-score__dash {
+  display: inline-block;
+  flex: none;
+  vertical-align: 0.25em;
+  inline-size: 0.7em;
+  block-size: 0.16em;
+  margin-inline-end: 6px;
+  background: currentColor;
+}
+
+div.gt-score .gt-score__dash {
+  margin-inline-end: 0;
 }
 
 .gt-screen .gt-score .gt-score__n {
