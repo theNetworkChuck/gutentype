@@ -269,9 +269,12 @@ test("no number is there before the verses are, and none where there are none", 
     const note = container.querySelector('[data-gt="coach-note"]')!;
     isTrue(note.textContent!.startsWith(said));
     isFalse(/\d/.test(note.textContent!));
-    // The way on and the score's place are there all the same.
+    // The score's place is there all the same, and the way on once the note is, which would move it.
     isNotNull(container.querySelector('.gt-front__go [data-gt="score"]'));
-    equal(container.querySelectorAll("a.gt-btn").length, 1);
+    equal(
+      container.querySelectorAll("a.gt-btn").length,
+      coach.view.pending ? 0 : 1,
+    );
     cleanup();
   }
 });
