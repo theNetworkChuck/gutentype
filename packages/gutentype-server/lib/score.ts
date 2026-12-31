@@ -1,6 +1,7 @@
 import { type Middleware } from "@fastr/core";
 import { ForbiddenError } from "@fastr/errors";
 import {
+  fastestSpeed,
   measure,
   scoreMinimum,
   type ScoreResponse,
@@ -13,14 +14,32 @@ import { Model } from "objection";
 import { rankFor } from "./rank.ts";
 import {
   ensureDatabase,
+  isSqlite,
   keystrokesTable,
   nameTable,
   scoreTable,
 } from "./schema.ts";
 
 /**
+ * Reserve the writer before reading what a write depends on, as in the sign-in limits.
+ * A second device must see the first one's finishes and updated score.
+ */
+export async function reserveWriter(
+  trx: Knex.Transaction,
+  userId: number,
+): Promise<void> {
+  if (isSqlite(trx)) {
+    await trx.raw("UPDATE ?? SET touch = touch WHERE 0", [keystrokesTable]);
+  } else {
+    await trx("user").where({ id: userId }).forUpdate().first("id");
+  }
+}
+
+/**
  * An append only needs the preceding window. An older upload can change even
  * a previous best, so start over in that case. Only read server-replayed stats.
+ * An upload over the limit on pace is refused, but a verse stored before a stop counted as 5 seconds
+ * can be over it once its numbers are worked out again. It stays stored and is left out here (ISC-196).
  */
 export async function saveScore(
   trx: Knex.Transaction,
@@ -35,6 +54,7 @@ export async function saveScore(
           .first("best", "keyboard_verses");
   const history = trx(keystrokesTable)
     .where({ user_id: userId, touch: false })
+    .where("speed", "<=", fastestSpeed)
     .select("finished_at", "speed", "accuracy")
     .orderBy("finished_at", "desc");
   const tail = previous == null ? null : appended;
