@@ -24,6 +24,7 @@ import {
   chartReads,
   doingLacks,
   lacksNothing,
+  moreMissesLacks,
   resultInView,
 } from "./coach-checks.ts";
 import { drillResult } from "./drill-result.ts";
@@ -565,7 +566,8 @@ async function chapterResult(visit: Visit, out: string): Promise<void> {
 
   // Also check the last chapter of a 1-chapter book (3 John): keeps the book's finished card.
   const { chapters } = await loadBook(Pack.BSB, "3-john");
-  const typist = makeTypist({ seed: 193, wpm: 72, missRate: 0.02 });
+  // With more misses than usual, so that the sentences about misses have a difference to say.
+  const typist = makeTypist({ seed: 193, wpm: 72, missRate: 0.1 });
   const threeJohn = chapters[0]
     .map((text, idx) => ({ verse: idx + 1, text }))
     .filter(({ text }) => text !== "");
@@ -605,6 +607,11 @@ async function chapterResult(visit: Visit, out: string): Promise<void> {
     visit,
     "3 John's result has every part above the verses",
     chapterResultLacks("3 John 1", threeJohn.length, GutentypePaths.learnScore),
+  );
+  await lacksNothing(
+    visit,
+    "3 John's result says its misses for the length of its verses",
+    moreMissesLacks,
   );
   await visit.sees("Download the card");
   await visit.check("the book's card has the same speed", bookCardAgrees);
@@ -1017,9 +1024,9 @@ export const coachFlows: readonly Flow[] = [
     id: "coach-doing",
     address: "/learn#now",
     reach: "Open the How you're doing row on Learn with 530 seeded verses.",
-    can: "Compare today and the last 7 days against usual speed, accuracy and misses per verse.",
+    can: "Compare today and the last 7 days against usual speed, accuracy and missed keys in every 100.",
     proof:
-      "Three columns with the number of verses behind each, and misses a verse in plain numbers. For typists who were faster with more misses, the same, and slower with fewer misses today, each comparison says so with a word and a shape together, and up and down have two shapes.",
+      "Three columns with the number of verses behind each, and missed keys in every 100, today's and the usual, which point the way their word says. For typists who were faster with more misses, the same, and slower with fewer misses today, each comparison says so with a word and a shape together, and up and down have two shapes.",
     fresh: true,
     run: coachDoing,
   },
@@ -1081,7 +1088,7 @@ export const coachFlows: readonly Flow[] = [
     reach: "Finish the last verse of Acts 13 (and 3 John 1) in Read.",
     can: "Read the chapter result above the verses, and the book card on the last chapter of a book.",
     proof:
-      "The window shows the result, above the verses: the sentence, speed and keys right each with the usual, a word and a shape, a bar for each of the 52 verses with the usual speed across them and the most misses numbered, the score and why, each costly word in its phrase, and both buttons. The speed is the mean of the verses under it and the only one for the chapter. 3 John 1 has the same, and the book's card with the same speed.",
+      "The window shows the result, above the verses: the sentence, speed and keys right each with the usual, a word and a shape, a bar for each of the 52 verses with the usual speed across them and the most misses numbered, the score and why, each costly word in its phrase, and both buttons. The speed is the mean of the verses under it and the only one for the chapter. 3 John 1, typed with more misses than usual, has the same, says more misses for their length in both sentences, and has the book's card with the same speed.",
     fresh: true,
     run: chapterResult,
   },

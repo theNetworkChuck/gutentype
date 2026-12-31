@@ -32,7 +32,40 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if ! command -v rg >/dev/null; then
+  echo "FAIL rg (ripgrep) is not on the PATH, so nothing can be searched" >&2
+  exit 2
+fi
+
 fail=0
+
+# scan <what> <pattern> <rg's paths and filters>: fails when it finds the pattern, and when it did not search. rg ends in
+# 0 for found, 1 for nothing found, and anything else when a path is missing or could not be read.
+scan() {
+  local what="$1" pattern="$2" files hits status=0
+  shift 2
+  files="$(rg --no-config --files "$@")" || status=$?
+  if [[ "$status" -ne 0 || -z "$files" ]]; then
+    echo "FAIL $what: not searched, rg could not list the files (exit $status)"
+    fail=1
+    return
+  fi
+  hits="$(rg --no-config -l -i -e "$pattern" "$@")" || status=$?
+  case "$status" in
+    0)
+      echo "FAIL $what: found in"
+      echo "$hits"
+      fail=1
+      ;;
+    1)
+      echo "ok   no $what ($(wc -l <<<"$files" | tr -d ' ') files searched)"
+      ;;
+    *)
+      echo "FAIL $what: the search did not finish (rg exit $status)"
+      fail=1
+      ;;
+  esac
+}
 
 echo "== thin fork (ISC-170) =="
 if bash "$repo/packages/gutentype-tools/scripts/thin-fork-check.sh"; then
@@ -46,39 +79,22 @@ echo "== no AI model settings or provider hosts (ISC-169) =="
 model_setting='\b(openai|anthropic|gemini|groq|xai|mistral|deepseek|openrouter|cohere|model|llm|ai|azure_openai)[_-]?(api[_-]?)?(key|token)\b'
 provider_host='api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.groq\.com|api\.x\.ai|api\.mistral\.ai|openrouter\.ai|api\.cohere\.com|api\.deepseek\.com'
 
-setting_hits="$(rg -l -i -e "$model_setting" \
+scan "model API key setting in server source" "$model_setting" \
   packages/keybr-config/lib packages/server/lib packages/gutentype-server/lib \
-  -g '*.ts' -g '*.tsx' -g '!*.test.*' || true)"
-if [[ -n "$setting_hits" ]]; then
-  echo "FAIL model setting in server source:"
-  echo "$setting_hits"
-  fail=1
-else
-  echo "ok   no model API key setting in server source"
-fi
+  -g '*.ts' -g '*.tsx' -g '!*.test.*'
 
-host_hits="$(rg -l -i -e "$provider_host" \
+scan "model provider host in gutentype source" "$provider_host" \
   packages/gutentype-*/lib \
-  -g '*.ts' -g '*.tsx' -g '!*.test.*' -g '!*flows.ts' || true)"
-if [[ -n "$host_hits" ]]; then
-  echo "FAIL model provider host in gutentype source:"
-  echo "$host_hits"
-  fail=1
-else
-  echo "ok   no model provider host in gutentype source"
-fi
+  -g '*.ts' -g '*.tsx' -g '!*.test.*' -g '!*flows.ts'
 
-if [[ -f root/index.js && -d root/public/assets ]]; then
-  bundle_hits="$(rg -l -i -e "$provider_host" \
-    root/index.js root/keybr.js root/public/assets \
-    -g '!*.map' || true)"
-  if [[ -n "$bundle_hits" ]]; then
-    echo "FAIL model provider host in built bundle:"
-    echo "$bundle_hits"
-    fail=1
-  else
-    echo "ok   no model provider host in built bundle"
-  fi
+# The server's code is in root/lib; root/index.js and root/keybr.js only start it. Git ignores what is built, so rg is
+# told not to. A build has both folders: with one of them missing the scan fails.
+if [[ -e root/lib || -e root/public/assets ]]; then
+  scan "model provider host in built bundle" "$provider_host" --no-ignore \
+    root/index.js root/keybr.js root/lib root/public/assets \
+    -g '!*.map'
+else
+  echo "NOT CHECKED model provider host in built bundle: this checkout is not built"
 fi
 
 if [[ -n "$chrome" || -n "$out" ]]; then
