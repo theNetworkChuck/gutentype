@@ -7,6 +7,7 @@ import {
   type FinishedChapter,
   type History,
   historyOf,
+  type HistoryOptions,
   type Pair,
   type Stretch,
   type Trend,
@@ -32,11 +33,14 @@ export async function typedHistory(
     withRecords = count,
     until = now,
     change = (typing: Pair, index: number): Pair => (void index, typing),
+    lately,
   }: {
     readonly withRecords?: number;
     readonly until?: number;
     /** Plants other numbers, for a verse without a record. */
     readonly change?: (typing: Pair, index: number) => Pair;
+    /** The latest `verses` of them typed in another way, from the day after the others. */
+    readonly lately?: Partial<HistoryOptions> & { readonly verses: number };
   } = {},
 ): Promise<History> {
   const texts = new Map<string, string>();
@@ -57,7 +61,14 @@ export async function typedHistory(
     count < verses.length - in13
       ? verses.slice(in13, in13 + count)
       : verses.slice(-count);
-  const records = typeHistory(picked, { until });
+  const split = count - (lately?.verses ?? 0);
+  const after = typeHistory(picked.slice(split), { ...lately, until });
+  const records = [
+    ...typeHistory(picked.slice(0, split), {
+      until: after.length > 0 ? after[0].finishedAt - day : until,
+    }),
+    ...after,
+  ];
   const rows = records.map((record, i) => ({
     ...{ pack: record.pack, book: record.book },
     ...{ chapter: record.chapter, verse: record.verse, ts: record.finishedAt },
