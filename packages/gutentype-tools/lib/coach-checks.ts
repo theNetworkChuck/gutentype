@@ -313,3 +313,34 @@ const wordsText = (words: WayWords | undefined) =>
   words == null
     ? "null"
     : `{ speed: ${words.speed}, accuracy: ${words.accuracy} }`;
+
+/** ISC-199: the result of a finished drill of so many words, each with its numbers in Read before and in the drill. */
+export const drillResultLacks = (words: number): string =>
+  list(`
+  const result = document.querySelector('[data-gt="drill-result"]');
+  if (result == null) return ["the drill's result"];
+  const rows = [...result.querySelectorAll("tbody tr")];
+  need("a line for each of the ${words} words (" + rows.length + ")", rows.length === ${words});
+  for (const row of rows) {
+    const name = flat(row.querySelector("th"));
+    need("the word of each line", name !== "");
+    const [speed, misses, change] = [...row.querySelectorAll("td")];
+    const two = (cell, number) => (flat(cell).match(number) ?? []).length === 2;
+    need(name + ": its speed before and in the drill", two(speed, /\\d+\\.\\d/g));
+    need(name + ": its misses before and in the drill", two(misses, /\\d+(\\.\\d+)?/g));
+    need(name + ": a word and a shape for the change", /fast|slow|same|miss/i.test(flat(change)) && said(change?.querySelector("[data-way]")));
+  }
+  need("the day it was done", /\\b[A-Z][a-z]{2} \\d{1,2}\\b/.test(flat(result)));
+  need("on to the next chapter", result.querySelector('[data-gt="drill-next"]') != null);
+  need("drill them again", [...result.querySelectorAll("button")].some((e) => /again/i.test(flat(e))));
+  need("back to Learn", [...result.querySelectorAll("a")].some((e) => new URL(e.href).pathname === "/learn"));
+`);
+
+/** ISC-199: a drill left partway says so where it is started again, with what had passed. */
+export const drillLeftLacks = (passed: number, words: number): string =>
+  list(`
+  const left = flat(document.querySelector('[data-gt="drill-left"]'));
+  need("that it was not finished", /not finished/i.test(left));
+  need("how many words had passed", left.includes("${passed} of ${words}"));
+  need("which word had passed", /passed: .*[a-z]/i.test(left));
+`);

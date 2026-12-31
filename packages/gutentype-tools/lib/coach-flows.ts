@@ -16,7 +16,6 @@ import {
   verseNumbers,
   type Weakness,
 } from "@gutentype/engine";
-import { deleteAccount, removeOldAccount, signIn } from "./challenge-sync.ts";
 import {
   bestsTruth,
   bookCardAgrees,
@@ -27,6 +26,7 @@ import {
   lacksNothing,
   resultInView,
 } from "./coach-checks.ts";
+import { drillResult } from "./drill-result.ts";
 import { type Flow, type Visit } from "./flows.ts";
 import { pictures } from "./front-flows.ts";
 import { capture, telling } from "./keys-sync-flows.ts";
@@ -124,7 +124,10 @@ async function wipeBrowser(visit: Visit): Promise<void> {
   })()`);
 }
 
-async function seedBrowser(visit: Visit, seed: CoachSeed): Promise<void> {
+export async function seedBrowser(
+  visit: Visit,
+  seed: CoachSeed,
+): Promise<void> {
   await wipeBrowser(visit);
   await visit.page.evaluate(coachSeedExpression(seed));
 }
@@ -611,97 +614,6 @@ async function chapterResultAgain(visit: Visit, out: string): Promise<void> {
   await snap(visit, out, "chapter-result-again");
 }
 
-/* ---------- ISC-199 & ISC-201: drill result, persistence, isolation, no side effects ---------- */
-
-async function drillResult(visit: Visit, out: string) {
-  const now = Date.now();
-  const seed = await coachSeed(530, now, { missRate: 0.06 });
-  await seedBrowser(visit, seed);
-
-  const readBefore = await visit.page.evaluate<number>(
-    idbCountExpression(readOwnedDbName, readOwnedStoreName),
-  );
-  const keysBefore = await visit.page.evaluate<number>(
-    idbCountExpression(keysDbName, keysStoreName),
-  );
-  const lessonsBefore = await visit.page.evaluate<number>(
-    idbCountExpression("history", "history"),
-  );
-
-  // Run a clean-verse drill signed out.
-  await visit.goTo(drillPath({ kind: "clean" }));
-  await visit.check("drill page renders", `${drillPageEl} != null`);
-  await visit.sees("Pass:");
-  const keys = await visit.keys();
-  await visit.startTyping();
-  await visit.typeKeys(keys);
-  await visit.sees("Passed.");
-  await pictures(visit, out, "drill-result");
-
-  // ISC-201: no Read row in gutentype-read-owned, no keystroke record, no Keybr lesson added.
-  const readAfter = await visit.page.evaluate<number>(
-    idbCountExpression(readOwnedDbName, readOwnedStoreName),
-  );
-  const keysAfter = await visit.page.evaluate<number>(
-    idbCountExpression(keysDbName, keysStoreName),
-  );
-  const lessonsAfter = await visit.page.evaluate<number>(
-    idbCountExpression("history", "history"),
-  );
-  if (
-    readAfter !== readBefore ||
-    keysAfter !== keysBefore ||
-    lessonsAfter !== lessonsBefore
-  ) {
-    throw new Error(
-      `Not so: drill wrote to Read (${readBefore}->${readAfter}), keys (${keysBefore}->${keysAfter}), or lessons (${lessonsBefore}->${lessonsAfter})`,
-    );
-  }
-
-  // Result survives reload on Learn's Ways to improve row.
-  await visit.goTo(learnRowPath("ways"));
-  await visit.check(
-    "Ways to improve shows the passed drill after reload",
-    `(() => {
-      const row = document.querySelector('details[data-row="ways"]');
-      return row?.open === true && /passed/i.test(row.innerText);
-    })()`,
-  );
-
-  // Signed-in isolation: account A's drill leaves at sign-out and is never shown to account B.
-  const emailA = "drill-a@example.com";
-  const emailB = "drill-b@example.com";
-  await removeOldAccount(visit, await visit.newToken!(emailA));
-  await removeOldAccount(visit, await visit.newToken!(emailB));
-  await seedBrowser(visit, seed);
-  await signIn(visit, await visit.newToken!(emailA));
-  await visit.goTo(drillPath({ kind: "clean" }));
-  const keysA = await visit.keys();
-  await visit.startTyping();
-  await visit.typeKeys(keysA);
-  await visit.sees("Passed.");
-  await visit.goTo("/account");
-  await visit.pressButton("Sign out");
-  await signIn(visit, await visit.newToken!(emailB));
-  await visit.goTo(learnRowPath("ways"));
-  const bText = await visit.page.evaluate<string>(
-    `document.querySelector('details[data-row="ways"]')?.innerText ?? ""`,
-  );
-  if (/in read since|passed/i.test(bText)) {
-    throw new Error("Not so: account B sees none of account A's drill results");
-  }
-
-  return async () => {
-    for (const email of [emailA, emailB]) {
-      await removeOldAccount(visit, await visit.newToken!(email));
-    }
-    const status = await visit.page.evaluate<number>(deleteAccount);
-    if (status >= 300 && status !== 403) {
-      throw new Error(`Not so: cleanup (${status})`);
-    }
-  };
-}
-
 /* ---------- ISC-203: chosen mark stays in view while a chapter is typed ---------- */
 
 async function readMark(visit: Visit, out: string): Promise<void> {
@@ -1136,10 +1048,10 @@ export const coachFlows: readonly Flow[] = [
     id: "drill-result",
     address: "/learn/drill?kind=clean",
     reach:
-      "Complete a clean-verse drill signed out, reload Learn, then check signed-in isolation across two accounts.",
-    can: "See before and in-drill numbers, keep the result across reload, and keep accounts isolated.",
+      "Signed out, drill a clean verse, leave a drill of a chapter's words partway, and finish one. Then sign in, out, in as a second account, and as the first again, and delete that account.",
+    can: "See each word's speed and misses before and in the drill, find the result again, and keep it from everybody else.",
     proof:
-      "Result persists across reload, writes 0 rows to gutentype-read-owned / keys / history, leaves at sign-out and is never shown to account B.",
+      "Each word has its numbers before and in the drill, with a word and a shape. The drill left partway says so and which word had passed. The result reads the same after a reload and for the account that signs in. It is gone after signing out and after the account is deleted, and a second account is not shown it while its rows are in the browser. The drills add no verse, no keystroke record and no lesson.",
     fresh: true,
     signsIn: true,
     run: drillResult,
