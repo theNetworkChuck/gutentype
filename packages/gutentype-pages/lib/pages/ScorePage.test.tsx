@@ -174,7 +174,7 @@ test("ISC-195, ISC-192: pending and empty states show plain copy and never say s
   });
   isTrue(
     empty.container.textContent!.includes(
-      "average speed of your latest 100 verses",
+      "average speed of your latest 100 verses typed on a keyboard, cut down",
     ),
   );
   isTrue(empty.container.textContent!.includes("Nothing to show yet."));
@@ -197,7 +197,8 @@ test("ISC-195, ISC-182, ISC-209: single-verse history shows rule, dot chart, sta
   });
 
   const text = view.container.textContent!;
-  isTrue(text.includes("You have 1 verse, so nothing is pushed out yet."));
+  // "1" of the verses typed on a keyboard: there can be others, typed on a touch screen.
+  isTrue(text.includes("You have 1, so nothing is pushed out yet."));
   isTrue(text.includes(`${standing.score}, from 1 verse.`));
   isTrue(text.includes("Your verses"));
   isFalse(text.includes("Your last ten verses"));
@@ -243,7 +244,11 @@ test("ISC-195, ISC-196, ISC-192, ISC-209: full history renders line chart with d
 
   const text = view.container.textContent!;
   isFalse(/sample/i.test(text));
-  isTrue(text.includes("average speed of your latest 100 verses"));
+  isTrue(
+    text.includes(
+      "Your score is the average speed of your latest 100 verses typed on a keyboard, cut down for missed keys; each new one pushes out the oldest one.",
+    ),
+  );
   isFalse(text.includes("nothing is pushed out yet"));
 
   // Chart line and day labels along the bottom.

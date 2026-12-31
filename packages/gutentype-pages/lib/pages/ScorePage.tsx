@@ -34,7 +34,7 @@ import { WayMark } from "../learn/WayMark.tsx";
 import * as styles from "./ScorePage.module.less";
 
 const ruleSentence =
-  "Your score is the average speed of your latest 100 verses, cut down for missed keys; each new verse pushes out the oldest one.";
+  "Your score is the average speed of your latest 100 verses typed on a keyboard, cut down for missed keys; each new one pushes out the oldest one.";
 
 export type ScorePageViewProps = {
   readonly score: ScoreView;
@@ -118,7 +118,7 @@ export function ScorePageView({
             <p className={styles.rule}>
               {ruleSentence}
               {!full &&
-                ` You have ${plural(moves.length, "verse")}, so nothing is pushed out yet.`}
+                ` You have ${countText(moves.length)}, so nothing is pushed out yet.`}
             </p>
             <ScoreChart moves={moves} jumps={jumps} today={today} />
             <p className={styles.plain} data-gt="score-standing">

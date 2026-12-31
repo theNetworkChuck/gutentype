@@ -264,6 +264,14 @@ test("the server's links to a verse and to a book stay in the page's language", 
   );
 });
 
+test("ISC-195: the score page says the score's rule, true for a person with fewer than 100 verses too", async () => {
+  const { $ } = await page("/learn/score");
+  equal(
+    $("p.gt-lead").text(),
+    "Your score is the average speed of your latest 100 verses typed on a keyboard, cut down for missed keys; once you have 100, each new one pushes out the oldest one.",
+  );
+});
+
 test("Learn has an address of its own, and says what it is", async () => {
   const { $ } = await page("/learn");
   equal($("title").text(), "Learn \u00B7 Gutentype");
