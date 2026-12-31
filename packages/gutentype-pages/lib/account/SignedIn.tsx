@@ -1,6 +1,11 @@
 import { goalCopy, type Leaving, useDays } from "@gutentype/challenge";
 import { Pack } from "@gutentype/content";
-import { type KeysMissing, missingTotal } from "@gutentype/engine";
+import {
+  drillStore,
+  keptStore,
+  type KeysMissing,
+  missingTotal,
+} from "@gutentype/engine";
 import { Heading } from "@gutentype/ink";
 import { IdbReadRows, readProgress } from "@gutentype/read";
 import { type UserDetails } from "@keybr/pages-shared";
@@ -23,6 +28,21 @@ const logoutUrl = "/auth/logout";
 const versesLeft =
   "This browser did not let us remove its copy of the verses you typed. To remove it, clear this site's data in your browser's settings.";
 
+/** The same of what Learn keeps in this browser only. */
+const learnLeft =
+  "This browser did not let us remove its copy of your drills and of what you chose to work on. To remove it, clear this site's data in your browser's settings.";
+
+/** Takes the account's drills, its chosen mark and its goal out of this browser. Says what the browser kept. */
+async function forgetLearn(userId: string): Promise<readonly string[]> {
+  const done = await Promise.allSettled([
+    drillStore.forget(userId),
+    (async () => {
+      keptStore.forget(userId);
+    })(),
+  ]);
+  return done.some(({ status }) => status === "rejected") ? [learnLeft] : [];
+}
+
 /**
  * Signed in: who you are, your leaderboard name, sign out, delete the account (ISC-24), and the first syncs after
  * signing in. A person who agreed to the sentence before it named days and minutes reads it here, and sends no day until
@@ -37,6 +57,10 @@ export function SignedIn({
   readonly service: AccountService;
 }) {
   useFirstSync(user.id, service);
+  // Drills done signed out are the first account's to sign in, also when it never opens Learn before it signs out.
+  useEffect(() => {
+    void drillStore.load(user.id);
+  }, [user.id]);
   const { unasked, moved, pending } = useDays(service.days);
   const [busy, setBusy] = useState(false);
   /** "refused": the server did not take this page's word for whose account to delete, and deleted nothing. */
@@ -123,7 +147,7 @@ export function SignedIn({
         const erased = await service.keys.erase(user.id, shown);
         if (typeof erased === "boolean") {
           await readProgress.leave(user.id);
-          goOrSay(left, erased, logoutUrl);
+          goOrSay(left, erased, logoutUrl, await forgetLearn(user.id));
         } else {
           setDaysLeft(true);
           showMissing(erased);
@@ -178,9 +202,12 @@ export function SignedIn({
     const left = await service.days.leave({ send: false });
     const versesErased = await readProgress.erase(user.id);
     const erased = await service.keys.erase(user.id, shown);
-    const verses = versesErased ? [] : [versesLeft];
-    if (typeof erased === "boolean") goOrSay(left, erased, "/", verses);
-    else setNext({ url: "/", kept: [keysCopy.leftBehind, ...verses] });
+    const said = [
+      ...(versesErased ? [] : [versesLeft]),
+      ...(await forgetLearn(user.id)),
+    ];
+    if (typeof erased === "boolean") goOrSay(left, erased, "/", said);
+    else setNext({ url: "/", kept: [keysCopy.leftBehind, ...said] });
   };
 
   if (next != null) {

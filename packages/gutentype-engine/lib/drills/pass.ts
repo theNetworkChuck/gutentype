@@ -1,3 +1,4 @@
+import { asShown } from "../goal.ts";
 import { type Keystroke } from "../record.ts";
 import {
   type DrillItem,
@@ -5,6 +6,7 @@ import {
   type VerseDrill,
   type WordDrill,
 } from "./index.ts";
+import { measure } from "./measure.ts";
 
 /** A word passes when it was typed clean so many times in a row. */
 export const cleanRuns = 3;
@@ -45,17 +47,55 @@ export function startWords({ items }: WordDrill): WordRun {
   };
 }
 
-/** The phrase to type now was typed, one keystroke for each of its characters. */
+/**
+ * The phrase to type now was typed, one keystroke for each of its characters. Only a missed key inside the marked part
+ * counts. The words come round in their order, without those that passed.
+ */
 export function typeWord(run: WordRun, keys: readonly Keystroke[]): WordRun {
-  void keys;
-  return run;
+  const { at, round } = run;
+  if (at == null) return run;
+  const { item, clean: before, drilled } = run.words[at];
+  const { text, mark } = item.phrase;
+  if (keys.length !== [...text].length)
+    throw new RangeError("Expected one keystroke for each character");
+  const missed = keys.slice(...mark).some(({ wrong }) => wrong !== undefined);
+  const clean = missed ? 0 : before + 1;
+  const numbers = measure(keys, mark);
+  const typed: WordState = {
+    item,
+    clean,
+    passed: clean === cleanRuns,
+    sentBack: missed,
+    drilled: numbers == null ? drilled : include(drilled, numbers, round),
+  };
+  const words = run.words.map((word, i) => (i === at ? typed : word));
+  const later = words.findIndex(({ passed }, i) => i > at && !passed);
+  if (later >= 0) return { words, at: later, round };
+  const again = words.findIndex(({ passed }) => !passed);
+  return again >= 0 && round < mostRounds
+    ? { words, at: again, round: round + 1 }
+    : { words, at: null, round };
 }
 
-/** Whether a verse drill's typing passes it. */
+/** The mean with one more typing. A word that has not passed is typed once a round, so this one is number `round`. */
+function include(
+  mean: DrillNumbers | null,
+  { speed, misses }: DrillNumbers,
+  round: number,
+): DrillNumbers {
+  if (mean == null) return { speed, misses };
+  return {
+    speed: mean.speed + (speed - mean.speed) / round,
+    misses: mean.misses + (misses - mean.misses) / round,
+  };
+}
+
+/** Whether a verse drill's typing passes it. A speed is judged as the page shows it, to one decimal, as a mark is. */
 export function passesVerse(
   drill: VerseDrill,
   { speed, misses }: DrillNumbers,
 ): boolean {
-  void [drill, speed, misses];
-  return false;
+  return drill.kind === "clean"
+    ? misses <= drill.mostMisses
+    : asShown("speed", speed) >= asShown("speed", drill.leastSpeed);
 }
