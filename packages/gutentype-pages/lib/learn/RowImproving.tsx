@@ -151,7 +151,7 @@ export function Verdict({
 }
 
 const beforeText = ({ verses, speed, accuracy }: Stretch): string =>
-  `The ${verses === 1 ? "one" : countText(verses)} before: ${speedText(speed)} and ${percentText(accuracy)}.`;
+  `The ${verses === 1 ? "one" : countText(verses)} before: ${speedText(speed)} words a minute and ${percentText(accuracy)} of keys right.`;
 
 /** How small a change would not show yet. Nothing where one verse stands against another and there is no swing yet. */
 function leastText(least: number): string {

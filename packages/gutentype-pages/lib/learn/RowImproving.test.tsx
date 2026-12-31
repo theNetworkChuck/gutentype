@@ -90,7 +90,7 @@ test("ISC-183: the verdict gives both pairs of numbers and how small a change wo
   equal(
     said,
     `Your latest 100 verses ran at ${speedText(latest.speed)} words a minute with ${percentText(latest.accuracy)} of keys right. ` +
-      `The 430 before: ${speedText(before.speed)} and ${percentText(before.accuracy)}.`,
+      `The 430 before: ${speedText(before.speed)} words a minute and ${percentText(before.accuracy)} of keys right.`,
   );
   isTrue(
     rests.includes(
