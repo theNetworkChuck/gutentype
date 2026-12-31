@@ -2,9 +2,9 @@ import { servedAttribute } from "@gutentype/challenge/lib/served.ts";
 import { Pack } from "@gutentype/content";
 import { getPageData, PageDataContext } from "@keybr/pages-shared";
 import { useContext, useEffect, useSyncExternalStore } from "react";
-import { IdbReadRows, type LocalReadRows } from "./local.ts";
+import { IdbReadRows, type LocalReadRows, type ReadOwner } from "./local.ts";
 import { HttpReadRows, type RemoteReadRows } from "./remote.ts";
-import { rowKey, toVerseRow, type VerseRow } from "./rows.ts";
+import { mergeRows, rowKey, toVerseRow, type VerseRow } from "./rows.ts";
 
 export type ReadProgressView = {
   readonly rows: readonly VerseRow[];
@@ -15,10 +15,12 @@ export type ReadProgressView = {
 };
 
 export type ReadProgressOptions = {
-  readonly local?: LocalReadRows;
-  readonly remote?: RemoteReadRows;
-  /** Whether a session exists. Without one nothing is ever sent (ISC-63). */
-  readonly signedIn?: () => boolean;
+  /** This browser's rows of one owner. */
+  readonly local?: (owner: ReadOwner) => LocalReadRows;
+  /** The server's rows of one account. */
+  readonly remote?: (owner: string) => RemoteReadRows;
+  /** The account the page was made for, or null signed out: then nothing is ever sent (ISC-63). */
+  readonly owner?: () => ReadOwner;
   /** What the server wrote on the page of a signed-in person. */
   readonly served?: string | null;
 };
@@ -30,14 +32,25 @@ type PackState = {
   loaded: Promise<void> | null;
 };
 
-/** Signed in means the page data names a user; the server only makes a session after consent (CONTRACTS § 2). */
-export function isSignedIn(): boolean {
+/** Everything of one owner. What is still under way when the owner changes ends in here, and is not shown. */
+type Session = {
+  readonly owner: ReadOwner;
+  readonly local: LocalReadRows;
+  /** None signed out. */
+  readonly remote: RemoteReadRows | null;
+  readonly packs: Map<string, PackState>;
+};
+
+/** The account the page was made for, or null; the server only makes a session after consent (CONTRACTS § 2). */
+export function pageOwner(): ReadOwner {
   try {
-    return getPageData()?.user != null;
+    return getPageData()?.user?.id ?? null;
   } catch {
-    return false;
+    return null;
   }
 }
+
+export const isSignedIn = (): boolean => pageOwner() != null;
 
 /** Read as this module loads, before the app takes the server's page away. */
 function servedOnPage(): string | null {
@@ -56,34 +69,62 @@ async function quiet<T>(fn: () => Promise<T>): Promise<T | null> {
   }
 }
 
+/** The rows of `rows` that `others` lacks, or has an older one of. */
+function newerThan(
+  rows: Iterable<VerseRow>,
+  others: Iterable<VerseRow>,
+): VerseRow[] {
+  const times = new Map<string, number>();
+  for (const row of others) times.set(rowKey(row), row.ts);
+  return [...rows].filter((row) => {
+    const ts = times.get(rowKey(row));
+    return ts == null || ts < row.ts;
+  });
+}
+
 /**
  * Read progress for every pack: the rows in memory (what the pages render), mirrored to IndexedDB, and, only while
- * signed in, to the account. A finished verse is in memory the moment it is recorded (ISC-15); storage and the
- * network follow without blocking typing and fail quietly, except that a view says when the account could not be read.
+ * signed in, to the account. All of it belongs to one owner, the account the page was made for or nobody (ISC-205). A
+ * finished verse is in memory the moment it is recorded (ISC-15); storage and the network follow without blocking
+ * typing and fail quietly, except that a view says when the account could not be read.
  */
 export class ReadProgressStore {
-  readonly #local: LocalReadRows;
-  readonly #remote: RemoteReadRows;
-  readonly #signedIn: () => boolean;
+  readonly #local: (owner: ReadOwner) => LocalReadRows;
+  readonly #remote: (owner: string) => RemoteReadRows;
+  readonly #owner: () => ReadOwner;
   readonly #served: string | null;
-  readonly #packs = new Map<string, PackState>();
   readonly #listeners = new Set<() => void>();
   readonly #pending = new Set<Promise<unknown>>();
+  #current: Session | null = null;
 
   constructor({
-    local = new IdbReadRows(),
-    remote = new HttpReadRows(),
-    signedIn = isSignedIn,
+    local = (owner) => new IdbReadRows(owner),
+    remote = (owner) => new HttpReadRows(owner),
+    owner = pageOwner,
     served = servedOnPage(),
   }: ReadProgressOptions = {}) {
     this.#local = local;
     this.#remote = remote;
-    this.#signedIn = signedIn;
+    this.#owner = owner;
     this.#served = served;
   }
 
-  #state(pack: string): PackState {
-    let state = this.#packs.get(pack);
+  /** Of whoever the page is for now. Another person starts with none of the last one's rows. */
+  #session(): Session {
+    const owner = this.#owner();
+    if (this.#current == null || this.#current.owner !== owner) {
+      this.#current = {
+        owner,
+        local: this.#local(owner),
+        remote: owner == null ? null : this.#remote(owner),
+        packs: new Map(),
+      };
+    }
+    return this.#current;
+  }
+
+  #state({ packs }: Session, pack: string): PackState {
+    let state = packs.get(pack);
     if (state == null) {
       state = {
         rows: new Map(),
@@ -91,7 +132,7 @@ export class ReadProgressStore {
         local: null,
         loaded: null,
       };
-      this.#packs.set(pack, state);
+      packs.set(pack, state);
     }
     return state;
   }
@@ -102,8 +143,8 @@ export class ReadProgressStore {
     return promise;
   }
 
-  #merge(pack: string, rows: readonly VerseRow[]): void {
-    const state = this.#state(pack);
+  #merge(session: Session, pack: string, rows: readonly VerseRow[]): void {
+    const state = this.#state(session, pack);
     let changed = false;
     for (const row of rows) {
       if (row.pack !== pack) continue;
@@ -120,8 +161,8 @@ export class ReadProgressStore {
     }
   }
 
-  #answered(pack: string, failed: boolean): void {
-    const state = this.#state(pack);
+  #answered(session: Session, pack: string, failed: boolean): void {
+    const state = this.#state(session, pack);
     if (state.view.loading || state.view.failed !== failed) {
       state.view = { ...state.view, loading: false, failed };
       this.#emit();
@@ -132,12 +173,12 @@ export class ReadProgressStore {
     for (const listener of this.#listeners) listener();
   }
 
-  #loadLocal(pack: string): Promise<void> {
-    const state = this.#state(pack);
+  #loadLocal(session: Session, pack: string): Promise<void> {
+    const state = this.#state(session, pack);
     state.local ??= this.#track(
       (async () => {
-        const rows = await quiet(() => this.#local.read(pack));
-        if (rows != null) this.#merge(pack, rows);
+        const rows = await quiet(() => session.local.read(pack));
+        if (rows != null) this.#merge(session, pack, rows);
       })(),
     );
     return state.local;
@@ -145,16 +186,17 @@ export class ReadProgressStore {
 
   /** Reads this browser's rows, then (signed in) merges the account's. Idempotent per pack. */
   load(pack: string): Promise<void> {
-    const state = this.#state(pack);
+    const session = this.#session();
+    const state = this.#state(session, pack);
     state.loaded ??= this.#track(
       (async () => {
         if (state.view.failed) {
           state.view = { ...state.view, loading: true, failed: false };
           this.#emit();
         }
-        await this.#loadLocal(pack);
-        if (this.#signedIn()) await this.sync(pack);
-        else this.#answered(pack, false);
+        await this.#loadLocal(session, pack);
+        if (session.remote != null) await this.#sync(session, pack);
+        else this.#answered(session, pack, false);
       })(),
     );
     return state.loaded;
@@ -162,7 +204,7 @@ export class ReadProgressStore {
 
   /** Reads again every pack whose account rows could not be read. */
   retry(): void {
-    for (const [pack, state] of this.#packs) {
+    for (const [pack, state] of this.#session().packs) {
       if (state.view.failed) {
         state.loaded = null;
         void this.load(pack);
@@ -172,7 +214,7 @@ export class ReadProgressStore {
 
   /** The server's own count of the signed-in person's verses, for until the account's rows are here. */
   served(): string | null {
-    return this.#signedIn() ? this.#served : null;
+    return this.#owner() != null ? this.#served : null;
   }
 
   /**
@@ -180,50 +222,84 @@ export class ReadProgressStore {
    * the rows the account does not have yet. Signed out it does nothing at all.
    */
   async sync(pack: string): Promise<void> {
-    if (!this.#signedIn()) return;
-    await this.#loadLocal(pack);
-    const remote = await quiet(() => this.#remote.get(pack));
-    if (remote == null) {
+    await this.#track(this.#sync(this.#session(), pack));
+  }
+
+  async #sync(session: Session, pack: string): Promise<void> {
+    const { local, remote } = session;
+    if (remote == null) return;
+    await this.#loadLocal(session, pack);
+    const state = this.#state(session, pack);
+    const theirs = await quiet(() => remote.get(pack));
+    if (theirs == null) {
       // Rows read before stay what they are.
-      if (this.#state(pack).view.loading) this.#answered(pack, true);
+      if (state.view.loading) this.#answered(session, pack, true);
       return;
     }
-    const state = this.#state(pack);
-    const theirs = new Map(remote.map((row) => [rowKey(row), row]));
-    const toSend = [...state.rows.values()].filter((row) => {
-      const have = theirs.get(rowKey(row));
-      return have == null || have.ts < row.ts;
-    });
-    const toKeep = remote.filter((row) => {
-      const have = state.rows.get(rowKey(row));
-      return have == null || have.ts < row.ts;
-    });
-    this.#merge(pack, toKeep);
-    this.#answered(pack, false); // The rows are all here; keeping and sending them holds nobody up.
+    const toSend = newerThan(state.rows.values(), theirs);
+    const toKeep = newerThan(theirs, state.rows.values());
+    this.#merge(session, pack, toKeep);
+    this.#answered(session, pack, false); // The rows are all here; keeping and sending them holds nobody up.
     await Promise.all([
-      this.#track(quiet(() => this.#local.put(toKeep))),
-      toSend.length > 0
-        ? this.#track(quiet(() => this.#remote.put(toSend)))
-        : null,
+      this.#track(quiet(() => local.put(toKeep))),
+      toSend.length > 0 ? this.#track(quiet(() => remote.put(toSend))) : null,
     ]);
   }
 
   /** A finished verse: in memory now, then IndexedDB, then (signed in) the account. */
   record(row: VerseRow): void {
+    const session = this.#session();
+    const { local, remote } = session;
     const clean = toVerseRow(row);
-    this.#merge(clean.pack, [clean]);
-    this.#track(quiet(() => this.#local.put([clean])));
-    if (this.#signedIn()) {
-      this.#track(quiet(() => this.#remote.put([clean])));
+    this.#merge(session, clean.pack, [clean]);
+    this.#track(quiet(() => local.put([clean])));
+    if (remote != null) {
+      this.#track(quiet(() => remote.put([clean])));
     }
   }
 
+  /**
+   * As this account signs out: sends what the server lacks, whichever tab typed it, and takes the rows the server has
+   * out of this browser. The rest stays under its owner, shown to nobody else, for when that account signs in again.
+   */
+  async leave(owner: string): Promise<void> {
+    const session = this.#session();
+    const { local, remote, packs } = session;
+    if (remote == null || session.owner !== owner) return;
+    await this.settled();
+    await Promise.all(
+      [...Pack.ALL].map(async ({ id }) => {
+        const rows = mergeRows((await quiet(() => local.read(id))) ?? [], [
+          ...(packs.get(id)?.rows.values() ?? []),
+        ]);
+        if (rows.length === 0) return;
+        const theirs = await quiet(() => remote.get(id));
+        if (theirs == null) return;
+        const lacking = newerThan(rows, theirs);
+        const sent =
+          lacking.length === 0 ||
+          (await quiet(() => remote.put(lacking))) === true;
+        await quiet(() => local.drop(sent ? rows : theirs));
+      }),
+    );
+  }
+
+  /** Takes every row of a deleted account out of this browser. False when the browser did not let us. */
+  async erase(owner: string): Promise<boolean> {
+    await this.settled();
+    const erased = await quiet(async () => {
+      await this.#local(owner).erase();
+      return true;
+    });
+    return erased === true;
+  }
+
   rows(pack: string): readonly VerseRow[] {
-    return this.#state(pack).view.rows;
+    return this.view(pack).rows;
   }
 
   view(pack: string): ReadProgressView {
-    return this.#state(pack).view;
+    return this.#state(this.#session(), pack).view;
   }
 
   subscribe = (listener: () => void): (() => void) => {

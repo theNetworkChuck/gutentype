@@ -9,11 +9,15 @@ export { ReadBookPage } from "./pages/ReadBookPage.tsx";
 export { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
 export { readIndexBooks, ReadIndexPage } from "./pages/ReadIndexPage.tsx";
 export { SharePage } from "./pages/SharePage.tsx";
+export { AccountVersesLine } from "./progress/AccountVersesLine.tsx";
 export {
+  holdsAccountRows,
   IdbReadRows,
   type LocalReadRows,
   readDbName,
+  type ReadOwner,
   readStoreName,
+  unownedReadDbName,
 } from "./progress/local.ts";
 export {
   HttpReadRows,
@@ -40,6 +44,7 @@ export {
 } from "./progress/rows.ts";
 export {
   isSignedIn,
+  pageOwner,
   readProgress,
   type ReadProgressOptions,
   ReadProgressStore,

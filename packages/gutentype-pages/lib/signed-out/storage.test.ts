@@ -1,6 +1,7 @@
 /* ISC-111: a page made for an account that has signed out since still opens, and loses nothing this browser holds. */
 import { afterEach, beforeEach, test } from "node:test";
-import { fakeAdapter } from "@fastr/fetch";
+import { fakeAdapter, FakeHttpResponse } from "@fastr/fetch";
+import { accountHeader } from "@gutentype/content";
 import { ResultFaker } from "@keybr/result";
 import {
   type OpenRequest,
@@ -37,6 +38,27 @@ test("a setting changed on such a page is saved in the browser", async () => {
   const changed = { "lesson.dailyGoal": 20 };
   await storage.store(new Settings(changed));
   equal(localStorage.getItem(STORAGE_KEY), JSON.stringify(changed));
+});
+
+test("ISC-205: the settings are sent for the page's account, and another account does not get them", async () => {
+  localStorage.setItem(STORAGE_KEY, guests);
+  const asked: (string | null)[] = [];
+  fakeAdapter.on.PUT(url).reply(async (request) => {
+    asked.push(new Headers(request.headers as any).get(accountHeader));
+    return await FakeHttpResponse.of("", { status: 409 })(request);
+  });
+  const storage = openSettingsStorage("someone", null);
+  equal(JSON.stringify((await storage.load()).toJSON()), guests);
+  deepEqual(asked, ["someone"]);
+  // The page goes on with this browser's settings, as one of an account that signed out does.
+  const changed = { "lesson.dailyGoal": 20 };
+  await storage.store(new Settings(changed));
+  equal(localStorage.getItem(STORAGE_KEY), JSON.stringify(changed));
+  equal(asked.length, 1);
+
+  await rejects(
+    openSettingsStorage("someone", changed).store(new Settings(changed)),
+  );
 });
 
 test("settings the server did not take stay in the browser", async () => {
