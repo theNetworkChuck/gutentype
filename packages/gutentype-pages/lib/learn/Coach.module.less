@@ -32,21 +32,6 @@
 .row {
   border-block-end: 1.5px dashed var(--edge);
 
-  @media (max-width: 760px) {
-    > summary {
-      grid-template-columns: minmax(0, 1fr) 20px;
-      padding-block: 14px;
-
-      > span {
-        grid-area: 2 / 1;
-      }
-
-      &::after {
-        grid-area: 1 / 2;
-      }
-    }
-  }
-
   > summary {
     display: grid;
     grid-template-columns: 330px minmax(0, 1fr) 20px;
@@ -56,6 +41,11 @@
     min-block-size: 76px;
     padding-block: 12px;
     cursor: pointer;
+
+    @media (max-width: 760px) {
+      grid-template-columns: minmax(0, 1fr) 20px;
+      padding-block: 14px;
+    }
 
     &::-webkit-details-marker {
       display: none;
@@ -73,10 +63,18 @@
       border: solid currentColor;
       border-width: 0 2.5px 2.5px 0;
       transform: translateY(-3px) rotate(45deg);
+
+      @media (max-width: 760px) {
+        grid-area: 1 / 2;
+      }
     }
 
     > span {
       font: 400 17px / 1.45 var(--sans);
+
+      @media (max-width: 760px) {
+        grid-area: 2 / 1;
+      }
     }
   }
 
