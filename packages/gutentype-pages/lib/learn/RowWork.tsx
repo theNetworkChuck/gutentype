@@ -1,20 +1,26 @@
 import { drillPath, GutentypePaths } from "@gutentype/content";
 import {
   type CoachSpot,
-  coachSpots,
   type Doing,
   doing,
   type DrillRequest,
   type History,
+  type HistoryView,
   isStop,
   type SpotCost,
   type SpotLevel,
+  spotSearch,
   spotsListed,
   type Typing,
 } from "@gutentype/engine";
 import { Sym } from "@gutentype/ink";
 import { type ScriptureLesson } from "@gutentype/lesson";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { Link } from "react-router";
 import { type Coach, type RowProps } from "./coach.ts";
 import { CoachRow } from "./CoachRow.tsx";
@@ -67,7 +73,7 @@ export function RowWork({ coach, open, onToggle }: RowProps): ReactNode {
     () => keysRight(history, doing(history, today)),
     [history, today],
   );
-  const spots = useSpots(history, open);
+  const spots = useSpots(view);
   return (
     <CoachRow
       row="work"
@@ -75,7 +81,7 @@ export function RowWork({ coach, open, onToggle }: RowProps): ReactNode {
       open={open}
       onToggle={onToggle}
     >
-      <WorkOn coach={coach} worst={worst} right={right} />
+      <WorkOn coach={coach} spots={spots} worst={worst} right={right} />
     </CoachRow>
   );
 }
@@ -148,25 +154,43 @@ function timeOfAMiss(typings: readonly Typing[]): number {
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 
 /**
- * The spots, or null until they are worked out. In a long history that takes long enough to hold the page up, and the
- * closed row is on it from the start, so there they come once it is drawn.
+ * How many milliseconds the page is held up at a time while the spots are worked out: too few to notice, and fewer while
+ * the page is still reading, because each answer from the browser's storage waits for the part before it.
  */
-function useSpots(
-  history: History,
-  open: boolean,
-): readonly CoachSpot[] | null {
-  const [drawn, setDrawn] = useState<History | null>(null);
-  const now = open || history.typings.length < latest || drawn === history;
-  useEffect(() => {
-    if (now) return;
-    const timer = setTimeout(() => {
-      setDrawn(history);
-    });
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [now, history]);
-  return useMemo(() => (now ? coachSpots(history) : null), [now, history]);
+const partMs = { reading: 6, read: 20 };
+
+/**
+ * The spots, or null until they are worked out. In a long history that takes long enough to hold the page up, and the
+ * row is on it from the start, so there it is done in parts, with whatever else the page has to do between them.
+ */
+function useSpots({
+  history,
+  pending,
+}: HistoryView): readonly CoachSpot[] | null {
+  const part = pending ? partMs.reading : partMs.read;
+  const search = useMemo(() => {
+    const search = spotSearch(history);
+    if (history.typings.length < latest) search.work(Infinity);
+    return search;
+  }, [history]);
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const next = () => {
+        timer = setTimeout(() => {
+          if (search.work(part)) changed();
+          else next();
+        });
+      };
+      if (search.found == null) next();
+      return () => {
+        clearTimeout(timer);
+      };
+    },
+    [search, part],
+  );
+  const found = () => search.found;
+  return useSyncExternalStore(subscribe, found, found);
 }
 
 type WorkItem =
@@ -230,15 +254,16 @@ function workLine(
 
 function WorkOn({
   coach: { view, lesson, today },
+  spots,
   worst,
   right,
 }: {
   readonly coach: Coach;
+  readonly spots: readonly CoachSpot[] | null;
   readonly worst: Worst | null;
   readonly right: KeysRight | null;
 }): ReactNode {
   const { history, owner } = view;
-  const spots = useMemo(() => coachSpots(history), [history]);
   const next = useMemo(() => {
     const make = drillMaker(history, lesson);
     const last = lastChapter(history, lesson.corpus.pack);
@@ -259,6 +284,7 @@ function WorkOn({
       <NoKeystrokes owner={owner} />
     );
   }
+  if (spots == null) return <p>Reading your verses.</p>;
   return (
     <WorkList
       history={history}

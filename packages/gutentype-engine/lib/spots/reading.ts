@@ -49,10 +49,25 @@ export type Reading = {
   readonly labels: readonly (readonly string[])[];
 };
 
-const isLetter = (char?: string) => char != null && /\p{L}/u.test(char);
-const isUpper = (char?: string) => char != null && /\p{Lu}/u.test(char);
+/** A test of one character, asked once for each: a history has the same few in every verse. */
+function once(pattern: RegExp): (char?: string) => boolean {
+  const known = new Map<string, boolean>();
+  return (char) => {
+    if (char == null) return false;
+    let is = known.get(char);
+    if (is === undefined) known.set(char, (is = pattern.test(char)));
+    return is;
+  };
+}
+
+const isLetter = once(/\p{L}/u);
+const isUpper = once(/\p{Lu}/u);
+const isMark = once(/\p{P}/u);
+const isSpace = once(/\s/u);
+const isApostrophe = once(/['’]/u);
+const isQuote = once(/["'“”‘’]/u);
 /** Marks typed with Shift. */
-const isShifted = (char: string) => /[!?:"“”()…]/u.test(char);
+const isShifted = once(/[!?:"“”()…]/u);
 
 export type Word = {
   /** In code points, the end not included. */
@@ -72,7 +87,7 @@ export function wordsIn(keys: readonly Keystroke[]): Word[] {
     let text = "";
     while (
       isLetter(char(i)) ||
-      (/['’]/u.test(char(i) ?? "") && isLetter(char(i + 1)))
+      (isApostrophe(char(i)) && isLetter(char(i + 1)))
     ) {
       text += char(i++);
     }
@@ -156,7 +171,8 @@ export function reading({ keys, finishedAt }: TypedVerse): Reading {
     const ch = key.expected;
     const letter = isLetter(ch);
     const upper = isUpper(ch);
-    if (!upper && !/\p{P}/u.test(ch)) include(plain, key, i);
+    const mark = isMark(ch);
+    if (!upper && !mark) include(plain, key, i);
     // In a run of capitals Shift stays down.
     const capital = isUpper(char(i - 1)) ? "capital run" : "capital one";
     if (letter) {
@@ -172,7 +188,7 @@ export function reading({ keys, finishedAt }: TypedVerse): Reading {
       add({ level: "symbol", value: ch }, capital, i);
       if (afterPeriod) add({ level: "pattern", value: "after-period" }, "^", i);
     }
-    if (/\p{P}/u.test(ch)) {
+    if (mark) {
       const bucket = isShifted(ch) ? "mark shift" : "mark plain";
       pool(bucket, i);
       add({ level: "symbol", value: "punctuation" }, `^${ch}`, i);
@@ -180,12 +196,12 @@ export function reading({ keys, finishedAt }: TypedVerse): Reading {
     }
     if (char(i - 1) === ",")
       add({ level: "pattern", value: "after-comma" }, `^${ch === " "}`, i);
-    const quote = /["'“”‘’]/u.test(ch);
+    const quote = isQuote(ch);
     const apostrophe =
-      /['’]/u.test(ch) && isLetter(char(i - 1)) && isLetter(char(i + 1));
+      isApostrophe(ch) && isLetter(char(i - 1)) && isLetter(char(i + 1));
     if (quote && !apostrophe)
       add({ level: "pattern", value: "quote-marks" }, `^${ch}`, i);
-    if (!quote && !/\s/u.test(ch)) afterPeriod = ch === ".";
+    if (!quote && !isSpace(ch)) afterPeriod = ch === ".";
     if (keys.length >= 120 && i >= Math.floor((keys.length * 2) / 3))
       add({ level: "pattern", value: "last-third" }, "^", i);
   }
