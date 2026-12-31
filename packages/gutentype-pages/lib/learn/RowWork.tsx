@@ -1,16 +1,518 @@
-import { type ReactNode } from "react";
-import { type RowProps } from "./coach.ts";
+import { drillPath, GutentypePaths } from "@gutentype/content";
+import {
+  type CoachSpot,
+  coachSpots,
+  type Doing,
+  doing,
+  type DrillRequest,
+  type History,
+  isStop,
+  type SpotCost,
+  type SpotLevel,
+  spotsListed,
+  type Typing,
+} from "@gutentype/engine";
+import { Sym } from "@gutentype/ink";
+import { type ScriptureLesson } from "@gutentype/lesson";
+import { type ReactNode, useMemo } from "react";
+import { Link } from "react-router";
+import { type Coach, type RowProps } from "./coach.ts";
 import { CoachRow } from "./CoachRow.tsx";
+import {
+  chapterText,
+  countText,
+  dayText,
+  percentText,
+  plural,
+  secondsText,
+  speedText,
+  type VersePlace,
+  verseText,
+} from "./format.ts";
+import { WayMark } from "./WayMark.tsx";
+import * as styles from "./Work.module.less";
+import {
+  drillMaker,
+  hasKeystrokes,
+  lastChapter,
+  NoKeystrokes,
+  stillReading,
+} from "./work-parts.tsx";
 
-export function RowWork({ open, onToggle }: RowProps): ReactNode {
+/** A verse and how many keys were missed in it. */
+export type WorstVerse = VersePlace & { readonly misses: number };
+
+/** Keys right on the last day typed against everything before it, where it went down (ISC-189). */
+export type KeysRight = {
+  /** 0..1 */
+  readonly was: number;
+  readonly now: number;
+  readonly before: Pick<SpotLevel, "from" | "to">;
+  readonly day: Pick<SpotLevel, "from" | "to">;
+  readonly isToday: boolean;
+  readonly cost: SpotCost;
+};
+
+/** The verses a cost is counted over. */
+const chapterVerses = 40;
+/** What "lately" is, as in the score and the drills. */
+const latest = 100;
+
+/** What costs the most, dearest first, each with its own drill (ISC-189, ISC-191, ISC-192). */
+export function RowWork({ coach, open, onToggle }: RowProps): ReactNode {
+  const { view, lesson, today } = coach;
+  const { history } = view;
+  const worst = useMemo(() => worstVerse(history, lesson), [history, lesson]);
+  const right = useMemo(
+    () => keysRight(history, doing(history, today)),
+    [history, today],
+  );
   return (
     <CoachRow
       row="work"
-      line="Nothing to show yet."
+      line={workLine(coach, worst?.verse ?? null, right)}
       open={open}
       onToggle={onToggle}
     >
-      <p>Nothing to show yet.</p>
+      <WorkOn coach={coach} worst={worst} right={right} />
     </CoachRow>
+  );
+}
+
+type Worst = {
+  readonly verse: WorstVerse;
+  /** Whether the clean drill is there for it. */
+  readonly drill: boolean;
+};
+
+/** The verse the clean drill takes, so that the row and the drill name the same one. */
+function worstVerse(history: History, lesson: ScriptureLesson): Worst | null {
+  if (!hasKeystrokes(history)) return null;
+  const drill = drillMaker(history, lesson)({ kind: "clean" });
+  if (drill?.kind === "clean") {
+    return { verse: { ...drill, misses: drill.before.misses }, drill: true };
+  }
+  const verse = mostMissed(history.typings.slice(-latest));
+  return verse && { verse, drill: false };
+}
+
+function mostMissed(typings: readonly Typing[]): WorstVerse | null {
+  let worst: WorstVerse | null = null;
+  for (const { pack, book, chapter, verse, missed } of typings) {
+    if (missed != null && missed >= (worst?.misses ?? 0)) {
+      worst = { pack, book, chapter, verse, misses: missed };
+    }
+  }
+  return worst;
+}
+
+/** Only where there is enough typing for a usual, and at least one more missed key a chapter. */
+export function keysRight(
+  history: History,
+  now: Doing | null,
+): KeysRight | null {
+  const recent = history.typings.slice(-latest);
+  if (recent.length < latest || !hasKeystrokes(history)) return null;
+  const against = now?.todayAgainst;
+  if (now == null || against?.accuracy.way !== "down") return null;
+  const lengths = recent.flatMap(({ length }) => length ?? []);
+  const misses = Math.round(
+    (-against.accuracy.by * chapterVerses * sum(lengths)) / lengths.length,
+  );
+  if (!(misses >= 1)) return null;
+  return {
+    was: against.before.accuracy,
+    now: against.now.accuracy,
+    before: against.before,
+    day: against.now,
+    isToday: now.isToday,
+    cost: { misses, ms: misses * timeOfAMiss(recent) },
+  };
+}
+
+/** The milliseconds a missed key took over a key typed right, stops left out. */
+function timeOfAMiss(typings: readonly Typing[]): number {
+  const hit: number[] = [];
+  const missed: number[] = [];
+  for (const { record } of typings) {
+    for (const { ms, wrong } of record?.keys.slice(1) ?? []) {
+      if (!isStop(ms)) (wrong === undefined ? hit : missed).push(ms);
+    }
+  }
+  return hit.length > 0 && missed.length > 0
+    ? Math.max(0, sum(missed) / missed.length - sum(hit) / hit.length)
+    : 0;
+}
+
+const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
+
+/** The row's own line. It is always drawn, so the spots, which take longer, are not in it. */
+function workLine(
+  { view }: Coach,
+  worst: WorstVerse | null,
+  right: KeysRight | null,
+): string {
+  if (stillReading(view) && worst == null) return "Reading your verses";
+  if (view.history.typings.length === 0) return "Nothing typed in Read yet";
+  if (worst == null) return "No keystrokes in this browser to say it from";
+  if (right != null) {
+    return `Keys right: ${plural(right.cost.misses, "more miss", "more misses")} in a chapter than usual`;
+  }
+  return worst.misses > 0
+    ? `${verseText(worst)}, with ${plural(worst.misses, "missed key")}`
+    : "No missed key in your latest verses";
+}
+
+function WorkOn({
+  coach: { view, lesson, today },
+  worst,
+  right,
+}: {
+  readonly coach: Coach;
+  readonly worst: Worst | null;
+  readonly right: KeysRight | null;
+}): ReactNode {
+  const { history, owner } = view;
+  const spots = useMemo(() => coachSpots(history), [history]);
+  const next = useMemo(() => {
+    const make = drillMaker(history, lesson);
+    const last = lastChapter(history, lesson.corpus.pack);
+    const words: DrillRequest | null = last && { kind: "words", ...last };
+    if (words && make(words)) return words;
+    return make({ kind: "clean" })?.request ?? null;
+  }, [history, lesson]);
+  if (!hasKeystrokes(history)) {
+    return stillReading(view) ? (
+      <p>Reading your verses.</p>
+    ) : history.typings.length === 0 ? (
+      <p className={styles.plain}>
+        Nothing typed in Read yet.{" "}
+        <Link to={GutentypePaths.read}>Type a verse</Link>, and this says what
+        to work on.
+      </p>
+    ) : (
+      <NoKeystrokes owner={owner} />
+    );
+  }
+  return (
+    <WorkList
+      history={history}
+      spots={spots}
+      right={right}
+      worst={worst}
+      next={next}
+      today={today}
+    />
+  );
+}
+
+/** Everything the open row says, from what the engine found. */
+export function WorkList({
+  history: { typings, withoutRecord },
+  spots,
+  right,
+  worst,
+  next,
+  today,
+}: {
+  readonly history: Pick<History, "typings" | "withoutRecord">;
+  /** As `coachSpots` gives them. */
+  readonly spots: readonly CoachSpot[];
+  readonly right: KeysRight | null;
+  readonly worst: Worst | null;
+  /** The drill to offer where nothing is worse. */
+  readonly next: DrillRequest | null;
+  readonly today: number;
+}): ReactNode {
+  const open = spots.filter((spot) => spot.open);
+  const recorded = typings.length - withoutRecord;
+  const closed = spots.filter((spot) => !spot.open).slice(0, spotsListed);
+  // Too little typing to name a letter, a word or a pattern: the verse with the most missed keys answers (ISC-191).
+  if (open.length === 0 && right == null && recorded < latest && worst) {
+    return (
+      <>
+        <ol className={styles.list} data-gt="work-list" data-state="early">
+          <WorstItem worst={worst} alone={recorded === 1} />
+        </ol>
+        <p className={styles.small}>Rests on {plural(recorded, "verse")}.</p>
+      </>
+    );
+  }
+  const items = [
+    ...(right ? [{ ms: right.cost.ms, right, spot: null }] : []),
+    ...open.map((spot) => ({ ms: spot.cost.ms, right: null, spot })),
+  ]
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, spotsListed);
+  return (
+    <>
+      {items.length === 0 ? (
+        <NothingWorse next={next} />
+      ) : (
+        <ol className={styles.list} data-gt="work-list" data-state="spots">
+          {items.map(({ right, spot }) =>
+            spot ? (
+              <SpotItem
+                key={`${spot.spot.level}:${spot.spot.value}`}
+                item={spot}
+                today={today}
+              />
+            ) : (
+              <KeysRightItem key="right" item={right!} today={today} />
+            ),
+          )}
+        </ol>
+      )}
+      {items.some(({ spot }) => spot && isCapital(spot)) && (
+        <p className={styles.small}>
+          A capital needs Shift, so it is only compared with your own capitals.
+        </p>
+      )}
+      {closed.map((spot) => (
+        <div
+          key={`${spot.spot.level}:${spot.spot.value}`}
+          className={styles.marked}
+          data-gt="work-closed"
+        >
+          <Sym name="tick" />
+          <p className={styles.small}>
+            <b>{spot.name}: back to normal</b>
+            {spot.closedAt != null && ` since ${dayText(spot.closedAt, today)}`}
+            . {speedText(spot.now.speed)} words a minute now.
+          </p>
+        </div>
+      ))}
+      <p className={styles.small}>
+        Rests on the keystrokes of {plural(recorded, "verse")}.
+        {withoutRecord > 0 &&
+          ` ${countText(withoutRecord)} more ${withoutRecord === 1 ? "has" : "have"} no keystrokes in this browser.`}
+      </p>
+    </>
+  );
+}
+
+const isCapital = ({ spot: { level, value } }: CoachSpot): boolean =>
+  level === "symbol" && (value === "capitals" || /^\p{Lu}$/u.test(value));
+
+function Item({
+  name,
+  numbers,
+  cost,
+  request,
+  drill = "Drill it",
+}: {
+  readonly name: string;
+  readonly numbers: ReactNode;
+  readonly cost: ReactNode;
+  readonly request: DrillRequest | null;
+  readonly drill?: string;
+}): ReactNode {
+  return (
+    <li data-gt="work-item">
+      <h3>{name}</h3>
+      <div className={styles.was}>{numbers}</div>
+      <p className={styles.cost} data-gt="work-cost">
+        {cost}
+      </p>
+      {request && (
+        <Link className="gt-btn" to={drillPath(request)}>
+          {drill}
+        </Link>
+      )}
+    </li>
+  );
+}
+
+function SpotItem({
+  item: { spot, name, against, was, now, cost, reason },
+  today,
+}: {
+  readonly item: CoachSpot;
+  readonly today: number;
+}): ReactNode {
+  const missedMore =
+    percentText(now.missRate) !== percentText(was.missRate) &&
+    now.missRate > was.missRate;
+  const slower =
+    speedText(now.speed) !== speedText(was.speed) && now.speed < was.speed;
+  return (
+    <Item
+      name={name}
+      numbers={
+        <>
+          {(slower || !missedMore) && (
+            <ThenNow
+              was={speedText(was.speed)}
+              now={speedText(now.speed)}
+              unit="a minute"
+            />
+          )}
+          {missedMore && (
+            <ThenNow
+              was={percentText(was.missRate)}
+              now={percentText(now.missRate)}
+              unit="missed"
+            />
+          )}
+          {/* Down also for more misses: it went worse, and the reason says how. */}
+          <WayMark direction="down">{reason}</WayMark>
+          <When
+            was={was}
+            now={now}
+            today={today}
+            wasName={
+              against === "own-past" ? "Was" : "Your other typing of its kind"
+            }
+          />
+        </>
+      }
+      cost={<Cost cost={cost} />}
+      request={{ kind: "spot", spot }}
+    />
+  );
+}
+
+function KeysRightItem({
+  item: { was, now, before, day, isToday, cost },
+  today,
+}: {
+  readonly item: KeysRight;
+  readonly today: number;
+}): ReactNode {
+  return (
+    <Item
+      name="Keys right"
+      numbers={
+        <>
+          <ThenNow was={percentText(was)} now={percentText(now)} />
+          <WayMark direction="down">
+            {isToday ? "today" : dayText(day.to, today)}, against your usual
+          </WayMark>
+          <When was={before} now={day} today={today} wasName="Was" />
+        </>
+      }
+      cost={
+        <>
+          <b>{plural(cost.misses, "more miss", "more misses")}</b> in a{" "}
+          {chapterVerses}-verse chapter
+        </>
+      }
+      request={{ kind: "clean" }}
+      drill="Drill a clean verse"
+    />
+  );
+}
+
+function WorstItem({
+  worst: { verse, drill },
+  alone,
+}: {
+  readonly worst: Worst;
+  readonly alone: boolean;
+}): ReactNode {
+  return (
+    <Item
+      name={verseText(verse)}
+      numbers={
+        <p className={styles.small}>
+          {alone ? "Your only verse so far" : "Your verse with the most misses"}
+        </p>
+      }
+      cost={
+        <>
+          <b>{plural(verse.misses, "missed key")}</b> in one verse
+        </>
+      }
+      request={drill ? { kind: "clean" } : null}
+      drill="Drill a clean verse"
+    />
+  );
+}
+
+function NothingWorse({
+  next,
+}: {
+  readonly next: DrillRequest | null;
+}): ReactNode {
+  return (
+    <>
+      <div className={styles.marked} data-gt="work-nothing">
+        <Sym name="tick" />
+        <p className={styles.plain}>
+          Nothing is worse than it was: no key, word or pattern.
+        </p>
+      </div>
+      {next && (
+        <div>
+          <Link className="gt-btn" to={drillPath(next)}>
+            {next.kind === "words"
+              ? `Drill words from ${chapterText(next)}`
+              : "Drill a clean verse"}
+          </Link>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** What it was, an arrow, and what it is now. */
+function ThenNow({
+  was,
+  now,
+  unit,
+}: {
+  readonly was: string;
+  readonly now: string;
+  readonly unit?: string;
+}): ReactNode {
+  return (
+    <span className={styles.thenNow}>
+      <span>
+        <span className="gt-sr">was </span>
+        {was}
+      </span>
+      <Sym name="right" />
+      <span>
+        <span className="gt-sr">now </span>
+        <b>{now}</b>
+      </span>
+      {unit}
+    </span>
+  );
+}
+
+/** When each of the two was measured. */
+function When({
+  was,
+  now,
+  wasName,
+  today,
+}: {
+  readonly was: Pick<SpotLevel, "from" | "to">;
+  readonly now: Pick<SpotLevel, "from" | "to">;
+  readonly wasName: string;
+  readonly today: number;
+}): ReactNode {
+  const days = ({ from, to }: Pick<SpotLevel, "from" | "to">) => {
+    const [first, last] = [dayText(from, today), dayText(to, today)];
+    return first === last ? first : `${first} to ${last}`;
+  };
+  return (
+    <span className={styles.small} data-gt="work-when">
+      {wasName}: {days(was)}. Now: {days(now)}.
+    </span>
+  );
+}
+
+function Cost({ cost: { ms, misses } }: { readonly cost: SpotCost }) {
+  const missed = Math.round(misses * 10) / 10;
+  const slow = ms >= 50; // Less is 0 seconds as shown.
+  return (
+    <>
+      {(slow || missed === 0) && <b>{secondsText(ms)}</b>}
+      {slow && missed > 0 && ", with "}
+      {missed > 0 && <b>{plural(missed, "missed key")}</b>} in a {chapterVerses}
+      -verse chapter
+    </>
   );
 }
