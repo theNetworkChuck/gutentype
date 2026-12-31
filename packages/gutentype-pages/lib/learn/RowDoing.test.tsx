@@ -1,9 +1,14 @@
 import { afterEach, test } from "node:test";
+import { loadBook, Pack } from "@gutentype/content";
 import {
   type Doing,
   doing as doingNow,
   type History,
+  historyOf,
+  type HistoryOptions,
   type Pair,
+  typeHistory,
+  verseNumbers,
 } from "@gutentype/engine";
 import { cleanup, render } from "@testing-library/react";
 import { deepEqual, equal, isNotNull, isTrue } from "rich-assert";
@@ -74,10 +79,78 @@ test("ISC-185: today and the last 7 days beside the usual, with the verses behin
   ]);
   equal(
     said,
-    `Today you typed as fast as usual, with the usual misses: about ${oneDecimal(today.missed!)} missed keys a verse. ` +
-      `You usually miss ${oneDecimal(usual.missed!)}.`,
+    `Today you typed as fast as usual, with the usual misses: about ${oneDecimal(100 * (1 - today.accuracy))} missed keys in every 100. ` +
+      `You usually miss ${oneDecimal(100 * (1 - usual.accuracy))}.`,
   );
 });
+
+/** Every verse of these chapters, typed in one sitting. */
+async function sitting(
+  book: string,
+  chapters: readonly number[],
+  how: HistoryOptions,
+) {
+  const { chapters: texts } = await loadBook(Pack.BSB, book);
+  const verses = chapters.flatMap((chapter) =>
+    texts[chapter - 1].flatMap((text, v) =>
+      text === ""
+        ? []
+        : [{ pack: Pack.BSB.id, book, chapter, verse: v + 1, text }],
+    ),
+  );
+  return typeHistory(verses, { ...how, perDay: verses.length });
+}
+
+for (const [name, before, latest, word] of [
+  [
+    "longer verses with fewer misses",
+    { book: "proverbs", chapters: [10, 22], missRate: 0.03 },
+    { book: "acts", chapters: [13, 13], missRate: 0.022 },
+    "fewer misses",
+  ],
+  [
+    "shorter verses with more misses",
+    { book: "acts", chapters: [10, 20], missRate: 0.022 },
+    { book: "proverbs", chapters: [10, 12], missRate: 0.03 },
+    "more misses",
+  ],
+] as const) {
+  test(`ISC-185: after ${name} the sentence's word and its two numbers point the same way`, async () => {
+    const typed = (
+      { book, chapters: [from, to], missRate }: typeof before | typeof latest,
+      until: number,
+    ) =>
+      sitting(
+        book,
+        Array.from({ length: to - from + 1 }, (_, i) => from + i),
+        { until, missRate },
+      );
+    const records = [
+      ...(await typed(before, now - 86_400_000)),
+      ...(await typed(latest, now)),
+    ];
+    const history = historyOf(
+      records.map((record) => ({
+        ...{ pack: record.pack, book: record.book, chapter: record.chapter },
+        ...{ verse: record.verse, ts: record.finishedAt },
+        ...verseNumbers(record),
+      })),
+      records,
+      { versesIn: () => 0, textOf: () => null },
+    );
+    const doing = doingNow(history, now)!;
+    const { said, numbers } = show(doing);
+    const right = numbers[1].map((text) => parseFloat(text!));
+    const [today, , usual] = right.map((shown) => oneDecimal(100 - shown));
+    equal(
+      said,
+      `Today you typed as fast as usual, with ${word}: about ${today} missed keys in every 100. You usually miss ${usual}.`,
+    );
+    equal(Number(today) < Number(usual), word === "fewer misses");
+    // A count of misses a verse goes against the word here, as the one's verses are longer than the other's.
+    equal(doing.today.missed! < doing.usual.missed!, word !== "fewer misses");
+  });
+}
 
 test("ISC-185: where the head is not drawn, each number's own label has the count of verses too", async () => {
   const { container } = render(
@@ -121,7 +194,7 @@ test("ISC-185: a planted change has its word and its shape, and more misses poin
   );
   deepEqual(better.ways[0][0], ["down", "slower than usual"]);
   deepEqual(better.ways[1][0], ["up", "fewer misses than usual"]);
-  isTrue(better.said.includes("about 0.0 missed keys a verse"));
+  isTrue(better.said.includes("about 0.0 missed keys in every 100"));
 });
 
 test("the first day is the usual, and is compared with nothing", async () => {
@@ -159,10 +232,22 @@ test("a later visit names the day it speaks of, in the closed row too", async ()
   isTrue(doingLine(trueDoing(history), now).startsWith("Today: "));
 });
 
-test("missed keys nobody can know are not said", async () => {
+test("ISC-185: the misses said are what the shares shown leave of 100, also where nobody knows a verse's own count", async () => {
   const doing = trueDoing(await typedHistory(530));
-  const { said } = show({ ...doing, usual: { ...doing.usual, missed: null } });
-  equal(said, "Today you typed as fast as usual, with the usual misses.");
+  const { said, numbers } = show({
+    ...doing,
+    today: { ...doing.today, accuracy: 0.979, missed: null },
+    todayAgainst: {
+      ...doing.todayAgainst!,
+      accuracy: { by: 0.008, least: 0.007, way: "up" },
+    },
+    usual: { ...doing.usual, accuracy: 0.971, missed: null },
+  });
+  deepEqual([numbers[1][0], numbers[1][2]], ["97.9%", "97.1%"]);
+  equal(
+    said,
+    "Today you typed as fast as usual, with fewer misses: about 2.1 missed keys in every 100. You usually miss 2.9.",
+  );
 });
 
 test("ISC-184, ISC-185: the closed row says what the engine gives it, and the open one shows it", async () => {

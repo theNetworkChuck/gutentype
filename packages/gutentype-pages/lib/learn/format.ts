@@ -23,6 +23,13 @@ export const speedText = (charactersAMinute: number): string =>
 export const percentText = (fraction: number): string =>
   `${asShown("accuracy", fraction).toFixed(1)}%`;
 
+/**
+ * `2.7` missed keys in every 100, from the fraction of keys right: what `percentText` leaves of 100. Beside a word on
+ * misses it is this and never a count a verse, which goes up with longer verses alone.
+ */
+export const missedText = (fraction: number): string =>
+  oneDecimal(100 - asShown("accuracy", fraction));
+
 /** `31,102`. */
 export const countText = (count: number): string =>
   count.toLocaleString("en-US");
