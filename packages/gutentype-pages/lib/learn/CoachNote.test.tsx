@@ -58,6 +58,7 @@ const numbersOf = (history: History, today = now): NoteTextProps => ({
   doing: trueDoing(history, today),
   goal,
   progress: untried,
+  next: null,
   today,
 });
 const textOf = (props: NoteTextProps) =>
@@ -165,6 +166,35 @@ test("the note says how the week's goal goes, and scolds nobody", async () => {
   );
 });
 
+test("ISC-184, ISC-202: a goal of one chapter names the chapter that comes next", async () => {
+  const props = numbersOf(await typedHistory(12));
+  const next = {
+    kind: "continue",
+    book: Pack.BSB.book("acts")!,
+    chapter: 14,
+    verse: 1,
+  } as const;
+  const one: WeekGoal = { ...goal, chapters: 1 };
+  const said = (more: Partial<NoteTextProps>) => {
+    const text = textOf({ ...props, next, ...more });
+    cleanup();
+    return text.slice(text.indexOf("This week"));
+  };
+  equal(
+    said({ goal: one }),
+    "This week, do one thing: finish Acts 14 at 98% right or better.",
+  );
+  // Two chapters are not the next one, and a goal that is met was met by another.
+  equal(
+    said({}),
+    "This week, do one thing: finish 2 chapters at 98% right or better.",
+  );
+  equal(
+    said({ goal: one, progress: { ...untried, met: 1, done: true } }),
+    "This week’s goal is met: one chapter at 98% right or better.",
+  );
+});
+
 test("a mark reads as it is judged", () => {
   equal(
     markText({ lever: "accuracy", at: 0.985, above: false }),
@@ -260,6 +290,7 @@ test("the note says what the engine gives it", async () => {
           doing: day,
           goal: thisWeek,
           progress: goalProgress(history, thisWeek),
+          next: null,
           today: now,
         });
   cleanup();

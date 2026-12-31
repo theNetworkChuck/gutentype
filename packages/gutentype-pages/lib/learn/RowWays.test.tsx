@@ -3,7 +3,7 @@
  * Read since (ISC-200).
  */
 import { afterEach, test } from "node:test";
-import { drillPath } from "@gutentype/content";
+import { drillPath, Pack } from "@gutentype/content";
 import {
   createDrillStore,
   createKeptStore,
@@ -55,9 +55,15 @@ const card = (
   goal: WeekGoal,
   progress: Partial<GoalProgress> = {},
   soFar: Parameters<typeof GoalCard>[0]["soFar"] = null,
+  next: Parameters<typeof GoalCard>[0]["next"] = null,
 ) =>
   render(
-    <GoalCard goal={goal} progress={{ ...none, ...progress }} soFar={soFar} />,
+    <GoalCard
+      goal={goal}
+      progress={{ ...none, ...progress }}
+      soFar={soFar}
+      next={next}
+    />,
   ).container;
 
 const part = (root: HTMLElement, name: string) =>
@@ -81,6 +87,27 @@ test("ISC-202: the goal is one sentence on one lever, with its mark to one decim
   equal(
     markText({ lever: "speed", at: 506.6, above: true }),
     "faster than 101.3 words a minute",
+  );
+});
+
+test("ISC-202: a goal of one chapter names the chapter that comes next, until it is met", () => {
+  const next = {
+    kind: "start",
+    book: Pack.BSB.book("john")!,
+    chapter: 1,
+    verse: 1,
+  } as const;
+  const one: WeekGoal = { ...accurate, chapters: 1 };
+  const said = (...args: Parameters<typeof card>) =>
+    card(...args).querySelector("p")!.textContent;
+  equal(said(one, {}, null, next), "Finish John 1 at 98.5% right or better.");
+  equal(
+    said(accurate, {}, null, next),
+    "Finish 2 chapters at 98.5% right or better.",
+  );
+  equal(
+    said(one, { met: 1, done: true }, null, next),
+    "Finish 1 chapter at 98.5% right or better.",
   );
 });
 

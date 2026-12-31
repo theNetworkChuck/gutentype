@@ -1,8 +1,8 @@
+import { type NextVerse, useBibleView } from "@gutentype/challenge";
 import {
   asShown,
   type GoalProgress,
   goalProgress,
-  type History,
   type KeptStore,
   keptStore,
   type Lever,
@@ -15,6 +15,7 @@ import {
   weekOf,
 } from "@gutentype/engine";
 import { Sym } from "@gutentype/ink";
+import { readProgress } from "@gutentype/read";
 import {
   type ReactNode,
   useEffect,
@@ -22,6 +23,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type Coach } from "./coach.ts";
+import { chapterToFinish } from "./coach-words.ts";
 import {
   type ChapterPlace,
   chapterText,
@@ -78,19 +80,21 @@ const numberText = (lever: Lever, numbers: Pair): string =>
 type SoFar = { readonly chapter: ChapterPlace; readonly numbers: Pair };
 
 export function WeekGoal({
-  history,
+  coach: { view, lesson },
   goal,
 }: {
-  readonly history: History;
+  readonly coach: Pick<Coach, "view" | "lesson">;
   readonly goal: Goal;
 }): ReactNode {
+  const { history } = view;
+  const { next } = useBibleView(readProgress, lesson.corpus.pack);
   const progress = useMemo(() => goalProgress(history, goal), [history, goal]);
   const soFar = useMemo((): SoFar | null => {
     const chapter = history.typings.at(-1);
     const numbers = chapter && stretch(typingsIn(history, chapter));
     return chapter && numbers ? { chapter, numbers } : null;
   }, [history]);
-  return <GoalCard goal={goal} progress={progress} soFar={soFar} />;
+  return <GoalCard goal={goal} progress={progress} soFar={soFar} next={next} />;
 }
 
 /** How many of the chapters that made it are named. */
@@ -98,20 +102,26 @@ const named = 5;
 
 /** One goal, how the week is going, and how often it was done before. It never comments on a week that missed it. */
 export function GoalCard({
-  goal: { mark, chapters },
+  goal,
   progress: { week, met, done, ever, finished },
   soFar,
+  next,
 }: {
   readonly goal: Goal;
   readonly progress: GoalProgress;
   readonly soFar: SoFar | null;
+  /** Null while it is not known, and once every verse is typed. */
+  readonly next: NextVerse | null;
 }): ReactNode {
+  const { mark, chapters } = goal;
   const latest = ever.slice(-named).map(chapterText);
   return (
     <section className={styles.part} data-gt="week-goal">
       <h3>This week’s goal</h3>
       <p className={work.plain}>
-        Finish {plural(chapters, "chapter")} at {markText(mark)}.
+        Finish{" "}
+        {chapterToFinish(goal, done, next) ?? plural(chapters, "chapter")} at{" "}
+        {markText(mark)}.
       </p>
       <p className={styles.boxes} data-gt="week-goal-met">
         {Array.from({ length: chapters }, (_, i) => (

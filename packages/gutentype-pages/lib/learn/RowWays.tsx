@@ -22,7 +22,7 @@ export function RowWays({ coach, open, onToggle }: RowProps): ReactNode {
       ) : (
         <>
           <div className={styles.pair}>
-            <WeekGoal history={view.history} goal={goal} />
+            <WeekGoal coach={coach} goal={goal} />
             <TwoWays coach={coach} goal={goal} />
           </div>
           <DrillList coach={coach} />
