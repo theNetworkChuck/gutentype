@@ -2,6 +2,7 @@ import { deepStrictEqual, equal, ok } from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import {
   accountHeader,
+  agreeToKeys,
   compactVerse,
   createKeysStore,
   keysAgreement,
@@ -261,7 +262,8 @@ test("ISC-161, ISC-162: the account's verses from another device can change the 
     return Response.json({ rows, next: null });
   });
   await keysStore.setOwner(user.id);
-  await keysStore.merge(user.id, records);
+  records.forEach(keysStore.record);
+  await keysStore.settled();
   const seen: ScoreView[] = [];
   const { result } = renderHook(() => {
     const view = useScore();
@@ -292,7 +294,8 @@ test("ISC-161: the wait ends with the score when the account's request fails or 
     },
   );
   await keysStore.setOwner(user.id);
-  await keysStore.merge(user.id, records);
+  records.forEach(keysStore.record);
+  await keysStore.settled();
   // What this browser holds is the account's own already: there is nothing to send.
   await keysStore.markSent(user.id, records);
   const failed = renderHook(useScore);
@@ -318,4 +321,49 @@ test("ISC-161: the wait ends with the score when the account's request fails or 
   t.mock.timers.tick(20_000);
   await settle();
   deepStrictEqual(result.current, ready(null));
+});
+
+test("ISC-204, ISC-162: rank arrives without a reload after agreeing to keep keystrokes", async (t) => {
+  const user = { ...pageAccount, id: "agree-without-reload" };
+  globals.__PAGE_DATA__ = { user };
+  let agreed = false;
+  t.mock.method(keysAgreement, "has", () => agreed);
+  t.mock.method(keysAgreement, "give", () => {
+    agreed = true;
+  });
+  t.mock.method(keysAgreement, "arrived", () => {});
+  const get = t.mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, init?: RequestInit) => {
+      if (path === scorePath) {
+        return Response.json({ best: 900, place: 2, ranked: 40 });
+      }
+      if (init?.method === "PUT") {
+        return new Response(null, { status: 204 });
+      }
+      return Response.json({ rows: [], next: null });
+    },
+  );
+  await keysStore.setOwner(user.id);
+  records.forEach(keysStore.record);
+  await keysStore.settled();
+
+  const { result } = renderHook(() => useScore());
+  await waitFor(() => deepStrictEqual(result.current, ready(null)));
+  equal(
+    get.mock.calls.filter((call) => call.arguments[0] === scorePath).length,
+    0,
+  );
+
+  // User presses "I agree": agreeToKeys sends the browser records and rank arrives without a reload.
+  await act(async () => {
+    await agreeToKeys(user.id, keysStore);
+  });
+  await waitFor(() =>
+    deepStrictEqual(
+      result.current,
+      ready({ kind: "account", best: 900, place: 2, ranked: 40 }),
+    ),
+  );
 });

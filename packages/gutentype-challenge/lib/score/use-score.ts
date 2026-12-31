@@ -174,15 +174,11 @@ export function useScore(
     return () => abort.abort();
   }, [guest]);
 
+  const agreed = owner != null && keysAgreement.has(owner);
+
   // The store publishes an acknowledgement even if the rows themselves did not change.
   useEffect(() => {
-    if (
-      !ready ||
-      owner == null ||
-      access?.result === "refused" ||
-      access?.result === "consent-required" ||
-      !keysAgreement.has(owner)
-    )
+    if (!ready || owner == null || access?.result === "refused" || !agreed)
       return;
     const abort = new AbortController();
     const refresh = async () => {
@@ -194,7 +190,7 @@ export function useScore(
     };
     void refresh();
     return () => abort.abort();
-  }, [access, owner, ready, snapshot]);
+  }, [access, agreed, owner, ready, snapshot]);
 
   if (!access || waits) return { state: "pending" };
   if (access.owner !== owner) return { state: "unavailable" };
@@ -213,7 +209,7 @@ export function useScore(
       detail: {
         standing,
         toRank: recorded.remaining,
-        notSaved: access.result === "consent-required",
+        notSaved: access.result === "consent-required" && !agreed,
       },
     }),
   };
