@@ -1213,15 +1213,4 @@ export const coachFlows: readonly Flow[] = [
     fresh: true,
     run: coachNote,
   },
-  {
-    id: "engine-no-model",
-    address: "/learn",
-    reach:
-      "Audit server config source and visit every coach screen while watching network requests (ISC-169 replacement for removed lesson flow).",
-    can: "Run the coach and drills purely in the browser with no AI model.",
-    proof:
-      "Zero AI model key settings in server source and zero requests to any external or model host.",
-    fresh: true,
-    run: coachNoModel,
-  },
 ];

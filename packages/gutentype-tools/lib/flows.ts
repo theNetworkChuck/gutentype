@@ -31,6 +31,7 @@ import { TextInput, textInputSettings } from "@keybr/textinput";
 import { accountFlows } from "./account-flows.ts";
 import { type Browser, type Page } from "./browser.ts";
 import { named, syncFlows } from "./challenge-sync.ts";
+import { coachFlows } from "./coach-flows.ts";
 import { firstPaintFlows } from "./first-paint-flows.ts";
 import { frontFlows, pictures } from "./front-flows.ts";
 import { keysLineFlows } from "./keys-line-flows.ts";
@@ -1639,6 +1640,7 @@ export const flows: readonly Flow[] = [
   ...accountFlows,
   ...keysSyncFlows,
   ...keysLineFlows,
+  ...coachFlows,
   ...profileAccountFlows,
   ...readCounterFlows,
   ...readMiddleFlows,

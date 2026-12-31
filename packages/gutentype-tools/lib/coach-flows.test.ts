@@ -61,7 +61,6 @@ test("every F14 flow id named in ISA.md is covered", () => {
     "coach-parity",
     "engine-lesson-reason",
     "engine-learn-glance",
-    "engine-no-model",
   ];
   for (const id of required) {
     isTrue(present.has(id), `missing required flow id: ${id}`);

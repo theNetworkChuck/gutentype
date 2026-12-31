@@ -98,9 +98,9 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### engine-no-model (new browser)
 
 - **Address:** `/learn`
-- **Reached by:** Open Learn signed out. The check runs the lesson builder in this browser with a simulated Read history.
-- **A person can:** Practice a weak spot in whole verses with the network disconnected.
-- **Proof:** Ten four-verse lessons per translation in Chrome, no network attempts from the engine and no model credential setting in server source.
+- **Reached by:** Open Learn signed out. The check runs the engine in this browser with a simulated Read history of each translation.
+- **A person can:** Be told what to work on with the network disconnected.
+- **Proof:** In Chrome the engine names the one planted weak spot and the five words that cost most, in each translation, with no network attempts and no model credential setting in server source.
 - **Capture:** `engine-no-model-1440.png`, `engine-no-model-390.png`
 
 ### learn-first-frame (new browser)
@@ -759,6 +759,174 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** Nothing is sent before the press. The score says why it has no rank until then. After it the line says Saved to your account, also after a reload.
 - **Capture:** `keys-line-agree-1440.png`, `keys-line-agree-390.png`
 
+### learn-keys-line (new browser, signed in)
+
+- **Address:** `/learn`
+- **Reached by:** Open Learn across all four keystroke-line states (signed out, ask, waiting, saved) and open the front page as a beginner still on the letters.
+- **A person can:** See where keystrokes live in every state, send them on I agree, and reach Account when still on the letters.
+- **Proof:** All four states show their line; nothing is sent before I agree; after the press the server holds the browser's records; a beginner still gets Keybr's lessons and the score readout points at /account.
+- **Capture:** `learn-keys-line-1440.png`, `learn-keys-line-390.png`
+
+### coach-no-wait (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Seed typists of 1, 12, 99 and 530 verses past the letters and open Learn.
+- **A person can:** Read speed, accuracy, score and a verdict from the first verse with what each rests on.
+- **Proof:** All four counts show speed, accuracy, score, verdict and verse count; neither old waiting string appears.
+- **Capture:** `coach-no-wait-1440.png`, `coach-no-wait-390.png`
+
+### coach-note (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Seed 530 verses past the letters and open Learn.
+- **A person can:** Read the coach's note, score with Why it moved link, next-chapter button, and four closed rows.
+- **Proof:** The note, score, button and four closed rows in his order appear at the top; [data-row='work'] summary has 2 grid columns at 390 and 3 at 1440.
+- **Capture:** `coach-note-1440.png`, `coach-note-390.png`
+
+### coach-doing (new browser)
+
+- **Address:** `/learn#now`
+- **Reached by:** Open the How you're doing row on Learn with 530 seeded verses.
+- **A person can:** Compare today and the last 7 days against usual speed, accuracy and misses per verse.
+- **Proof:** Three columns with verse counts, words with shapes for each comparison, and misses a verse in plain numbers.
+- **Capture:** `coach-doing-1440.png`, `coach-doing-390.png`
+
+### coach-chart (new browser)
+
+- **Address:** `/learn#chart`
+- **Reached by:** Open the How you're improving row on Learn with 530 seeded verses.
+- **A person can:** Read every verse plotted with 10- and 100-verse lines, move the reading line with arrow keys, and read five bests.
+- **Proof:** 530 points plotted, both rolling lines named in words, arrow keys update the live readout, and all five bests appear.
+- **Capture:** `coach-chart-1440.png`, `coach-chart-390.png`
+
+### coach-chapters (new browser)
+
+- **Address:** `/learn#chart`
+- **Reached by:** Open Every chapter in numbers inside How you're improving with 530 seeded verses.
+- **A person can:** Read every finished chapter's speed, accuracy and numbers, newest first.
+- **Proof:** Table rows list finished chapters newest first with Acts 13 first.
+- **Capture:** `coach-chapters-1440.png`, `coach-chapters-390.png`
+
+### coach-work (new browser)
+
+- **Address:** `/learn#work`
+- **Reached by:** Open What to work on with a planted weak spot and with flat typing.
+- **A person can:** See each spot's cost, was and now, reason, and drill button, or the nothing-worse line.
+- **Proof:** Planted spot lists cost and reason with a drill link (at most 5 items); flat typing still offers a drill.
+- **Capture:** `coach-work-1440.png`, `coach-work-390.png`
+
+### coach-early (new browser)
+
+- **Address:** `/learn#work`
+- **Reached by:** Open What to work on as typists with 1 and 12 verses.
+- **A person can:** See the verse with the most missed keys and start a clean drill on it.
+- **Proof:** Names the verse in Acts 13 and offers a clean drill without naming any letter, word or pattern spot.
+- **Capture:** `coach-early-1440.png`, `coach-early-390.png`
+
+### coach-no-records (new browser)
+
+- **Address:** `/learn#work`
+- **Reached by:** Seed 530 Read rows with zero keystroke records and visit Learn, Score and Acts 13.
+- **A person can:** Read the honest one-line notice where records are needed without any fabricated numbers.
+- **Proof:** Zero occurrences of the word sample on any coach screen; What to work on shows one line and no made-up spot numbers.
+- **Capture:** `coach-no-records-1440.png`, `coach-no-records-390.png`
+
+### chapter-result (new browser)
+
+- **Address:** `/read/acts/13`
+- **Reached by:** Finish the last verse of Acts 13 (and 3 John 1) in Read.
+- **A person can:** Read the chapter result above the verses, and the book card on the last chapter of a book.
+- **Proof:** Acts 13 is done appears above the verses with speed, accuracy, usual, misses, bars, score link and buttons; 3 John 1 keeps Download the card.
+- **Capture:** `chapter-result-1440.png`, `chapter-result-390.png`
+
+### chapter-result-again (new browser)
+
+- **Address:** `/read/acts/13`
+- **Reached by:** Reopen finished Acts 13 after a reload and after visiting Learn.
+- **A person can:** See the same chapter result worked out from history.
+- **Proof:** Result numbers are identical on first visit, after reload, and on second visit.
+- **Capture:** `chapter-result-again-1440.png`, `chapter-result-again-390.png`
+
+### drill-result (new browser, signed in)
+
+- **Address:** `/learn/drill?kind=clean`
+- **Reached by:** Complete a clean-verse drill signed out, reload Learn, then check signed-in isolation across two accounts.
+- **A person can:** See before and in-drill numbers, keep the result across reload, and keep accounts isolated.
+- **Proof:** Result persists across reload, writes 0 rows to gutentype-read-owned / keys / history, leaves at sign-out and is never shown to account B.
+- **Capture:** `drill-result-1440.png`, `drill-result-390.png`
+
+### read-mark (new browser)
+
+- **Address:** `/read/acts/14`
+- **Reached by:** Choose Type for accuracy on Learn, type a verse in Read, switch to Speed and reload.
+- **A person can:** Keep the chosen mark in view with no timer, see met/not-met per verse, and remember the switch.
+- **Proof:** Mark and switch stay in view with no timer, finished verse shows word and shape, and Speed choice survives reload.
+- **Capture:** `read-mark-1440.png`, `read-mark-390.png`
+
+### coach-speed (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.
+- **A person can:** Open Learn and Score within 2 seconds and type in Read without regression.
+- **Proof:** Learn and /learn/score each become usable within 2000ms at both widths, and Read latency holds ISC-89.
+- **Capture:** `coach-speed-1440.png`, `coach-speed-390.png`
+
+### coach-look (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Visit every coach screen and row in Night and Kraft at 1440 and 390.
+- **A person can:** Read every status with a word and shape, with no sideways scroll and plain copy.
+- **Proof:** Zero horizontal overflow, zero bare symbols without text, and zero forbidden sample/scolding/sermon words.
+- **Capture:** `coach-look-1440.png`, `coach-look-390.png`
+
+### coach-reader (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Capture Learn, Score and Acts 13 for four seeded typists (1, 12, 87, and 530 with a passed drill).
+- **A person can:** Hand an independent reader the captures and ground-truth JSON to check all 12 answers.
+- **Proof:** Captures Learn (all rows), Score, and Acts 13 for 1, 12, 87 and 530 verses plus coach-reader-truth.json.
+- **Capture:** `coach-reader-1440.png`, `coach-reader-390.png`
+
+### coach-signed-out (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Signed out, visit Learn, Score, Acts 13, and a drill.
+- **A person can:** Use every coach screen without the browser sending anything about typing.
+- **Proof:** Zero telling requests or WebSockets captured, and zero Read rows written to gutentype-read-owned.
+- **Capture:** `coach-signed-out-1440.png`, `coach-signed-out-390.png`
+
+### coach-no-model (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Audit server config source and visit every coach screen while watching network requests.
+- **A person can:** Run the coach and drills purely in the browser with no AI model.
+- **Proof:** Zero AI model key settings in server source and zero requests to any external or model host.
+- **Capture:** `coach-no-model-1440.png`, `coach-no-model-390.png`
+
+### coach-parity (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Check a beginner on Learn, then a past-letters typist on /learn?lesson=1.
+- **A person can:** Keep Keybr's beginner path intact while removing old Learn pages and preserving stored history.
+- **Proof:** Beginner gets Keybr lessons; past-letters gets CoachPage with 2/3 summary grid columns, no old waiting strings, and intact Read/keystroke stores.
+- **Capture:** `coach-parity-1440.png`, `coach-parity-390.png`
+
+### engine-lesson-reason (new browser)
+
+- **Address:** `/learn#work`
+- **Reached by:** Open What to work on with a planted weak spot and with flat typing (ISC-154 replacement for removed 4-verse lesson).
+- **A person can:** See each drill item’s reason, cost, was and now, and start its drill.
+- **Proof:** Every listed weak spot states its cost and reason beside its drill button (at most 5 items); flat typing shows the nothing-worse line and still offers a drill.
+- **Capture:** `engine-lesson-reason-1440.png`, `engine-lesson-reason-390.png`
+
+### engine-learn-glance (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Seed 530 verses past the letters and open Learn (ISC-160 replacement for removed answer page).
+- **A person can:** Answer am I getting better on the first screen without scrolling.
+- **Proof:** The coach’s note, score with Why it moved link, next-chapter button, and four closed rows appear at the top at 1440 and 390; summary grid has 2 columns at 390 and 3 at 1440.
+- **Capture:** `engine-learn-glance-1440.png`, `engine-learn-glance-390.png`
+
 ### profile-before-days (new browser, signed in)
 
 - **Address:** `/profile`
@@ -1012,7 +1180,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/john/1`
 - **Reached by:** Type the first verse in Read and correct mistakes on Word.
 - **A person can:** Finish the verse and keep typing.
-- **Proof:** Read marks the verse as typed. On simulated repeat readings of that text the engine names only Word, closes it at the usual pace and remembers the closure after a slip.
+- **Proof:** Read marks the verse as typed. On simulated repeat readings of that text the engine names nothing while the typing is steady, then only Word once it is slower than it was, closes it when it is back and remembers the closure after a slip.
 - **Capture:** `engine-weak-spots-1440.png`, `engine-weak-spots-390.png`
 
 ### score-readout (new browser)
