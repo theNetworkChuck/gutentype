@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { keysAgreement } from "@gutentype/engine";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import less from "less";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -333,4 +334,39 @@ test("ISC-182, ISC-195, ISC-209: detail shows verse count, change with word and 
   equal(inline.part.tagName, "SPAN");
   isNull(inline.part.querySelector("div, p"));
   isTrue(inline.text.includes("Why it moved"));
+});
+
+test("ISC-160, ISC-204: Learn holds the second line of the rank's place before it is known, for whoever can get one", () => {
+  const holds = (view: ScoreView, props?: Partial<ScoreReadoutProps>) => {
+    cleanup();
+    const { container } = render(
+      <MemoryRouter>
+        <ScoreReadout view={view} size="side" keysAt="line" {...props} />
+      </MemoryRouter>,
+    );
+    return container.querySelector(".gt-score--holds") != null;
+  };
+  const guest = { kind: "spread", place: 312, ranked: 2418 } as const;
+  const states = [
+    { state: "pending" },
+    { state: "ready", score: 515, rank: null },
+    { state: "ready", score: 515, rank: guest },
+  ] as const;
+  const page = globalThis as { __PAGE_DATA__?: unknown };
+  try {
+    for (const view of states) {
+      isTrue(holds(view), "signed out");
+      isFalse(holds(view, { keysAt: "account" }), "not on another page");
+    }
+    page.__PAGE_DATA__ = {
+      user: { id: "made-up-4", email: null, externalId: [] },
+      settings: null,
+    };
+    for (const view of states) isTrue(holds(view), "not agreed");
+    keysAgreement.give("made-up-4");
+    for (const view of states) isFalse(holds(view), "agreed: one line");
+  } finally {
+    keysAgreement.forget("made-up-4");
+    delete page.__PAGE_DATA__;
+  }
 });

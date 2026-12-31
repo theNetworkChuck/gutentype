@@ -41,6 +41,18 @@ div.gt-score {
   }
 }
 
+/* On Learn the rank's place can take two lines, and the button stands under it: four from the first draw. */
+.gt-score--holds .gt-score__parts {
+  min-block-size: 4lh;
+}
+
+/* Set closer on a phone, so that with four lines Learn's rows still end inside the first screen. */
+@media (max-width: 760px) {
+  div.gt-score.gt-score--holds .gt-score__parts {
+    line-height: 1.4;
+  }
+}
+
 .gt-score__best {
   white-space: nowrap;
 }
