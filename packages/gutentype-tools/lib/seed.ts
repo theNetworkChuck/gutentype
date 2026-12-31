@@ -1,3 +1,15 @@
+import { loadBook, Pack } from "@gutentype/content";
+import {
+  compactVerse,
+  type HistoryOptions,
+  keysDbName,
+  keysStoreName,
+  type TypedVerse,
+  typeHistory,
+  type VerseLocation,
+  verseNumbers,
+} from "@gutentype/engine";
+
 /*
  * A browser with some history, the same one every time: one finished chapter (John 1), one in progress (John 5, two
  * verses in, with its omitted verse 4 still ahead), one finished book (3 John) and thirty finished lessons. It is
@@ -170,6 +182,144 @@ export function seedExpression(
     }
     for (const { status, reason } of ends) {
       if (status === "rejected") throw reason;
+    }
+    return true;
+  })()`;
+}
+
+/** A seed that has keystroke records as well: what a signed-out person past the letters has in the browser. */
+export type CoachSeed = Seed & { readonly records: readonly TypedVerse[] };
+
+export type CoachSeedOptions = Omit<HistoryOptions, "until"> & {
+  /** How many of the latest verses have a keystroke record. Every one, unless it says otherwise. */
+  readonly withRecords?: number;
+};
+
+type SeedVerse = VerseLocation & { readonly text: string };
+
+async function versesOf(
+  pack: Pack,
+  books = pack.info.books.map(({ id }) => id),
+): Promise<SeedVerse[]> {
+  const texts = await Promise.all(books.map((id) => loadBook(pack, id)));
+  return texts.flatMap(({ id, chapters }) =>
+    chapters.flatMap((verses, c) =>
+      verses.flatMap((text, v) =>
+        text === ""
+          ? []
+          : [{ pack: pack.id, book: id, chapter: c + 1, verse: v + 1, text }],
+      ),
+    ),
+  );
+}
+
+/**
+ * Which verses a person with so many has typed, in the order typed. A few are the first of Acts 13; up to 530 they end
+ * with its last verse, so that Acts 13 is the chapter just finished; the whole Bible is every verse of the BSB, and of
+ * the KJV the sixteen that the BSB leaves out.
+ */
+export async function coachVerses(count: number): Promise<SeedVerse[]> {
+  const bsb = Pack.BSB;
+  const upTo = await versesOf(bsb, ["john", "acts"]);
+  const first = upTo.findIndex((v) => v.book === "acts" && v.chapter === 13);
+  const next = upTo.findIndex((v) => v.book === "acts" && v.chapter === 14);
+  if (count < next - first) return upTo.slice(first, first + count);
+  if (count <= next) return upTo.slice(next - count, next);
+  const all = [
+    ...(await versesOf(bsb)),
+    ...(await versesOf(Pack.KJV)).filter(({ book, chapter, verse }) =>
+      bsb.isOmitted(book, chapter, verse),
+    ),
+  ];
+  if (count > all.length) throw new RangeError("More verses than the Bible");
+  return all.slice(0, count);
+}
+
+/** Thirty lessons that type every letter well over the target speed, so that Keybr has unlocked all 26. */
+export function allLetters(before: number): LessonRow[] {
+  const h = Object.fromEntries(
+    [..."abcdefghijklmnopqrstuvwxyz"].map((letter) => [
+      String(letter.codePointAt(0)),
+      { h: 5, m: 0, t: 150 },
+    ]),
+  );
+  return Array.from({ length: 30 }, (_, i) => ({
+    l: "en-us",
+    m: "generated",
+    ts: before - (30 - i) * 5 * 60_000,
+    n: 156,
+    t: 156 * 150,
+    e: 0,
+    h,
+  }));
+}
+
+/**
+ * A person past the letters with so many verses of Read behind them, the last one finished at `now`. The counts the
+ * coach is tested on are the engine's `historyCounts`. `coachBeginner` is a person still on the letters.
+ */
+export async function coachSeed(
+  count: number,
+  now: number,
+  { withRecords = count, ...options }: CoachSeedOptions = {},
+): Promise<CoachSeed> {
+  const typed = typeHistory(await coachVerses(count), {
+    // At 30 verses a day the whole Bible would take almost three years.
+    perDay: count > 1000 ? 90 : 30,
+    ...options,
+    until: now,
+  });
+  const read = typed.map((record): ReadRow => {
+    const { pack, book, chapter, verse, finishedAt } = record;
+    const { speed, accuracy } = verseNumbers(record);
+    return { pack, book, chapter, verse, speed, accuracy, ts: finishedAt };
+  });
+  return {
+    read,
+    records: withRecords > 0 ? typed.slice(-withRecords) : [],
+    lessons: allLetters(typed.at(0)?.finishedAt ?? now),
+  };
+}
+
+/** A person with eight letters learned or being learned and nothing typed in Read: Learn is still Keybr's lessons. */
+export const coachBeginner = (now: number): CoachSeed => ({
+  read: [],
+  records: [],
+  lessons: makeSeed(now).lessons,
+});
+
+/**
+ * The expression that writes a coach's seed into an empty browser: Read's rows and the lessons by `seedExpression`,
+ * the one place that knows their stores, and then the keystroke records, as Read leaves them there signed out.
+ */
+export function coachSeedExpression({ records, ...seed }: CoachSeed): string {
+  const rows = records.map((record) => ({
+    ...compactVerse(record),
+    owner: 0,
+    sent: false,
+  }));
+  return `(async () => {
+    await ${seedExpression(seed)};
+    const rows = ${JSON.stringify(rows)};
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(${JSON.stringify(keysDbName)}, 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore("bindings");
+        request.result.createObjectStore(${JSON.stringify(keysStoreName)}, { keyPath: ["owner", "finishedAt"] })
+          .createIndex("owner", "owner");
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(${JSON.stringify(keysStoreName)}, "readwrite");
+        for (const row of rows) tx.objectStore(${JSON.stringify(keysStoreName)}).add(row);
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error ?? new Error("No record was written"));
+      });
+    } finally {
+      db.close();
     }
     return true;
   })()`;
