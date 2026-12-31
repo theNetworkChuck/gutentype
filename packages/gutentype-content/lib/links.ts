@@ -1,3 +1,5 @@
+import { drillQuery, type DrillRequest } from "@gutentype/engine";
+
 /** Every Gutentype route, one list for the browser routes, the server's SSR controller and the footer. */
 export const GutentypePaths = {
   home: "/",
@@ -36,9 +38,9 @@ export const learnRowPath = (row: LearnRow) => `${GutentypePaths.learn}#${row}`;
 export const learnKeysId = "keys";
 export const learnKeysPath = `${GutentypePaths.learn}#${learnKeysId}`;
 
-/** A drill's address. The query is the engine's `drillQuery`, so a reload or Back finds the same drill. */
-export const drillPath = (query: string) =>
-  `${GutentypePaths.learnDrill}?${query}`;
+/** A drill's address says which drill, so a reload or Back finds the same one. The page reads it with `parseDrillQuery`. */
+export const drillPath = (request: DrillRequest) =>
+  `${GutentypePaths.learnDrill}?${drillQuery(request)}`;
 
 export const repoUrl = "https://github.com/theNetworkChuck/gutentype";
 

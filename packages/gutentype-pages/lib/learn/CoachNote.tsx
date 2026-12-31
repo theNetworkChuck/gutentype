@@ -16,7 +16,12 @@ export function CoachNote({ coach }: { readonly coach: Coach }): ReactNode {
           </p>
         </div>
         <div className="gt-front__go">
-          <ScoreReadout view={coach.score} size="side" showBest={false} />
+          <ScoreReadout
+            view={coach.score}
+            size="side"
+            showBest={false}
+            keysAt="line"
+          />
           <ContinueReading />
         </div>
       </div>

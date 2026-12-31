@@ -3,6 +3,7 @@ import { type LearnRow, learnRows } from "@gutentype/content";
 import { type TypedVerse } from "@gutentype/engine";
 import { views } from "@gutentype/ink/lib/practice-kit.ts";
 import { type ScriptureLesson } from "@gutentype/lesson";
+import { useHistory } from "@gutentype/read";
 import { useView } from "@keybr/widget";
 import {
   type ComponentType,
@@ -15,6 +16,7 @@ import { useLocation, useNavigate } from "react-router";
 import * as styles from "./Coach.module.less";
 import { type Coach, type RowProps } from "./coach.ts";
 import { CoachNote } from "./CoachNote.tsx";
+import { KeysLine } from "./KeysLine.tsx";
 import { RowDoing } from "./RowDoing.tsx";
 import { RowImproving } from "./RowImproving.tsx";
 import { RowWays } from "./RowWays.tsx";
@@ -41,10 +43,11 @@ export function CoachPage({
 }): ReactNode {
   useStage("coach");
   const [today] = useState(() => Date.now());
-  const score = useScore();
+  const view = useHistory({ texts: true });
+  const score = useScore(view);
   const coach = useMemo<Coach>(
-    () => ({ records, lesson, today, score }),
-    [records, lesson, today, score],
+    () => ({ records, view, lesson, today, score }),
+    [records, view, lesson, today, score],
   );
   const [open, toggle] = useOpenRow();
   return (
@@ -66,7 +69,7 @@ export function CoachPage({
             );
           })}
         </div>
-        {/* The keystroke line stands here, under the rows. */}
+        <KeysLine />
         <SettingsButton />
       </div>
     </div>
