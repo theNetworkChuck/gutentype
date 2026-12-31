@@ -72,3 +72,30 @@ export function drillMaker(
   };
   return (request) => makeDrill(request, history, blocked);
 }
+
+const offered = new WeakMap<
+  History,
+  { readonly lesson: ScriptureLesson; readonly drills: readonly Drill[] }
+>();
+
+/**
+ * The drills to choose from: the words of the chapter typed last, a clean verse and a faster one. Worked out once for a
+ * history, for the closed line that counts them and the list that shows them.
+ */
+export function drillsOffered(
+  history: History,
+  lesson: ScriptureLesson,
+): readonly Drill[] {
+  let found = offered.get(history);
+  if (found?.lesson !== lesson) {
+    const last = lastChapter(history, lesson.corpus.pack);
+    const requests: DrillRequest[] = [{ kind: "clean" }, { kind: "fast" }];
+    if (last) requests.unshift({ kind: "words", ...last });
+    const drills = requests
+      .map(drillMaker(history, lesson))
+      .filter((drill) => drill != null);
+    found = { lesson, drills };
+    offered.set(history, found);
+  }
+  return found.drills;
+}
