@@ -8,6 +8,8 @@ import {
   nothingYet,
   rightWords,
   speedWords,
+  weekRightWords,
+  weekSpeedWords,
 } from "./coach-words.ts";
 import { CoachRow } from "./CoachRow.tsx";
 import {
@@ -70,6 +72,7 @@ export function DoingTable({
     name: string,
     text: (numbers: Stretch) => string,
     words: Readonly<Record<Way, string>>,
+    weekWords: Readonly<Record<Way, (was: string) => string>>,
     of: "speed" | "accuracy",
   ) => (
     <tr>
@@ -86,7 +89,9 @@ export function DoingTable({
           <b>{text(numbers)}</b>
           {i === 2 ? null : against != null ? (
             <WayMark direction={against[of].way}>
-              {words[against[of].way]}
+              {i === 1
+                ? weekWords[against[of].way](text(against.before))
+                : words[against[of].way]}
             </WayMark>
           ) : (
             <span className={styles.none}>nothing before it yet</span>
@@ -117,12 +122,14 @@ export function DoingTable({
             "Words a minute",
             (n) => speedText(n.speed),
             speedWords,
+            weekSpeedWords,
             "speed",
           )}
           {line(
             "Keys right",
             (n) => percentText(n.accuracy),
             rightWords,
+            weekRightWords,
             "accuracy",
           )}
         </tbody>

@@ -39,6 +39,25 @@ export const rightWords: Readonly<Record<Way, string>> = {
   down: "more misses than usual",
 };
 
+/*
+ * The week is set against what came before its 7 days. "Your usual" is everything before today, most of the week with it,
+ * so these name the number the word was decided from and never say "usual".
+ */
+
+/** `faster than the 40.0 before` */
+export const weekSpeedWords: Readonly<Record<Way, (was: string) => string>> = {
+  same: (was) => `about the same as the ${was} before`,
+  up: (was) => `faster than the ${was} before`,
+  down: (was) => `slower than the ${was} before`,
+};
+
+/** `fewer misses, 95.0% before`: the share of keys right, as the number above it. */
+export const weekRightWords: Readonly<Record<Way, (was: string) => string>> = {
+  same: weekSpeedWords.same,
+  up: (was) => `fewer misses, ${was} before`,
+  down: (was) => `more misses, ${was} before`,
+};
+
 /** `slower than usual, with more misses` */
 export function againstUsual({ speed, accuracy }: Comparison): string {
   const fast = { ...speedWords, same: "as fast as usual" }[speed.way];
