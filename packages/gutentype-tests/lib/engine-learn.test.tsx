@@ -154,6 +154,20 @@ function App({
 
 const learn = <LearnView practice={<LearnScreen />} />;
 const part = (name: string) => document.querySelector(`[data-gt="${name}"]`);
+/**
+ * Learn past the letters is drawn at once and filled in once the verses are read. This is the page with everything on
+ * it: the note has its numbers, and no part says that it is still reading. The time is only how long a busy computer may
+ * take.
+ */
+const settled = () =>
+  waitFor(
+    () => {
+      isNotNull(part("learn-coach"));
+      isTrue(part("coach-note")!.textContent!.includes("words a minute"));
+      isFalse(document.body.textContent!.includes("Reading your verses"));
+    },
+    { timeout: 30_000 },
+  );
 
 test("ISC-156: a new person opens Keybr's lesson, with the line, the button and the score as before", async () => {
   withRecords([]);
@@ -201,7 +215,7 @@ test("ISC-156: slower verses typed after the hand-off leave the person on the co
 test("ISC-157: a Read record at the target speed on every letter opens the coach", async () => {
   withRecords(typedInRead(60));
   const r = render(<App>{learn}</App>);
-  await waitFor(() => isNotNull(part("learn-coach")));
+  await settled();
   equal(r.getAllByRole("heading", { name: "Learn", level: 1 }).length, 1);
   isNull(document.querySelector("textarea"));
   isNull(r.queryByRole("button", { name: "Start typing" }));
@@ -237,7 +251,7 @@ function Address() {
 test("ISC-184: past the letters Learn is the note, then the four rows in order, all of them closed", async () => {
   withRecords(typedInRead(60));
   const r = render(<App>{learn}</App>);
-  await waitFor(() => isNotNull(part("learn-coach")));
+  await settled();
   deepEqual(
     r.getAllByRole("heading", { level: 2 }).map((e) => e.textContent),
     [
@@ -280,7 +294,7 @@ test("ISC-184: one row is open at a time, and the address says which", async () 
       <Address />
     </App>,
   );
-  await waitFor(() => isNotNull(part("learn-coach")));
+  await settled();
   equal(rowOf("work").children.length, 1); // Nothing inside is worked out before it is open.
   press("work");
   deepEqual(openRows(), ["work"]);
@@ -304,7 +318,7 @@ test("a link to a row opens it and brings it into view, and a press on a row doe
     shown.push(this.id);
   };
   render(<App path="/learn#ways">{learn}</App>);
-  await waitFor(() => isNotNull(part("learn-coach")));
+  await settled();
   deepEqual(openRows(), ["ways"]);
   deepEqual(shown, ["ways"]);
   press("chart");
@@ -315,9 +329,11 @@ test("a link to a row opens it and brings it into view, and a press on a row doe
 test("the address of a lesson that was on Learn once shows the coach, and nothing of the old page is left", async () => {
   withRecords(typedInRead(60));
   render(<App path="/learn?lesson=letter:b">{learn}</App>);
-  await waitFor(() => isNotNull(part("learn-coach")));
+  await settled();
   for (const row of ["now", "chart", "work", "ways"]) {
     press(row);
+    await settled();
+    deepEqual(openRows(), [row]);
     isFalse(
       /too early to say|at 200|week by week|weak spot|back on the list/i.test(
         document.body.textContent!,
