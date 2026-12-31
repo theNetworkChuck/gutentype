@@ -35,6 +35,8 @@ import {
   type CoachSeed,
   coachSeed,
   coachSeedExpression,
+  drillsSeed,
+  drillsSeedExpression,
   type ReadRow,
 } from "./seed.ts";
 import { wearSkin } from "./typing-line.ts";
@@ -689,21 +691,45 @@ async function readMark(visit: Visit, out: string): Promise<void> {
 
 async function coachSpeed(visit: Visit, out: string): Promise<void> {
   const now = Date.now();
-  await seedBrowser(visit, await coachSeed(31_102, now));
+  const seed = await coachSeed(31_102, now);
+  await seedBrowser(visit, seed);
+  await visit.page.evaluate(
+    drillsSeedExpression(await drillsSeed(seed.read, 20)),
+  );
 
   const t0 = performance.now();
   await visit.page.goTo(visit.url(GutentypePaths.learn));
   await visit.check(
-    "Learn usable for 31,102 verses",
+    "Learn usable for 31,102 verses and 20 drills",
     `/\\d/.test(${scoreEl}?.dataset.score ?? "") && /words a minute/i.test(${coachNoteEl}?.textContent) && !/reading your verses/i.test(${coachShell}?.textContent)`,
   );
   const learnMs = Math.round(performance.now() - t0);
   console.log(
-    `Learn at ${visit.width}, 31,102 verses: ${learnMs} ms (limit 2000 ms)`,
+    `Learn at ${visit.width}, 31,102 verses and 20 drills: ${learnMs} ms (limit 2000 ms)`,
   );
   if (learnMs > 2000) {
     throw new Error(
       `Not so: Learn took ${learnMs}ms for 31,102 verses at ${visit.width}px (limit 2000ms)`,
+    );
+  }
+
+  // A closed row is not on the page, so what was drilled is worked out when its row is opened, or named by the address.
+  const drilled = `document.querySelectorAll('[data-gt="drilled-item"]').length === 100`;
+  const opened = performance.now();
+  await visit.page.click(`document.querySelector('[data-row="ways"] summary')`);
+  await visit.check("the row lists what was drilled", drilled);
+  const rowMs = Math.round(performance.now() - opened);
+  await visit.goTo("/robots.txt"); // The address differs in its fragment alone, which would load nothing.
+  const named = performance.now();
+  await visit.page.goTo(visit.url(learnRowPath("ways")));
+  await visit.check("Learn opens at that row", drilled);
+  const namedMs = Math.round(performance.now() - named);
+  console.log(
+    `Ways to improve at ${visit.width}, 20 drills: ${rowMs} ms to open (limit 2000 ms); Learn loaded with it open ${namedMs} ms (no limit)`,
+  );
+  if (rowMs > 2000) {
+    throw new Error(
+      `Not so: Ways to improve took ${rowMs}ms to open at ${visit.width}px (limit 2000ms)`,
     );
   }
 
@@ -1096,10 +1122,10 @@ export const coachFlows: readonly Flow[] = [
     id: "coach-speed",
     address: "/learn",
     reach:
-      "Set GUTENTYPE_TYPING_BASELINE to a report that typing-pairs.ts made on this machine (docs/TYPING-SPEED.md). Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.",
+      "Set GUTENTYPE_TYPING_BASELINE to a report that typing-pairs.ts made on this machine (docs/TYPING-SPEED.md). Seed 31,102 verses (the whole Bible) and 20 finished drills, and open Learn, Score, and Read.",
     can: "Open Learn and Score within 2 seconds and type in Read, with a chosen mark in view, as fast as in the release before.",
     proof:
-      "Learn and /learn/score each show their numbers within 2000 ms, and 200 keys in Read with the mark in view stay within 10% of the slowest baseline run at that width. The milliseconds of all three are printed.",
+      "Learn and /learn/score each show their numbers within 2000 ms, Ways to improve opens with 20 drills listed within 2000 ms, and 200 keys in Read with the mark in view stay within 10% of the slowest baseline run at that width. The milliseconds of all three are printed.",
     fresh: true,
     run: coachSpeed,
   },

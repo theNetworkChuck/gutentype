@@ -7,6 +7,10 @@ import { loadBook, Pack } from "@gutentype/content";
 import { accountHeader } from "@gutentype/content";
 import {
   compactVerse,
+  type DrillResult,
+  type DrillResultItem,
+  drillsDbName,
+  drillsStoreName,
   type HistoryOptions,
   keysDbName,
   keysStoreName,
@@ -333,3 +337,66 @@ export function coachSeedExpression({ records, ...seed }: CoachSeed): string {
     return true;
   })()`;
 }
+
+/**
+ * So many finished drills of five words each, all through a seeded history and no word twice, for the list of what was
+ * drilled on Learn, which looks each word up in everything typed since.
+ */
+export async function drillsSeed(
+  read: readonly ReadRow[],
+  count: number,
+): Promise<readonly DrillResult[]> {
+  const used = new Set<string>();
+  const drills: DrillResult[] = [];
+  for (let i = 0; i < count; i++) {
+    const items: DrillResultItem[] = [];
+    for (
+      let at = Math.floor((read.length * (i + 0.5)) / count);
+      items.length < 5 && at < read.length;
+      at++
+    ) {
+      const { pack, book, chapter, verse } = read[at];
+      const { chapters } = await loadBook(Pack.ALL.get(pack), book);
+      const word = chapters[chapter - 1][verse - 1]
+        .match(/\b[a-z]{4,}\b/g)
+        ?.find((e) => !used.has(e));
+      if (word == null) continue;
+      used.add(word);
+      items.push({
+        ...{ pack, book, chapter, verse, word, passed: true },
+        before: { speed: 300, misses: 0.5 },
+        drilled: { speed: 380, misses: 0 },
+      });
+    }
+    const { pack, book, chapter, ts } =
+      read[Math.floor((read.length * (i + 0.5)) / count)];
+    drills.push({
+      id: `seeded-${i}`,
+      at: ts + 60_000,
+      request: { kind: "words", pack, book, chapter },
+      finished: true,
+      passed: true,
+      items,
+    });
+  }
+  return drills;
+}
+
+/** The expression that puts drills into a browser as done signed out. The store is made as the page makes it. */
+export const drillsSeedExpression = (drills: readonly DrillResult[]): string =>
+  `new Promise((resolve, reject) => {
+    const open = indexedDB.open(${JSON.stringify(drillsDbName)}, 1);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore(${JSON.stringify(drillsStoreName)}, { keyPath: ["owner", "id"] });
+    };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction(${JSON.stringify(drillsStoreName)}, "readwrite");
+      for (const drill of ${JSON.stringify(drills)}) {
+        tx.objectStore(${JSON.stringify(drillsStoreName)}).put({ ...drill, owner: 0 });
+      }
+      tx.oncomplete = () => { db.close(); resolve(true); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  })`;
