@@ -46,7 +46,7 @@
       @media (max-width: 760px) {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 8px 10px;
+        gap: 0 10px;
         padding-block: 14px;
         border-block-end: 1.5px dashed var(--dash);
       }
@@ -57,13 +57,17 @@
 
       @media (max-width: 760px) {
         grid-column: 1 / -1;
-        padding: 0;
+        padding: 0 0 8px;
         border: 0;
       }
     }
 
     td {
+      /* The three labels wrap to different heights, and the numbers under them still stand in one line. */
       @media (max-width: 760px) {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: 2 / span 3;
         padding: 0;
         border: 0;
       }
@@ -96,7 +100,7 @@
   }
 }
 
-/* The column's head again, where the head is not drawn. */
+/* The column's head and its count again, where the head is not drawn. */
 .of {
   display: none;
 

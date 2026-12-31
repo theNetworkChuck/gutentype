@@ -80,7 +80,9 @@ export function DoingTable({
         [usual, null] as const,
       ].map(([numbers, against], i) => (
         <td key={i}>
-          <span className={styles.of}>{heads[i][0]}</span>
+          <span className={styles.of} data-gt="doing-of">
+            {heads[i][0]}, {heads[i][1]}
+          </span>
           <b>{text(numbers)}</b>
           {i === 2 ? null : against != null ? (
             <WayMark direction={against[of].way}>

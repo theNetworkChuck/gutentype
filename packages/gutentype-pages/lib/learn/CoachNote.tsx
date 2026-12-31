@@ -87,7 +87,8 @@ export function CoachNote({ coach }: { readonly coach: Coach }): ReactNode {
             showBest={false}
             keysAt="line"
           />
-          {view.pending || bible.pending || bible.next == null ? (
+          {/* With the note and not before it: the full note is longer, and would move the button. */}
+          {view.pending ? null : bible.pending || bible.next == null ? (
             <ContinueReading />
           ) : (
             <NextChapter

@@ -79,6 +79,23 @@ test("ISC-185: today and the last 7 days beside the usual, with the verses behin
   );
 });
 
+test("ISC-185: where the head is not drawn, each number's own label has the count of verses too", async () => {
+  const { container } = render(
+    <DoingTable doing={trueDoing(await typedHistory(530))} today={now} />,
+  );
+  const labels = [...container.querySelectorAll("tbody tr")].map((line) =>
+    [...line.querySelectorAll("td > [data-gt=doing-of]")].map(
+      (label) => label.textContent,
+    ),
+  );
+  const said = [
+    "Today, 30 verses",
+    "Last 7 days, 210 verses",
+    "Your usual, 500 verses before today",
+  ];
+  deepEqual(labels, [said, said]);
+});
+
 test("ISC-185: a planted change has its word and its shape, and more misses point down", async () => {
   const worse = show(
     trueDoing(
