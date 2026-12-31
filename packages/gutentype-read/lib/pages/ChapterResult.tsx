@@ -146,11 +146,18 @@ export function ChapterResult({
   );
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (arrived) {
-      // Not on a button: the next key may be one more letter.
-      ref.current?.focus({ preventScroll: true });
+    if (!arrived) return;
+    const show = () => {
       ref.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
-    }
+    };
+    // Not on a button: the next key may be one more letter.
+    ref.current?.focus({ preventScroll: true });
+    show();
+    // The typed verse has just left the page, and the browser may still put the scroll back to where that was.
+    const frame = requestAnimationFrame(show);
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   }, [arrived]);
   const words = outcome?.words.length ?? 0;
   return (
@@ -339,6 +346,8 @@ function VerseBars({
     .slice(0, marked);
   const top = Math.max(usual ?? 0, ...typings.map(({ speed }) => speed));
   const share = (speed: number) => (top > 0 ? speed / top : 0);
+  // Room for a number of three figures on a phone.
+  const step = typings.length > 100 ? 20 : 10;
   const verseName = ({ verse }: Typing) => `${name}:${verse}`;
   return (
     <div className={styles.bars} data-gt="verse-bars">
@@ -377,7 +386,7 @@ function VerseBars({
           >
             {worst.includes(typing) && <b>{typing.missed}</b>}
             <i />
-            {(i === 0 || typing.verse % 10 === 0) && (
+            {(i === 0 || typing.verse % step === 0) && (
               <small>{typing.verse}</small>
             )}
           </span>

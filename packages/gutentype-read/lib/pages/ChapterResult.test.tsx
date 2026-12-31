@@ -328,7 +328,7 @@ test("ISC-192: without keystroke records it says so and how to keep them, and sh
 test("ISC-193: verses that the history leaves out are named as left out", () => {
   includes(
     draw({ typings: in13.slice(0, 40) }).text,
-    "These numbers are from 40 of its 52 verses: typing on a touch screen is left out.",
+    "These numbers are from 40 of its 52 verses. Typing on a touch screen, or faster than hands can, is left out.",
   );
   isFalse(draw().text.includes("left out"));
 });

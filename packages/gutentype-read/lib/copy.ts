@@ -203,13 +203,13 @@ export const resultText = {
       compared == null
         ? "Nothing was typed before it, so there is no usual to compare it with yet"
         : `You typed it ${speed[compared.speed.way]}, ${accuracy[compared.accuracy.way]}`;
-    return missed == null
-      ? `${went}.`
-      : `${went}: ${missed === 0 ? "no missed keys" : plural(missed, "missed key")} in ${plural(verses, "verse")}.`;
+    if (missed == null) return `${went}.`;
+    const keys = missed === 0 ? "no missed keys" : plural(missed, "missed key");
+    return `${went}${compared == null ? ". It has" : ":"} ${keys} in ${plural(verses, "verse")}.`;
   },
   /** Under a chapter of which the history does not hold every verse. */
   leftOut: (counted: number, typed: number) =>
-    `These numbers are from ${counted} of its ${plural(typed, "verse")}: typing on a touch screen is left out.`,
+    `These numbers are from ${counted} of its ${plural(typed, "verse")}. Typing on a touch screen, or faster than hands can, is left out.`,
   usual: (value: string) => `Your usual is ${value}.`,
   noUsual: "No usual yet.",
   verseByVerse: "Verse by verse",

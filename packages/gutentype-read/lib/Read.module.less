@@ -109,7 +109,8 @@
   }
 }
 
-.markWords {
+/* The look's own margins are set on :root, so what clears them is named as closely. */
+:root .markWords {
   min-inline-size: 0;
   margin: 0;
   font: 400 18px / 1.35 var(--sans);
@@ -142,6 +143,12 @@
   @media (max-width: 760px) {
     font-size: 17px;
   }
+}
+
+/* The result grows in above the verses. The browser would keep the last verse where it was, and the result out of view. */
+
+.finished {
+  overflow-anchor: none;
 }
 
 /* A finished chapter's result (ISC-193). The look's own margins are set on :root, so what clears them is named as closely. */

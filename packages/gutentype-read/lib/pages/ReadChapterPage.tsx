@@ -426,7 +426,11 @@ export function Chapter({
       </BandAside>
 
       <div
-        className={clsx("gt-chapter gt-stack", activeVerse && styles.typing)}
+        className={clsx(
+          "gt-chapter gt-stack",
+          activeVerse && styles.typing,
+          done && styles.finished,
+        )}
       >
         {done ? (
           <ChapterResult
