@@ -88,10 +88,31 @@ export type FinishedChapter = ChapterLocation & {
   readonly missed: number | null;
 };
 
-const keyOf = (
-  { pack, book, chapter, verse }: VerseLocation,
-  finishedAt: number,
-) => `${pack}/${book}/${chapter}/${verse}@${finishedAt}`;
+/**
+ * Whether a verse finished at a moment is the first of its kind to be asked about. By the moment first, which almost
+ * always tells two of them apart: a name made for each of the whole Bible's verses would take longer than all the rest.
+ */
+function newVerses(): (verse: VerseLocation, finishedAt: number) => boolean {
+  const first = new Map<number, VerseLocation>();
+  const others = new Map<number, VerseLocation[]>();
+  return (verse, finishedAt) => {
+    const there = first.get(finishedAt);
+    if (there == null) {
+      first.set(finishedAt, verse);
+      return true;
+    }
+    const more = others.get(finishedAt) ?? [];
+    if ([there, ...more].some((other) => isSame(other, verse))) return false;
+    others.set(finishedAt, [...more, verse]);
+    return true;
+  };
+}
+
+const isSame = (a: VerseLocation, b: VerseLocation): boolean =>
+  a.verse === b.verse &&
+  a.chapter === b.chapter &&
+  a.book === b.book &&
+  a.pack === b.pack;
 
 /** Worked out once for each record, for as long as the page is open. Null: faster than a person can type. */
 const remembered = new WeakMap<
@@ -119,15 +140,12 @@ export function historyOf(
   records: readonly TypedVerse[],
   facts: VerseFacts,
 ): History {
-  type Entry = Omit<Typing, "index">;
-  const entries: Entry[] = [];
-  const recorded = new Set<string>();
+  const typings: (Typing & { index: number })[] = [];
+  const isNew = newVerses();
   const leftOut = { touch: 0, refused: 0 };
   for (const record of records) {
     const { pack, book, chapter, verse, finishedAt, touch } = record;
-    const key = keyOf(record, finishedAt);
-    if (recorded.has(key)) continue;
-    recorded.add(key);
+    if (!isNew(record, finishedAt)) continue;
     if (touch) {
       leftOut.touch++;
       continue;
@@ -138,29 +156,46 @@ export function historyOf(
       continue;
     }
     const { speed, accuracy, missed, length } = numbers;
-    entries.push({
-      ...{ pack, book, chapter, verse, finishedAt, touch, record },
-      ...{ speed, accuracy, missed, length },
+    typings.push({
+      index: 0,
+      pack,
+      book,
+      chapter,
+      verse,
+      finishedAt,
+      touch,
+      speed,
+      accuracy,
+      length,
+      missed,
+      record,
     });
   }
   let withoutRecord = 0;
   for (const row of rows) {
     const { pack, book, chapter, verse, ts, speed, accuracy } = row;
-    const key = keyOf(row, ts);
-    if (recorded.has(key)) continue;
-    recorded.add(key);
+    if (!isNew(row, ts)) continue;
     const text = facts.textOf(row);
     const length = text == null ? null : [...text].length;
     const missed = length == null ? null : Math.round(length * (1 - accuracy));
     withoutRecord++;
-    entries.push({
-      ...{ pack, book, chapter, verse, finishedAt: ts, touch: false },
-      ...{ speed, accuracy, missed, length, record: null },
+    typings.push({
+      index: 0,
+      pack,
+      book,
+      chapter,
+      verse,
+      finishedAt: ts,
+      touch: false,
+      speed,
+      accuracy,
+      length,
+      missed,
+      record: null,
     });
   }
-  const typings = entries
-    .sort((a, b) => a.finishedAt - b.finishedAt)
-    .map((entry, index): Typing => ({ ...entry, index }));
+  typings.sort((a, b) => a.finishedAt - b.finishedAt);
+  for (const [index, typing] of typings.entries()) typing.index = index;
   return { typings, withoutRecord, leftOut, facts };
 }
 
