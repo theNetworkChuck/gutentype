@@ -1,3 +1,5 @@
+import { drillQuery, type DrillRequest } from "@gutentype/engine";
+
 /** Every Gutentype route, one list for the browser routes, the server's SSR controller and the footer. */
 export const GutentypePaths = {
   home: "/",
@@ -12,6 +14,8 @@ export const GutentypePaths = {
   account: "/account",
   help: "/help",
   learn: "/learn",
+  learnScore: "/learn/score",
+  learnDrill: "/learn/drill",
   leaderboard: "/leaderboard",
 } as const;
 
@@ -24,6 +28,19 @@ export const sharePictureVersion = "ink";
 export const readBookPath = (book: string) => `/read/${book}`;
 export const readChapterPath = (book: string, chapter: number) =>
   `/read/${book}/${chapter}`;
+
+/** The four rows of Learn past the letters, in order. Learn's address with one of them after the `#` opens it. */
+export const learnRows = ["now", "chart", "work", "ways"] as const;
+export type LearnRow = (typeof learnRows)[number];
+export const learnRowPath = (row: LearnRow) => `${GutentypePaths.learn}#${row}`;
+
+/** Where Learn says whether the keystrokes are saved. */
+export const learnKeysId = "keys";
+export const learnKeysPath = `${GutentypePaths.learn}#${learnKeysId}`;
+
+/** A drill's address says which drill, so a reload or Back finds the same one. The page reads it with `parseDrillQuery`. */
+export const drillPath = (request: DrillRequest) =>
+  `${GutentypePaths.learnDrill}?${drillQuery(request)}`;
 
 export const repoUrl = "https://github.com/theNetworkChuck/gutentype";
 

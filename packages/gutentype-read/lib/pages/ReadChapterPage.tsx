@@ -7,7 +7,6 @@ import {
   TodayLine,
   useBibleView,
   useDailyGoal,
-  useScore,
   verseFromQuery,
   waitText,
 } from "@gutentype/challenge";
@@ -70,6 +69,7 @@ import { readProgress, useReadProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
 import { finishVerse, shareCardFor } from "../share/card.ts";
 import { ShareCardView } from "../share/ShareCardView.tsx";
+import { useHistoryScore } from "../use-history.ts";
 import {
   type ChapterVerse,
   chapterVerses,
@@ -235,7 +235,7 @@ export function Chapter({
   );
   const textInput = useMemo(() => toTextInputSettings(settings), [settings]);
   const { rows } = useReadProgress(pack);
-  const score = useScore();
+  const score = useHistoryScore();
   // The marks, the numbers and the card are the active translation's; only the cursor goes by every translation's verses.
   const chapterRows = useMemo(
     () => rowsOf(rows, pack, info.id, chapter),
