@@ -35,9 +35,14 @@ export function ScoreReadout({
   // A score that cannot be read says so even there.
   const bare = alone && view.state !== "unavailable";
   const detail = bare ? null : detailOf(view, showBest, keysAt);
+  const holds = size === "side" && keysAt === "line" && rankWraps();
   return (
     <Root
-      className={clsx("gt-score", !inline && `gt-score--${size}`)}
+      className={clsx(
+        "gt-score",
+        !inline && `gt-score--${size}`,
+        holds && "gt-score--holds",
+      )}
       data-gt="score"
       data-score={score ?? undefined}
       aria-busy={view.state === "pending" || undefined}
@@ -134,6 +139,12 @@ function unranked(keysAt: "line" | "account"): ReactNode {
       )}
     </span>
   );
+}
+
+/** Signed out, or signed in and not agreed: what stands in the rank's place takes two lines on Learn. */
+function rankWraps(): boolean {
+  const account = accountOfPage();
+  return account == null || !keysAgreement.has(account.id);
 }
 
 function rankDetail(
