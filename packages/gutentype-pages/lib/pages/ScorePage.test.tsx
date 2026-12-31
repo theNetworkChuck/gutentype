@@ -4,7 +4,9 @@
  * and exact sum), ISC-196 ("likely a stop"), ISC-192 (no "sample", no made-up numbers),
  * ISC-209 (word + shape for every change/direction).
  */
+import { readFile } from "node:fs/promises";
 import { afterEach, mock, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { type ScoreView } from "@gutentype/challenge";
 import { GutentypePaths, Pack } from "@gutentype/content";
 import {
@@ -17,6 +19,7 @@ import {
   verseNumbers,
 } from "@gutentype/engine";
 import { cleanup, fireEvent, render } from "@testing-library/react";
+import less from "less";
 import { equal, isFalse, isNotNull, isNull, isTrue } from "rich-assert";
 import { TestProviders } from "../providers.test-helper.tsx";
 import {
@@ -389,4 +392,41 @@ test("ISC-195, ISC-209: the chart is drawn at the width of the page, so nothing 
   };
   equal(draw(358), 5, "a phone numbers the verses that came in");
   equal(draw(1064), 10, "a wide page numbers the ones that left too");
+});
+
+test("ISC-195: on a phone a verse of the last ten has one rule under it, and none under its parts", async () => {
+  const file = fileURLToPath(
+    new URL("./ScorePage.module.less", import.meta.url),
+  );
+  const { css } = await less.render(await readFile(file, "utf8"), {
+    filename: file,
+  });
+  // The phone's rules, as the browser would weigh them there against the wide table's.
+  const style = document.createElement("style");
+  style.textContent = css.replace(
+    /@media \(max-width: 760px\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g,
+    "$1",
+  );
+  document.head.append(style);
+  const table = document.createElement("table");
+  table.className = "tb";
+  table.innerHTML =
+    "<tbody><tr><th>Acts 13:3</th><td>87.1</td><td></td><td>down 50</td></tr></tbody>";
+  document.body.append(table);
+  try {
+    for (const cell of table.querySelectorAll("th, td")) {
+      const {
+        paddingTop,
+        paddingBottom,
+        borderBottomWidth,
+        borderBottomStyle,
+      } = getComputedStyle(cell);
+      equal(paddingTop, "0px");
+      equal(paddingBottom, "0px");
+      isTrue(borderBottomStyle !== "dashed" || borderBottomWidth === "0px");
+    }
+  } finally {
+    table.remove();
+    style.remove();
+  }
 });

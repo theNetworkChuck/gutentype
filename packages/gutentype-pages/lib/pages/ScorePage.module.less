@@ -156,7 +156,36 @@
   inline-size: 100%;
   border-collapse: collapse;
 
-  @media (max-width: 760px) {
+  th,
+  td {
+    padding: 9px 12px 9px 0;
+    border-block-end: 1.5px dashed var(--dash);
+    font: 500 15px / 1.35 var(--mono);
+    text-align: start;
+
+    &:last-child {
+      padding-inline-end: 0;
+    }
+  }
+
+  thead th {
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  tbody th {
+    font: 700 18px / 1.2 var(--hand);
+  }
+
+  td:last-child [data-way] {
+    font-size: 16px;
+    font-weight: 600;
+  }
+}
+
+/* After the wide table and not inside it, so that it takes the rules and the room of that table's cells away. */
+@media (max-width: 760px) {
+  .tb {
     display: block;
 
     tbody {
@@ -192,27 +221,6 @@
         display: none;
       }
     }
-  }
-
-  th,
-  td {
-    padding: 9px 12px 9px 0;
-    border-block-end: 1.5px dashed var(--dash);
-    font: 500 15px / 1.35 var(--mono);
-    text-align: start;
-
-    &:last-child {
-      padding-inline-end: 0;
-    }
-  }
-
-  thead th {
-    color: var(--ink-2);
-    font-size: 13px;
-  }
-
-  tbody th {
-    font: 700 18px / 1.2 var(--hand);
   }
 }
 
