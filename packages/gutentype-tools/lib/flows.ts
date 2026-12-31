@@ -32,6 +32,7 @@ import { type Browser, type Page } from "./browser.ts";
 import { syncFlows } from "./challenge-sync.ts";
 import { firstPaintFlows } from "./first-paint-flows.ts";
 import { frontFlows, pictures } from "./front-flows.ts";
+import { keysLineFlows } from "./keys-line-flows.ts";
 import { keysSyncFlows } from "./keys-sync-flows.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
 import { learnEngineFlows } from "./learn-engine-flows.ts";
@@ -1639,6 +1640,7 @@ export const flows: readonly Flow[] = [
   ...profileStreakFlows,
   ...accountFlows,
   ...keysSyncFlows,
+  ...keysLineFlows,
   ...profileAccountFlows,
   ...readCounterFlows,
   ...readMiddleFlows,

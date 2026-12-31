@@ -743,6 +743,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** No keystroke is sent before I agree is pressed, and the card does not come back after it. The name starts empty, a refused one shows the server's reason with the name still in the field, and an accepted one is shown. All of it in Night, Kraft and grayscale.
 - **Capture:** `account-keystrokes-1440.png`, `account-keystrokes-390.png`
 
+### keys-line-signed-out (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Signed out, open Learn with a book typed in Read.
+- **A person can:** Read where the keystrokes are.
+- **Proof:** The line says they stay in this browser and that signing in can keep them, and nothing is sent.
+- **Capture:** `keys-line-signed-out-1440.png`, `keys-line-signed-out-390.png`
+
+### keys-line-agree (new browser, signed in)
+
+- **Address:** `/learn`
+- **Reached by:** Type in Read signed out, sign in with a link, open Learn and press I agree.
+- **A person can:** Send the keystrokes to the account and see that they are saved.
+- **Proof:** Nothing is sent before the press. The score says why it has no rank until then. After it the line says Saved to your account, also after a reload.
+- **Capture:** `keys-line-agree-1440.png`, `keys-line-agree-390.png`
+
 ### profile-before-days (new browser, signed in)
 
 - **Address:** `/profile`
