@@ -25,7 +25,7 @@ import {
   trueTrend,
   typedHistory,
 } from "./coach-truth.test-helper.ts";
-import { markText, nothingYet } from "./coach-words.ts";
+import { markText, nextThatCounts, nothingYet } from "./coach-words.ts";
 import {
   CoachNote,
   NextChapter,
@@ -33,6 +33,7 @@ import {
   type NoteTextProps,
 } from "./CoachNote.tsx";
 import { dayText, percentText, speedText } from "./format.ts";
+import { WeekGoal as WeekGoalPart } from "./WeekGoal.tsx";
 
 afterEach(() => {
   cleanup();
@@ -193,6 +194,88 @@ test("ISC-184, ISC-202: a goal of one chapter names the chapter that comes next"
     said({ goal: one, progress: { ...untried, met: 1, done: true } }),
     "This week’s goal is met: one chapter at 98% right or better.",
   );
+});
+
+test("ISC-202: a chapter half typed before Monday is not named, because finishing it would not count", async () => {
+  const monday = new Date(2026, 11, 28, 18).getTime();
+  const sunday = monday - 86_400_000;
+  const next = {
+    kind: "continue",
+    book: Pack.BSB.book("acts")!,
+    chapter: 13,
+    verse: 52,
+  } as const;
+  const one: WeekGoal = { ...goal, week: weekOf(monday), chapters: 1 };
+  const verses = 52; // Of Acts 13.
+  for (const [before, named] of [
+    [0, true],
+    [25, true],
+    [26, false],
+    [30, false],
+  ] as const) {
+    const soFar = await typedHistory(before, { until: sunday });
+    const found = nextThatCounts(next, Pack.BSB, soFar, one);
+    equal(found, named ? next : null, `${before} before Monday`);
+    // The engine, once the rest is typed on Monday, says the same.
+    if (before < 25) continue;
+    const whole = await typedHistory(verses, {
+      until: monday,
+      lately: { verses: verses - before },
+    });
+    equal(goalProgress(whole, one).week.length, named ? 1 : 0);
+  }
+  // Typed again this week, those verses are of this week.
+  const again = await typedHistory(30, { until: monday });
+  equal(nextThatCounts(next, Pack.BSB, again, one), next);
+});
+
+test("ISC-202: the note and the goal say one chapter where the next one cannot count", async () => {
+  const { readProgress } = await import("@gutentype/read");
+  const sunday = new Date(2026, 11, 27, 18).getTime();
+  const said = async (count: number) => {
+    const history = await typedHistory(count, { until: sunday });
+    const read = {
+      rows: history.typings.map((typing) => ({
+        ...typing,
+        ts: typing.finishedAt,
+      })),
+      loading: false,
+      failed: false,
+    };
+    const none = { ...read, rows: [] };
+    mock.method(readProgress, "view", (pack: string) =>
+      pack === "bsb" ? read : none,
+    );
+    mock.method(readProgress, "load", async () => {});
+    const coach = {
+      ...coachOf(history),
+      lesson: { corpus: { pack: Pack.BSB } } as Coach["lesson"],
+    };
+    const { container } = render(
+      <TestProviders>
+        <CoachNote coach={coach} />
+        <WeekGoalPart coach={coach} goal={{ ...goal, chapters: 1 }} />
+      </TestProviders>,
+    );
+    const note = container.querySelector(
+      '[data-gt="coach-note"]',
+    )!.textContent!;
+    const part = container.querySelector('[data-gt="week-goal"] p')!;
+    const both = [note.slice(note.indexOf("finish ")), part.textContent];
+    const button = container.querySelector("a.gt-btn")!.textContent;
+    cleanup();
+    mock.restoreAll();
+    equal(button, "Type Acts 13 for accuracy");
+    return both;
+  };
+  deepEqual(await said(20), [
+    "finish Acts 13 at 98% right or better.",
+    "Finish Acts 13 at 98% right or better.",
+  ]);
+  deepEqual(await said(40), [
+    "finish one chapter at 98% right or better.",
+    "Finish 1 chapter at 98% right or better.",
+  ]);
 });
 
 test("a mark reads as it is judged", () => {

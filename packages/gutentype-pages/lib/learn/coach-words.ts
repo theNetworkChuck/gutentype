@@ -1,12 +1,16 @@
 import { type NextVerse } from "@gutentype/challenge";
+import { type Pack } from "@gutentype/content";
 import {
   asShown,
   type Comparison,
   type Doing,
+  type History,
   type Mark,
   type TrendStatus,
+  typingsIn,
   type Way,
   type WeekGoal,
+  weekOf,
 } from "@gutentype/engine";
 import { type SymName } from "@gutentype/ink";
 import { type Coach } from "./coach.ts";
@@ -64,6 +68,28 @@ export const verdictWords: Readonly<Record<TrendStatus, VerdictWords>> = {
   "faster-more-misses": { word: "Faster, with more misses", sym: "up" },
   "slower-fewer-misses": { word: "Slower, with fewer misses", sym: "down" },
 };
+
+/**
+ * The next chapter, unless finishing it would not count for the goal's week: that takes more than half of its verses
+ * typed inside the week (ISC-202), so half of them typed before it are too many.
+ */
+export function nextThatCounts(
+  next: NextVerse | null,
+  pack: Pack,
+  history: History,
+  { week }: WeekGoal,
+): NextVerse | null {
+  if (next == null) return null;
+  const place = { pack: pack.id, book: next.book.id, chapter: next.chapter };
+  const latest = new Map(
+    typingsIn(history, place).map(({ verse, finishedAt }) => [
+      verse,
+      finishedAt,
+    ]),
+  );
+  const before = [...latest.values()].filter((at) => weekOf(at) < week).length;
+  return before * 2 < history.facts.versesIn(place) ? next : null;
+}
 
 /** `John 1`: the chapter to finish, where the goal is one more and it is known which comes next (ISC-202). */
 export const chapterToFinish = (
