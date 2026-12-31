@@ -1,0 +1,121 @@
+/* What to work on (ISC-189): a list of what costs the most, each with its numbers and its drill. */
+
+.plain {
+  max-inline-size: 62ch;
+  font: 400 18px / 1.5 var(--sans);
+  text-wrap: pretty;
+
+  @media (max-width: 760px) {
+    font-size: 17px;
+  }
+}
+
+.small {
+  color: var(--ink-2);
+  font: 400 15px / 1.45 var(--sans);
+  text-wrap: pretty;
+
+  @media (max-width: 760px) {
+    font-size: 16px;
+  }
+}
+
+.list {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: work;
+
+  > li {
+    display: grid;
+    grid-template-columns:
+      30px minmax(0, 1.25fr) minmax(0, 1.2fr) minmax(0, 1.05fr)
+      158px;
+    gap: 6px 20px;
+    align-items: center;
+    padding-block: 14px;
+    border-block-end: 1.5px dashed var(--dash);
+    counter-increment: work;
+
+    @media (max-width: 1100px) {
+      grid-template-columns: 24px minmax(0, 1fr);
+      gap: 7px 12px;
+
+      > * {
+        grid-column: 2;
+      }
+    }
+
+    &::before {
+      content: counter(work);
+      font: 700 24px / 1 var(--hand);
+    }
+  }
+
+  :global(.gt-btn) {
+    inline-size: 100%;
+    text-align: center;
+    white-space: normal;
+
+    @media (max-width: 1100px) {
+      justify-self: start;
+      inline-size: auto;
+    }
+
+    @media (max-width: 760px) {
+      min-block-size: 44px;
+    }
+  }
+}
+
+:root .list h3 {
+  margin: 0;
+  font: 700 21px / 1.2 var(--hand);
+}
+
+.cost {
+  font: 400 16px / 1.4 var(--sans);
+
+  b {
+    font-weight: 650;
+  }
+}
+
+.was {
+  display: grid;
+  gap: 5px;
+}
+
+.thenNow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  align-items: center;
+  color: var(--ink-2);
+  font: 500 15px / 1 var(--mono);
+
+  b {
+    color: var(--ink);
+    font-size: 21px;
+    font-weight: 600;
+  }
+
+  :global(.gt-sym) {
+    font-size: 12px;
+  }
+}
+
+.marked {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: start;
+
+  @media (max-width: 760px) {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  :global(.gt-sym) {
+    margin-block-start: 5px;
+  }
+}
