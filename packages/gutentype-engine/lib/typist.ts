@@ -181,6 +181,62 @@ export function makeTypist(
   };
 }
 
+/** The histories the coach is tested on: a first verse, a first sitting, the counts near a limit, the whole Bible. */
+export const historyCounts = [1, 12, 87, 99, 530, 31_102] as const;
+
+export type HistoryOptions = {
+  readonly seed?: number;
+  /** When the last verse is finished, Unix milliseconds. Every other verse is before it, and none overlap. */
+  readonly until: number;
+  /** The mean speed, and how much it swings from verse to verse: one standard deviation, in words a minute. */
+  readonly wpm?: number;
+  readonly swing?: number;
+  readonly missRate?: number;
+  readonly weaknesses?: readonly Weakness[];
+  /** Verses in one sitting. There is one sitting a day, and the last one ends at `until`. */
+  readonly perDay?: number;
+};
+
+/**
+ * A made-up person's typing of these verses, one after the other in the order given and flat from the first to the last:
+ * the speed swings from verse to verse, and nothing gets better or worse. The same options give the same typing.
+ */
+export function typeHistory(
+  verses: readonly (VerseLocation & { readonly text: string })[],
+  {
+    seed = 530,
+    until,
+    wpm = 90,
+    swing = 14,
+    missRate = 0.025,
+    weaknesses,
+    perDay = 30,
+  }: HistoryOptions,
+): TypedVerse[] {
+  if (!Number.isSafeInteger(perDay) || perDay < 1)
+    throw new RangeError("Invalid sitting");
+  const random = XorShift128Plus(seed);
+  const typed = verses.map((verse, i) => {
+    const swung =
+      Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    return makeTypist({
+      seed: seed + i + 1,
+      wpm: Math.min(200, Math.max(30, wpm + swing * swung)),
+      missRate,
+      weaknesses,
+    }).verse(verse, verse.text, 0);
+  });
+  const pause = 5000;
+  let end = until;
+  for (let i = typed.length - 1; i >= 0; i--) {
+    const later = typed.length - 1 - i;
+    if (later % perDay === 0) end = until - (later / perDay) * 86_400_000;
+    typed[i] = { ...typed[i], finishedAt: end };
+    end -= typed[i].keys.reduce((sum, { ms }) => sum + ms, pause);
+  }
+  return typed;
+}
+
 export type ExamResult = {
   readonly keys: number;
   readonly lessons: number;
