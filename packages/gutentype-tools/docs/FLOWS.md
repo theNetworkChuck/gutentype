@@ -780,7 +780,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/learn`
 - **Reached by:** Seed 530 verses past the letters and open Learn.
 - **A person can:** Read the coach's note, score with Why it moved link, next-chapter button, and four closed rows.
-- **Proof:** The note, score, button and four closed rows in his order appear at the top; [data-row='work'] summary has 2 grid columns at 390 and 3 at 1440.
+- **Proof:** The note, score, button and four closed rows in his order appear at the top; [data-row='work'] summary has 2 grid columns at 390 and 3 at 1440. At 390 by 844 the last closed row ends inside the first screen, also with the longest note there is.
 - **Capture:** `coach-note-1440.png`, `coach-note-390.png`
 
 ### coach-doing (new browser)
@@ -788,7 +788,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/learn#now`
 - **Reached by:** Open the How you're doing row on Learn with 530 seeded verses.
 - **A person can:** Compare today and the last 7 days against usual speed, accuracy and misses per verse.
-- **Proof:** Three columns with verse counts, words with shapes for each comparison, and misses a verse in plain numbers.
+- **Proof:** Three columns with the number of verses behind each, and misses a verse in plain numbers. For typists who were faster with more misses, the same, and slower with fewer misses today, each comparison says so with a word and a shape together, and up and down have two shapes.
 - **Capture:** `coach-doing-1440.png`, `coach-doing-390.png`
 
 ### coach-chart (new browser)
@@ -796,7 +796,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/learn#chart`
 - **Reached by:** Open the How you're improving row on Learn with 530 seeded verses.
 - **A person can:** Read every verse plotted with 10- and 100-verse lines, move the reading line with arrow keys, and read five bests.
-- **Proof:** 530 points plotted, both rolling lines named in words, arrow keys update the live readout, and all five bests appear.
+- **Proof:** 530 points in each plot, those under the scale said in words, two rolling lines named in words and drawn differently, and the five bests with the values and dates worked out from the seeded rows. Each arrow key moves the reading line to the next verse, and the line under the chart says its name, date and numbers.
 - **Capture:** `coach-chart-1440.png`, `coach-chart-390.png`
 
 ### coach-chapters (new browser)
@@ -836,7 +836,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/acts/13`
 - **Reached by:** Finish the last verse of Acts 13 (and 3 John 1) in Read.
 - **A person can:** Read the chapter result above the verses, and the book card on the last chapter of a book.
-- **Proof:** Acts 13 is done appears above the verses with speed, accuracy, usual, misses, bars, score link and buttons; 3 John 1 keeps Download the card.
+- **Proof:** The window shows the result, above the verses: the sentence, speed and keys right each with the usual, a word and a shape, a bar for each of the 52 verses with the usual speed across them and the most misses numbered, the score and why, each costly word in its phrase, and both buttons. The speed is the mean of the verses under it and the only one for the chapter. 3 John 1 has the same, and the book's card with the same speed.
 - **Capture:** `chapter-result-1440.png`, `chapter-result-390.png`
 
 ### chapter-result-again (new browser)
@@ -850,9 +850,9 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### drill-result (new browser, signed in)
 
 - **Address:** `/learn/drill?kind=clean`
-- **Reached by:** Complete a clean-verse drill signed out, reload Learn, then check signed-in isolation across two accounts.
-- **A person can:** See before and in-drill numbers, keep the result across reload, and keep accounts isolated.
-- **Proof:** Result persists across reload, writes 0 rows to gutentype-read-owned / keys / history, leaves at sign-out and is never shown to account B.
+- **Reached by:** Signed out, drill a clean verse, leave a drill of a chapter's words partway, and finish one. Then sign in, out, in as a second account, and as the first again, and delete that account.
+- **A person can:** See each word's speed and misses before and in the drill, find the result again, and keep it from everybody else.
+- **Proof:** Each word has its numbers before and in the drill, with a word and a shape. The drill left partway says so and which word had passed. The result reads the same after a reload and for the account that signs in. It is gone after signing out and after the account is deleted, and a second account is not shown it while its rows are in the browser. The drills add no verse, no keystroke record and no lesson.
 - **Capture:** `drill-result-1440.png`, `drill-result-390.png`
 
 ### read-mark (new browser)
@@ -866,9 +866,9 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### coach-speed (new browser)
 
 - **Address:** `/learn`
-- **Reached by:** Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.
-- **A person can:** Open Learn and Score within 2 seconds and type in Read without regression.
-- **Proof:** Learn and /learn/score each become usable within 2000ms at both widths, and Read latency holds ISC-89.
+- **Reached by:** Set GUTENTYPE_TYPING_BASELINE to a report that typing-pairs.ts made on this machine (docs/TYPING-SPEED.md). Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.
+- **A person can:** Open Learn and Score within 2 seconds and type in Read, with a chosen mark in view, as fast as in the release before.
+- **Proof:** Learn and /learn/score each show their numbers within 2000 ms, and 200 keys in Read with the mark in view stay within 10% of the slowest baseline run at that width. The milliseconds of all three are printed.
 - **Capture:** `coach-speed-1440.png`, `coach-speed-390.png`
 
 ### coach-look (new browser)
@@ -1148,7 +1148,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/`
 - **Reached by:** Sign in with six weeks of keyboard typing in Read, a listed name and the agreement, among 24 other ranked accounts.
 - **A person can:** See the same score and the same place on the front page, in Read, on Learn and on Profile, and find that place on the leaderboard.
-- **Proof:** The four pages say one score and one place, and the leaderboard's own row says that place and the best. Learn's first screen has 7 numbers at most, without the best, and its button does not move as the score and the rank arrive. Profile names the listing.
+- **Proof:** The four pages say one score and one place, and the leaderboard's own row says that place and the best. Learn's first screen does not show the best, and its button does not move as the score and the rank arrive. Profile names the listing.
 - **Capture:** `score-rank-shown-1440.png`, `score-rank-shown-390.png`
 
 ### engine-record-reload (new browser)
@@ -1162,7 +1162,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### typing-latency-read (new browser)
 
 - **Address:** `/read/john/1`
-- **Reached by:** Set GUTENTYPE_TYPING_BASELINE to the control from typing-speed.ts --save or to a report with at least five interleaved base/head pairs. The default is typing-speed-before.json in the capture folder.
+- **Reached by:** Set GUTENTYPE_TYPING_BASELINE to a report made on this machine: the control from typing-speed.ts --save, or the pairs from typing-pairs.ts (docs/TYPING-SPEED.md). The default is typing-speed-before.json in the capture folder.
 - **A person can:** Type across verse boundaries with 30 stored keyboard verses and an active score.
 - **Proof:** After 20 warm-up keys the median and 95th percentile of 200 keys stay within 10% of the slowest baseline. The updated score matches all saved finishes.
 - **Capture:** `typing-latency-read-1440.png`, `typing-latency-read-390.png`

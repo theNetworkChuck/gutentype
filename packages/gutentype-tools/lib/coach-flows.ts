@@ -16,7 +16,17 @@ import {
   verseNumbers,
   type Weakness,
 } from "@gutentype/engine";
-import { deleteAccount, removeOldAccount, signIn } from "./challenge-sync.ts";
+import {
+  bestsTruth,
+  bookCardAgrees,
+  chapterResultLacks,
+  chartLacks,
+  chartReads,
+  doingLacks,
+  lacksNothing,
+  resultInView,
+} from "./coach-checks.ts";
+import { drillResult } from "./drill-result.ts";
 import { type Flow, type Visit } from "./flows.ts";
 import { pictures } from "./front-flows.ts";
 import { capture, telling } from "./keys-sync-flows.ts";
@@ -114,7 +124,10 @@ async function wipeBrowser(visit: Visit): Promise<void> {
   })()`);
 }
 
-async function seedBrowser(visit: Visit, seed: CoachSeed): Promise<void> {
+export async function seedBrowser(
+  visit: Visit,
+  seed: CoachSeed,
+): Promise<void> {
   await wipeBrowser(visit);
   await visit.page.evaluate(coachSeedExpression(seed));
 }
@@ -276,34 +289,77 @@ async function coachNote(visit: Visit, out: string): Promise<void> {
     );
   }
   await pictures(visit, out, "coach-note");
+  // A phone's first screen holds the closed rows down to the last one's rule. The longest note is put in last, because
+  // it writes over the page's own.
+  if (visit.width < 640) {
+    await visit.page.resize({ width: visit.width, height: 844 });
+    await rowsInFirstScreen(visit, "with this note");
+    await visit.page.evaluate(
+      `${coachNoteEl}.textContent = ${JSON.stringify(longestNote)}`,
+    );
+    await rowsInFirstScreen(visit, "with the longest note");
+  }
+}
+
+/** The most the coach's note can come to, with dates, both levers and a goal not met yet. */
+const longestNote =
+  "You type 100.3 words a minute with 97.5% of keys right, from your latest 100 verses. That is slipping since Dec 28, 2025. The last day you typed, Dec 29, 2026, was faster than usual, with the usual misses. This week, do one thing: finish one chapter at 97 words a minute or faster. This week’s one chapter has not made it yet.";
+
+async function rowsInFirstScreen(visit: Visit, when: string): Promise<void> {
+  const [bottom, height] = await visit.page.evaluate<[number, number]>(
+    `[document.querySelector('[data-gt="coach-rows"]').getBoundingClientRect().bottom + scrollY, innerHeight]`,
+  );
+  if (bottom > height) {
+    throw new Error(
+      `Not so: the four closed rows end inside the first screen ${when} (at ${bottom.toFixed(1)} of ${height})`,
+    );
+  }
 }
 
 /* ---------- ISC-185: How you're doing ---------- */
 
+/** The flat typist, with the last day typed at another speed and with other misses. */
+export async function changedToday(
+  now: number,
+  today: { readonly wpm: number; readonly missRate: number },
+): Promise<CoachSeed> {
+  const flat = await coachSeed(530, now);
+  const other = await coachSeed(530, now, today);
+  const day = 30; // Verses a day, as the seed has them.
+  return {
+    read: [...flat.read.slice(0, -day), ...other.read.slice(-day)],
+    records: [...flat.records.slice(0, -day), ...other.records.slice(-day)],
+    lessons: flat.lessons,
+  };
+}
+
 async function coachDoing(visit: Visit, out: string): Promise<void> {
   const now = Date.now();
-  await seedBrowser(visit, await coachSeed(530, now));
-  await visit.goTo(learnRowPath("now"));
-  await visit.check(
-    "How you're doing row is open",
-    `document.querySelector('details[data-row="now"]')?.open === true`,
-  );
-  await visit.check(
-    "three columns with verse counts, words+shapes, and misses per verse",
-    `(() => {
-      const row = document.querySelector('details[data-row="now"]');
-      if (!row) return false;
-      const text = row.innerText.replace(/\\s+/g, " ");
-      const cols = row.querySelectorAll("thead th").length;
-      const syms = row.querySelectorAll(".gt-sym, [data-sym]").length;
-      return cols >= 3 && syms >= 1 &&
-        /words a minute/i.test(text) &&
-        /keys right/i.test(text) &&
-        /missed keys? a verse/i.test(text) &&
-        /verses?/i.test(text);
-    })()`,
-  );
-  await assertNoOverflow(visit, "coach-doing");
+  const verses = { day: 30, week: 210 };
+  const same = { speed: /same/i, accuracy: /same/i };
+  // Three typists, for each word a number can have. Two of them have one number up and one down, so two shapes.
+  for (const [typist, seed, words] of [
+    [
+      "faster today, with more misses",
+      await changedToday(now, { wpm: 125, missRate: 0.07 }),
+      { day: { speed: /faster/i, accuracy: /more misses/i } },
+    ],
+    ["the same today", await coachSeed(530, now), { day: same, week: same }],
+    [
+      "slower today, with fewer misses",
+      await changedToday(now, { wpm: 60, missRate: 0.004 }),
+      { day: { speed: /slower/i, accuracy: /fewer misses/i } },
+    ],
+  ] as const) {
+    await seedBrowser(visit, seed);
+    await visit.goTo(learnRowPath("now"));
+    await lacksNothing(
+      visit,
+      `today and the last 7 days beside his usual, for a typist ${typist}`,
+      doingLacks(verses, words),
+    );
+    await assertNoOverflow(visit, "coach-doing");
+  }
   await pictures(visit, out, "coach-doing");
 }
 
@@ -311,46 +367,31 @@ async function coachDoing(visit: Visit, out: string): Promise<void> {
 
 async function coachChart(visit: Visit, out: string): Promise<void> {
   const now = Date.now();
-  await seedBrowser(visit, await coachSeed(530, now));
+  const seed = await coachSeed(530, now);
+  await seedBrowser(visit, seed);
   await visit.goTo(learnRowPath("chart"));
-  await visit.check(
-    "How you're improving row is open",
-    `document.querySelector('details[data-row="chart"]')?.open === true`,
+  await lacksNothing(
+    visit,
+    "the chart has every verse, both lines and the five bests",
+    chartLacks(530, bestsTruth(seed.read, now)),
   );
-  await visit.check(
-    "chart draws 530 points, names both rolling lines, and lists five bests",
-    `(() => {
-      const row = document.querySelector('details[data-row="chart"]');
-      if (!row) return false;
-      const text = row.innerText.replace(/\\s+/g, " ");
-      const svgs = [...row.querySelectorAll("svg")];
-      const maxPoints = Math.max(0, ...svgs.map((s) => s.querySelectorAll("circle, path[data-off], [data-point]").length));
-      return maxPoints >= 500 &&
-        /last 10\\b/i.test(text) &&
-        /last 100\\b/i.test(text) &&
-        /fastest verse/i.test(text) &&
-        /fastest 10 in a row/i.test(text) &&
-        /fastest 100 in a row/i.test(text) &&
-        /fastest chapter/i.test(text) &&
-        /verses with no miss/i.test(text);
-    })()`,
+  // The arrow keys move the reading line, and the line under the chart says the verse it is at.
+  await visit.page.evaluate(
+    `document.querySelector('[data-gt="history-chart"]').focus()`,
   );
-  // Keyboard navigation moves the reading line and updates the readout.
-  const beforeReadout = await visit.page.evaluate<string>(`(() => {
-    const group = document.querySelector('details[data-row="chart"] [tabindex="0"]');
-    group?.focus();
-    return document.querySelector('details[data-row="chart"] [aria-live]')?.textContent?.trim() ?? "";
-  })()`);
-  await visit.page.press("ArrowLeft");
-  await delay(150);
-  await visit.page.press("ArrowLeft");
-  await delay(150);
-  const afterReadout = await visit.page.evaluate<string>(
-    `document.querySelector('details[data-row="chart"] [aria-live]')?.textContent?.trim() ?? ""`,
-  );
-  if (afterReadout === "" || afterReadout === beforeReadout) {
-    throw new Error(
-      `Not so: arrow keys move the chart readout ("${beforeReadout}" -> "${afterReadout}")`,
+  const last = seed.read.length - 1;
+  let at = last;
+  for (const [key, by] of [
+    ["ArrowLeft", -1],
+    ["ArrowLeft", -1],
+    ["ArrowLeft", -1],
+    ["ArrowRight", 1],
+  ] as const) {
+    await visit.page.pressNamed(key);
+    at += by;
+    await visit.check(
+      `${key} reads out verse ${at + 1} of ${last + 1}`,
+      chartReads(seed.read[at], now, at / last),
     );
   }
   await assertNoOverflow(visit, "coach-chart");
@@ -505,23 +546,18 @@ async function chapterResult(visit: Visit, out: string): Promise<void> {
   );
   const keys = await visit.keys();
   await visit.startTyping();
-  await visit.typeKeys(keys);
-  await visit.check(
-    "Acts 13 chapter result shows above the verses with all required parts",
-    `(() => {
-      const text = document.body.innerText.replace(/\\s+/g, " ");
-      if (!/acts 13 is done\\./i.test(text)) return false;
-      const heading = [...document.querySelectorAll("h2, h3")].find((e) => /acts 13 is done\\./i.test(e.textContent));
-      const verses = document.querySelector(".rd-verses, [data-gt-verse]");
-      if (!heading || !verses) return false;
-      const above = heading.getBoundingClientRect().top < verses.getBoundingClientRect().top;
-      const hasBars = document.querySelector("svg") != null;
-      const hasScoreLink = document.querySelector('a[href="${GutentypePaths.learnScore}"]') != null;
-      const hasSym = document.querySelector(".gt-sym, [data-sym]") != null;
-      return above && hasBars && hasScoreLink && hasSym &&
-        /words a minute/i.test(text) && /keys right/i.test(text) && /missed key/i.test(text);
-    })()`,
+  // No faster than hands can: the history leaves such a verse out, and the result would be of 51 verses.
+  await visit.typeKeys(keys, 90);
+  await lacksNothing(
+    visit,
+    "Acts 13's result has every part above the verses",
+    chapterResultLacks("Acts 13", 52, GutentypePaths.learnScore),
   );
+  await visit.check(
+    "a button goes on to the next chapter",
+    `document.querySelector('[data-gt="chapter-result"] [data-gt="continue"]')?.getAttribute("href")?.startsWith("/read/acts/14")`,
+  );
+  await visit.check("the window shows the result", resultInView);
   await assertNoOverflow(visit, "chapter-result");
   await pictures(visit, out, "chapter-result");
 
@@ -552,12 +588,24 @@ async function chapterResult(visit: Visit, out: string): Promise<void> {
       ts: r.finishedAt,
     };
   });
-  await seedBrowser(visit, { read, records, lessons: full.lessons });
+  // After a day of other verses, so that there is a usual to compare the book with.
+  const earlier = await coachSeed(530, now - 86_400_000);
+  await seedBrowser(visit, {
+    read: [...earlier.read, ...read],
+    records: [...earlier.records, ...records],
+    lessons: full.lessons,
+  });
   await visit.goTo("/read/3-john/1");
   const lastKeys = await visit.keys();
   await visit.startTyping();
-  await visit.typeKeys(lastKeys);
-  await visit.sees("3 John 1 is done.", "Download the card");
+  await visit.typeKeys(lastKeys, 90);
+  await lacksNothing(
+    visit,
+    "3 John's result has every part above the verses",
+    chapterResultLacks("3 John 1", threeJohn.length, GutentypePaths.learnScore),
+  );
+  await visit.sees("Download the card");
+  await visit.check("the book's card has the same speed", bookCardAgrees);
   await snap(visit, out, "chapter-result-book");
 }
 
@@ -589,97 +637,6 @@ async function chapterResultAgain(visit: Visit, out: string): Promise<void> {
     );
   }
   await snap(visit, out, "chapter-result-again");
-}
-
-/* ---------- ISC-199 & ISC-201: drill result, persistence, isolation, no side effects ---------- */
-
-async function drillResult(visit: Visit, out: string) {
-  const now = Date.now();
-  const seed = await coachSeed(530, now, { missRate: 0.06 });
-  await seedBrowser(visit, seed);
-
-  const readBefore = await visit.page.evaluate<number>(
-    idbCountExpression(readOwnedDbName, readOwnedStoreName),
-  );
-  const keysBefore = await visit.page.evaluate<number>(
-    idbCountExpression(keysDbName, keysStoreName),
-  );
-  const lessonsBefore = await visit.page.evaluate<number>(
-    idbCountExpression("history", "history"),
-  );
-
-  // Run a clean-verse drill signed out.
-  await visit.goTo(drillPath({ kind: "clean" }));
-  await visit.check("drill page renders", `${drillPageEl} != null`);
-  await visit.sees("Pass:");
-  const keys = await visit.keys();
-  await visit.startTyping();
-  await visit.typeKeys(keys);
-  await visit.sees("Passed.");
-  await pictures(visit, out, "drill-result");
-
-  // ISC-201: no Read row in gutentype-read-owned, no keystroke record, no Keybr lesson added.
-  const readAfter = await visit.page.evaluate<number>(
-    idbCountExpression(readOwnedDbName, readOwnedStoreName),
-  );
-  const keysAfter = await visit.page.evaluate<number>(
-    idbCountExpression(keysDbName, keysStoreName),
-  );
-  const lessonsAfter = await visit.page.evaluate<number>(
-    idbCountExpression("history", "history"),
-  );
-  if (
-    readAfter !== readBefore ||
-    keysAfter !== keysBefore ||
-    lessonsAfter !== lessonsBefore
-  ) {
-    throw new Error(
-      `Not so: drill wrote to Read (${readBefore}->${readAfter}), keys (${keysBefore}->${keysAfter}), or lessons (${lessonsBefore}->${lessonsAfter})`,
-    );
-  }
-
-  // Result survives reload on Learn's Ways to improve row.
-  await visit.goTo(learnRowPath("ways"));
-  await visit.check(
-    "Ways to improve shows the passed drill after reload",
-    `(() => {
-      const row = document.querySelector('details[data-row="ways"]');
-      return row?.open === true && /passed/i.test(row.innerText);
-    })()`,
-  );
-
-  // Signed-in isolation: account A's drill leaves at sign-out and is never shown to account B.
-  const emailA = "drill-a@example.com";
-  const emailB = "drill-b@example.com";
-  await removeOldAccount(visit, await visit.newToken!(emailA));
-  await removeOldAccount(visit, await visit.newToken!(emailB));
-  await seedBrowser(visit, seed);
-  await signIn(visit, await visit.newToken!(emailA));
-  await visit.goTo(drillPath({ kind: "clean" }));
-  const keysA = await visit.keys();
-  await visit.startTyping();
-  await visit.typeKeys(keysA);
-  await visit.sees("Passed.");
-  await visit.goTo("/account");
-  await visit.pressButton("Sign out");
-  await signIn(visit, await visit.newToken!(emailB));
-  await visit.goTo(learnRowPath("ways"));
-  const bText = await visit.page.evaluate<string>(
-    `document.querySelector('details[data-row="ways"]')?.innerText ?? ""`,
-  );
-  if (/in read since|passed/i.test(bText)) {
-    throw new Error("Not so: account B sees none of account A's drill results");
-  }
-
-  return async () => {
-    for (const email of [emailA, emailB]) {
-      await removeOldAccount(visit, await visit.newToken!(email));
-    }
-    const status = await visit.page.evaluate<number>(deleteAccount);
-    if (status >= 300 && status !== 403) {
-      throw new Error(`Not so: cleanup (${status})`);
-    }
-  };
 }
 
 /* ---------- ISC-203: chosen mark stays in view while a chapter is typed ---------- */
@@ -738,9 +695,12 @@ async function coachSpeed(visit: Visit, out: string): Promise<void> {
   await visit.page.goTo(visit.url(GutentypePaths.learn));
   await visit.check(
     "Learn usable for 31,102 verses",
-    `${coachShell} != null && /\\d/.test(${scoreEl}?.dataset.score ?? "")`,
+    `/\\d/.test(${scoreEl}?.dataset.score ?? "") && /words a minute/i.test(${coachNoteEl}?.textContent) && !/reading your verses/i.test(${coachShell}?.textContent)`,
   );
   const learnMs = Math.round(performance.now() - t0);
+  console.log(
+    `Learn at ${visit.width}, 31,102 verses: ${learnMs} ms (limit 2000 ms)`,
+  );
   if (learnMs > 2000) {
     throw new Error(
       `Not so: Learn took ${learnMs}ms for 31,102 verses at ${visit.width}px (limit 2000ms)`,
@@ -751,9 +711,12 @@ async function coachSpeed(visit: Visit, out: string): Promise<void> {
   await visit.page.goTo(visit.url(GutentypePaths.learnScore));
   await visit.check(
     "Score page usable for 31,102 verses",
-    `${scorePageEl} != null`,
+    `/\\d/.test(${scoreEl}?.dataset.score ?? "") && /\\d/.test(${scorePageEl}?.textContent) && !/reading your verses/i.test(${scorePageEl}.textContent)`,
   );
   const scoreMs = Math.round(performance.now() - t1);
+  console.log(
+    `Score page at ${visit.width}, 31,102 verses: ${scoreMs} ms (limit 2000 ms)`,
+  );
   if (scoreMs > 2000) {
     throw new Error(
       `Not so: Score page took ${scoreMs}ms for 31,102 verses at ${visit.width}px (limit 2000ms)`,
@@ -761,11 +724,14 @@ async function coachSpeed(visit: Visit, out: string): Promise<void> {
   }
 
   await snap(visit, out, "coach-speed");
+  // The measure brings a history of its own, the same in both builds.
+  await wipeBrowser(visit);
   await checkReadLatency(
     visit.page,
     visit.origin,
     process.env.GUTENTYPE_TYPING_BASELINE ??
       join(out, "typing-speed-before.json"),
+    { withMark: true },
   );
 }
 
@@ -1017,7 +983,7 @@ export const coachFlows: readonly Flow[] = [
     reach: "Seed 530 verses past the letters and open Learn.",
     can: "Read the coach's note, score with Why it moved link, next-chapter button, and four closed rows.",
     proof:
-      "The note, score, button and four closed rows in his order appear at the top; [data-row='work'] summary has 2 grid columns at 390 and 3 at 1440.",
+      "The note, score, button and four closed rows in his order appear at the top; [data-row='work'] summary has 2 grid columns at 390 and 3 at 1440. At 390 by 844 the last closed row ends inside the first screen, also with the longest note there is.",
     fresh: true,
     run: coachNote,
   },
@@ -1027,7 +993,7 @@ export const coachFlows: readonly Flow[] = [
     reach: "Open the How you're doing row on Learn with 530 seeded verses.",
     can: "Compare today and the last 7 days against usual speed, accuracy and misses per verse.",
     proof:
-      "Three columns with verse counts, words with shapes for each comparison, and misses a verse in plain numbers.",
+      "Three columns with the number of verses behind each, and misses a verse in plain numbers. For typists who were faster with more misses, the same, and slower with fewer misses today, each comparison says so with a word and a shape together, and up and down have two shapes.",
     fresh: true,
     run: coachDoing,
   },
@@ -1037,7 +1003,7 @@ export const coachFlows: readonly Flow[] = [
     reach: "Open the How you're improving row on Learn with 530 seeded verses.",
     can: "Read every verse plotted with 10- and 100-verse lines, move the reading line with arrow keys, and read five bests.",
     proof:
-      "530 points plotted, both rolling lines named in words, arrow keys update the live readout, and all five bests appear.",
+      "530 points in each plot, those under the scale said in words, two rolling lines named in words and drawn differently, and the five bests with the values and dates worked out from the seeded rows. Each arrow key moves the reading line to the next verse, and the line under the chart says its name, date and numbers.",
     fresh: true,
     run: coachChart,
   },
@@ -1089,7 +1055,7 @@ export const coachFlows: readonly Flow[] = [
     reach: "Finish the last verse of Acts 13 (and 3 John 1) in Read.",
     can: "Read the chapter result above the verses, and the book card on the last chapter of a book.",
     proof:
-      "Acts 13 is done appears above the verses with speed, accuracy, usual, misses, bars, score link and buttons; 3 John 1 keeps Download the card.",
+      "The window shows the result, above the verses: the sentence, speed and keys right each with the usual, a word and a shape, a bar for each of the 52 verses with the usual speed across them and the most misses numbered, the score and why, each costly word in its phrase, and both buttons. The speed is the mean of the verses under it and the only one for the chapter. 3 John 1 has the same, and the book's card with the same speed.",
     fresh: true,
     run: chapterResult,
   },
@@ -1107,10 +1073,10 @@ export const coachFlows: readonly Flow[] = [
     id: "drill-result",
     address: "/learn/drill?kind=clean",
     reach:
-      "Complete a clean-verse drill signed out, reload Learn, then check signed-in isolation across two accounts.",
-    can: "See before and in-drill numbers, keep the result across reload, and keep accounts isolated.",
+      "Signed out, drill a clean verse, leave a drill of a chapter's words partway, and finish one. Then sign in, out, in as a second account, and as the first again, and delete that account.",
+    can: "See each word's speed and misses before and in the drill, find the result again, and keep it from everybody else.",
     proof:
-      "Result persists across reload, writes 0 rows to gutentype-read-owned / keys / history, leaves at sign-out and is never shown to account B.",
+      "Each word has its numbers before and in the drill, with a word and a shape. The drill left partway says so and which word had passed. The result reads the same after a reload and for the account that signs in. It is gone after signing out and after the account is deleted, and a second account is not shown it while its rows are in the browser. The drills add no verse, no keystroke record and no lesson.",
     fresh: true,
     signsIn: true,
     run: drillResult,
@@ -1130,10 +1096,10 @@ export const coachFlows: readonly Flow[] = [
     id: "coach-speed",
     address: "/learn",
     reach:
-      "Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.",
-    can: "Open Learn and Score within 2 seconds and type in Read without regression.",
+      "Set GUTENTYPE_TYPING_BASELINE to a report that typing-pairs.ts made on this machine (docs/TYPING-SPEED.md). Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.",
+    can: "Open Learn and Score within 2 seconds and type in Read, with a chosen mark in view, as fast as in the release before.",
     proof:
-      "Learn and /learn/score each become usable within 2000ms at both widths, and Read latency holds ISC-89.",
+      "Learn and /learn/score each show their numbers within 2000 ms, and 200 keys in Read with the mark in view stay within 10% of the slowest baseline run at that width. The milliseconds of all three are printed.",
     fresh: true,
     run: coachSpeed,
   },

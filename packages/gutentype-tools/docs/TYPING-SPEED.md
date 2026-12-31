@@ -47,6 +47,33 @@ Use the same Chrome on the same machine: another version is another baseline, an
 If a number fails, build `d8bcb09a` in a second checkout and
 run the script on both builds within the same quarter hour before calling it a regression.
 
+## Against the release before, on any machine (ISC-207)
+
+The saved baseline above is of one machine. To compare on another one, make a paired report there: the release before and
+this build take turns on a Read chapter, five pairs at 1440 and five at 390, this build with a mark chosen and in view.
+It needs two production servers at once, and nothing else running while it measures:
+
+1. This build, served on port 3951 as above.
+2. The release before (tag `coach-r1`), in a checkout and with a `node_modules` of its own, built with `npm run build`
+   and served in the same way with another `APP_URL`, `SERVER_PORT` and `SERVER_PORT_WS` (3961 and 3962 here) and a
+   `DATA_DIR` and `DATABASE_FILENAME` of its own.
+
+```sh
+bun packages/gutentype-tools/typing-pairs.ts --chrome <binary> \
+  --base http://localhost:3961 --head http://localhost:3951 --save <a file outside the repo>
+```
+
+It takes about fifteen minutes, prints each run, then `PASS` or `FAIL` for each number at each width, and exits 1 on a
+failure. The file it saves is also the baseline of the flow that has the rest of ISC-207, Learn and the score page with
+31,102 verses:
+
+```sh
+GUTENTYPE_TYPING_BASELINE=<that file> bun packages/gutentype-tools/flows.ts --chrome <binary> \
+  --out <a folder outside the repo> --only coach-speed
+```
+
+It prints the milliseconds of Learn, of the score page and of a key press, on a pass too.
+
 ## What is measured
 
 - **The keys.** The text on the screen, typed correctly, 160 ms apart with each key held 60 ms. The first 20 keys warm

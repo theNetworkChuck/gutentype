@@ -43,6 +43,26 @@ for (const [name, open] of [
   });
 }
 
+test("a named key goes down and up and types nothing", async () => {
+  const sent: unknown[] = [];
+  const connection = {
+    call: async (method: string, params: unknown) => {
+      sent.push([method, params]);
+      return {};
+    },
+  };
+  await new Page(connection as any, "s", "c").pressNamed("ArrowLeft");
+  const key = {
+    key: "ArrowLeft",
+    code: "ArrowLeft",
+    windowsVirtualKeyCode: 37,
+  };
+  deepEqual(sent, [
+    ["Input.dispatchKeyEvent", { ...key, type: "rawKeyDown" }],
+    ["Input.dispatchKeyEvent", { ...key, type: "keyUp" }],
+  ]);
+});
+
 test("goTo says at once why a page could not be opened", async ({ mock }) => {
   mock.timers.enable({ apis: ["setTimeout"] });
   const { page, calls } = makePage();

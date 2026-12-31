@@ -4,7 +4,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { deepEqual, equal, isTrue, throws } from "rich-assert";
 import { type Browser, type Page } from "./browser.ts";
-import { type Flow, flows, runFlows, wantedFlows } from "./flows.ts";
+import {
+  type Flow,
+  flows,
+  runFlows,
+  scoreExamples,
+  wantedFlows,
+} from "./flows.ts";
 import { flowsPage } from "./flows-page.ts";
 
 test("every flow has a capture name of its own", () => {
@@ -18,6 +24,17 @@ test("the page lists every flow", () => {
   isTrue(
     flows.every(({ id, proof }) => page.includes(id) && page.includes(proof)),
   );
+});
+
+test("the made-up scores are drawn with the server's settings too", () => {
+  const { NODE_ENV } = process.env;
+  process.env.NODE_ENV = "production";
+  try {
+    equal(scoreExamples().match(/data-gt="score"/g)?.length, 6);
+  } finally {
+    if (NODE_ENV == null) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = NODE_ENV;
+  }
 });
 
 test("only Keybr's theme menus leave", () => {
