@@ -20,7 +20,6 @@ import {
   openKeys,
   passesVerse,
   score,
-  spots,
   startWords,
   syncKeys,
   type TypedVerse,
@@ -249,7 +248,7 @@ async function site(t: { after: (fn: () => unknown) => void }) {
         history,
         reads: {
           score: score(records),
-          spots: [spots(records), coachSpots(history)],
+          spots: coachSpots(history),
         },
       };
     },
