@@ -5,6 +5,9 @@
 import {
   asShown,
   type Comparison,
+  type Lever,
+  type Mark,
+  type Pair,
   type ScoreSpan,
   type Stretch,
   type Way,
@@ -112,6 +115,39 @@ export const readCopy = {
   shareInvalid:
     "This share link is missing something, so there is no card to show.",
   typeABook: "Type a book",
+} as const;
+
+const leverText = (lever: Lever, numbers: Pair): string =>
+  lever === "accuracy"
+    ? percentText(numbers.accuracy)
+    : speedText(numbers.speed);
+
+/** The words of the mark a chapter is typed for (ISC-203). None of them scolds, and none is about time running. */
+export const markText = {
+  label: "Type this chapter for",
+  accuracy: "Accuracy",
+  speed: "Speed",
+  none: "Type this chapter for accuracy or for speed.",
+  lever: (lever: Lever) => `For ${lever}`,
+  /** `98% right or better`, `faster than 97.3`. */
+  at({ lever, at, above }: Mark): string {
+    const value = asShown(lever, at);
+    if (lever === "accuracy") {
+      return above ? `more than ${value}% right` : `${value}% right or better`;
+    }
+    // Without a finished chapter there is none to be faster than.
+    if (value === 0) return "any speed, until you finish a chapter";
+    const speed = value.toFixed(1);
+    return above ? `faster than ${speed}` : `${speed} or faster`;
+  },
+  soFar: (lever: Lever, numbers: Pair | null) =>
+    numbers == null
+      ? "nothing typed yet"
+      : `${leverText(lever, numbers)} so far`,
+  met: "mark met",
+  notMet: "mark not met",
+  chapter: (met: boolean, lever: Lever, numbers: Pair) =>
+    `${met ? "made it" : "did not make it"}, at ${leverText(lever, numbers)}`,
 } as const;
 
 /** Some verses against others, in the words of a sentence, with both pairs of numbers. */

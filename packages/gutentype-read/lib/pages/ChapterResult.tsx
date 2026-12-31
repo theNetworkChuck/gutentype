@@ -14,6 +14,7 @@ import {
   costlyWords,
   finishedChapters,
   type History,
+  type Mark,
   type Pair,
   scoreOver,
   type ScoreSpan,
@@ -41,6 +42,7 @@ import {
 } from "../copy.ts";
 import * as styles from "../Read.module.less";
 import { useHistory } from "../use-history.ts";
+import { ChapterMark } from "./ReadMark.tsx";
 
 /** What a finished chapter's result says (ISC-193), every number of it from the history. */
 export type ChapterOutcome = {
@@ -116,8 +118,8 @@ export function ChapterResult({
   chapter,
   typed,
   bible,
-  waiting,
   arrived,
+  mark,
   otherwise,
 }: {
   readonly pack: Pack;
@@ -126,20 +128,21 @@ export function ChapterResult({
   /** How many of its verses have a row in this translation. */
   readonly typed: number;
   readonly bible: BibleView;
-  /** The history is not all there yet: no number is shown. */
-  readonly waiting: boolean;
   /** Its last verse has just been typed, at the far end of the page. */
   readonly arrived: boolean;
+  /** What the chapter is typed for, if anything. */
+  readonly mark: Mark | null;
   /** Shown where the history has none of the chapter. */
   readonly otherwise: ReactNode;
 }): ReactNode {
-  const { history } = useHistory({ texts: true });
+  // Until it is all there, the texts too, no number is shown.
+  const { history, pending } = useHistory({ texts: true });
   const outcome = useMemo(
     () =>
-      waiting
+      pending
         ? null
         : chapterOutcome(history, { pack: pack.id, book: info.id, chapter }),
-    [waiting, history, pack, info, chapter],
+    [pending, history, pack, info, chapter],
   );
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -169,9 +172,10 @@ export function ChapterResult({
           outcome={outcome}
           name={readCopy.chapterTitle(info.name, chapter)}
           typed={typed}
+          mark={mark}
         />
       ) : (
-        !waiting && otherwise
+        !pending && otherwise
       )}
       <div className={styles.resultActions}>
         {words > 0 && (
@@ -224,11 +228,13 @@ export function OutcomeView({
   outcome,
   name,
   typed,
+  mark = null,
 }: {
   readonly outcome: ChapterOutcome;
   /** `Acts 13`. */
   readonly name: string;
   readonly typed: number;
+  readonly mark?: Mark | null;
 }): ReactNode {
   const { typings, numbers, compared, span, latest } = outcome;
   const usual = compared?.before ?? null;
@@ -260,6 +266,7 @@ export function OutcomeView({
           words={resultText.accuracyWay}
         />
       </div>
+      {mark != null && <ChapterMark mark={mark} numbers={numbers} />}
       <VerseBars typings={typings} name={name} usual={usual?.speed ?? null} />
       {span != null && <ScoreMoved span={span} usual={usual} latest={latest} />}
       <Words outcome={outcome} name={name} />

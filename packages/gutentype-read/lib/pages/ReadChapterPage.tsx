@@ -23,6 +23,8 @@ import {
 import {
   type History,
   keysStore,
+  type Mark,
+  meets,
   syncKeys,
   type TypedVerse,
   typingsIn,
@@ -63,7 +65,7 @@ import {
   useState,
 } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { percentText, readCopy, speedText } from "../copy.ts";
+import { markText, percentText, readCopy, speedText } from "../copy.ts";
 import { useKeepVisible } from "../keep-visible.ts";
 import { VerseMinutes } from "../minutes.ts";
 import {
@@ -92,6 +94,7 @@ import {
   useBookText,
   usePack,
 } from "./parts.tsx";
+import { MarkMet, ReadMark, useMark } from "./ReadMark.tsx";
 
 /**
  * `/read/:book/:chapter`: the chapter is the page (ISC-14). Its verses with their numbers, one verse typed at a time
@@ -262,6 +265,7 @@ export function Chapter({
   const { rows } = useReadProgress(pack);
   const view = useHistory();
   const score = useScore(view);
+  const [mark, chooseMark] = useMark(view);
   // The marks, the numbers and the card are the active translation's; only the cursor goes by every translation's verses.
   const chapterRows = useMemo(
     () =>
@@ -433,8 +437,8 @@ export function Chapter({
             chapter={chapter}
             typed={progress.typed}
             bible={bible}
-            waiting={view.pending}
             arrived={arrived}
+            mark={mark}
             otherwise={readouts}
           />
         ) : (
@@ -445,6 +449,8 @@ export function Chapter({
             </p>
           </div>
         )}
+
+        {!done && <ReadMark mark={mark} onChoose={chooseMark} />}
 
         <ProgressFailed view={bible} />
 
@@ -477,6 +483,7 @@ export function Chapter({
                   key={v.verse}
                   verse={v}
                   stat={statOf(typed.get(v.verse))}
+                  met={metBy(mark, typed.get(v.verse))}
                   onSelect={handleSelect}
                 />
               ))}
@@ -491,7 +498,11 @@ export function Chapter({
               verse={activeVerse}
               textInput={textInput}
               textDisplay={textDisplay}
-              versesTypedText={versesTypedText}
+              readout={
+                mark == null || !complete
+                  ? versesTypedText
+                  : markText.soFar(mark.lever, summary)
+              }
               onType={handleType}
               onFinish={handleFinish}
             />
@@ -509,6 +520,7 @@ export function Chapter({
                   key={v.verse}
                   verse={v}
                   stat={statOf(typed.get(v.verse))}
+                  met={metBy(mark, typed.get(v.verse))}
                   onSelect={handleSelect}
                 />
               ))}
@@ -564,7 +576,7 @@ const ActiveVerse = memo(function ActiveVerse({
   verse,
   textInput,
   textDisplay,
-  versesTypedText,
+  readout,
   onType,
   onFinish,
 }: {
@@ -574,7 +586,8 @@ const ActiveVerse = memo(function ActiveVerse({
   readonly verse: ChapterVerse;
   readonly textInput: TextInputSettings;
   readonly textDisplay: TextDisplaySettings;
-  readonly versesTypedText: string;
+  /** At the end of the line over the text: how far the chapter is, or how it goes against the mark. */
+  readonly readout: string;
   readonly onType: () => void;
   readonly onFinish: (row: VerseRow, record: TypedVerse | null) => void;
 }): ReactNode {
@@ -699,9 +712,7 @@ const ActiveVerse = memo(function ActiveVerse({
             · You are here
           </>,
           <>
-            <span className={clsx(!tapped && "gt-only-desk")}>
-              {versesTypedText}
-            </span>
+            <span className={clsx(!tapped && "gt-only-desk")}>{readout}</span>
             {!tapped && (
               <span className="gt-only-phone">{readCopy.tapToType}</span>
             )}
@@ -725,6 +736,9 @@ const ActiveVerse = memo(function ActiveVerse({
   );
 });
 
+const metBy = (mark: Mark | null, row: VerseRow | undefined): boolean | null =>
+  mark == null || row == null ? null : meets(mark, row);
+
 const statOf = (row: VerseRow | undefined): string | null =>
   row == null ? null : readCopy.verseStats(row.speed, row.accuracy);
 
@@ -735,11 +749,14 @@ const preventBlur = (event: MouseEvent) => {
 const VerseItem = memo(function VerseItem({
   verse,
   stat,
+  met,
   onSelect,
 }: {
   readonly verse: ChapterVerse;
   /** Its numbers in words, so that a finished verse draws no other verse again. Null: not typed. */
   readonly stat: string | null;
+  /** Whether it met the chosen mark. Null: none is chosen. */
+  readonly met: boolean | null;
   readonly onSelect: (verse: number) => void;
 }): ReactNode {
   const state = verse.omitted ? "omitted" : stat != null ? "typed" : "upcoming";
@@ -784,6 +801,7 @@ const VerseItem = memo(function VerseItem({
         <span className="gt-v__stat">
           <span className={styles.srOnly}>{readCopy.typed} </span>
           {stat}
+          {met != null && <MarkMet met={met} />}
         </span>
       )}
     </li>
