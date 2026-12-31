@@ -447,3 +447,32 @@ test("ISC-193: the last chapter of a book shows its result and then the book's c
     "Continue at",
   );
 });
+
+test("ISC-194: a finished chapter opened again shows the same result, and takes no focus", async () => {
+  const first = await finish("2-john", 1);
+  const { innerHTML } = first.result;
+  includes(innerHTML, "costly-words");
+  await keysStore.settled();
+  cleanup();
+  const { container } = app("2-john", 1);
+  const again = () =>
+    container.querySelector<HTMLElement>('[data-gt="chapter-result"]')!;
+  await waitFor(() => equal(again().innerHTML, innerHTML));
+  isTrue(container.querySelector(".gt-chapter")!.firstElementChild === again());
+  isFalse(document.activeElement === again());
+});
+
+test("ISC-194: a chapter finished in another translation is done, with no numbers made up for this one", async () => {
+  const { chapters } = await loadBook(Pack.KJV, "titus");
+  chapters[0].forEach((_, i) => {
+    readProgress.record({
+      ...{ pack: "kjv", book: "titus", chapter: 1, verse: i + 1 },
+      ...{ speed: 400, accuracy: 0.95, ts: now + i },
+    });
+  });
+  const { container, findByText } = app("titus", 1);
+  await findByText("Titus 1 is done.");
+  await waitFor(() => isNotNull(container.querySelector(".gt-readout")));
+  isNull(container.querySelector('[data-gt="verse-bars"]'));
+  isFalse(container.textContent!.includes("Your usual"));
+});

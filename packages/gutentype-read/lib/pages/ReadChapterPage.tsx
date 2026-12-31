@@ -1,7 +1,6 @@
 import {
   accountOfPage,
   type BibleView,
-  ContinueLink,
   ProgressFailed,
   ScoreReadout,
   TodayLine,
@@ -403,7 +402,6 @@ export function Chapter({
       />
     </Readouts>
   );
-  const result = done && arrived;
 
   return (
     <Page>
@@ -430,7 +428,7 @@ export function Chapter({
       <div
         className={clsx("gt-chapter gt-stack", activeVerse && styles.typing)}
       >
-        {result ? (
+        {done ? (
           <ChapterResult
             pack={pack}
             info={info}
@@ -456,15 +454,6 @@ export function Chapter({
 
         {active == null && !done && (
           <p className="gt-hint">{readCopy.pickVerse}</p>
-        )}
-
-        {done && !result && (
-          <div className={clsx("gt-notice", styles.doneNotice)} role="status">
-            <span data-gt-mark="done">
-              <Sym name="tick" /> {readCopy.chapterDone(info.name, chapter)}
-            </span>
-            <ContinueLink view={bible} className={styles.resumeBtn} />
-          </div>
         )}
 
         {active == null && (
