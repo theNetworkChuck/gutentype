@@ -38,8 +38,26 @@ const packOf = (id: string) => packs.find((pack) => pack.id === id) ?? null;
 
 type Books = ReadonlyMap<string, BookText>;
 
-const noBooks: Books = new Map();
-let books = noBooks;
+/** The texts loaded so far, one for the whole page, so that every part of it has the same history. */
+const loadedBooks = (() => {
+  let books: Books = new Map();
+  const listeners = new Set<() => void>();
+  return {
+    get: (): Books => books,
+    add(found: readonly (readonly [string, BookText])[]): void {
+      const added = found.filter(([key]) => !books.has(key));
+      if (added.length === 0) return;
+      books = new Map([...books, ...added]);
+      for (const notify of listeners) notify();
+    },
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+})();
 
 const verseCounts = new Map<string, number>();
 
@@ -134,8 +152,7 @@ async function loadBooks(wanted: readonly string[]): Promise<void> {
       );
     }),
   );
-  const found = loaded.filter((entry) => entry != null);
-  if (found.length > 0) books = new Map([...books, ...found]);
+  loadedBooks.add(loaded.filter((entry) => entry != null));
 }
 
 /**
@@ -149,8 +166,12 @@ export function useHistory({
   const [account] = useState(accountOfPage);
   const [opened, setOpened] = useState(false);
   const [late, setLate] = useState(false);
-  const [have, setHave] = useState(books);
   const [tried, setTried] = useState<string | null>(null);
+  const books = useSyncExternalStore(
+    loadedBooks.subscribe,
+    loadedBooks.get,
+    loadedBooks.get,
+  );
   const keys = useSyncExternalStore(
     keysStore.subscribe,
     keysStore.getSnapshot,
@@ -176,7 +197,7 @@ export function useHistory({
     };
   }, [account]);
 
-  const history = gather(rows, keys.records, have);
+  const history = gather(rows, keys.records, books);
   const wanted = useMemo(
     () => (texts ? booksWanted(history).join(" ") : ""),
     [texts, history],
@@ -184,17 +205,17 @@ export function useHistory({
   useEffect(() => {
     if (wanted === "") return;
     let left = false;
-    const missing = wanted.split(" ").filter((key) => !books.has(key));
+    const have = loadedBooks.get();
+    const missing = wanted.split(" ").filter((key) => !have.has(key));
     void loadBooks(missing).then(() => {
-      if (left) return;
-      setHave(books);
-      setTried(wanted);
+      if (!left) setTried(wanted);
     });
     return () => {
       left = true;
     };
   }, [wanted]);
 
+  const owner = account?.id ?? null;
   const answered = opened && !keys.pending && (complete || failed);
   const read = wanted === "" || wanted === tried;
   // The server's page and the first one here draw the same, also with both stores already read.
@@ -203,21 +224,13 @@ export function useHistory({
     () => ({
       history,
       rows,
-      owner: keys.owner,
+      // The page's account and not the keystroke store's owner, which waits for the server and stays null if it refuses.
+      owner,
       pending,
       complete: opened && !keys.pending && complete,
       failed,
     }),
-    [
-      history,
-      rows,
-      keys.owner,
-      keys.pending,
-      pending,
-      opened,
-      complete,
-      failed,
-    ],
+    [history, rows, owner, keys.pending, pending, opened, complete, failed],
   );
 }
 
