@@ -1,11 +1,16 @@
 import { afterEach, mock, test } from "node:test";
 import { Pack } from "@gutentype/content";
 import {
+  doing,
   type GoalProgress,
+  goalProgress,
   type History,
   keptStore,
   scoreWindow,
+  stretch,
+  trend,
   type WeekGoal,
+  weekGoal,
   weekOf,
 } from "@gutentype/engine";
 import { cleanup, fireEvent, render } from "@testing-library/react";
@@ -239,6 +244,32 @@ test("no number is there before the verses are, and none where there are none", 
     equal(container.querySelectorAll("a.gt-btn").length, 1);
     cleanup();
   }
+});
+
+test("the note says what the engine gives it", async () => {
+  const history = await typedHistory(530);
+  const latest = stretch(history.typings.slice(-scoreWindow));
+  const [verdict, day] = [trend(history), doing(history, now)];
+  const thisWeek = weekGoal([], history.facts, now);
+  const said =
+    latest == null || verdict == null || day == null
+      ? "Nothing to show yet."
+      : textOf({
+          latest,
+          trend: verdict,
+          doing: day,
+          goal: thisWeek,
+          progress: goalProgress(history, thisWeek),
+          today: now,
+        });
+  cleanup();
+  const { container } = render(
+    <TestProviders>
+      <CoachNote coach={coachOf(history)} />
+    </TestProviders>,
+  );
+  const note = container.querySelector('[data-gt="coach-note"]')!;
+  equal(note.textContent, said);
 });
 
 test("a pressed button leaves its mark for Read under the page's owner", async () => {

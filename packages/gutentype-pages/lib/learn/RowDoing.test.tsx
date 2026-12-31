@@ -1,7 +1,13 @@
 import { afterEach, test } from "node:test";
-import { type Doing, type History, type Pair } from "@gutentype/engine";
+import {
+  type Doing,
+  doing as doingNow,
+  type History,
+  type Pair,
+} from "@gutentype/engine";
 import { cleanup, render } from "@testing-library/react";
 import { deepEqual, equal, isNotNull, isTrue } from "rich-assert";
+import { type Coach } from "./coach.ts";
 import {
   now,
   trueDoing,
@@ -9,7 +15,7 @@ import {
   typedHistory,
 } from "./coach-truth.test-helper.ts";
 import { oneDecimal, percentText, plural, speedText } from "./format.ts";
-import { doingLine, DoingTable } from "./RowDoing.tsx";
+import { doingLine, DoingTable, RowDoing } from "./RowDoing.tsx";
 
 afterEach(cleanup);
 
@@ -140,4 +146,28 @@ test("missed keys nobody can know are not said", async () => {
   const doing = trueDoing(await typedHistory(530));
   const { said } = show({ ...doing, usual: { ...doing.usual, missed: null } });
   equal(said, "Today you typed as fast as usual, with the usual misses.");
+});
+
+test("ISC-184, ISC-185: the closed row says what the engine gives it, and the open one shows it", async () => {
+  const history = await typedHistory(99);
+  const coach = {
+    view: { history, pending: false },
+    today: now,
+  } as Partial<Coach> as Coach;
+  const found = doingNow(history, now);
+  const row = (open: boolean) => {
+    const { container } = render(
+      <RowDoing coach={coach} open={open} onToggle={() => {}} />,
+    );
+    return {
+      line: container.querySelector("summary")!.textContent!,
+      numbers: container.querySelectorAll('[data-gt="doing"]').length,
+    };
+  };
+  const closed = row(false);
+  const line = found == null ? "Nothing to show yet." : doingLine(found, now);
+  isTrue(closed.line.includes(line), closed.line);
+  equal(closed.numbers, 0);
+  cleanup();
+  equal(row(true).numbers, found == null ? 0 : 1);
 });
