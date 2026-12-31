@@ -836,7 +836,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/acts/13`
 - **Reached by:** Finish the last verse of Acts 13 (and 3 John 1) in Read.
 - **A person can:** Read the chapter result above the verses, and the book card on the last chapter of a book.
-- **Proof:** Acts 13 is done appears above the verses with speed, accuracy, usual, misses, bars, score link and buttons; 3 John 1 keeps Download the card.
+- **Proof:** The window shows the result, above the verses: the sentence, speed and keys right each with the usual, a word and a shape, a bar for each of the 52 verses with the usual speed across them and the most misses numbered, the score and why, each costly word in its phrase, and both buttons. The speed is the mean of the verses under it and the only one for the chapter. 3 John 1 has the same, and the book's card with the same speed.
 - **Capture:** `chapter-result-1440.png`, `chapter-result-390.png`
 
 ### chapter-result-again (new browser)

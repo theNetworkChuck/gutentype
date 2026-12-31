@@ -17,6 +17,12 @@ import {
   type Weakness,
 } from "@gutentype/engine";
 import { deleteAccount, removeOldAccount, signIn } from "./challenge-sync.ts";
+import {
+  bookCardAgrees,
+  chapterResultLacks,
+  lacksNothing,
+  resultInView,
+} from "./coach-checks.ts";
 import { type Flow, type Visit } from "./flows.ts";
 import { pictures } from "./front-flows.ts";
 import { capture, telling } from "./keys-sync-flows.ts";
@@ -505,23 +511,18 @@ async function chapterResult(visit: Visit, out: string): Promise<void> {
   );
   const keys = await visit.keys();
   await visit.startTyping();
-  await visit.typeKeys(keys);
-  await visit.check(
-    "Acts 13 chapter result shows above the verses with all required parts",
-    `(() => {
-      const text = document.body.innerText.replace(/\\s+/g, " ");
-      if (!/acts 13 is done\\./i.test(text)) return false;
-      const heading = [...document.querySelectorAll("h2, h3")].find((e) => /acts 13 is done\\./i.test(e.textContent));
-      const verses = document.querySelector(".rd-verses, [data-gt-verse]");
-      if (!heading || !verses) return false;
-      const above = heading.getBoundingClientRect().top < verses.getBoundingClientRect().top;
-      const hasBars = document.querySelector("svg") != null;
-      const hasScoreLink = document.querySelector('a[href="${GutentypePaths.learnScore}"]') != null;
-      const hasSym = document.querySelector(".gt-sym, [data-sym]") != null;
-      return above && hasBars && hasScoreLink && hasSym &&
-        /words a minute/i.test(text) && /keys right/i.test(text) && /missed key/i.test(text);
-    })()`,
+  // No faster than hands can: the history leaves such a verse out, and the result would be of 51 verses.
+  await visit.typeKeys(keys, 90);
+  await lacksNothing(
+    visit,
+    "Acts 13's result has every part above the verses",
+    chapterResultLacks("Acts 13", 52, GutentypePaths.learnScore),
   );
+  await visit.check(
+    "a button goes on to the next chapter",
+    `document.querySelector('[data-gt="chapter-result"] [data-gt="continue"]')?.getAttribute("href")?.startsWith("/read/acts/14")`,
+  );
+  await visit.check("the window shows the result", resultInView);
   await assertNoOverflow(visit, "chapter-result");
   await pictures(visit, out, "chapter-result");
 
@@ -552,12 +553,24 @@ async function chapterResult(visit: Visit, out: string): Promise<void> {
       ts: r.finishedAt,
     };
   });
-  await seedBrowser(visit, { read, records, lessons: full.lessons });
+  // After a day of other verses, so that there is a usual to compare the book with.
+  const earlier = await coachSeed(530, now - 86_400_000);
+  await seedBrowser(visit, {
+    read: [...earlier.read, ...read],
+    records: [...earlier.records, ...records],
+    lessons: full.lessons,
+  });
   await visit.goTo("/read/3-john/1");
   const lastKeys = await visit.keys();
   await visit.startTyping();
-  await visit.typeKeys(lastKeys);
-  await visit.sees("3 John 1 is done.", "Download the card");
+  await visit.typeKeys(lastKeys, 90);
+  await lacksNothing(
+    visit,
+    "3 John's result has every part above the verses",
+    chapterResultLacks("3 John 1", threeJohn.length, GutentypePaths.learnScore),
+  );
+  await visit.sees("Download the card");
+  await visit.check("the book's card has the same speed", bookCardAgrees);
   await snap(visit, out, "chapter-result-book");
 }
 
@@ -1089,7 +1102,7 @@ export const coachFlows: readonly Flow[] = [
     reach: "Finish the last verse of Acts 13 (and 3 John 1) in Read.",
     can: "Read the chapter result above the verses, and the book card on the last chapter of a book.",
     proof:
-      "Acts 13 is done appears above the verses with speed, accuracy, usual, misses, bars, score link and buttons; 3 John 1 keeps Download the card.",
+      "The window shows the result, above the verses: the sentence, speed and keys right each with the usual, a word and a shape, a bar for each of the 52 verses with the usual speed across them and the most misses numbered, the score and why, each costly word in its phrase, and both buttons. The speed is the mean of the verses under it and the only one for the chapter. 3 John 1 has the same, and the book's card with the same speed.",
     fresh: true,
     run: chapterResult,
   },
