@@ -1,0 +1,30 @@
+/*
+ * The coach's note (ISC-184). On a phone it, the score, the button and the four closed rows under them all fit in the
+ * first screen, in the longest words the note has, so it is set closer there than the look has it.
+ */
+
+:root :global(.gt-layout) .note {
+  @media (max-width: 760px) {
+    font-size: 17px;
+    line-height: 1.4;
+  }
+
+  /* What matters stands out by its weight as well as by its colour. */
+  b {
+    color: var(--accent);
+    font-weight: 650;
+  }
+}
+
+:global(.gt-band) .front {
+  @media (max-width: 760px) {
+    gap: 12px;
+    padding-block: 14px;
+  }
+}
+
+.front .go {
+  @media (max-width: 760px) {
+    gap: 12px;
+  }
+}

@@ -1,0 +1,173 @@
+import { afterEach, test } from "node:test";
+import {
+  type Doing,
+  doing as doingNow,
+  type History,
+  type Pair,
+} from "@gutentype/engine";
+import { cleanup, render } from "@testing-library/react";
+import { deepEqual, equal, isNotNull, isTrue } from "rich-assert";
+import { type Coach } from "./coach.ts";
+import {
+  now,
+  trueDoing,
+  trueStretch,
+  typedHistory,
+} from "./coach-truth.test-helper.ts";
+import { oneDecimal, percentText, plural, speedText } from "./format.ts";
+import { doingLine, DoingTable, RowDoing } from "./RowDoing.tsx";
+
+afterEach(cleanup);
+
+function show(doing: Doing, today = now) {
+  const { container } = render(<DoingTable doing={doing} today={today} />);
+  const rows = [...container.querySelectorAll("tbody tr")];
+  return {
+    said: container.querySelector('[data-gt="doing-said"]')!.textContent!,
+    heads: [...container.querySelectorAll("thead th")].map((e) => [
+      e.querySelector("b")!.textContent,
+      e.lastChild!.textContent,
+    ]),
+    numbers: rows.map((row) =>
+      [...row.querySelectorAll("td > b")].map((e) => e.textContent),
+    ),
+    ways: rows.map((row) =>
+      [...row.querySelectorAll<HTMLElement>("td")].map((cell) => {
+        const way = cell.querySelector<HTMLElement>("[data-way]");
+        if (way == null) return null;
+        isNotNull(way.querySelector("[aria-hidden=true]")); // The shape beside the word.
+        return [way.dataset.way, way.textContent];
+      }),
+    ),
+  };
+}
+
+/** Another speed and accuracy on the last day, on verses without a record. */
+const lastDay = (count: number, by: (typing: Pair) => Pair) =>
+  typedHistory(count, {
+    withRecords: 0,
+    change: (typing, i) => (i >= count - 30 ? by(typing) : typing),
+  });
+
+const parts = ({ typings }: History) => ({
+  today: trueStretch(typings.slice(-30)),
+  week: trueStretch(typings.slice(-210)),
+  usual: trueStretch(typings.slice(0, -30)),
+});
+
+test("ISC-185: today and the last 7 days beside the usual, with the verses behind each", async () => {
+  const history = await typedHistory(530);
+  const { today, week, usual } = parts(history);
+  const { said, heads, numbers, ways } = show(trueDoing(history));
+  deepEqual(heads, [
+    ["Today", "30 verses"],
+    ["Last 7 days", "210 verses"],
+    ["Your usual", "500 verses before today"],
+  ]);
+  deepEqual(numbers, [
+    [today, week, usual].map((of) => speedText(of.speed)),
+    [today, week, usual].map((of) => percentText(of.accuracy)),
+  ]);
+  deepEqual(ways, [
+    [["same", "same as usual"], ["same", "same as usual"], null],
+    [["same", "same as usual"], ["same", "same as usual"], null],
+  ]);
+  equal(
+    said,
+    `Today you typed as fast as usual, with the usual misses: about ${oneDecimal(today.missed!)} missed keys a verse. ` +
+      `You usually miss ${oneDecimal(usual.missed!)}.`,
+  );
+});
+
+test("ISC-185: a planted change has its word and its shape, and more misses point down", async () => {
+  const worse = show(
+    trueDoing(
+      await lastDay(530, ({ speed }) => ({
+        speed: speed + 150,
+        accuracy: 0.9,
+      })),
+    ),
+  );
+  deepEqual(worse.ways[0][0], ["up", "faster than usual"]);
+  deepEqual(worse.ways[1][0], ["down", "more misses than usual"]);
+  isTrue(
+    worse.said.startsWith(
+      "Today you typed faster than usual, with more misses: about ",
+    ),
+    worse.said,
+  );
+  cleanup();
+  const better = show(
+    trueDoing(
+      await lastDay(530, ({ speed }) => ({ speed: speed - 150, accuracy: 1 })),
+    ),
+  );
+  deepEqual(better.ways[0][0], ["down", "slower than usual"]);
+  deepEqual(better.ways[1][0], ["up", "fewer misses than usual"]);
+  isTrue(better.said.includes("about 0.0 missed keys a verse"));
+});
+
+test("the first day is the usual, and is compared with nothing", async () => {
+  const history = await typedHistory(12);
+  const { said, heads, numbers, ways } = show(trueDoing(history));
+  deepEqual(heads, [
+    ["Today", "12 verses"],
+    ["Last 7 days", "12 verses"],
+    ["Your usual", "12 verses"],
+  ]);
+  equal(new Set(numbers[0]).size, 1);
+  deepEqual(ways.flat().filter(Boolean), []);
+  isTrue(
+    said.startsWith("Today is your first day, so today is your usual: about "),
+    said,
+  );
+});
+
+test("a later visit names the day it speaks of, in the closed row too", async () => {
+  const history = await typedHistory(530);
+  const later = now + 86_400_000;
+  const doing = trueDoing(history, later);
+  const { said, heads } = show(doing, later);
+  deepEqual(
+    heads.map(([name]) => name),
+    ["Dec 30", "7 days to Dec 30", "Your usual"],
+  );
+  equal(heads[2][1], `${plural(500, "verse")} before Dec 30`);
+  isTrue(said.startsWith("On Dec 30 you typed"));
+  const { speed, accuracy } = doing.today;
+  equal(
+    doingLine(doing, later),
+    `Dec 30: ${speedText(speed)} a minute, ${percentText(accuracy)} right`,
+  );
+  isTrue(doingLine(trueDoing(history), now).startsWith("Today: "));
+});
+
+test("missed keys nobody can know are not said", async () => {
+  const doing = trueDoing(await typedHistory(530));
+  const { said } = show({ ...doing, usual: { ...doing.usual, missed: null } });
+  equal(said, "Today you typed as fast as usual, with the usual misses.");
+});
+
+test("ISC-184, ISC-185: the closed row says what the engine gives it, and the open one shows it", async () => {
+  const history = await typedHistory(99);
+  const coach = {
+    view: { history, pending: false },
+    today: now,
+  } as Partial<Coach> as Coach;
+  const found = doingNow(history, now);
+  const row = (open: boolean) => {
+    const { container } = render(
+      <RowDoing coach={coach} open={open} onToggle={() => {}} />,
+    );
+    return {
+      line: container.querySelector("summary")!.textContent!,
+      numbers: container.querySelectorAll('[data-gt="doing"]').length,
+    };
+  };
+  const closed = row(false);
+  const line = found == null ? "Nothing to show yet." : doingLine(found, now);
+  isTrue(closed.line.includes(line), closed.line);
+  equal(closed.numbers, 0);
+  cleanup();
+  equal(row(true).numbers, found == null ? 0 : 1);
+});
