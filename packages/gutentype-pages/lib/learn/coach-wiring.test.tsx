@@ -1,13 +1,14 @@
 import { registerHooks } from "node:module";
 import { afterEach, mock, test } from "node:test";
 import { type History, keptStore } from "@gutentype/engine";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { deepEqual, equal, isFalse, isTrue } from "rich-assert";
 import { TestProviders } from "../providers.test-helper.tsx";
 import { type Coach } from "./coach.ts";
 import {
   now,
   trueBests,
+  trueChapters,
   trueDoing,
   trueNewBests,
   trueRolling,
@@ -15,7 +16,13 @@ import {
   trueTrend,
   typedHistory,
 } from "./coach-truth.test-helper.ts";
-import { dayText, percentText, plural, speedText } from "./format.ts";
+import {
+  chapterText,
+  dayText,
+  percentText,
+  plural,
+  speedText,
+} from "./format.ts";
 
 /*
  * The note and the first two rows ask the engine for the right thing and put each answer in its place. In this file
@@ -171,5 +178,17 @@ test("ISC-186: How you're improving gives the verdict when closed, and the chart
       ...[verse, ten!, hundred!, chapter!].map(({ speed }) => speedText(speed)),
       String(clean.verses),
     ],
+  );
+});
+
+test("ISC-187: the chapters in How you're improving are the finished ones the engine names, newest first", async () => {
+  const history = await typedHistory(530);
+  const { container } = render(
+    <RowImproving coach={coachOf(history)} open={true} onToggle={() => {}} />,
+  );
+  fireEvent.click(container.querySelector('[data-gt="chapters"] summary')!);
+  deepEqual(
+    textsIn(container, '[data-gt="chapters"] tbody th'),
+    trueChapters(history).map(chapterText).reverse(),
   );
 });
