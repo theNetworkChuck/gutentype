@@ -283,7 +283,7 @@ for (const count of [1, 12]) {
       `${keys} in one verse`,
     );
     equal(line, `${name}, with ${keys}`);
-    isFalse(/the letter|the word|capital|comma/i.test(inside.textContent!));
+    isFalse(/letter|word|pattern|capital|comma/i.test(inside.textContent!));
   });
 }
 

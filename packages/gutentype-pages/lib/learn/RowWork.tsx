@@ -234,10 +234,7 @@ export function WorkList({
         <ol className={styles.list} data-gt="work-list" data-state="early">
           <WorstItem worst={worst} alone={recorded === 1} />
         </ol>
-        <p className={styles.small}>
-          Rests on {plural(recorded, "verse")}. Letters and words are named once
-          there is more to compare.
-        </p>
+        <p className={styles.small}>Rests on {plural(recorded, "verse")}.</p>
       </>
     );
   }
