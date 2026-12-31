@@ -24,6 +24,7 @@ import {
   isTrue,
 } from "rich-assert";
 import { TestProviders } from "../providers.test-helper.tsx";
+import { typedHistory } from "./coach-truth.test-helper.ts";
 import { Drilled, DrillList, Drills } from "./DrillList.tsx";
 import { RowWays } from "./RowWays.tsx";
 import { GoalCard, markText, useWeekGoal } from "./WeekGoal.tsx";
@@ -411,4 +412,48 @@ test("the open row has the goal and the drills, and waits without a number until
   const open = row();
   isNotNull(part(open, "week-goal"));
   isNotNull(part(open, "drill-list"));
+});
+
+test("ISC-184: the closed line of Ways to improve counts the drills that are in the row", async () => {
+  const counts: number[] = [];
+  for (const [count, records] of [
+    [0, 0],
+    [1, 1],
+    [12, 12],
+    [120, 120],
+    [120, 0],
+  ]) {
+    const coach = coachOf(await typedHistory(count, { withRecords: records }));
+    const draw = (open: boolean) =>
+      render(
+        <TestProviders>
+          <RowWays coach={coach} open={open} onToggle={() => {}} />
+        </TestProviders>,
+      ).container;
+    const line = draw(false).querySelector("summary > span")!.textContent;
+    cleanup();
+    const drills = draw(true).querySelectorAll("[data-gt=drill]").length;
+    cleanup();
+    counts.push(drills);
+    equal(
+      line,
+      drills === 0
+        ? "A goal and two ways to type the next chapter"
+        : `A goal, two ways to type the next chapter, ${drills} drill${drills === 1 ? "" : "s"}`,
+    );
+  }
+  isTrue(counts.includes(0) && counts.includes(2) && counts.includes(3));
+});
+
+test("until the verses are read the closed line of Ways to improve counts nothing", async () => {
+  const coach = coachOf(await typedHistory(12), { pending: true });
+  const { container } = render(
+    <TestProviders>
+      <RowWays coach={coach} open={false} onToggle={() => {}} />
+    </TestProviders>,
+  );
+  equal(
+    container.querySelector("summary > span")!.textContent,
+    "Reading your verses",
+  );
 });
