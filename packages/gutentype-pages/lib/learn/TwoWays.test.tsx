@@ -98,6 +98,10 @@ test("ISC-203: the way pressed on Learn is the one kept for Read, under the page
   );
   await act(async () => {});
   isNull(keptStore.mark("person"));
+  deepEqual(
+    waysOf(container).map(({ dataset }) => dataset.lever),
+    ["accuracy", "speed"],
+  );
   for (const li of waysOf(container)) {
     fireEvent.click(li.querySelector("a")!);
     equal(keptStore.mark("person")!.lever, li.dataset.lever);
