@@ -1,5 +1,5 @@
 /*
- * ISC-168 and ISC-134. Exercise the commands from the rollback guide on scratch databases.
+ * ISC-168, ISC-196 and ISC-134. Exercise the commands from the rollback guide on scratch databases.
  */
 import { deepEqual, equal, match, ok, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { loadBook, Pack } from "@gutentype/content";
 import {
+  compactVerse,
   createKeysStore,
   eraseKeys,
   keysAgreement,
@@ -182,6 +183,76 @@ test("ISC-168: only restoring the copy brings sent typing back after a drop", as
   const unchanged = new DatabaseSync(filename, { readOnly: true });
   deepEqual(unchanged.prepare("SELECT id FROM user").all(), []);
   unchanged.close();
+});
+
+test("ISC-196: the guide's command gives stored numbers back as the version before the stop rule has them", async (t) => {
+  const rework = /node (--import \S+ \S+rework-numbers\.ts --as-typed)/.exec(
+    notes,
+  )?.[1];
+  const forward = rework?.replace(" --as-typed", "");
+  ok(rework && forward);
+  const dir = await mkdtemp(join(tmpdir(), "gutentype-rework-"));
+  const env = {
+    DATABASE_CLIENT: "sqlite",
+    DATABASE_FILENAME: join(dir, "database.sqlite"),
+  };
+  const before = process.env;
+  process.env = env;
+  const db = makeKnex();
+  process.env = before;
+  t.after(async () => {
+    await db.destroy();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const run = (command: string) =>
+    execFileSync(process.execPath, command.split(" "), {
+      cwd: new URL("../../../", import.meta.url),
+      env,
+      stdio: "pipe",
+      encoding: "utf8",
+    });
+  await initDatabase(db);
+  const [id] = await db("user").insert({
+    name: "Reader",
+    email: "reader@example.com",
+    created_at: Date.now(),
+  });
+  const ref = { pack: "bsb", book: "john", chapter: 1, verse: 1 };
+  const text = (await loadBook(Pack.BSB, ref.book)).chapters[0][0];
+  const typist = makeTypist({ seed: 196 });
+  const typed = Array.from({ length: scoreMinimum }, (_, i) => {
+    const row = typist.verse(ref, text, Date.UTC(2025, 0, 1) + i * 3_600_000);
+    const keys = row.keys.map((key, k) =>
+      k === 9 ? { ...key, ms: 90_000 } : key,
+    );
+    return compactVerse({ ...row, keys });
+  });
+  deepEqual(await saveKeys(id, { pack: ref.pack, rows: typed }, db), {
+    notKept: [],
+  });
+  const numbers = async () => ({
+    speeds: await db("gutentype_keystrokes")
+      .orderBy("finished_at")
+      .pluck("speed"),
+    score: await db("gutentype_score").first("score", "best"),
+  });
+  const newer = await numbers();
+
+  match(run(rework), /Every number is on the times as typed/);
+  const earlier = await numbers();
+  // Characters a minute from the first key to the last, as the version before the rule adds them up.
+  deepEqual(
+    earlier.speeds,
+    typed.map(({ keys: [, times] }) => {
+      const time = times.reduce((sum, ms) => sum + ms, 0);
+      return (times.length / (time / 1000)) * 60;
+    }),
+  );
+  ok(earlier.score.best < newer.score.best);
+  deepEqual((await loadKeys(id, Pack.BSB, null, db)).rows, typed);
+
+  match(run(forward), /left out of the rank/);
+  deepEqual(await numbers(), newer);
 });
 
 test("going back keeps the day records, but not those of an account deleted there, and going forward finds them so", async () => {

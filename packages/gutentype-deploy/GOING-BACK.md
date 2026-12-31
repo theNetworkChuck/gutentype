@@ -38,6 +38,25 @@ Wait for `Database copy checked.` The copy is `database.sqlite.before-rollback` 
 volume. Keep it private. Use the original database for the rollback. Delete the copy as soon as the version
 you chose is serving requests.
 
+## The release that counts a stop as 5 seconds
+
+This release counts more than 5 seconds before a key as 5 seconds, and its command `rework-numbers.ts` wrote every
+stored speed, score and best again by that rule. The earlier version has no such rule and does not leave out a stored
+verse that is faster than a person can type, so such a verse could raise a rank there. With the server still stopped,
+use the current image to give the stored numbers back the values that the earlier version works out:
+
+```sh
+docker compose -f packages/gutentype-deploy/compose.yaml run --rm --no-deps gutentype \
+  node --import @keybr/tsl packages/gutentype-server/lib/cli/rework-numbers.ts --as-typed
+```
+
+- Wait for `Every number is on the times as typed`. Running it twice is safe. It only reads the keystrokes, which are
+  stored as typed in both versions, so nothing is lost either way.
+- Skip it if you also go back past the release that adds Read keystrokes: its section drops these tables.
+- Read progress is not changed. A verse typed on the newer version with a stop in it keeps the speed it was given.
+- Going forward again, or if you call off the rollback after running it: once the newer version is serving, run the
+  same command without `--as-typed`. It says how many verses it leaves out of the rank.
+
 ## The release that keeps verses in the browser by account
 
 There is no command to run. This is about the verses in people's browsers; what the server has is not touched.
