@@ -14,14 +14,17 @@ import {
   type DrillStore,
   keysStore,
   type Keystroke,
+  makeTypist,
   mostRounds,
   phraseAround,
+  replay,
   type VerseDrill,
   type WordDrill,
   type WordRun,
 } from "@gutentype/engine";
-import { readProgress } from "@gutentype/read";
+import { readProgress, useHistory, useHistoryScore } from "@gutentype/read";
 import { type PageData } from "@keybr/pages-shared";
+import { type Result, ResultContext } from "@keybr/result";
 import {
   act,
   cleanup,
@@ -30,7 +33,14 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { useLocation } from "react-router";
-import { deepEqual, equal, isNotNull, isNull, isTrue } from "rich-assert";
+import {
+  deepEqual,
+  equal,
+  isNotNull,
+  isNull,
+  isTrue,
+  notDeepEqual,
+} from "rich-assert";
 import { TestProviders } from "../providers.test-helper.tsx";
 import { DrillPage, type DrillRules } from "./DrillPage.tsx";
 import { dayText } from "./format.ts";
@@ -594,4 +604,100 @@ test("ISC-192: with nothing to drill the page says so and shows no number", asyn
     getByRole("link", { name: /your keystrokes are/ }).getAttribute("href"),
     "/learn#keys",
   );
+});
+
+test("ISC-201: a drill leaves the score, the history, Keybr's results and the counters as they were", async (t) => {
+  const typist = makeTypist({ seed: 201, missRate: 0.05 });
+  const now = Date.now();
+  const readVerse = async (verse: number) => {
+    const at = { ...place, verse };
+    const record = typist.verse(at, await text(verse), now - 60_000 * verse);
+    const { speed, accuracy } = replay(record);
+    act(() => {
+      readProgress.record({ ...at, speed, accuracy, ts: record.finishedAt });
+      keysStore.record(record);
+    });
+  };
+  for (let verse = 2; verse <= 31; verse++) await readVerse(verse);
+
+  // What every other page shows of the person, drawn beside the drill.
+  let shown: unknown;
+  const appended: Result[] = [];
+  function Others() {
+    const score = useHistoryScore();
+    const { history, rows } = useHistory();
+    shown = { score, typings: history.typings, rows };
+    return null;
+  }
+  const seen = () => structuredClone(shown) as { score: { state: string } };
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init?: any) => {
+    requests.push(`${init?.method ?? "GET"} ${url}`);
+    return new Response(null, { status: 404 });
+  });
+  const page = (request: DrillRequest, drill: Drill) => {
+    cleanup();
+    return render(
+      <TestProviders path={drillPath(request)}>
+        <ResultContext.Provider
+          value={{
+            results: [],
+            appendResults: (results) => {
+              appended.push(...results);
+            },
+            clearResults: () => {},
+          }}
+        >
+          <DrillPage rules={rulesFor(drill)} store={createDrillStore(null)} />
+          <Others />
+        </ResultContext.Provider>
+      </TestProviders>,
+    ).container;
+  };
+
+  const words = await wordDrill([[19, "vanquished"]]);
+  const typed: [DrillRequest, Drill, string, number][] = [
+    [wordsOfActs, words, words.items[0].phrase.text, cleanRuns],
+    ...(await Promise.all(
+      (["clean", "fast"] as const).map(
+        async (kind): Promise<[DrillRequest, Drill, string, number]> => {
+          const drill = await verseDrill(kind);
+          return [drill.request, drill, drill.text, 1];
+        },
+      ),
+    )),
+  ];
+  for (const [request, drill, phrase, times] of typed) {
+    const container = page(request, drill);
+    await waitFor(() => {
+      isNotNull(container.querySelector("textarea"));
+      equal(seen().score.state, "ready");
+    });
+    // The text area listens from its effects on, which can come after it is drawn.
+    await act(async () => {});
+    const before = seen();
+    for (let i = 0; i < times; i++) type(container, phrase);
+    await waitFor(() =>
+      isNotNull(
+        container.querySelector(
+          "[data-gt=drill-result], [data-gt=drill-verse-result]",
+        ),
+      ),
+    );
+    await keysStore.settled();
+    await readProgress.settled();
+    deepEqual(seen(), before, request.kind);
+  }
+  deepEqual(appended, []);
+  deepEqual(
+    requests.filter((request) => !request.startsWith("GET ")),
+    [],
+    "a counter is raised by a POST",
+  );
+
+  // A verse typed in Read is seen, so a drill that counted as one would have been.
+  const before = seen();
+  await readVerse(32);
+  notDeepEqual(seen().score, before.score);
+  notDeepEqual(seen(), before);
 });
