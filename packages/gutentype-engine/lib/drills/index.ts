@@ -30,9 +30,11 @@ export type DrillBlocklist = {
   readonly divineNames: readonly string[];
 };
 
-/** How something was typed: characters a minute, stops left out, and missed keys. */
+/** How something was typed. */
 export type DrillNumbers = {
+  /** Characters a minute, stops left out. */
   readonly speed: number;
+  /** Missed keys each time it was typed: a mean where it was typed more than once. */
   readonly misses: number;
 };
 
