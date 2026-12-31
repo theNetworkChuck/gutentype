@@ -27,7 +27,11 @@ export function Bests({
       <Best
         name="Fastest verse"
         value={speedText(verse.speed)}
-        note={`${verseText(verse)}, ${day(verse.finishedAt)}`}
+        note={
+          <>
+            {verseText(verse)}, <span>{day(verse.finishedAt)}</span>
+          </>
+        }
       />
       {ten != null && (
         <Best
@@ -47,17 +51,28 @@ export function Bests({
         <Best
           name="Fastest chapter"
           value={speedText(chapter.speed)}
-          note={`${chapterText(chapter)}, ${day(chapter.finishedAt)}`}
+          note={
+            <>
+              {chapterText(chapter)}, <span>{day(chapter.finishedAt)}</span>
+            </>
+          }
         />
       )}
       <Best
         name="Verses with no miss"
         value={countText(clean.verses)}
         note={
-          `of ${countText(verses)}` +
-          (clean.last == null
-            ? ""
-            : `, best run ${countText(clean.longest)}, ${day(clean.last.finishedAt)}`)
+          clean.last == null ? (
+            `of ${countText(verses)}`
+          ) : (
+            <>
+              of {countText(verses)},{" "}
+              <span>
+                best run {countText(clean.longest)},{" "}
+                {day(clean.last.finishedAt)}
+              </span>
+            </>
+          )
         }
       />
     </dl>
@@ -71,7 +86,7 @@ function Best({
 }: {
   readonly name: string;
   readonly value: string;
-  readonly note: string;
+  readonly note: ReactNode;
 }): ReactNode {
   return (
     <div>

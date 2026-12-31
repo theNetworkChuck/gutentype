@@ -58,7 +58,7 @@ export function CoachNote({ coach }: { readonly coach: Coach }): ReactNode {
   const doing = doingOf(coach);
   return (
     <header className="gt-band gt-screen" data-gt="learn-glance">
-      <div className={`gt-wrap gt-front ${styles.front}`}>
+      <div className={clsx("gt-wrap gt-front", styles.front, own.front)}>
         <div className="gt-front__count">
           <h1 className="gt-kicker">Learn</h1>
           <p className={clsx(styles.note, own.note)} data-gt="coach-note">
@@ -78,7 +78,7 @@ export function CoachNote({ coach }: { readonly coach: Coach }): ReactNode {
           </p>
           <ProgressFailed view={bible} />
         </div>
-        <div className="gt-front__go">
+        <div className={clsx("gt-front__go", own.go)}>
           <ScoreReadout
             view={score}
             size="side"

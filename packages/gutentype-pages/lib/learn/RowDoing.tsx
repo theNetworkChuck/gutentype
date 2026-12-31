@@ -87,7 +87,7 @@ export function DoingTable({
               {words[against[of].way]}
             </WayMark>
           ) : (
-            "nothing before it yet"
+            <span className={styles.none}>nothing before it yet</span>
           )}
         </td>
       ))}

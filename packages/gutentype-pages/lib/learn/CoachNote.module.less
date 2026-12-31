@@ -1,6 +1,30 @@
-/* The coach's note (ISC-184): what matters in it stands out by its weight as well as by its colour. */
+/*
+ * The coach's note (ISC-184). On a phone it, the score, the button and the four closed rows under them all fit in the
+ * first screen, so the note is set closer there than the look has it.
+ */
 
-.note b {
-  color: var(--accent);
-  font-weight: 650;
+:root :global(.gt-layout) .note {
+  @media (max-width: 760px) {
+    font-size: 18px;
+    line-height: 1.4;
+  }
+
+  /* What matters stands out by its weight as well as by its colour. */
+  b {
+    color: var(--accent);
+    font-weight: 650;
+  }
+}
+
+:global(.gt-band) .front {
+  @media (max-width: 760px) {
+    gap: 12px;
+    padding-block-end: 18px;
+  }
+}
+
+.front .go {
+  @media (max-width: 760px) {
+    gap: 12px;
+  }
 }
