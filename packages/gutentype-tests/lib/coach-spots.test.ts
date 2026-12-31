@@ -12,6 +12,7 @@ import {
   type Spot,
   spotId,
   spotPlaces,
+  spotSearch,
   type TypedVerse,
   typeHistory,
   verseNumbers,
@@ -205,3 +206,31 @@ for (const pack of [Pack.BSB, Pack.KJV]) {
     );
   });
 }
+
+test("ISC-207: spots worked out in parts are those worked out at once, and only once for the same records", () => {
+  const weak = {
+    spot: { level: "letter", value: "t" },
+    slowdown: 1.8,
+  } as const;
+  const records = [...typed([]).slice(0, 300), ...typed([weak]).slice(300)];
+  const spots = spotsOf(records);
+  ok(spots.length > 0);
+  const whole = JSON.stringify(spots);
+  const again = records.map((record) => ({ ...record }));
+  const search = spotSearch(historyOf([], again, facts));
+  equal(search.found, null);
+  let parts = 0;
+  while (!search.work(0)) {
+    parts++;
+    equal(search.found, null);
+  }
+  ok(parts >= records.length - 1);
+  equal(JSON.stringify(search.found), whole);
+  // The page has read more: rows without a record, and the same records.
+  const { finishedAt: ts, keys, touch, ...place } = again[0];
+  const row = { ...place, verse: 999, speed: 300, accuracy: 1, ts: ts - 1 };
+  equal(spotSearch(historyOf([row], again, facts)), search);
+  // One verse more is another question.
+  const more = [...again, { ...again[0], finishedAt: until + 1 }];
+  equal(spotSearch(historyOf([], more, facts)).found, null);
+});

@@ -125,10 +125,10 @@ function open(factory: IDBFactory): Promise<IDBDatabase> {
   });
 }
 
-async function transaction(
-  factory: IDBFactory,
-  run: (store: IDBObjectStore) => void,
-): Promise<void> {
+/** What to do with the store. `enough` ends the wait before the transaction is over, for one that has only read. */
+type Run = (store: IDBObjectStore, enough: () => void) => void;
+
+async function transaction(factory: IDBFactory, run: Run): Promise<void> {
   const db = await open(factory);
   try {
     await new Promise<void>((resolve, reject) => {
@@ -136,7 +136,7 @@ async function transaction(
       tx.oncomplete = () => resolve();
       tx.onabort = () => reject(tx.error);
       try {
-        run(tx.objectStore(keysStoreName));
+        run(tx.objectStore(keysStoreName), resolve);
       } catch (err) {
         tx.abort();
         reject(err);
@@ -148,7 +148,12 @@ async function transaction(
 }
 
 /** Hold or move the guest rows and read the account inside one transaction, even with two tabs signing in. */
-function read(store: IDBObjectStore, view: History, rows: Stored[]) {
+function read(
+  store: IDBObjectStore,
+  view: History,
+  rows: Stored[],
+  enough: () => void,
+) {
   const { owner } = view;
   const index = store.index("owner");
   const own = new Map<number, Stored>();
@@ -160,6 +165,8 @@ function read(store: IDBObjectStore, view: History, rows: Stored[]) {
       rows.push(row);
       own.set(row.finishedAt, row);
     }
+    // Nothing is written then, and the end of the transaction waits for everything else that the page is reading.
+    if (owner == null) enough();
   };
   if (owner == null) return;
   // A new binding after clear must be distinct even if the same person signs in again.
@@ -313,10 +320,7 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
     tail = result.catch(() => publish({ temporary: true }));
     return result;
   };
-  const save = async (
-    run: (store: IDBObjectStore) => void,
-    erase = false,
-  ): Promise<boolean> => {
+  const save = async (run: Run, erase = false): Promise<boolean> => {
     try {
       const db = factory === undefined ? globalThis.indexedDB : factory;
       if (db) {
@@ -381,7 +385,8 @@ export function createKeysStore(factory?: IDBFactory | null): KeysLedger {
     current = next;
     const ready = queue(async () => {
       const rows: Stored[] = [];
-      if (await save((store) => read(store, next, rows))) take(next, rows);
+      if (await save((store, enough) => read(store, next, rows, enough)))
+        take(next, rows);
       if (
         previous.owner === owner &&
         previous.binding === next.binding &&

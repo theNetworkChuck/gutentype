@@ -1,7 +1,9 @@
 import { type History } from "../history.ts";
+import { type TypedVerse } from "../record.ts";
 import { type Spot, spotId, spotName } from "./catalogue.ts";
 import {
   type Baseline,
+  cannotBeWorse,
   isMissedMore,
   isRival,
   isSlower,
@@ -91,22 +93,79 @@ type Track = {
   closedAt: number | null;
 };
 
-/** A page asks for the same history's spots in more than one of its parts. */
-const known = new WeakMap<History, readonly CoachSpot[]>();
+/** The spots of some records while they are worked out, which can be done in parts so that a page can answer between. */
+export type SpotSearch = {
+  /** Null until it is done. */
+  readonly found: readonly CoachSpot[] | null;
+  /** Goes on for about so many milliseconds, and says whether it is done. */
+  work(ms: number): boolean;
+};
+
+type Known = SpotSearch & { readonly records: readonly TypedVerse[] };
+
+/**
+ * By the latest record. A page has a new history each time it has read more, mostly with the same records at its end,
+ * and nothing but those decides the spots.
+ */
+const known = new WeakMap<TypedVerse, Known>();
+
+/** The one search for the records of a history, however far it is. */
+export function spotSearch({ typings }: History): SpotSearch {
+  const records: TypedVerse[] = [];
+  for (let i = typings.length - 1; i >= 0 && records.length < spotMemory; i--) {
+    const { record } = typings[i];
+    if (record) records.push(record);
+  }
+  if (records.length === 0) return { found: [], work: () => true };
+  const [latest] = records;
+  records.reverse();
+  let search = known.get(latest);
+  if (
+    search?.records.length !== records.length ||
+    search.records.some((record, i) => record !== records[i])
+  ) {
+    search = searchOf(records);
+    known.set(latest, search);
+  }
+  return search;
+}
+
+function searchOf(records: readonly TypedVerse[]): Known {
+  const steps = findSpots(records);
+  let found: readonly CoachSpot[] | null = null;
+  let ended = false;
+  return {
+    records,
+    get found() {
+      return found;
+    },
+    work(ms) {
+      const end = performance.now() + ms;
+      while (!ended) {
+        const { done, value } = steps.next();
+        if (done) {
+          found = value;
+          ended = true;
+        } else if (performance.now() >= end) break;
+      }
+      return ended;
+    },
+  };
+}
 
 /** The open spots, the dearest first and five at most, then the closed ones, the latest closed first. */
 export function coachSpots(history: History): readonly CoachSpot[] {
-  let spots = known.get(history);
-  if (!spots) known.set(history, (spots = findSpots(history)));
-  return spots;
+  const search = spotSearch(history);
+  search.work(Infinity);
+  return search.found!;
 }
 
-function findSpots({ typings }: History): readonly CoachSpot[] {
+/** Stops after every verse, for whoever has something else to do. */
+function* findSpots(
+  records: readonly TypedVerse[],
+): Generator<undefined, readonly CoachSpot[], undefined> {
   const tracks = new Map<string, Track>();
   let verses = 0;
-  const records = typings
-    .flatMap(({ record }) => (record ? [record] : []))
-    .slice(-spotMemory);
 
   const baselineOf = (track: Track, samples: readonly Sample[]): Baseline =>
     track.against === "own-past"
@@ -208,7 +267,9 @@ function findSpots({ typings }: History): readonly CoachSpot[] {
         !track.latest.mayBeWorse(track.past)
       )
         continue;
-      const judged = judge(recent, baselineOf(track, recent));
+      const baseline = baselineOf(track, recent);
+      if (!track.open && cannotBeWorse(recent, baseline)) continue;
+      const judged = judge(recent, baseline);
       if (!judged) continue;
       if (track.open) {
         if (!isSlower(judged) && !isMissedMore(judged)) {
@@ -223,6 +284,7 @@ function findSpots({ typings }: History): readonly CoachSpot[] {
         };
       }
     }
+    yield;
   }
 
   const open: CoachSpot[] = [];

@@ -293,6 +293,39 @@ export const isSlower = ({ pace, now, was }: Judgement): boolean =>
 export const isMissedMore = ({ missed }: Judgement): boolean =>
   over(missed, backErrors);
 
+/**
+ * What `isWorse` asks of the whole window, before the spread of what it is compared with is counted, which only asks
+ * for more. So what fails here fails there, and most of what is looked at does, for a part of the work of `judge`.
+ */
+export function cannotBeWorse(
+  samples: readonly Sample[],
+  baseline: Baseline,
+): boolean {
+  const pace = new Ratio();
+  const missed = new Ratio();
+  for (const { reading, parts } of samples) {
+    if (reading.pace === 0) continue;
+    let time = 0;
+    let timed = 0;
+    let misses = 0;
+    let keys = 0;
+    for (const [bucket, part] of parts) {
+      const level = baseline(bucket);
+      if (!level || level.missed.readings < leastReadings) continue;
+      time += part.ms / reading.pace - part.timed * level.pace.mean;
+      timed += part.timed;
+      misses += part.misses - part.keys * level.missed.mean;
+      keys += part.keys;
+    }
+    pace.add(time, timed);
+    missed.add(misses, keys);
+  }
+  // Two ways to the same number can differ in the last place, and this one must never be the stricter.
+  const fails = ({ mean, error }: Ratio) =>
+    !(mean > wholeErrors * error * (1 - rounding));
+  return fails(pace) && fails(missed);
+}
+
 /** The keys of a spot in one typing that belong to none of some other spots. */
 export function without(
   { reading }: Sample,

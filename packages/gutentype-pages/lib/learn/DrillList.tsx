@@ -4,7 +4,6 @@ import {
   type Drill,
   drilledSince,
   type DrilledThing,
-  type DrillRequest,
   type DrillStore,
   drillStore,
 } from "@gutentype/engine";
@@ -30,12 +29,7 @@ import {
 import { WayMark } from "./WayMark.tsx";
 import * as styles from "./Ways.module.less";
 import * as work from "./Work.module.less";
-import {
-  drillMaker,
-  hasKeystrokes,
-  lastChapter,
-  NoKeystrokes,
-} from "./work-parts.tsx";
+import { drillsOffered, hasKeystrokes, NoKeystrokes } from "./work-parts.tsx";
 
 /** The drills there are to do, and what was drilled with how it has gone in Read since (ISC-200). */
 export function DrillList({
@@ -55,14 +49,7 @@ export function DrillList({
     () => drilledSince(results, history),
     [results, history],
   );
-  const drills = useMemo(() => {
-    const last = lastChapter(history, lesson.corpus.pack);
-    const requests: DrillRequest[] = [{ kind: "clean" }, { kind: "fast" }];
-    if (last) requests.unshift({ kind: "words", ...last });
-    return requests
-      .map(drillMaker(history, lesson))
-      .filter((drill) => drill != null);
-  }, [history, lesson]);
+  const drills = drillsOffered(history, lesson);
   return (
     <>
       <section className={styles.part} data-gt="drill-list">
