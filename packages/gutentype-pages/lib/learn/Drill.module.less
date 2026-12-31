@@ -34,6 +34,11 @@
   position: relative;
 }
 
+/* Room for the arrow between the first row and the line above the text. */
+.marked {
+  padding-block-start: 10px;
+}
+
 .aim {
   position: absolute;
   inset: 0;
@@ -59,7 +64,7 @@
     content: "";
     position: absolute;
     inset-inline-start: 1px;
-    inset-block-end: 1.42em;
+    inset-block-end: 1.66em;
     border: 6px solid transparent;
     border-block-start: 8px solid var(--accent);
     border-block-end: 0;
@@ -72,7 +77,7 @@
 }
 
 :root .passMark {
-  margin-block-start: 12px;
+  padding-block-start: 12px;
   color: var(--screen-hi);
   font: 600 15px / 1.4 var(--mono);
 }
@@ -178,8 +183,28 @@
   inline-size: 100%;
   border-collapse: collapse;
 
-  /* On a phone each word is a block: its name and its change, then its two numbers. */
-  @media (max-width: 760px) {
+  th,
+  td {
+    padding: 9px 12px 9px 0;
+    border-block-end: 1.5px dashed var(--dash);
+    font: 500 15px / 1.35 var(--mono);
+    text-align: start;
+  }
+
+  thead th {
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  tbody th {
+    font: 700 18px / 1.2 var(--hand);
+    overflow-wrap: anywhere;
+  }
+}
+
+/* On a phone each word is a block: its name and its change, then its two numbers. */
+@media (max-width: 760px) {
+  :root .table {
     &,
     tbody {
       display: block;
@@ -212,35 +237,13 @@
       grid-area: 1 / 2;
     }
   }
-
-  th,
-  td {
-    padding: 9px 12px 9px 0;
-    border-block-end: 1.5px dashed var(--dash);
-    font: 500 15px / 1.35 var(--mono);
-    text-align: start;
-  }
-
-  thead th {
-    color: var(--ink-2);
-    font-size: 13px;
-  }
-
-  tbody th {
-    font: 700 18px / 1.2 var(--hand);
-    overflow-wrap: anywhere;
-  }
-
-  th:last-child,
-  td:last-child {
-    padding-inline-end: 0;
-  }
 }
 
 .thenNow {
   display: inline-flex;
   gap: 8px;
   align-items: center;
+  color: var(--ink-2);
   white-space: nowrap;
 
   :global(.gt-sym) {
@@ -249,7 +252,10 @@
   }
 
   b {
+    color: var(--ink);
+    font-size: 21px;
     font-weight: 600;
+    line-height: 1.2;
   }
 }
 

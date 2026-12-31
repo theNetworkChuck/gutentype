@@ -49,6 +49,8 @@ import {
   drillNoun,
   DrillResult,
   drillTitle,
+  itemInWords,
+  itemName,
   missesChange,
   missesText,
   NextChapter,
@@ -372,8 +374,9 @@ function Words({
         <div className="gt-stack">
           {now.sentBack && (
             <Notice sym="left" name="drill-back">
-              <b>“{item.word.trim()}” is back for another round.</b> A key in it
-              was missed, so its count starts again at 0.
+              <b>{itemInWords(request, item)} is back for another round.</b> A
+              key in {noun === "word" ? "it" : "the marked part"} was missed, so
+              its count starts again at 0.
             </Notice>
           )}
           {go === 0 && before != null && !before.finished && (
@@ -399,7 +402,12 @@ function Words({
         >
           <ol className={styles.list}>
             {words.map((state, i) => (
-              <Standing key={i} state={state} here={i === at} />
+              <Standing
+                key={i}
+                name={itemName(request, state.item)}
+                state={state}
+                here={i === at}
+              />
             ))}
           </ol>
         </aside>
@@ -410,15 +418,17 @@ function Words({
 
 /** One of the words beside the text: how far it is, as shapes and in words. */
 function Standing({
-  state: { item, clean, passed, sentBack },
+  name,
+  state: { clean, passed, sentBack },
   here,
 }: {
+  readonly name: string;
   readonly state: WordState;
   readonly here: boolean;
 }): ReactNode {
   return (
     <li aria-current={here ? "step" : undefined} data-clean={clean}>
-      <b>{item.word}</b>
+      <b>{name}</b>
       <span
         className={styles.pips}
         role="img"
@@ -451,7 +461,7 @@ function LeftPartway({ result }: { readonly result: KeptDrill }): ReactNode {
       <b>Your drill on {dayText(at)} was not finished.</b> {passed.length} of{" "}
       {plural(items.length, drillNoun(request))} passed
       {passed.length > 0 &&
-        `: ${passed.map(({ word }) => `“${word?.trim()}”`).join(", ")}`}
+        `: ${passed.map((item) => itemInWords(request, item)).join(", ")}`}
       . This one starts from the beginning.
     </Notice>
   );

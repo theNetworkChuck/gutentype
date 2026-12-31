@@ -8,6 +8,7 @@ import {
   type DrillResultItem,
   mostRounds,
   spotName,
+  type VerseLocation,
 } from "@gutentype/engine";
 import { Sym } from "@gutentype/ink";
 import { readProgress } from "@gutentype/read";
@@ -22,6 +23,7 @@ import {
   directionOf,
   plural,
   speedText,
+  verseText,
 } from "./format.ts";
 import { WayMark } from "./WayMark.tsx";
 
@@ -42,6 +44,21 @@ export function drillTitle(request: DrillRequest): string {
 /** What the things in a drill of words are called: `word`, or `phrase` where a part of one is marked. */
 export const drillNoun = ({ kind }: DrillRequest): string =>
   kind === "words" ? "word" : "phrase";
+
+/** What one of them is called: a word by itself. The places of one spot are all the same few keys, so by their verses. */
+export const itemName = (
+  { kind }: DrillRequest,
+  item: VerseLocation & { readonly word: string | null },
+): string => (kind === "words" ? (item.word ?? "") : verseText(item));
+
+/** The same inside a sentence. */
+export const itemInWords = (
+  request: DrillRequest,
+  item: Parameters<typeof itemName>[1],
+): string =>
+  request.kind === "words"
+    ? `“${itemName(request, item)}”`
+    : itemName(request, item);
 
 /** `2`, and `0.4` where it is a mean of several typings. */
 export const missesText = (misses: number): string =>
@@ -121,7 +138,7 @@ export function DrillResult({
         </thead>
         <tbody>
           {items.map((item, i) => (
-            <Row key={i} item={item} />
+            <Row key={i} name={itemName(request, item)} item={item} />
           ))}
         </tbody>
       </table>
@@ -138,12 +155,17 @@ export function DrillResult({
   );
 }
 
-function Row({ item }: { readonly item: DrillResultItem }): ReactNode {
-  const { word, before, drilled, passed } = item;
+function Row({
+  name,
+  item: { before, drilled, passed },
+}: {
+  readonly name: string;
+  readonly item: DrillResultItem;
+}): ReactNode {
   if (drilled == null) {
     return (
       <tr>
-        <th scope="row">{word}</th>
+        <th scope="row">{name}</th>
         <td>{speedText(before.speed)}</td>
         <td>{missesText(before.misses)}</td>
         <td>not reached</td>
@@ -153,7 +175,7 @@ function Row({ item }: { readonly item: DrillResultItem }): ReactNode {
   const { direction, words } = speedChange(before.speed, drilled.speed);
   return (
     <tr>
-      <th scope="row">{word}</th>
+      <th scope="row">{name}</th>
       <td>
         <ThenNow
           then={speedText(before.speed)}
@@ -166,7 +188,7 @@ function Row({ item }: { readonly item: DrillResultItem }): ReactNode {
           then={missesText(before.misses)}
           now={missesText(drilled.misses)}
         />{" "}
-        <span className={clsx("gt-only-phone", styles.whole)}>misses</span>
+        <span className={styles.whole}>misses</span>
       </td>
       <td>
         <WayMark direction={direction}>
@@ -211,7 +233,7 @@ export function NextChapter({
   if (next == null && !failed) return null;
   return (
     <Link
-      className={clsx("gt-btn gt-btn--lg", main && "gt-btn--main")}
+      className={clsx("gt-btn", main && "gt-btn--main gt-btn--lg")}
       to={
         next != null
           ? versePath(next.book.id, next.chapter, next.verse)

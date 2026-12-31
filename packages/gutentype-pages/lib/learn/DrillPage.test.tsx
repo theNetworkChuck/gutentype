@@ -248,6 +248,43 @@ test("ISC-198: a miss in the word puts its count to 0 and it comes round again; 
   await waitFor(() => isNotNull(part("drill-result")));
 });
 
+test("the places of one spot are told apart by their verses", async (t) => {
+  const { items } = await wordDrill([
+    [19, "vanquished"],
+    [12, "astonished"],
+  ]);
+  const request: DrillRequest = {
+    kind: "spot",
+    spot: { level: "pattern", value: "after-comma" },
+  };
+  const { container, here, words } = await open(t, {
+    path: drillPath(request),
+    drill: {
+      kind: "spot",
+      request,
+      items: items.map((item) => ({ ...item, word: ", " })),
+    },
+  });
+  equal(here(), "Acts 13:19");
+  for (const [i, { phrase }] of items.entries()) {
+    type(container, phrase.text, i === 0 ? { miss: [phrase.mark[0]] } : {});
+  }
+  equal(
+    words("drill-back"),
+    "Acts 13:19 is back for another round. A key in the marked part was missed, so its count starts again at 0.",
+  );
+  for (let n = 0; n < 2; n++) {
+    for (const { phrase } of items) type(container, phrase.text);
+  }
+  type(container, items[0].phrase.text);
+  await waitFor(() =>
+    deepEqual(
+      [...container.querySelectorAll("tbody th")].map((th) => th.textContent),
+      ["Acts 13:19", "Acts 13:12"],
+    ),
+  );
+});
+
 test("the mark stays on its word while wrong characters stand before it", async (t) => {
   const drill = await wordDrill([[19, "vanquished"]]);
   const [{ phrase }] = drill.items;

@@ -14,6 +14,7 @@ import {
 } from "@keybr/textinput";
 import { TextArea } from "@keybr/textinput-ui";
 import { type Focusable } from "@keybr/widget";
+import { clsx } from "clsx";
 import {
   type MouseEvent,
   type ReactNode,
@@ -162,7 +163,10 @@ export function DrillTyping({
           </>
         }
       >
-        <div ref={textRef} className={styles.text}>
+        <div
+          ref={textRef}
+          className={clsx(styles.text, mark != null && styles.marked)}
+        >
           <TextArea
             focusRef={focusRef}
             settings={display}
