@@ -78,7 +78,11 @@ test("a mark that would cost score says so, and one that is not the best chapter
     best: chapterAt(9, 88, 96),
   });
   const [, second] = waysOf(root);
-  isTrue(second.textContent!.includes("that is 3 less on your score"));
+  isTrue(
+    second.textContent!.includes(
+      "You type above that now: only just making it for 100 verses is 3 less on your score.",
+    ),
+  );
   isFalse(second.textContent!.includes("best chapter"));
 });
 

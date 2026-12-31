@@ -113,13 +113,16 @@ function wayText(
     : `${start}.`;
 }
 
-/** What holding the mark would do to the score, also where that is nothing or less. */
+/** What holding the mark would do to the score. A mark under what the person types now would take from it. */
 function worthText({ worth }: WayToType): string {
   if (worth == null) return "";
   const by = Math.round(worth);
+  if (by < 0) {
+    return `You type above that now: only just making it for 100 verses is ${countText(-by)} less on your score.`;
+  }
   return `Kept up for 100 verses, that ${
     by === 0
       ? "leaves your score where it is"
-      : `is ${countText(Math.abs(by))} ${by > 0 ? "more on" : "less on"} your score`
+      : `is ${countText(by)} more on your score`
   }.`;
 }
