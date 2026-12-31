@@ -107,6 +107,7 @@ test("the words come round in order, without those that passed, until each has p
   while (run.at != null) {
     const { word } = run.words[run.at].item;
     seen.push(`${run.round} ${word}`);
+    ok(seen.length < 100);
     run = word === "nations" && run.round === 1 ? miss(run) : clean(run);
   }
   deepEqual(seen, [
