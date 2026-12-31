@@ -23,16 +23,18 @@ test("one score from characters per minute and accuracy, rounded only at the end
   equal(scoreOf(224.75, 0.955), 392);
 });
 
-test("until 25 keyboard verses there is a count, with a separate touch-only state", () => {
+test("the first keyboard verse has a score, 25 are counted for the rank, and touch alone has neither", () => {
   const touch = rows(250, 80, 1, true);
   equal(score([]).remaining, 25);
+  equal(score([]).score, null);
   equal(score([]).needsKeyboard, false);
   equal(score(touch).score, null);
   equal(score(touch).needsKeyboard, true);
   const few = score([...touch, ...rows(24, 40, 0.92)]);
   equal(few.needsKeyboard, false);
   equal(few.remaining, 1);
-  equal(few.score, null);
+  equal(few.score, 311);
+  equal(score([...touch, ...rows(1, 40, 0.92)]).score, 311);
   const enough = score([...rows(25, 40, 0.92), ...touch]);
   equal(enough.score, 311);
   equal(enough.keyboardVerses, 25);

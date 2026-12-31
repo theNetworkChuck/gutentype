@@ -1,8 +1,8 @@
 /*
- * ISC-161 and ISC-172: a verse typed faster than the server's limits counts toward no score, in the browser as on the
+ * ISC-161, ISC-172 and ISC-182: the score shows from the first verse, and only the rank waits for 25. A verse typed faster than the server's limits counts toward no score, in the browser as on the
  * server, so the number a person sees is the one their account is ranked on.
  */
-import { deepEqual, equal } from "node:assert/strict";
+import { deepEqual, equal, ok } from "node:assert/strict";
 import { mock, test } from "node:test";
 import { Application } from "@fastr/core";
 import { loadBook, Pack } from "@gutentype/content";
@@ -16,6 +16,8 @@ import {
   plausiblePace,
   replay,
   score,
+  scoreMinimum,
+  scoreOf,
   scorePath,
   type ScoreResponse,
   type TypedVerse,
@@ -97,8 +99,25 @@ test("ten verses at 400 words a minute move neither the score nor the count of k
   deepEqual(score([...ordinary, ...tooFast]), before);
   equal(score([...ordinary.slice(0, 20), ...tooFast]).remaining, 5);
   const only = score(tooFast);
+  equal(only.score, null);
   equal(only.remaining, 25);
   equal(only.needsKeyboard, false, "they were typed on a keyboard");
+});
+
+test("the browser has a score from the first verse, and the server ranks none before the 25th", async (t) => {
+  const [first] = ordinary;
+  const one = score([first]);
+  equal(one.score, scoreOf(replay(first).speed, replay(first).accuracy));
+  equal(one.keyboardVerses, 1);
+  equal(one.remaining, scoreMinimum - 1);
+  const { store, server } = await upload(t, ordinary.slice(0, 24));
+  const local = score(store.getSnapshot().records);
+  equal(local.score, score(ordinary.slice(0, 24)).score);
+  ok(local.score! > 0);
+  equal(local.remaining, 1);
+  equal(server.keyboardVerses, 24);
+  equal(server.score, null);
+  equal(score(ordinary.slice(0, scoreMinimum)).remaining, 0);
 });
 
 test("the browser's score is the server's for the same upload, and keeps the verses the server refused for their pace", async (t) => {

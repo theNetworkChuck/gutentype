@@ -1,6 +1,7 @@
+import { chapterFrom, chapterKey } from "./chapters.ts";
 import { plausiblePace } from "./pace.ts";
 import { type TypedVerse, type VerseLocation } from "./record.ts";
-import { verseNumbers } from "./replay.ts";
+import { type VerseNumbers, verseNumbers } from "./replay.ts";
 
 /** A finished verse as Read keeps it, one for each verse of a pack. The engine cannot import Read's own type. */
 export type HistoryRow = VerseLocation & {
@@ -92,6 +93,23 @@ const keyOf = (
   finishedAt: number,
 ) => `${pack}/${book}/${chapter}/${verse}@${finishedAt}`;
 
+/** Worked out once for each record, for as long as the page is open. Null: faster than a person can type. */
+const remembered = new WeakMap<
+  TypedVerse,
+  (VerseNumbers & { readonly length: number }) | null
+>();
+
+function numbersOf(record: TypedVerse) {
+  let numbers = remembered.get(record);
+  if (numbers === undefined) {
+    numbers = plausiblePace(record)
+      ? { ...verseNumbers(record), length: record.keys.length }
+      : null;
+    remembered.set(record, numbers);
+  }
+  return numbers;
+}
+
 /**
  * The one list every number comes from (ISC-181). A row is matched to its record first, the same verse finished at the
  * same moment, and only then are typings left out. Every pack's rows and records go in together.
@@ -106,26 +124,31 @@ export function historyOf(
   const recorded = new Set<string>();
   const leftOut = { touch: 0, refused: 0 };
   for (const record of records) {
-    const { pack, book, chapter, verse, finishedAt, touch, keys } = record;
+    const { pack, book, chapter, verse, finishedAt, touch } = record;
     const key = keyOf(record, finishedAt);
     if (recorded.has(key)) continue;
     recorded.add(key);
     if (touch) {
       leftOut.touch++;
-    } else if (!plausiblePace(record)) {
-      leftOut.refused++;
-    } else {
-      const { speed, accuracy, missed } = verseNumbers(record);
-      entries.push({
-        ...{ pack, book, chapter, verse, finishedAt, touch, record },
-        ...{ speed, accuracy, missed, length: keys.length },
-      });
+      continue;
     }
+    const numbers = numbersOf(record);
+    if (numbers == null) {
+      leftOut.refused++;
+      continue;
+    }
+    const { speed, accuracy, missed, length } = numbers;
+    entries.push({
+      ...{ pack, book, chapter, verse, finishedAt, touch, record },
+      ...{ speed, accuracy, missed, length },
+    });
   }
   let withoutRecord = 0;
   for (const row of rows) {
     const { pack, book, chapter, verse, ts, speed, accuracy } = row;
-    if (recorded.has(keyOf(row, ts))) continue;
+    const key = keyOf(row, ts);
+    if (recorded.has(key)) continue;
+    recorded.add(key);
     const text = facts.textOf(row);
     const length = text == null ? null : [...text].length;
     const missed = length == null ? null : Math.round(length * (1 - accuracy));
@@ -141,10 +164,36 @@ export function historyOf(
   return { typings, withoutRecord, leftOut, facts };
 }
 
+const finished = new WeakMap<History, readonly FinishedChapter[]>();
+
 /** Every finished chapter, in the order they were finished. */
 export function finishedChapters(history: History): readonly FinishedChapter[] {
-  void history;
-  return [];
+  let chapters = finished.get(history);
+  if (chapters == null) {
+    chapters = findFinished(history);
+    finished.set(history, chapters);
+  }
+  return chapters;
+}
+
+function findFinished({ typings, facts }: History): FinishedChapter[] {
+  const found: FinishedChapter[] = [];
+  const done = new Set<string>();
+  // The latest typing of each verse so far, for the chapters still open.
+  const open = new Map<string, Map<number, Typing>>();
+  for (const typing of typings) {
+    const key = chapterKey(typing);
+    if (done.has(key)) continue;
+    const latest = open.get(key) ?? new Map<number, Typing>();
+    open.set(key, latest);
+    latest.set(typing.verse, typing);
+    if (latest.size === facts.versesIn(typing)) {
+      found.push(chapterFrom(latest));
+      done.add(key);
+      open.delete(key);
+    }
+  }
+  return found;
 }
 
 /** Every typing of a chapter's verses, finished or not, oldest first. */
