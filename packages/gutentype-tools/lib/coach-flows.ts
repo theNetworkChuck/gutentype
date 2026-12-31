@@ -1191,4 +1191,37 @@ export const coachFlows: readonly Flow[] = [
     fresh: true,
     run: coachParity,
   },
+  {
+    id: "engine-lesson-reason",
+    address: "/learn#work",
+    reach:
+      "Open What to work on with a planted weak spot and with flat typing (ISC-154 replacement for removed 4-verse lesson).",
+    can: "See each drill item\u2019s reason, cost, was and now, and start its drill.",
+    proof:
+      "Every listed weak spot states its cost and reason beside its drill button (at most 5 items); flat typing shows the nothing-worse line and still offers a drill.",
+    fresh: true,
+    run: coachWork,
+  },
+  {
+    id: "engine-learn-glance",
+    address: "/learn",
+    reach:
+      "Seed 530 verses past the letters and open Learn (ISC-160 replacement for removed answer page).",
+    can: "Answer am I getting better on the first screen without scrolling.",
+    proof:
+      "The coach\u2019s note, score with Why it moved link, next-chapter button, and four closed rows appear at the top at 1440 and 390; summary grid has 2 columns at 390 and 3 at 1440.",
+    fresh: true,
+    run: coachNote,
+  },
+  {
+    id: "engine-no-model",
+    address: "/learn",
+    reach:
+      "Audit server config source and visit every coach screen while watching network requests (ISC-169 replacement for removed lesson flow).",
+    can: "Run the coach and drills purely in the browser with no AI model.",
+    proof:
+      "Zero AI model key settings in server source and zero requests to any external or model host.",
+    fresh: true,
+    run: coachNoModel,
+  },
 ];
