@@ -18,6 +18,7 @@ import {
   type NotKeptReason,
   plausiblePace,
   replay,
+  timeAsTyped,
   type TypedVerse,
 } from "@gutentype/engine";
 import { type User } from "@keybr/database";
@@ -118,7 +119,8 @@ async function validate(body: unknown) {
     }
     const record = decode(row);
     const { finishedAt, touch } = record;
-    // The browser's score leaves out the same verses. Before the clock, because no later upload changes this.
+    // Three clocks (ISC-196). First the pace, on the capped one: a pause cannot carry keys that no person can type.
+    // The browser's score leaves out the same verses. Before the finish time, because no later upload changes this.
     if (!plausiblePace(record)) {
       refuse("pace");
       continue;
@@ -127,9 +129,11 @@ async function validate(body: unknown) {
       refuse("clock");
       continue;
     }
-    const { speed, accuracy, time } = replay(record);
+    // The speed is on the capped clock too, as in the browser.
+    const { speed, accuracy } = replay(record);
     candidates.push({
-      start: finishedAt - time,
+      // The overlap is judged on the times as typed: during a pause a person was still at this verse.
+      start: finishedAt - timeAsTyped(record.keys),
       row: {
         pack: pack.id,
         book,
@@ -165,7 +169,7 @@ const same = (row: Candidate["row"], kept: Candidate["row"] | undefined) =>
   identity.every((column) => String(kept[column]) === String(row[column]));
 
 /**
- * Stored intervals are disjoint. Only the first finish after this start
+ * Stored intervals are disjoint, on the times as typed. Only the first finish after this start
  * can conflict. A finish exactly at the start of another verse is fine.
  */
 async function overlaps(
