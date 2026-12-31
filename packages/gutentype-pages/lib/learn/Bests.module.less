@@ -1,0 +1,39 @@
+/* The bests under the chart (ISC-186). */
+
+.bests {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px 20px;
+  margin: 0;
+
+  @media (max-width: 760px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  div {
+    display: grid;
+    gap: 4px;
+    align-content: start;
+  }
+
+  dt {
+    color: var(--ink-2);
+    font: 500 14px / 1.3 var(--mono);
+  }
+
+  dd {
+    margin: 0;
+    font: 600 24px / 1.1 var(--mono);
+
+    @media (max-width: 760px) {
+      font-size: 21px;
+    }
+  }
+
+  small {
+    display: block;
+    margin-block-start: 5px;
+    color: var(--ink-2);
+    font: 500 13px / 1.3 var(--mono);
+  }
+}
