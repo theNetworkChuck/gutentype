@@ -319,8 +319,25 @@ test("the Read routes and the settings write refuse a request made for another a
   equal(await as(theirs).set("bsb"), 409);
   equal(await as(theirs).unset(), 409);
   deepEqual(await kept(), before);
-  equal((await request.GET(`${path}?pack=bsb`).send()).status, 409);
-  equal((await request.PUT(path).send(body)).status, 409);
+});
+
+test("a tab still running an earlier build, which names no account, goes on reading and saving for the one signed in", async () => {
+  const path = "/_/gutentype/read";
+  const request = startApp(context.get(Application, kMain));
+  equal((await request.GET(`${path}?pack=bsb`).send()).status, 403);
+  equal((await request.PUT(path).send({ rows: [row(1, 1000)] })).status, 403);
+
+  const verses = async () => {
+    const response = await request.GET(`${path}?pack=bsb`).send();
+    equal(response.status, 200);
+    const { rows } = await response.body.json<{ rows: VerseRow[] }>();
+    return rows.map(({ verse }) => verse);
+  };
+  await request.become((await findUser("user1@keybr.com")).id!);
+  equal((await request.PUT(path).send({ rows: [row(1, 1000)] })).status, 204);
+  deepEqual(await verses(), [1]);
+  await request.become((await findUser("user2@keybr.com")).id!);
+  deepEqual(await verses(), []);
 });
 
 /** The database as the build before made it, opened the way that build opens it. */
