@@ -1,4 +1,5 @@
-import { type Spot } from "../spots/index.ts";
+import { type Span } from "../words.ts";
+import { type Spot } from "./catalogue.ts";
 
 /** Where a match starts and ends in the text, as `slice` takes them. */
 export type TextRange = readonly [start: number, end: number];
@@ -14,7 +15,7 @@ const patterns = {
 const longVerse = 120;
 
 /**
- * Every place a spot comes in a text, in order and never overlapping, by the rules the verse index was counted with.
+ * Every place a spot comes in a text, in order and never overlapping, by the same rules as `reading`.
  * The last third of a long verse is one place, however many keys it has.
  */
 export function occurrences(
@@ -66,38 +67,16 @@ export function occurrences(
   }
 }
 
-/** How often a text practices the spot: once at every place, and with every key of a long verse's last third. */
-export function countOccurrences(text: string, spot: Spot): number {
-  const places = occurrences(text, spot);
-  return spot.value === "last-third"
-    ? places.reduce((sum, [start, end]) => sum + end - start, 0)
-    : places.length;
-}
-
 /**
- * How many times as often, key for key, the spot comes in these verses as in the rest of the pack. Null where the rest
- * does not have it, or the verses do not.
+ * Every place a spot comes in a verse, in order, in code points. The spots count these same places, and a drill takes
+ * its phrases from them.
  */
-export function timesAsOften(
-  verses: readonly { readonly text: string }[],
-  spot: Spot,
-  pack: Iterable<string>,
-): number | null {
-  let here = 0;
-  let hereKeys = 0;
-  for (const { text } of verses) {
-    here += countOccurrences(text, spot);
-    hereKeys += text.length;
-  }
-  let rest = -here;
-  let restKeys = -hereKeys;
-  for (const text of pack) {
-    rest += countOccurrences(text, spot);
-    restKeys += text.length;
-  }
-  return here > 0 && rest > 0 && restKeys > 0
-    ? here / hereKeys / (rest / restKeys)
-    : null;
+export function spotPlaces(verse: string, spot: Spot): readonly Span[] {
+  const points = (units: number) => [...verse.slice(0, units)].length;
+  return occurrences(verse, spot).map(([start, end]) => [
+    points(start),
+    points(end),
+  ]);
 }
 
 function matches(text: string, pattern: RegExp): TextRange[] {

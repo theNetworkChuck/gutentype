@@ -3,7 +3,6 @@ export * from "./drills/index.ts";
 export * from "./goal.ts";
 export * from "./history.ts";
 export * from "./kept.ts";
-export * from "./lessons/index.ts";
 export * from "./moves.ts";
 export * from "./pace.ts";
 export * from "./record.ts";

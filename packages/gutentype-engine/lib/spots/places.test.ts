@@ -1,11 +1,9 @@
 import { deepStrictEqual, equal } from "node:assert/strict";
 import { test } from "node:test";
-import {
-  countOccurrences,
-  occurrences,
-  type Spot,
-  timesAsOften,
-} from "../index.ts";
+import { makeTypist } from "../typist.ts";
+import { type Spot, spotId } from "./catalogue.ts";
+import { occurrences, spotPlaces } from "./places.ts";
+import { reading } from "./reading.ts";
 
 const text = "“Go,” he said. ‘The king’s men, HE said.’ Then Theo went.";
 
@@ -44,22 +42,36 @@ test("every place a spot comes in a verse is found, and only those", () => {
   ]);
 });
 
-test("the last third of a long verse is one place, and every key of it counts", () => {
+test("the last third of a long verse is one place", () => {
   const spot: Spot = { level: "pattern", value: "last-third" };
   const long = "a".repeat(80) + "b".repeat(41);
   deepStrictEqual(found(spot, long), ["b".repeat(41)]);
-  equal(countOccurrences(long, spot), 41);
   deepStrictEqual(found(spot, "a".repeat(119)), []);
-  equal(countOccurrences(text, { level: "word", value: "he" }), 2);
 });
 
-test("how many times as often is by the key, against the pack without the lesson's own verses", () => {
-  const spot: Spot = { level: "letter", value: "b" };
-  const lesson = [{ text: "bbaa" }, { text: "baaa" }]; // 3 of 8 keys.
-  const rest = ["aaaaaaaaab", "", "aaaaaaaaaa"]; // 1 of 20.
-  const pack = [...lesson.map(({ text }) => text), ...rest];
-  equal(timesAsOften(lesson, spot, pack)?.toFixed(6), "7.500000");
-  const nowhereElse = [...lesson.map(({ text }) => text), "aaaa"];
-  equal(timesAsOften(lesson, spot, nowhereElse), null);
-  equal(timesAsOften([{ text: "aaaa" }], spot, ["aaaa", "b"]), null);
+test("a drill's places are the ones the spots are counted at", () => {
+  const verse = `${text} “I don’t,” said Ω. ${"So it is, and it was. ".repeat(4)}`;
+  const { groups, keys } = reading(
+    makeTypist({ seed: 1 }).verse(
+      { pack: "bsb", book: "acts", chapter: 13, verse: 1 },
+      verse,
+      1,
+    ),
+  );
+  equal(keys.length, [...verse].length);
+  for (const [id, { spot, positions, places }] of groups) {
+    equal(spotId(spot), id);
+    const spans = spotPlaces(verse, spot);
+    if (spot.value !== "last-third") equal(places, spans.length, id);
+    // The span after a comma shows the comma, which is not the key that counts.
+    const from = spot.value === "after-comma" ? 1 : 0;
+    deepStrictEqual(
+      positions,
+      spans.flatMap(([start, end]) =>
+        Array.from({ length: end - start - from }, (_, i) => start + from + i),
+      ),
+      id,
+    );
+  }
+  equal(groups.has("pattern:last-third"), true);
 });

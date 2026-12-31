@@ -91,7 +91,7 @@ const apostrophe = (chars: readonly string[], i: number) =>
   /['’]/u.test(chars[i]) && letter(chars[i - 1]) && letter(chars[i + 1]);
 
 /**
- * Ground truth for the experiment. No detector, index or lesson-builder code here.
+ * Ground truth for the tests of the engine. No detector code here.
  * One whole word is one practice opportunity, even though it affects multiple keys.
  * All positions are measured in code points. Each supplied verse has its own boundaries.
  */
@@ -147,7 +147,7 @@ function* targets(
   }
 }
 
-/** Stable abilities for making records. Only the exam below changes abilities with practice. */
+/** Stable abilities for making records. */
 export function makeTypist(
   options: TypistOptions & { readonly weaknesses?: readonly Weakness[] },
 ): Typist {
@@ -235,74 +235,4 @@ export function typeHistory(
     end -= typed[i].keys.reduce((sum, { ms }) => sum + ms, pause);
   }
   return typed;
-}
-
-export type ExamResult = {
-  readonly keys: number;
-  readonly lessons: number;
-  readonly closed: boolean;
-};
-
-/**
- * ISC-173. Both arms supply only text, one string per verse or drill. The first lesson is 0.
- * A clean occurrence earns one repetition, a corrected one half. The planted excess delay
- * and miss probability fall linearly to zero at 24 repetitions. A miss costs one extra key.
- * Stop on the closing key, even mid-lesson. Exhaustion or the cap is a censored result,
- * never a win. These are simulation assumptions, not predictions about real learners.
- */
-export function keysToClose(
-  options: TypistOptions & {
-    readonly weakness: Weakness;
-    readonly maxKeys?: number;
-  },
-  nextLesson: (index: number) => string | readonly string[] | null,
-): ExamResult {
-  const { base, cost, press } = motor(options);
-  const initial = cost(options.weakness);
-  const maxKeys = options.maxKeys ?? 100_000;
-  if (!Number.isSafeInteger(maxKeys) || maxKeys <= 0)
-    throw new RangeError("Invalid key limit");
-  // The starting penalty is the typist's own, fixed before a lesson provider runs.
-  const spot = { ...options.weakness.spot };
-  const repetitions = 24;
-  let left = repetitions;
-  let current = initial;
-  let keys = 0;
-  let lessons = 0;
-  while (keys < maxKeys) {
-    const lesson = nextLesson(lessons);
-    if (lesson == null) break;
-    const texts = typeof lesson === "string" ? [lesson] : lesson;
-    if (!texts.some((text) => text.length > 0)) break;
-    lessons++;
-    for (const text of texts) {
-      const chars = [...text];
-      const spans = targets(chars, spot);
-      let span = spans.next().value;
-      let clean = true;
-      for (const [index, char] of chars.entries()) {
-        const target = span != null && index >= span[0];
-        const key = press(char, index, target ? current : base);
-        keys += key.wrong == null ? 1 : 2;
-        if (keys > maxKeys) return { keys: maxKeys, lessons, closed: false };
-        if (target && key.wrong != null) clean = false;
-        if (span != null && index === span[1] - 1) {
-          left = Math.max(0, left - (clean ? 1 : 0.5));
-          const excess = left / repetitions;
-          current = {
-            slowdown: 1 + (initial.slowdown - 1) * excess,
-            missRate:
-              base.missRate + (initial.missRate - base.missRate) * excess,
-          };
-          if (current.slowdown === 1 && current.missRate === base.missRate) {
-            return { keys, lessons, closed: true };
-          }
-          clean = true;
-          span = spans.next().value;
-        }
-        if (keys === maxKeys) return { keys, lessons, closed: false };
-      }
-    }
-  }
-  return { keys, lessons, closed: false };
 }

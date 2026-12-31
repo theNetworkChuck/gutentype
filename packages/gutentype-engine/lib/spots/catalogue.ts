@@ -20,7 +20,7 @@ export type Spot =
   | { readonly level: "letter" | "word" | "symbol"; readonly value: string }
   | { readonly level: "pattern"; readonly value: SentencePattern };
 
-/** Stable across display name changes. Used by the verse index as well as the list. */
+/** Stable across display name changes. */
 export const spotId = ({ level, value }: Spot): string => `${level}:${value}`;
 
 export function spotName({ level, value }: Spot): string {
