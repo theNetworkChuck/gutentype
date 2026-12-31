@@ -15,11 +15,15 @@ import { usKey } from "./browser.ts";
 import {
   type Bench,
   compare,
+  comparePairs,
   keyCosts,
   keysFor,
+  noScoreYet,
   pages,
+  type PairedRun,
   percentile,
   type Report,
+  runsFor,
   saveAndCompare,
   summarize,
   type TraceEvent,
@@ -267,6 +271,47 @@ test("numbers from another Chrome or another machine are not compared", async ()
   } finally {
     await rm(folder, { recursive: true });
   }
+});
+
+test("each width of a paired report is judged by its own base", () => {
+  const run = (width: number, head: boolean, ms: number): PairedRun => ({
+    page: "/read/john/1",
+    cpu: { keys: 200, median: ms, p95: ms },
+    busy: { keys: 200, median: ms, p95: ms },
+    load: [0, 0],
+    width,
+    pair: 1,
+    head,
+  });
+  const learn = { ...run(1440, false, 9), page: "/learn" };
+  // As slow at 390 as the base is at 1440, which is no excuse there.
+  const slow = [
+    run(1440, false, 2),
+    run(1440, true, 2.1),
+    run(390, false, 1),
+    run(390, true, 2),
+    learn,
+  ];
+  deepEqual(
+    comparePairs(slow).map(({ width, number, pass }) => [width, number, pass]),
+    [
+      [1440, "median", true],
+      [1440, "p95", true],
+      [390, "median", false],
+      [390, "p95", false],
+    ],
+  );
+  deepEqual(runsFor(slow, "/read/john/1", 390), [slow[2], slow[3]]);
+  // A report without widths was taken at one, and serves both.
+  const { width: _, ...old } = slow[0];
+  deepEqual(runsFor([old], "/read/john/1", 390), [old]);
+});
+
+test("the wait before a history is seeded knows the words of both releases", () => {
+  isTrue(noScoreYet.test("Your score starts after 25 verses"));
+  isTrue(noScoreYet.test("Type a verse in Read on a keyboard."));
+  isFalse(noScoreYet.test("Reading your verses."));
+  isFalse(noScoreYet.test("842 Gutentype score"));
 });
 
 test("what is not a report is nothing to compare with", async () => {

@@ -758,9 +758,12 @@ async function coachSpeed(visit: Visit, out: string): Promise<void> {
   await visit.page.goTo(visit.url(GutentypePaths.learn));
   await visit.check(
     "Learn usable for 31,102 verses",
-    `${coachShell} != null && /\\d/.test(${scoreEl}?.dataset.score ?? "")`,
+    `/\\d/.test(${scoreEl}?.dataset.score ?? "") && /words a minute/i.test(${coachNoteEl}?.textContent) && !/reading your verses/i.test(${coachShell}?.textContent)`,
   );
   const learnMs = Math.round(performance.now() - t0);
+  console.log(
+    `Learn at ${visit.width}, 31,102 verses: ${learnMs} ms (limit 2000 ms)`,
+  );
   if (learnMs > 2000) {
     throw new Error(
       `Not so: Learn took ${learnMs}ms for 31,102 verses at ${visit.width}px (limit 2000ms)`,
@@ -771,9 +774,12 @@ async function coachSpeed(visit: Visit, out: string): Promise<void> {
   await visit.page.goTo(visit.url(GutentypePaths.learnScore));
   await visit.check(
     "Score page usable for 31,102 verses",
-    `${scorePageEl} != null`,
+    `/\\d/.test(${scoreEl}?.dataset.score ?? "") && /\\d/.test(${scorePageEl}?.textContent) && !/reading your verses/i.test(${scorePageEl}.textContent)`,
   );
   const scoreMs = Math.round(performance.now() - t1);
+  console.log(
+    `Score page at ${visit.width}, 31,102 verses: ${scoreMs} ms (limit 2000 ms)`,
+  );
   if (scoreMs > 2000) {
     throw new Error(
       `Not so: Score page took ${scoreMs}ms for 31,102 verses at ${visit.width}px (limit 2000ms)`,
@@ -781,11 +787,14 @@ async function coachSpeed(visit: Visit, out: string): Promise<void> {
   }
 
   await snap(visit, out, "coach-speed");
+  // The measure brings a history of its own, the same in both builds.
+  await wipeBrowser(visit);
   await checkReadLatency(
     visit.page,
     visit.origin,
     process.env.GUTENTYPE_TYPING_BASELINE ??
       join(out, "typing-speed-before.json"),
+    { withMark: true },
   );
 }
 
@@ -1150,10 +1159,10 @@ export const coachFlows: readonly Flow[] = [
     id: "coach-speed",
     address: "/learn",
     reach:
-      "Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.",
-    can: "Open Learn and Score within 2 seconds and type in Read without regression.",
+      "Set GUTENTYPE_TYPING_BASELINE to a report that typing-pairs.ts made on this machine (docs/TYPING-SPEED.md). Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.",
+    can: "Open Learn and Score within 2 seconds and type in Read, with a chosen mark in view, as fast as in the release before.",
     proof:
-      "Learn and /learn/score each become usable within 2000ms at both widths, and Read latency holds ISC-89.",
+      "Learn and /learn/score each show their numbers within 2000 ms, and 200 keys in Read with the mark in view stay within 10% of the slowest baseline run at that width. The milliseconds of all three are printed.",
     fresh: true,
     run: coachSpeed,
   },
