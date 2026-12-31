@@ -54,6 +54,17 @@ const list = (body: string) => `(() => {
   return missing;
 })()`;
 
+/**
+ * ISC-193: a chapter typed with a larger share of keys missed than usual. Its sentence and the reason the score moved
+ * compare verses of different length by that share, so both say so, and cannot be read as a count.
+ */
+export const moreMissesLacks = list(`
+  for (const [what, gt] of [["the sentence against his usual", "result-sentence"], ["why the score moved", "score-moved"]]) {
+    const text = flat(document.querySelector('[data-gt="chapter-result"] [data-gt="' + gt + '"]'));
+    need("more misses for their length in " + what + " (" + text + ")", /with more misses for (their|its) length/i.test(text));
+  }
+`);
+
 /** ISC-193. `verses` is how many verses the chapter has, every one of them typed on a keyboard. */
 export const chapterResultLacks = (
   name: string,
@@ -305,8 +316,14 @@ export const doingLacks = (
     }
   }
   need("another shape for each way", new Set(shapes.values()).size === shapes.size);
-  need("misses a verse, his and his usual, in numbers",
-    /\\d+(\\.\\d+)? missed keys? a verse\\b.*usually miss \\d+(\\.\\d+)?/i.test(flat(row.querySelector('[data-gt="doing-said"]'))));
+  // The word is decided from the share of keys right, so the numbers beside it are of that share too: a count for each
+  // verse can point the other way when the verses are longer than usual.
+  const sentence = flat(row.querySelector('[data-gt="doing-said"]'));
+  const [, way, his, usual] = /with (fewer misses|more misses|the usual misses): about (\\d+\\.\\d) missed keys in every 100\\. You usually miss (\\d+\\.\\d)\\./i.exec(sentence) ?? [];
+  need("missed keys in every 100, his and his usual (" + sentence + ")", way != null);
+  need("the two numbers of misses the way their word says", /fewer/i.test(way) ? Number(his) < Number(usual) :
+    /more/i.test(way) ? Number(his) > Number(usual) : way != null);
+  need("no missed keys a verse", !/missed keys? a verse/i.test(flat(row)));
 `);
 
 const wordsText = (words: WayWords | undefined) =>

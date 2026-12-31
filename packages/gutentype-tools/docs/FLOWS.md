@@ -787,8 +787,8 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 
 - **Address:** `/learn#now`
 - **Reached by:** Open the How you're doing row on Learn with 530 seeded verses.
-- **A person can:** Compare today and the last 7 days against usual speed, accuracy and misses per verse.
-- **Proof:** Three columns with the number of verses behind each, and misses a verse in plain numbers. For typists who were faster with more misses, the same, and slower with fewer misses today, each comparison says so with a word and a shape together, and up and down have two shapes.
+- **A person can:** Compare today and the last 7 days against usual speed, accuracy and missed keys in every 100.
+- **Proof:** Three columns with the number of verses behind each, and missed keys in every 100, today's and the usual, which point the way their word says. For typists who were faster with more misses, the same, and slower with fewer misses today, each comparison says so with a word and a shape together, and up and down have two shapes.
 - **Capture:** `coach-doing-1440.png`, `coach-doing-390.png`
 
 ### coach-chart (new browser)
@@ -836,7 +836,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/acts/13`
 - **Reached by:** Finish the last verse of Acts 13 (and 3 John 1) in Read.
 - **A person can:** Read the chapter result above the verses, and the book card on the last chapter of a book.
-- **Proof:** The window shows the result, above the verses: the sentence, speed and keys right each with the usual, a word and a shape, a bar for each of the 52 verses with the usual speed across them and the most misses numbered, the score and why, each costly word in its phrase, and both buttons. The speed is the mean of the verses under it and the only one for the chapter. 3 John 1 has the same, and the book's card with the same speed.
+- **Proof:** The window shows the result, above the verses: the sentence, speed and keys right each with the usual, a word and a shape, a bar for each of the 52 verses with the usual speed across them and the most misses numbered, the score and why, each costly word in its phrase, and both buttons. The speed is the mean of the verses under it and the only one for the chapter. 3 John 1, typed with more misses than usual, has the same, says more misses for their length in both sentences, and has the book's card with the same speed.
 - **Capture:** `chapter-result-1440.png`, `chapter-result-390.png`
 
 ### chapter-result-again (new browser)
