@@ -1,4 +1,4 @@
-import { ScoreReadout, useScore } from "@gutentype/challenge";
+import { ScoreReadout } from "@gutentype/challenge";
 import { fraction, Heading, Readout, Readouts } from "@gutentype/ink";
 import {
   KeyExtendedDetails,
@@ -7,6 +7,7 @@ import {
   useFormatter,
 } from "@gutentype/ink/lib/practice-kit.ts";
 import * as styles from "@gutentype/pages/lib/practice/Practice.module.less";
+import { useHistoryScore } from "@gutentype/read";
 import { useIntlNumbers } from "@keybr/intl";
 import {
   LearningRate,
@@ -134,7 +135,7 @@ export const TopIndicators = memo(function TopIndicators({
 
 /** The person's one score, from Read, beside this lesson's numbers (ISC-161). It draws again only when it changes. */
 function PersonScore(): ReactNode {
-  return <ScoreReadout view={useScore()} size="side" />;
+  return <ScoreReadout view={useHistoryScore()} size="side" />;
 }
 
 const LETTER_LEGEND = (

@@ -2,7 +2,6 @@ import {
   formatCount,
   ScoreReadout,
   type ScoreView,
-  useScore,
 } from "@gutentype/challenge";
 import { GutentypePaths, leaderboardCopy } from "@gutentype/content";
 import {
@@ -16,6 +15,7 @@ import {
   spreadMinimum,
 } from "@gutentype/engine";
 import { BandAside, Heading, PageName } from "@gutentype/ink";
+import { useHistoryScore } from "@gutentype/read";
 import { usePageData } from "@keybr/pages-shared";
 import { request } from "@keybr/request";
 import { clsx } from "clsx";
@@ -33,7 +33,7 @@ type LoadState =
   | { readonly kind: "ready"; readonly data: LeaderboardResponse };
 
 export type LeaderboardPageProps = {
-  /** Override for tests; defaults to the live useScore() hook. */
+  /** Override for tests; defaults to the live useHistoryScore() hook. */
   readonly score?: ScoreView;
 };
 
@@ -44,7 +44,7 @@ export type LeaderboardPageProps = {
  */
 export function LeaderboardPage({ score }: LeaderboardPageProps): ReactNode {
   const { user } = usePageData();
-  const liveScore = useScore();
+  const liveScore = useHistoryScore();
   const scoreView = score ?? liveScore;
   const signedIn =
     user != null ||
