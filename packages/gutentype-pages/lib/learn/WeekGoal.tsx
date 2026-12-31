@@ -23,7 +23,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type Coach } from "./coach.ts";
-import { chapterToFinish } from "./coach-words.ts";
+import { chapterToFinish, nextThatCounts } from "./coach-words.ts";
 import {
   type ChapterPlace,
   chapterText,
@@ -87,14 +87,22 @@ export function WeekGoal({
   readonly goal: Goal;
 }): ReactNode {
   const { history } = view;
-  const { next } = useBibleView(readProgress, lesson.corpus.pack);
+  const { pack } = lesson.corpus;
+  const { next } = useBibleView(readProgress, pack);
   const progress = useMemo(() => goalProgress(history, goal), [history, goal]);
   const soFar = useMemo((): SoFar | null => {
     const chapter = history.typings.at(-1);
     const numbers = chapter && stretch(typingsIn(history, chapter));
     return chapter && numbers ? { chapter, numbers } : null;
   }, [history]);
-  return <GoalCard goal={goal} progress={progress} soFar={soFar} next={next} />;
+  return (
+    <GoalCard
+      goal={goal}
+      progress={progress}
+      soFar={soFar}
+      next={nextThatCounts(next, pack, history, goal)}
+    />
+  );
 }
 
 /** How many of the chapters that made it are named. */
@@ -110,7 +118,7 @@ export function GoalCard({
   readonly goal: Goal;
   readonly progress: GoalProgress;
   readonly soFar: SoFar | null;
-  /** Null while it is not known, and once every verse is typed. */
+  /** Null while it is not known, once every verse is typed, and where it cannot count for the goal. */
   readonly next: NextVerse | null;
 }): ReactNode {
   const { mark, chapters } = goal;

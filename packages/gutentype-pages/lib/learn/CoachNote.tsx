@@ -32,6 +32,7 @@ import {
   chapterToFinish,
   dayName,
   markText,
+  nextThatCounts,
   nothingYet,
   verdictWords,
 } from "./coach-words.ts";
@@ -44,7 +45,8 @@ export function CoachNote({ coach }: { readonly coach: Coach }): ReactNode {
   const { view, today, score } = coach;
   const { history, owner } = view;
   const goal = useWeekGoal(coach);
-  const bible = useBibleView(readProgress, useActivePack());
+  const pack = useActivePack();
+  const bible = useBibleView(readProgress, pack);
   const latest = useMemo(
     () => stretch(history.typings.slice(-scoreWindow)),
     [history],
@@ -71,7 +73,7 @@ export function CoachNote({ coach }: { readonly coach: Coach }): ReactNode {
                   doing={doing}
                   goal={goal}
                   progress={progress}
-                  next={bible.next}
+                  next={nextThatCounts(bible.next, pack, history, goal)}
                   today={today}
                 />
               ) : (
@@ -134,7 +136,7 @@ export type NoteTextProps = {
   readonly doing: Doing;
   readonly goal: WeekGoal;
   readonly progress: GoalProgress;
-  /** Null while it is not known, and once every verse is typed. */
+  /** Null while it is not known, once every verse is typed, and where it cannot count for the goal. */
   readonly next: NextVerse | null;
   /** When the page was opened. */
   readonly today: number;
