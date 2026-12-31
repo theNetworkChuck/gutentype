@@ -866,9 +866,9 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### coach-speed (new browser)
 
 - **Address:** `/learn`
-- **Reached by:** Set GUTENTYPE_TYPING_BASELINE to a report that typing-pairs.ts made on this machine (docs/TYPING-SPEED.md). Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.
+- **Reached by:** Set GUTENTYPE_TYPING_BASELINE to a report that typing-pairs.ts made on this machine (docs/TYPING-SPEED.md). Seed 31,102 verses (the whole Bible) and 20 finished drills, and open Learn, Score, and Read.
 - **A person can:** Open Learn and Score within 2 seconds and type in Read, with a chosen mark in view, as fast as in the release before.
-- **Proof:** Learn and /learn/score each show their numbers within 2000 ms, and 200 keys in Read with the mark in view stay within 10% of the slowest baseline run at that width. The milliseconds of all three are printed.
+- **Proof:** Learn and /learn/score each show their numbers within 2000 ms, Ways to improve opens with 20 drills listed within 2000 ms, and 200 keys in Read with the mark in view stay within 10% of the slowest baseline run at that width. The milliseconds of all three are printed.
 - **Capture:** `coach-speed-1440.png`, `coach-speed-390.png`
 
 ### coach-look (new browser)
