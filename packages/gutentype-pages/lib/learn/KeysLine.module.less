@@ -1,0 +1,22 @@
+/* Whether keystrokes are saved (ISC-204): a shape, the words, and the button at the end where there is room. */
+
+.line:global(.gt-notice) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  scroll-margin-block: 90px;
+
+  @media (max-width: 760px) {
+    grid-template-columns: auto minmax(0, 1fr);
+
+    button {
+      grid-column: 2;
+      justify-self: start;
+    }
+  }
+
+  p {
+    margin: 0;
+  }
+}
