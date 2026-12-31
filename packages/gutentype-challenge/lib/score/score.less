@@ -28,6 +28,31 @@ div.gt-score {
   white-space: nowrap;
 }
 
+div.gt-score .gt-score__move {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+
+  .gt-sym {
+    flex: none;
+    font-size: 12px;
+  }
+}
+
+.gt-score__dash {
+  display: inline-block;
+  flex: none;
+  vertical-align: 0.25em;
+  inline-size: 0.7em;
+  block-size: 0.16em;
+  margin-inline-end: 6px;
+  background: currentColor;
+}
+
+div.gt-score .gt-score__dash {
+  margin-inline-end: 0;
+}
+
 .gt-screen .gt-score .gt-score__n {
   color: var(--screen-hi);
 

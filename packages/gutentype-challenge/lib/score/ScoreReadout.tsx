@@ -1,5 +1,5 @@
 import { GutentypePaths } from "@gutentype/content/lib/links.ts";
-import { keysAgreement } from "@gutentype/engine";
+import { keysAgreement, type ScoreStanding } from "@gutentype/engine";
 import { clsx } from "clsx";
 import { type ReactNode } from "react";
 import { Link } from "react-router";
@@ -9,11 +9,11 @@ import { scoreCopy } from "./copy.ts";
 import { type ScoreView } from "./use-score.ts";
 
 export type ScoreReadoutProps = {
-  /** From useScore(). The server can render "pending" without a router or browser store. */
+  /** From useHistoryScore() or useScore(history). The server can render "pending" without a router or browser store. */
   readonly view: ScoreView;
   /** Beside the counter, at the side of Learn, or inside Read's band paragraph. */
   readonly size?: "line" | "side" | "inline";
-  /** Learn's answer screen leaves the best out (ISC-160). */
+  /** Learn's coach note leaves the best out (ISC-184). */
   readonly showBest?: boolean;
   /** Where this person can agree to keep their keystrokes: the line on the same page, or the card on Account. */
   readonly keysAt?: "line" | "account";
@@ -65,6 +65,52 @@ export function ScoreReadout({
   );
 }
 
+function formatDay(at: number, today: number = Date.now()): string {
+  const day = new Date(at);
+  return day.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(day.getFullYear() !== new Date(today).getFullYear() && {
+      year: "numeric",
+    }),
+  });
+}
+
+function standingSummary(standing: ScoreStanding): ReactNode {
+  if (standing.before == null) {
+    return (
+      <span data-gt="score-verses">
+        {scoreCopy.fromVerses(standing.verses)}
+      </span>
+    );
+  }
+  const by = standing.score - standing.before.score;
+  const dir = by > 0 ? "up" : by < 0 ? "down" : "same";
+  const words = by === 0 ? "no change" : `${dir} ${formatCount(Math.abs(by))}`;
+  const since = `${words} since ${formatDay(standing.before.finishedAt)}`;
+  const move = (
+    <span className="gt-score__move" data-gt="score-move" data-way={dir}>
+      {dir === "same" ? (
+        <span className="gt-score__dash" aria-hidden="true" />
+      ) : (
+        <span className="gt-sym" data-sym={dir} aria-hidden="true" />
+      )}
+      {since}
+    </span>
+  );
+  if (standing.verses < 100) {
+    return (
+      <>
+        {move} ·{" "}
+        <span data-gt="score-verses">
+          {scoreCopy.fromVerses(standing.verses)}
+        </span>
+      </>
+    );
+  }
+  return move;
+}
+
 /**
  * A signed-in person gets no rank while their keystrokes are only in the browser (ISC-204): say so and point at where to
  * change that.
@@ -85,6 +131,52 @@ function unranked(keysAt: "line" | "account"): ReactNode {
   );
 }
 
+function rankDetail(
+  view: Extract<ScoreView, { state: "ready" }>,
+  showBest: boolean,
+  keysAt: "line" | "account",
+): ReactNode {
+  const { rank, score, detail } = view;
+  if (rank == null) {
+    const notice = unranked(keysAt);
+    if (notice != null) return notice;
+    if (detail != null && detail.toRank > 0) {
+      return (
+        <span data-gt="score-to-rank">{scoreCopy.toRank(detail.toRank)}</span>
+      );
+    }
+    return null;
+  }
+  if (rank.ranked < 20) return null;
+  if (rank.kind === "spread") {
+    return (
+      <>
+        <span className="gt-score__estimate">
+          {scoreCopy.wouldBe(rank.place, rank.ranked)}
+        </span>{" "}
+        <Link to={GutentypePaths.account}>{scoreCopy.signIn}</Link>
+      </>
+    );
+  }
+  const place = scoreCopy.place(rank.place, rank.ranked);
+  return (
+    <>
+      <Link
+        to={GutentypePaths.leaderboard}
+        aria-label={`${place}, ${scoreCopy.leaderboard}`}
+      >
+        {place}
+      </Link>
+      {showBest && rank.best !== score && (
+        <>
+          {" "}
+          · <span className="gt-score__best">{scoreCopy.best(rank.best)}</span>
+        </>
+      )}
+    </>
+  );
+}
+
 function detailOf(
   view: ScoreView,
   showBest: boolean,
@@ -96,39 +188,29 @@ function detailOf(
     case "unavailable":
       return scoreCopy.unavailable;
     case "waiting":
-      return view.touchOnly
-        ? scoreCopy.keyboard(view.remaining)
-        : scoreCopy.waiting(view.remaining);
+      return view.touchOnly ? scoreCopy.keyboard() : scoreCopy.waiting();
     case "ready": {
-      const { rank, score } = view;
-      if (rank == null) return unranked(keysAt);
-      if (rank.ranked < 20) return null;
-      if (rank.kind === "spread") {
-        return (
-          <>
-            <span className="gt-score__estimate">
-              {scoreCopy.wouldBe(rank.place, rank.ranked)}
-            </span>{" "}
-            <Link to={GutentypePaths.account}>{scoreCopy.signIn}</Link>
-          </>
-        );
-      }
-      const place = scoreCopy.place(rank.place, rank.ranked);
+      const rankPart = rankDetail(view, showBest, keysAt);
+      if (view.detail == null) return rankPart;
+      const standingPart =
+        view.detail.standing != null
+          ? standingSummary(view.detail.standing)
+          : null;
       return (
         <>
-          <Link
-            to={GutentypePaths.leaderboard}
-            aria-label={`${place}, ${scoreCopy.leaderboard}`}
-          >
-            {place}
-          </Link>
-          {showBest && rank.best !== score && (
+          {standingPart != null && (
             <>
-              {" "}
-              ·{" "}
-              <span className="gt-score__best">
-                {scoreCopy.best(rank.best)}
-              </span>
+              {standingPart}
+              <br />
+            </>
+          )}
+          <Link to={GutentypePaths.learnScore} data-gt="score-why">
+            {scoreCopy.why}
+          </Link>
+          {rankPart != null && (
+            <>
+              <br />
+              {rankPart}
             </>
           )}
         </>
