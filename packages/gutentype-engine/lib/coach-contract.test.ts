@@ -1,6 +1,7 @@
 import { deepEqual, equal, ok, throws } from "node:assert/strict";
 import { test } from "node:test";
 import {
+  asShown,
   createDrillStore,
   createKeptStore,
   drillQuery,
@@ -85,6 +86,8 @@ test("ISC-181: a row belongs to its record, also when the record is left out", (
 });
 
 test("a mark is met as the page shows the number, to one decimal", () => {
+  equal(asShown("accuracy", 0.97951), 98);
+  equal(asShown("speed", 5 * 92.34), 92.3);
   const right = { lever: "accuracy", at: 0.98, above: false } as const;
   equal(meets(right, { speed: 0, accuracy: 0.97951 }), true);
   equal(meets(right, { speed: 0, accuracy: 0.9794 }), false);

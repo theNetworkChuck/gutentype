@@ -61,14 +61,14 @@ export type WaysToType = {
   readonly suggested: Lever;
 };
 
-/** The numbers as every page shows them, in words a minute and percent, to one decimal. */
-const shown = (lever: Lever, value: number): number =>
+/** A number as every page shows it, to one decimal: percent for accuracy, words a minute for speed. */
+export const asShown = (lever: Lever, value: number): number =>
   Math.round((lever === "accuracy" ? value * 100 : value / 5) * 10) / 10;
 
 /** Whether a verse or a chapter meets a mark, judged on the numbers as the page shows them, to one decimal. */
 export function meets({ lever, at, above }: Mark, numbers: Pair): boolean {
-  const value = shown(lever, numbers[lever]);
-  const wanted = shown(lever, at);
+  const value = asShown(lever, numbers[lever]);
+  const wanted = asShown(lever, at);
   return above ? value > wanted : value >= wanted;
 }
 
