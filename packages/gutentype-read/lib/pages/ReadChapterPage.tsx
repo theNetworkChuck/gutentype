@@ -7,6 +7,7 @@ import {
   TodayLine,
   useBibleView,
   useDailyGoal,
+  useScore,
   verseFromQuery,
   waitText,
 } from "@gutentype/challenge";
@@ -19,7 +20,13 @@ import {
   readChapterPath,
   translationLabel,
 } from "@gutentype/content";
-import { keysStore, syncKeys, type TypedVerse } from "@gutentype/engine";
+import {
+  type History,
+  keysStore,
+  syncKeys,
+  type TypedVerse,
+  typingsIn,
+} from "@gutentype/engine";
 import {
   BandAside,
   PageName,
@@ -56,7 +63,7 @@ import {
   useState,
 } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { readCopy, summaryText } from "../copy.ts";
+import { percentText, readCopy, speedText } from "../copy.ts";
 import { useKeepVisible } from "../keep-visible.ts";
 import { VerseMinutes } from "../minutes.ts";
 import {
@@ -69,12 +76,13 @@ import { readProgress, useReadProgress } from "../progress/store.ts";
 import * as styles from "../Read.module.less";
 import { finishVerse, shareCardFor } from "../share/card.ts";
 import { ShareCardView } from "../share/ShareCardView.tsx";
-import { useHistoryScore } from "../use-history.ts";
+import { useHistory } from "../use-history.ts";
 import {
   type ChapterVerse,
   chapterVerses,
   VerseSession,
 } from "../verse-session.ts";
+import { ChapterResult } from "./ChapterResult.tsx";
 import {
   BibleStanding,
   bookRows,
@@ -196,6 +204,23 @@ function typedVerses(rows: readonly VerseRow[]): Map<number, VerseRow> {
   return new Map(rows.map((row) => [row.verse, row]));
 }
 
+/**
+ * The rows with the numbers the history has for them, so that a verse and its chapter never show two speeds (ISC-193).
+ * A verse last typed on a touch screen is not in the history, and keeps its own.
+ */
+function withHistory(
+  rows: readonly VerseRow[],
+  typings: History["typings"],
+): VerseRow[] {
+  const latest = new Map(typings.map((typing) => [typing.verse, typing]));
+  return rows.map((row) => {
+    const typing = latest.get(row.verse);
+    return typing != null && typing.finishedAt >= row.ts
+      ? { ...row, speed: typing.speed, accuracy: typing.accuracy }
+      : row;
+  });
+}
+
 /** The verses of a chapter typed in any translation, as the whole-Bible counter takes them: the cursor's own set. */
 const typedAnywhere = (bookId: string, chapter: number): Set<number> =>
   new Set(
@@ -235,11 +260,16 @@ export function Chapter({
   );
   const textInput = useMemo(() => toTextInputSettings(settings), [settings]);
   const { rows } = useReadProgress(pack);
-  const score = useHistoryScore();
+  const view = useHistory();
+  const score = useScore(view);
   // The marks, the numbers and the card are the active translation's; only the cursor goes by every translation's verses.
   const chapterRows = useMemo(
-    () => rowsOf(rows, pack, info.id, chapter),
-    [rows, pack, info.id, chapter],
+    () =>
+      withHistory(
+        rowsOf(rows, pack, info.id, chapter),
+        typingsIn(view.history, { pack: pack.id, book: info.id, chapter }),
+      ),
+    [rows, view.history, pack, info.id, chapter],
   );
   const typed = useMemo(() => typedVerses(chapterRows), [chapterRows]);
   const verses = useMemo(
@@ -287,6 +317,8 @@ export function Chapter({
     setActive(verse);
   }, []);
 
+  // The chapter's last verse was typed just now, and not before the page was opened.
+  const [arrived, setArrived] = useState(false);
   const handleFinish = useCallback(
     (row: VerseRow, record: TypedVerse | null) => {
       const again = typedAnywhere(info.id, chapter).has(row.verse);
@@ -298,7 +330,10 @@ export function Chapter({
         rowsOf(readProgress.rows(pack.id), pack, info.id, chapter),
       );
       goesFrom.current = row.verse;
-      setActive(next ?? (again ? nextVerse(verses, here, row.verse) : null));
+      const goesTo =
+        next ?? (again ? nextVerse(verses, here, row.verse) : null);
+      setActive(goesTo);
+      setArrived(goesTo == null);
 
       if (record) {
         try {
@@ -335,7 +370,6 @@ export function Chapter({
     () => (complete ? summarize(chapterRows) : null),
     [complete, chapterRows],
   );
-  const { speed, accuracy } = useMemo(() => summaryText(summary), [summary]);
   const card = useMemo(
     () =>
       active == null ? shareCardFor(rows, pack, info.id, bible.count) : null,
@@ -353,6 +387,19 @@ export function Chapter({
   const done =
     active == null &&
     nextVerse(verses, typedAnywhere(info.id, chapter), 0) == null;
+  const readouts = (
+    <Readouts>
+      <Readout
+        name={readCopy.speed}
+        value={summary == null ? "–" : speedText(summary.speed)}
+      />
+      <Readout
+        name={readCopy.accuracy}
+        value={summary == null ? "–" : percentText(summary.accuracy)}
+      />
+    </Readouts>
+  );
+  const result = done && arrived;
 
   return (
     <Page>
@@ -379,15 +426,25 @@ export function Chapter({
       <div
         className={clsx("gt-chapter gt-stack", activeVerse && styles.typing)}
       >
-        <div className="gt-row">
-          <Readouts>
-            <Readout name={readCopy.speed} value={speed} />
-            <Readout name={readCopy.accuracy} value={accuracy} />
-          </Readouts>
-          <p className={clsx("gt-hint", styles.punctHint)}>
-            {readCopy.punctuationHint}
-          </p>
-        </div>
+        {result ? (
+          <ChapterResult
+            pack={pack}
+            info={info}
+            chapter={chapter}
+            typed={progress.typed}
+            bible={bible}
+            waiting={view.pending}
+            arrived={arrived}
+            otherwise={readouts}
+          />
+        ) : (
+          <div className="gt-row">
+            {readouts}
+            <p className={clsx("gt-hint", styles.punctHint)}>
+              {readCopy.punctuationHint}
+            </p>
+          </div>
+        )}
 
         <ProgressFailed view={bible} />
 
@@ -395,7 +452,7 @@ export function Chapter({
           <p className="gt-hint">{readCopy.pickVerse}</p>
         )}
 
-        {done && (
+        {done && !result && (
           <div className={clsx("gt-notice", styles.doneNotice)} role="status">
             <span data-gt-mark="done">
               <Sym name="tick" /> {readCopy.chapterDone(info.name, chapter)}
@@ -419,7 +476,7 @@ export function Chapter({
                 <VerseItem
                   key={v.verse}
                   verse={v}
-                  row={typed.get(v.verse) ?? null}
+                  stat={statOf(typed.get(v.verse))}
                   onSelect={handleSelect}
                 />
               ))}
@@ -451,7 +508,7 @@ export function Chapter({
                 <VerseItem
                   key={v.verse}
                   verse={v}
-                  row={typed.get(v.verse) ?? null}
+                  stat={statOf(typed.get(v.verse))}
                   onSelect={handleSelect}
                 />
               ))}
@@ -668,20 +725,24 @@ const ActiveVerse = memo(function ActiveVerse({
   );
 });
 
+const statOf = (row: VerseRow | undefined): string | null =>
+  row == null ? null : readCopy.verseStats(row.speed, row.accuracy);
+
 const preventBlur = (event: MouseEvent) => {
   event.preventDefault();
 };
 
 const VerseItem = memo(function VerseItem({
   verse,
-  row,
+  stat,
   onSelect,
 }: {
   readonly verse: ChapterVerse;
-  readonly row: VerseRow | null;
+  /** Its numbers in words, so that a finished verse draws no other verse again. Null: not typed. */
+  readonly stat: string | null;
   readonly onSelect: (verse: number) => void;
 }): ReactNode {
-  const state = verse.omitted ? "omitted" : row != null ? "typed" : "upcoming";
+  const state = verse.omitted ? "omitted" : stat != null ? "typed" : "upcoming";
   return (
     <li
       className={clsx("gt-v", state === "typed" && "gt-v--done")}
@@ -719,10 +780,10 @@ const VerseItem = memo(function VerseItem({
       ) : (
         <p>{verse.text}</p>
       )}
-      {row != null && (
+      {stat != null && (
         <span className="gt-v__stat">
           <span className={styles.srOnly}>{readCopy.typed} </span>
-          {readCopy.verseStats(row.speed, row.accuracy)}
+          {stat}
         </span>
       )}
     </li>
