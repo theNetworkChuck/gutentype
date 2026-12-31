@@ -97,7 +97,7 @@ export function ScorePageView({
     <div className="gt-wrap gt-main gt-stack" data-gt="learn-score">
       <PageName>Why your score moved</PageName>
       <BandAside>
-        <ScoreReadout view={score} size="side" showBest={false} />
+        <ScoreReadout view={score} size="side" alone={true} />
       </BandAside>
 
       {pending && !hasMoves ? (

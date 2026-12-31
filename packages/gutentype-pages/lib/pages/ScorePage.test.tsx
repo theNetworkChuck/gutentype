@@ -198,6 +198,17 @@ test("ISC-195, ISC-182, ISC-209: single-verse history shows rule, dot chart, sta
   isTrue(text.includes(`${standing.score}, from 1 verse.`));
   isTrue(text.includes("Your verses"));
   isFalse(text.includes("Your last ten verses"));
+  // The band has the score and its label, and no link to the page it is on.
+  equal(
+    view.container
+      .querySelector('[data-gt="score"]')!
+      .textContent!.replace(/\s+/g, " ")
+      .trim(),
+    `${standing.score} Gutentype score`,
+  );
+  isNull(
+    view.container.querySelector(`a[href="${GutentypePaths.learnScore}"]`),
+  );
   isNull(view.container.querySelector('[data-gt="score-jumps"]'));
   isNotNull(view.container.querySelector('[data-gt="score-chart"] svg circle'));
   isTrue(

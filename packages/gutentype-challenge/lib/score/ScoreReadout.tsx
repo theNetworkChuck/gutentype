@@ -17,6 +17,8 @@ export type ScoreReadoutProps = {
   readonly showBest?: boolean;
   /** Where this person can agree to keep their keystrokes: the line on the same page, or the card on Account. */
   readonly keysAt?: "line" | "account";
+  /** Only the number and its label, on the page that "Why it moved" leads to. */
+  readonly alone?: boolean;
 };
 
 /** The number is the current score. Only the rank uses a person's best. */
@@ -25,11 +27,14 @@ export function ScoreReadout({
   size = "line",
   showBest = true,
   keysAt = "account",
+  alone = false,
 }: ScoreReadoutProps): ReactNode {
   const inline = size === "inline";
   const Root = inline ? "span" : "div";
   const score = view.state === "ready" ? view.score : null;
-  const detail = detailOf(view, showBest, keysAt);
+  // A score that cannot be read says so even there.
+  const bare = alone && view.state !== "unavailable";
+  const detail = bare ? null : detailOf(view, showBest, keysAt);
   return (
     <Root
       className={clsx("gt-score", !inline && `gt-score--${size}`)}
@@ -45,22 +50,22 @@ export function ScoreReadout({
         )}{" "}
         <span>{scoreCopy.label}</span>
       </span>
-      {inline ? (
-        // Read keeps the typed line in the middle, so inside its words nothing is held or rewrapped.
-        detail != null && (
-          <>
-            {" "}
-            <br />
-            <span>{detail}</span>
-          </>
-        )
-      ) : (
-        // Drawn in every state, so the readout keeps its height while the score and the rank arrive.
-        <>
-          {" "}
-          <span className="gt-score__parts">{detail}</span>
-        </>
-      )}
+      {inline
+        ? // Read keeps the typed line in the middle, so inside its words nothing is held or rewrapped.
+          detail != null && (
+            <>
+              {" "}
+              <br />
+              <span>{detail}</span>
+            </>
+          )
+        : // Drawn in every state, so the readout keeps its height while the score and the rank arrive.
+          !bare && (
+            <>
+              {" "}
+              <span className="gt-score__parts">{detail}</span>
+            </>
+          )}
     </Root>
   );
 }
