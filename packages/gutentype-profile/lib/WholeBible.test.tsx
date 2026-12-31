@@ -527,3 +527,28 @@ test("ISC-164: under the score, a signed-in person with a listed name reads it a
     fakeAdapter.reset();
   }
 });
+
+test("ISC-182, ISC-195: Profile shows a browser score from the first verse while rank waits for 25", async () => {
+  const view = render(
+    <TestProviders pack={Pack.BSB} initialResults={lessons}>
+      <WholeBible
+        readScore={() => ({
+          state: "ready",
+          score: 790,
+          rank: null,
+          detail: {
+            standing: { score: 790, verses: 1, before: null, range: null },
+            toRank: 24,
+            notSaved: false,
+          },
+        })}
+      />
+    </TestProviders>,
+  );
+  await act(() => readProgress.settled());
+  const el = scoreReadout(view.container);
+  equal(el.dataset.score, "790");
+  isTrue(el.textContent!.includes("from 1 verse"));
+  isTrue(el.textContent!.includes("Why it moved"));
+  isTrue(el.textContent!.includes("24 more verses to be ranked"));
+});

@@ -12,7 +12,6 @@ import {
   ScoreReadout,
   type ScoreView,
   type TypedVerse,
-  useScore,
 } from "@gutentype/challenge";
 import {
   fortyDaysRows,
@@ -25,7 +24,7 @@ import {
   score,
   type TypedVerse as EngineTypedVerse,
 } from "@gutentype/engine";
-import { readProgress } from "@gutentype/read";
+import { readProgress, useHistoryScore } from "@gutentype/read";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Route, Routes, useLocation } from "react-router";
@@ -181,9 +180,7 @@ test("ISC-161, ISC-162: front page score readout renders pending and waiting sta
   const waitingEl = waiting.one(".gt-front > [data-gt=score]");
   equal(waitingEl.dataset.score, undefined);
   isTrue(
-    waitingEl.textContent!.includes(
-      "Type 10 more verses in Read on a keyboard.",
-    ),
+    waitingEl.textContent!.includes("Type a verse in Read on a keyboard."),
   );
   cleanup();
 
@@ -195,7 +192,7 @@ test("ISC-161, ISC-162: front page score readout renders pending and waiting sta
   const touchEl = touch.one(".gt-front > [data-gt=score]");
   isTrue(
     touchEl.textContent!.includes(
-      "A score needs a keyboard. Type 25 verses in Read.",
+      "A score needs a keyboard. Type a verse in Read.",
     ),
   );
 });
@@ -284,10 +281,10 @@ function makeKeyboardVerses(
 }
 
 function ScoreProbe() {
-  return <ScoreReadout view={useScore()} />;
+  return <ScoreReadout view={useHistoryScore()} />;
 }
 
-test("ISC-161, ISC-162: GutentypeHome passes the live useScore value into HomeView", async () => {
+test("ISC-161, ISC-162: GutentypeHome passes the live useHistoryScore value into HomeView", async () => {
   const snapshot: KeysSnapshot = {
     owner: null,
     records: makeKeyboardVerses(30, 240),
@@ -451,4 +448,22 @@ test("ISC-161: GutentypeHome score responds to keyboard records and ignores read
   } finally {
     mock.restoreAll();
   }
+});
+
+test("ISC-182, ISC-195: front page shows score from the first verse while rank still waits for 25", () => {
+  const first = show(viewOf(newPersonRows()), {
+    state: "ready",
+    score: 780,
+    rank: null,
+    detail: {
+      standing: { score: 780, verses: 1, before: null, range: null },
+      toRank: 24,
+      notSaved: false,
+    },
+  });
+  const el = first.one(".gt-front > [data-gt=score]");
+  equal(el.dataset.score, "780");
+  isTrue(el.textContent!.includes("from 1 verse"));
+  isTrue(el.textContent!.includes("Why it moved"));
+  isTrue(el.textContent!.includes("24 more verses to be ranked"));
 });

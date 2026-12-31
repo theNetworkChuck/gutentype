@@ -173,16 +173,29 @@ function StandingNotice({
   readonly state: LoadState;
 }): ReactNode {
   const rank = scoreView.state === "ready" ? scoreView.rank : null;
+  const toRank =
+    scoreView.state === "ready" ? (scoreView.detail?.toRank ?? 0) : 0;
+  const rankNeed =
+    toRank === scoreMinimum
+      ? `${scoreMinimum} verses`
+      : `${toRank} more ${toRank === 1 ? "verse" : "verses"}`;
   let notice: ReactNode = null;
   if (!signedIn) {
     if (scoreView.state === "ready") {
-      notice = (
-        <Notice link="Sign in to be listed">
-          Signed out, a score is worked out in this browser and is not on the
-          board. To be listed there, sign in, agree to keep your typing and
-          choose a name.
-        </Notice>
-      );
+      notice =
+        toRank > 0 ? (
+          <Notice link="Sign in to be listed">
+            Signed out, a score is worked out in this browser and is not on the
+            board. To be listed there, sign in, agree to keep your typing, type{" "}
+            {rankNeed} on a keyboard in Read and choose a name.
+          </Notice>
+        ) : (
+          <Notice link="Sign in to be listed">
+            Signed out, a score is worked out in this browser and is not on the
+            board. To be listed there, sign in, agree to keep your typing and
+            choose a name.
+          </Notice>
+        );
     } else if (
       scoreView.state === "waiting" ||
       scoreView.state === "unavailable"
@@ -202,13 +215,19 @@ function StandingNotice({
         </Notice>
       );
     } else if (standing != null) {
-      notice = (
-        <Notice link="Go to your account">
-          To get on the board, type {scoreMinimum} verses in Read on a keyboard,
-          agree on your account page to keep your keystrokes, and choose a name
-          there.
-        </Notice>
-      );
+      notice =
+        toRank > 0 && toRank < scoreMinimum ? (
+          <Notice link="Go to your account">
+            To get on the board, type {rankNeed} in Read on a keyboard, agree on
+            your account page to keep your keystrokes, and choose a name there.
+          </Notice>
+        ) : (
+          <Notice link="Go to your account">
+            To get on the board, type {scoreMinimum} verses in Read on a
+            keyboard, agree on your account page to keep your keystrokes, and
+            choose a name there.
+          </Notice>
+        );
     }
   }
 
@@ -278,7 +297,7 @@ function BoardBody({
       if (top.length === 0 && appendedAround.length === 0) {
         return (
           <p className="gt-notice">
-            Nobody is listed yet. To be on the board, a person needs a score (
+            Nobody is listed yet. To be on the board, a person needs a rank (
             {scoreMinimum} verses typed on a keyboard in Read), an account that
             has agreed to keep its typing, and a name chosen on the account
             page.

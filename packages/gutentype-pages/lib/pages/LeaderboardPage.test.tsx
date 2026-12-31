@@ -26,7 +26,7 @@ afterEach(() => {
 const signedOutWords =
   "Signed out, a score is worked out in this browser and is not on the board. To be listed there, sign in, agree to keep your typing and choose a name.";
 const emptyWords =
-  "Nobody is listed yet. To be on the board, a person needs a score (25 verses typed on a keyboard in Read), an account that has agreed to keep its typing, and a name chosen on the account page.";
+  "Nobody is listed yet. To be on the board, a person needs a rank (25 verses typed on a keyboard in Read), an account that has agreed to keep its typing, and a name chosen on the account page.";
 const waitingWords =
   "To be listed, sign in, agree to keep your typing, type 25 verses on a keyboard in Read and choose a name.";
 const laterWords = "Your place shows here once 20 people are ranked.";
@@ -567,4 +567,47 @@ test("says nothing of a place to come to a listed viewer, who reads it in their 
   await act(async () => {});
 
   isNull(view.queryByText(laterWords));
+});
+
+test("ISC-182: browser score shows from the first verse while leaderboard still asks for remaining verses to be ranked", async () => {
+  const firstVerseScore: ScoreView = {
+    state: "ready",
+    score: 810,
+    rank: null,
+    detail: {
+      standing: { score: 810, verses: 1, before: null, range: null },
+      toRank: 24,
+      notSaved: false,
+    },
+  };
+  fakeAdapter.on.GET(leaderboardPath).replyWith({
+    top: [{ place: 1, name: "Quillfeather", score: 1242 }],
+    around: [],
+    you: null,
+  } satisfies LeaderboardResponse);
+
+  const guest = renderBoard(firstVerseScore);
+  await act(async () => {});
+  isNotNull(
+    guest.getByText(
+      "Signed out, a score is worked out in this browser and is not on the board. To be listed there, sign in, agree to keep your typing, type 24 more verses on a keyboard in Read and choose a name.",
+    ),
+  );
+  cleanup();
+
+  fakeAdapter.reset();
+  fakeAdapter.on.GET(leaderboardPath).replyWith({
+    top: [{ place: 1, name: "Quillfeather", score: 1242 }],
+    around: [],
+    you: null,
+  } satisfies LeaderboardResponse);
+  standingIs(null, 40);
+
+  const member = renderBoard(firstVerseScore, signedInUser);
+  await act(async () => {});
+  isNotNull(
+    member.getByText(
+      "To get on the board, type 24 more verses in Read on a keyboard, agree on your account page to keep your keystrokes, and choose a name there.",
+    ),
+  );
 });
