@@ -23,6 +23,7 @@ import {
   chapterResultLacks,
   chartLacks,
   chartReads,
+  doingLacks,
   lacksNothing,
   resultInView,
 } from "./coach-checks.ts";
@@ -289,30 +290,48 @@ async function coachNote(visit: Visit, out: string): Promise<void> {
 
 /* ---------- ISC-185: How you're doing ---------- */
 
+/** The flat typist, with the last day typed at another speed and with other misses. */
+export async function changedToday(
+  now: number,
+  today: { readonly wpm: number; readonly missRate: number },
+): Promise<CoachSeed> {
+  const flat = await coachSeed(530, now);
+  const other = await coachSeed(530, now, today);
+  const day = 30; // Verses a day, as the seed has them.
+  return {
+    read: [...flat.read.slice(0, -day), ...other.read.slice(-day)],
+    records: [...flat.records.slice(0, -day), ...other.records.slice(-day)],
+    lessons: flat.lessons,
+  };
+}
+
 async function coachDoing(visit: Visit, out: string): Promise<void> {
   const now = Date.now();
-  await seedBrowser(visit, await coachSeed(530, now));
-  await visit.goTo(learnRowPath("now"));
-  await visit.check(
-    "How you're doing row is open",
-    `document.querySelector('details[data-row="now"]')?.open === true`,
-  );
-  await visit.check(
-    "three columns with verse counts, words+shapes, and misses per verse",
-    `(() => {
-      const row = document.querySelector('details[data-row="now"]');
-      if (!row) return false;
-      const text = row.innerText.replace(/\\s+/g, " ");
-      const cols = row.querySelectorAll("thead th").length;
-      const syms = row.querySelectorAll(".gt-sym, [data-sym]").length;
-      return cols >= 3 && syms >= 1 &&
-        /words a minute/i.test(text) &&
-        /keys right/i.test(text) &&
-        /missed keys? a verse/i.test(text) &&
-        /verses?/i.test(text);
-    })()`,
-  );
-  await assertNoOverflow(visit, "coach-doing");
+  const verses = { day: 30, week: 210 };
+  const same = { speed: /same/i, accuracy: /same/i };
+  // Three typists, for each word a number can have. Two of them have one number up and one down, so two shapes.
+  for (const [typist, seed, words] of [
+    [
+      "faster today, with more misses",
+      await changedToday(now, { wpm: 125, missRate: 0.07 }),
+      { day: { speed: /faster/i, accuracy: /more misses/i } },
+    ],
+    ["the same today", await coachSeed(530, now), { day: same, week: same }],
+    [
+      "slower today, with fewer misses",
+      await changedToday(now, { wpm: 60, missRate: 0.004 }),
+      { day: { speed: /slower/i, accuracy: /fewer misses/i } },
+    ],
+  ] as const) {
+    await seedBrowser(visit, seed);
+    await visit.goTo(learnRowPath("now"));
+    await lacksNothing(
+      visit,
+      `today and the last 7 days beside his usual, for a typist ${typist}`,
+      doingLacks(verses, words),
+    );
+    await assertNoOverflow(visit, "coach-doing");
+  }
   await pictures(visit, out, "coach-doing");
 }
 
@@ -1028,7 +1047,7 @@ export const coachFlows: readonly Flow[] = [
     reach: "Open the How you're doing row on Learn with 530 seeded verses.",
     can: "Compare today and the last 7 days against usual speed, accuracy and misses per verse.",
     proof:
-      "Three columns with verse counts, words with shapes for each comparison, and misses a verse in plain numbers.",
+      "Three columns with the number of verses behind each, and misses a verse in plain numbers. For typists who were faster with more misses, the same, and slower with fewer misses today, each comparison says so with a word and a shape together, and up and down have two shapes.",
     fresh: true,
     run: coachDoing,
   },

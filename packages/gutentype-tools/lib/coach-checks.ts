@@ -29,7 +29,8 @@ export async function lacksNothing(
  * together, so a colour alone, a word alone or a shape alone is not enough.
  */
 const helpers = `
-  const flat = (e) => (e?.innerText ?? "").replace(/\\s+/g, " ").trim();
+  // The text a person sees: for an element that is not drawn at all, innerText would give what it holds.
+  const flat = (e) => (e == null || e.getClientRects().length === 0 ? "" : e.innerText).replace(/\\s+/g, " ").trim();
   const isDrawn = (e) => {
     const { width, height } = e.getBoundingClientRect();
     const { visibility, opacity } = getComputedStyle(e);
@@ -264,3 +265,51 @@ export const chartReads = (
     });
   })()`;
 };
+
+/** A word for how a period went against his usual, by what was measured. */
+export type WayWords = { readonly speed: RegExp; readonly accuracy: RegExp };
+
+/**
+ * ISC-185: the open row "How you're doing". `day` and `week` are the words each column must say; left out, any of the
+ * words the criterion names.
+ */
+export const doingLacks = (
+  verses: { readonly day: number; readonly week: number },
+  words: { readonly day?: WayWords; readonly week?: WayWords } = {},
+): string =>
+  list(`
+  const row = document.querySelector('details[data-row="now"]');
+  if (row?.open !== true) return ["the open row"];
+  const table = row.querySelector('[data-gt="doing"]');
+  const lines = [...(table?.querySelectorAll("tbody tr") ?? [])];
+  // Where a phone has no table head, each cell names its column.
+  const heads = [...(table?.querySelectorAll("thead th") ?? [])].map((th, i) =>
+    flat(th) || flat(lines[0]?.querySelectorAll("td")[i]));
+  need("three columns: today, the last 7 days, his usual", heads.length === 3 &&
+    /^today/i.test(heads[0]) && /7 days/i.test(heads[1]) && /usual/i.test(heads[2]));
+  const counts = heads.map((head) => Number(/([\\d,]+) verses?\\b/i.exec(head)?.[1].replace(",", "")));
+  need("the number of verses behind each column (" + counts.map((n) => n || "none").join(", ") + ")",
+    counts[0] === ${verses.day} && counts[1] === ${verses.week} && counts[2] > 0);
+  const any = { speed: /same|faster|slower/i, accuracy: /same|more misses|fewer misses/i };
+  const wanted = { day: ${wordsText(words.day)}, week: ${wordsText(words.week)} };
+  const shapes = new Map();
+  for (const [title, of, number] of [["Words a minute", "speed", /\\d+\\.\\d/], ["Keys right", "accuracy", /\\d+\\.\\d%/]]) {
+    const cells = [...(lines.find((e) => flat(e.querySelector("th")).toLowerCase() === title.toLowerCase())?.querySelectorAll("td") ?? [])];
+    need(title + ": a number in each column", cells.length === 3 && cells.every((cell) => number.test(flat(cell))));
+    for (const [i, column] of ["day", "week"].entries()) {
+      const word = (wanted[column] ?? any)[of];
+      const mark = cells[i]?.querySelector("[data-way]") ?? cells[i];
+      const ok = word.test(flat(mark)) && said(mark);
+      need(title + ", " + column + ": the word " + word + " with a shape", ok);
+      if (ok) shapes.set(/same/i.test(flat(mark)) ? "same" : /faster|fewer/i.test(flat(mark)) ? "better" : "worse", shapeOf(mark).outerHTML);
+    }
+  }
+  need("another shape for each way", new Set(shapes.values()).size === shapes.size);
+  need("misses a verse, his and his usual, in numbers",
+    /\\d+(\\.\\d+)? missed keys? a verse\\b.*usually miss \\d+(\\.\\d+)?/i.test(flat(row.querySelector('[data-gt="doing-said"]'))));
+`);
+
+const wordsText = (words: WayWords | undefined) =>
+  words == null
+    ? "null"
+    : `{ speed: ${words.speed}, accuracy: ${words.accuracy} }`;

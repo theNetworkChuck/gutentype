@@ -788,7 +788,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/learn#now`
 - **Reached by:** Open the How you're doing row on Learn with 530 seeded verses.
 - **A person can:** Compare today and the last 7 days against usual speed, accuracy and misses per verse.
-- **Proof:** Three columns with verse counts, words with shapes for each comparison, and misses a verse in plain numbers.
+- **Proof:** Three columns with the number of verses behind each, and misses a verse in plain numbers. For typists who were faster with more misses, the same, and slower with fewer misses today, each comparison says so with a word and a shape together, and up and down have two shapes.
 - **Capture:** `coach-doing-1440.png`, `coach-doing-390.png`
 
 ### coach-chart (new browser)
