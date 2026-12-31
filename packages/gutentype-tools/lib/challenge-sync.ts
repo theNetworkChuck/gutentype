@@ -74,7 +74,7 @@ const shown = inDatabase(
 /** The account the page was loaded for, as the page's own requests name it. */
 export const named = `headers: { "${accountHeader}": __PAGE_DATA__.user?.id ?? "" }`;
 export const kept = `fetch("/_/gutentype/days", { ${named} }).then((r) => r.json()).then(({ days }) => days.length)`;
-const verses = `fetch("/_/gutentype/read?pack=bsb").then((r) => r.json()).then(({ rows }) => rows.length)`;
+const verses = `fetch("/_/gutentype/read?pack=bsb", { ${named} }).then((r) => r.json()).then(({ rows }) => rows.length)`;
 const sentence = `document.querySelector('[data-gt="days-sentence"]')`;
 
 export async function signIn(visit: Visit, token: string): Promise<void> {
