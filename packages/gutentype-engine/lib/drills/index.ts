@@ -1,11 +1,19 @@
-import { type ChapterLocation, type History } from "../history.ts";
+import { type ChapterLocation, type History, typingsIn } from "../history.ts";
 import { type VerseLocation } from "../record.ts";
 import {
   type SentencePattern,
   sentencePatterns,
   type Spot,
 } from "../spots/catalogue.ts";
-import { type Phrase } from "../words.ts";
+import { costlyWords, type Phrase } from "../words.ts";
+import {
+  latestOfEach,
+  realText,
+  spotItems,
+  verseDrill,
+  wordItems,
+} from "./items.ts";
+import { safeFrom } from "./safe.ts";
 
 export * from "./pass.ts";
 export * from "./since.ts";
@@ -86,9 +94,44 @@ export function makeDrill(
   history: History,
   blocked: DrillBlocklist,
 ): Drill | null {
-  void [request, history, blocked];
-  return null;
+  const safe = safeFrom(blocked);
+  const { facts } = history;
+  const words = (kind: WordDrill["kind"], items: readonly DrillItem[]) =>
+    items.length > 0 ? { kind, request, items } : null;
+  switch (request.kind) {
+    case "words": {
+      if (request.pack !== blocked.pack) return null;
+      const typings = latestOfEach(
+        typingsIn(history, request).filter(
+          (typing) => typing.record != null && realText(typing, facts) != null,
+        ),
+      );
+      // All of them, because the lists can keep some of the dearest out.
+      return words(
+        "words",
+        wordItems(costlyWords(typings, history, Infinity), safe),
+      );
+    }
+    case "spot": {
+      const typings = latestOfEach(
+        history.typings.filter(
+          ({ pack, record }) => pack === blocked.pack && record != null,
+        ),
+      );
+      return words("spot", spotItems(request.spot, typings, facts, safe));
+    }
+    case "clean":
+    case "fast": {
+      const typings = history.typings
+        .filter(({ pack }) => pack === blocked.pack)
+        .slice(-latestVerses);
+      return verseDrill(request.kind, latestOfEach(typings), facts, safe);
+    }
+  }
 }
+
+/** The typings that the clean and the faster verse are chosen from. */
+const latestVerses = 100;
 
 /** The part of the drill page's address after the "?". */
 export function drillQuery(request: DrillRequest): string {
