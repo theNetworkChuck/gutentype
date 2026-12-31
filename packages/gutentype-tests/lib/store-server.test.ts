@@ -15,6 +15,7 @@ import {
   type NotKeptReason,
   replay,
   score,
+  scoreMinimum,
   scorePath,
   type ScoreResponse,
 } from "@gutentype/engine";
@@ -222,7 +223,12 @@ test("ISC-167, ISC-172: a future finish cannot advance the cursor or change the 
   equal(actual.score, score(valid).score);
   equal(
     actual.best,
-    Math.max(...valid.map((_, i) => score(valid.slice(0, i + 1)).score ?? 0)),
+    // The server keeps a best only from the verse that gives a rank.
+    Math.max(
+      ...valid
+        .slice(scoreMinimum - 1)
+        .map((_, i) => score(valid.slice(0, i + scoreMinimum)).score!),
+    ),
   );
 
   const limit = now + 10 * 60_000;
