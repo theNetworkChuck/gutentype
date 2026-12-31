@@ -6,6 +6,7 @@ import {
   dayText,
   directionOf,
   moveText,
+  oneDecimal,
   percentText,
   plural,
   secondsText,
@@ -16,6 +17,8 @@ import {
 test("speed is said in words a minute and accuracy in percent, each to one decimal", () => {
   equal(speedText(486.5), "97.3");
   equal(speedText(490), "98.0");
+  equal(oneDecimal(1.45), "1.5"); // `toFixed` alone says 1.4, and the engine 1.5.
+  equal(oneDecimal(-0.04), "0.0");
   equal(percentText(0.9754), "97.5%");
   equal(percentText(1), "100.0%");
 });

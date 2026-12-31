@@ -36,58 +36,9 @@ export const learnRowPath = (row: LearnRow) => `${GutentypePaths.learn}#${row}`;
 export const learnKeysId = "keys";
 export const learnKeysPath = `${GutentypePaths.learn}#${learnKeysId}`;
 
-/** What a drill is of, as its address says it, so that a reload or Back finds the same drill. */
-export type DrillAddress =
-  /** The words that cost most in a chapter. */
-  | {
-      readonly kind: "words";
-      readonly pack: string;
-      readonly book: string;
-      readonly chapter: number;
-    }
-  /** A spot's own places, by the engine's `spotId`. */
-  | { readonly kind: "spot"; readonly spot: string }
-  /** A whole verse, for fewer misses or for speed. */
-  | {
-      readonly kind: "clean" | "fast";
-      readonly pack: string;
-      readonly book: string;
-      readonly chapter: number;
-      readonly verse: number;
-    };
-
-export function drillPath(address: DrillAddress): string {
-  const query = new URLSearchParams(
-    Object.entries(address).map(([name, value]) => [name, String(value)]),
-  );
-  return `${GutentypePaths.learnDrill}?${query}`;
-}
-
-/**
- * The drill an address names, or null where it names none. Only the form is checked: whether the translation has the
- * verse, or the person the spot, is for the drill page to find out.
- */
-export function parseDrillAddress(query: URLSearchParams): DrillAddress | null {
-  const text = (name: string) => query.get(name) || null;
-  const number = (name: string) => {
-    const value = query.get(name) ?? "";
-    return /^[1-9]\d{0,2}$/.test(value) ? Number(value) : null;
-  };
-  const kind = query.get("kind");
-  if (kind === "spot") {
-    const spot = text("spot");
-    return spot != null ? { kind, spot } : null;
-  }
-  const pack = text("pack");
-  const book = text("book");
-  const chapter = number("chapter");
-  if (pack == null || book == null || chapter == null) return null;
-  if (kind === "words") return { kind, pack, book, chapter };
-  const verse = number("verse");
-  return (kind === "clean" || kind === "fast") && verse != null
-    ? { kind, pack, book, chapter, verse }
-    : null;
-}
+/** A drill's address. The query is the engine's `drillQuery`, so a reload or Back finds the same drill. */
+export const drillPath = (query: string) =>
+  `${GutentypePaths.learnDrill}?${query}`;
 
 export const repoUrl = "https://github.com/theNetworkChuck/gutentype";
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { render } from "@testing-library/react";
 import { equal, isNotNull, isNull } from "rich-assert";
-import { Way } from "./Way.tsx";
+import { WayMark } from "./WayMark.tsx";
 
 test("which way something went has a shape for each way, beside its words", () => {
   for (const [direction, words, sym] of [
@@ -10,7 +10,7 @@ test("which way something went has a shape for each way, beside its words", () =
     ["same", "no change", null],
   ] as const) {
     const { container, unmount } = render(
-      <Way direction={direction}>{words}</Way>,
+      <WayMark direction={direction}>{words}</WayMark>,
     );
     equal(container.textContent, words);
     isNotNull(container.querySelector("[aria-hidden=true]"));

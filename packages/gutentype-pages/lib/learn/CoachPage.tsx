@@ -1,4 +1,4 @@
-import { accountOfPage, useScore } from "@gutentype/challenge";
+import { useScore } from "@gutentype/challenge";
 import { type LearnRow, learnRows } from "@gutentype/content";
 import { type TypedVerse } from "@gutentype/engine";
 import { views } from "@gutentype/ink/lib/practice-kit.ts";
@@ -41,11 +41,10 @@ export function CoachPage({
 }): ReactNode {
   useStage("coach");
   const [today] = useState(() => Date.now());
-  const [owner] = useState(() => accountOfPage()?.id ?? null);
   const score = useScore();
   const coach = useMemo<Coach>(
-    () => ({ records, owner, lesson, today, score }),
-    [records, owner, lesson, today, score],
+    () => ({ records, lesson, today, score }),
+    [records, lesson, today, score],
   );
   const [open, toggle] = useOpenRow();
   return (

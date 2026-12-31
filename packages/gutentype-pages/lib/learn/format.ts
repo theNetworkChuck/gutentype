@@ -10,8 +10,9 @@ import { Pack } from "@gutentype/content";
 export const wpmOf = (charactersAMinute: number): number =>
   charactersAMinute / 5;
 
-/** `97.3`, and `98.0`. */
-export const oneDecimal = (value: number): string => value.toFixed(1);
+/** `97.3`, and `98.0`. Rounded as the engine rounds when it says whether a mark is met. */
+export const oneDecimal = (value: number): string =>
+  (Math.round(value * 10) / 10).toFixed(1);
 
 /** `97.3`, from characters a minute. */
 export const speedText = (charactersAMinute: number): string =>

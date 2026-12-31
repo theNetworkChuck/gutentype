@@ -6,8 +6,6 @@ import { type ScriptureLesson } from "@gutentype/lesson";
 export type Coach = {
   /** Every verse typed in Read that this browser has the keystrokes of. */
   readonly records: readonly TypedVerse[];
-  /** The account's id, or null when signed out. */
-  readonly owner: string | null;
   /** The translation being read, in `lesson.corpus.pack`, and the words no page shows, in `lesson.corpus.blocklist`. */
   readonly lesson: ScriptureLesson;
   /** When the page was opened. "Today" does not move while it is read. */

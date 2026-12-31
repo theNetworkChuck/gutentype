@@ -6,10 +6,8 @@ import { test } from "node:test";
 import {
   activePack,
   donateCopy,
-  type DrillAddress,
   drillPath,
   Pack,
-  parseDrillAddress,
   translationLabel,
 } from "@gutentype/content";
 import { type PageInfo } from "@keybr/pages-shared";
@@ -17,7 +15,7 @@ import { useSettings } from "@keybr/settings";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { type ReactNode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { deepEqual, equal, isNotNull, isNull, isTrue } from "rich-assert";
+import { equal, isNotNull, isNull, isTrue } from "rich-assert";
 import { gutentypeRoutes } from "./index.ts";
 import { TestProviders } from "./providers.test-helper.tsx";
 
@@ -78,7 +76,7 @@ test("Learn and the Read routes render inside the Template", () => {
 test("the score page and the drill page have addresses of their own under Learn", async () => {
   for (const [path, part, title] of [
     ["/learn/score", "learn-score", "Why your score moved"],
-    ["/learn/drill?kind=spot&spot=word%3Ahim", "learn-drill", "Drill"],
+    [drillPath("drill=clean"), "learn-drill", "Drill"],
   ]) {
     titles.length = 0;
     const r = renderAt(path);
@@ -92,36 +90,6 @@ test("the score page and the drill page have addresses of their own under Learn"
       "/learn",
     );
     r.unmount();
-  }
-});
-
-test("a drill's address says what it is of, and one that names no drill is none", () => {
-  const verse = { pack: "bsb", book: "acts", chapter: 13, verse: 33 };
-  const addresses: DrillAddress[] = [
-    { kind: "words", pack: "kjv", book: "acts", chapter: 13 },
-    { kind: "spot", spot: "symbol:," },
-    { kind: "spot", spot: "word:lord’s" },
-    { kind: "clean", ...verse },
-    { kind: "fast", ...verse },
-  ];
-  for (const address of addresses) {
-    const { pathname, searchParams } = new URL(
-      drillPath(address),
-      "https://example.com",
-    );
-    equal(pathname, "/learn/drill");
-    deepEqual(parseDrillAddress(searchParams), address);
-  }
-  for (const query of [
-    "",
-    "kind=spot",
-    "kind=words&pack=bsb&book=acts",
-    "kind=clean&pack=bsb&book=acts&chapter=13",
-    "kind=clean&pack=bsb&book=acts&chapter=13&verse=0",
-    "kind=fast&pack=bsb&book=acts&chapter=1e1&verse=2",
-    "kind=other&pack=bsb&book=acts&chapter=13&verse=2",
-  ]) {
-    isNull(parseDrillAddress(new URLSearchParams(query)), query);
   }
 });
 

@@ -4,7 +4,7 @@ import * as styles from "./Coach.module.less";
 import { type Direction } from "./format.ts";
 
 /** Which way something went: a shape, and always the words for it beside the shape. */
-export function Way({
+export function WayMark({
   direction,
   children,
 }: {
