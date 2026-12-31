@@ -259,7 +259,14 @@ test("ISC-193: what the score did and why, the verses that came in against the o
   const came = { ...stretchOf(in13), speed: 486.5, accuracy: 0.974 };
   const left = { ...stretchOf(in13), speed: 457, accuracy: 0.978 };
   const say = (span: ScoreSpan, latest = true) =>
-    draw({ span, latest }).part("score-moved");
+    draw({
+      ...{ span, latest },
+      compared: { ...compared("up", "down"), now: came },
+      replaced: span.left && {
+        ...compared("up", "down"),
+        ...{ now: came, before: span.left },
+      },
+    }).part("score-moved");
   const down = say({ from: 855, to: 854, came, left });
   equal(
     down.textContent,
@@ -280,6 +287,65 @@ test("ISC-193: what the score did and why, the verses that came in against the o
   const early = say({ from: 842, to: 851, came, left: null });
   includes(early.textContent!, `the ${in12.length} before (97.3 against `);
   includes(early.textContent!, "None is pushed out until you have 100.");
+});
+
+test("ISC-193: the score's sentence names no difference that the engine calls the same", () => {
+  const came = { ...stretchOf(in13), speed: 457, accuracy: 0.96 };
+  const before = { ...stretchOf(in12), speed: 467.5, accuracy: 0.961 };
+  const named = /faster|slower|more misses|fewer/;
+  const same = { ...compared("same", "same"), now: came, before };
+  const span = { from: 830, to: 817, came, left: null };
+  // Under 100 verses it is the comparison that the first sentence and the two numbers have.
+  const early = draw({ compared: same, replaced: null, span });
+  isFalse(named.test(early.text));
+  includes(
+    early.part("score-moved").textContent!,
+    `These 52 verses were about as fast as the ${in12.length} before (91.4 against 93.5), ` +
+      "and with about as many misses (96.0% against 96.1%). " +
+      "A difference this small still moves the score. None is pushed out until you have 100.",
+  );
+  const still = draw({
+    ...{ compared: same, replaced: null },
+    span: { ...span, to: 830 },
+  });
+  isFalse(still.text.includes("still moves the score"));
+  // After that it is the verses pushed out, by the same rule of the engine.
+  const later = draw({
+    ...{ compared: same, replaced: same },
+    span: { ...span, left: before },
+  });
+  isFalse(named.test(later.text));
+  includes(later.text, `the ${in12.length} older ones they replaced`);
+  const half = draw({
+    ...{
+      compared: same,
+      replaced: { ...same, speed: compared("up", "same").speed },
+    },
+    span: { ...span, left: before },
+  }).part("score-moved").textContent!;
+  includes(half, "were faster than the");
+  includes(half, "and with about as many misses");
+  isFalse(half.includes("still moves the score"));
+});
+
+test("ISC-193: the verses pushed out are compared by the engine, and are the ones the score's own sum counts", () => {
+  const long = typeHistory([...versesOf(9), ...versesOf(10), ...versesOf(13)], {
+    until: now,
+  });
+  const all = historyOf([], long, facts);
+  const own = all.typings.filter(({ chapter }) => chapter === 13);
+  const first = all.typings.length - own.length;
+  const out = all.typings.slice(
+    Math.max(0, first - 100),
+    all.typings.length - 100,
+  );
+  const { replaced, span } = chapterOutcome(all, place)!;
+  isTrue(out.length > 0);
+  deepEqual(replaced, compare(own, out));
+  deepEqual(replaced!.before, span!.left);
+  // With fewer than 100 in all, none is.
+  const { replaced: none, span: early } = chapterOutcome(history, place)!;
+  deepEqual([none, early!.left], [null, null]);
 });
 
 test("ISC-193: the words that cost most stand in their own phrases, with misses, seconds and verse", () => {
