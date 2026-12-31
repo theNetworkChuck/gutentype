@@ -154,10 +154,12 @@ export function ScorePageView({
 
           {jumps.length > 0 && (
             <section className={styles.sec} data-gt="score-jumps">
-              <Heading>The biggest jumps</Heading>
+              <Heading>Verses that came out low</Heading>
               <p className={styles.plain}>
-                These verses moved your score most. Each changed your score when
-                it came in, and the effect left when it was pushed out.
+                These came out the furthest below your score at the time: slower
+                than you type, or with more missed keys. Each took points off
+                when it came in, and stops counting when it is pushed out. The
+                verses that raised your score are not in this list.
               </p>
               <ol className={styles.jump}>
                 {jumps.map((jump, index) => (
