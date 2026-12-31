@@ -1,6 +1,6 @@
 import { useScore } from "@gutentype/challenge";
 import { type LearnRow, learnRows } from "@gutentype/content";
-import { type TypedVerse } from "@gutentype/engine";
+import { type HistoryView, type TypedVerse } from "@gutentype/engine";
 import { views } from "@gutentype/ink/lib/practice-kit.ts";
 import { type ScriptureLesson } from "@gutentype/lesson";
 import { useHistory } from "@gutentype/read";
@@ -43,7 +43,7 @@ export function CoachPage({
 }): ReactNode {
   useStage("coach");
   const [today] = useState(() => Date.now());
-  const view = useHistory({ texts: true });
+  const view = useSettled(useHistory({ texts: true }));
   const score = useScore(view);
   const coach = useMemo<Coach>(
     () => ({ records, view, lesson, today, score }),
@@ -74,6 +74,15 @@ export function CoachPage({
       </div>
     </div>
   );
+}
+
+/**
+ * The first view until there is one to show numbers from. The rows of each translation come one after the other, and
+ * everything on the page would be worked out again for each, only to say that it is still reading.
+ */
+function useSettled(view: HistoryView): HistoryView {
+  const [first] = useState(view);
+  return first.pending && view.pending ? first : view;
 }
 
 /** What a row's own click leaves in the history, so that the page stays where it is. */
