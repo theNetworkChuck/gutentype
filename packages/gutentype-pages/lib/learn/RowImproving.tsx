@@ -1,5 +1,6 @@
 import {
   bests,
+  finishedChapters,
   type History,
   newBests,
   rolling,
@@ -9,6 +10,7 @@ import {
 import { Sym } from "@gutentype/ink";
 import { type ReactNode, useMemo } from "react";
 import { Bests } from "./Bests.tsx";
+import { ChaptersTable } from "./ChaptersTable.tsx";
 import { type Coach, type RowProps } from "./coach.ts";
 import { trendOf } from "./coach-numbers.ts";
 import { nothingYet, verdictWords } from "./coach-words.ts";
@@ -70,6 +72,7 @@ function Improving({
     }),
     [history],
   );
+  const chapters = useMemo(() => finishedChapters(history), [history]);
   if (found == null) return null;
   return (
     <>
@@ -82,6 +85,7 @@ function Improving({
         today={today}
       />
       <Bests bests={found} verses={history.typings.length} today={today} />
+      <ChaptersTable chapters={chapters} today={today} />
     </>
   );
 }

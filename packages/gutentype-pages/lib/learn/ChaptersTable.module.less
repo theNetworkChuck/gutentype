@@ -1,0 +1,83 @@
+/* Every finished chapter in numbers (ISC-187). On a phone a chapter is a block: its name and date, then its numbers. */
+
+.more > summary {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  font: 500 15px / 1.3 var(--mono);
+  text-decoration: underline;
+  cursor: pointer;
+  text-underline-offset: 3px;
+
+  @media (max-width: 760px) {
+    min-block-size: 44px;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+.chapters {
+  inline-size: 100%;
+  border-collapse: collapse;
+
+  @media (max-width: 760px) {
+    display: block;
+
+    thead {
+      display: none;
+    }
+
+    tbody {
+      display: block;
+    }
+  }
+
+  tr {
+    @media (max-width: 760px) {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px 10px;
+      padding-block: 11px;
+      border-block-end: 1.5px dashed var(--dash);
+    }
+  }
+
+  th,
+  td {
+    padding: 9px 12px 9px 0;
+    border-block-end: 1.5px dashed var(--dash);
+    font: 500 15px / 1.35 var(--mono);
+    text-align: start;
+
+    @media (max-width: 760px) {
+      padding: 0;
+      border: 0;
+    }
+  }
+
+  thead th {
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  tbody th {
+    font: 700 18px / 1.2 var(--hand);
+
+    @media (max-width: 760px) {
+      grid-column: 1 / 3;
+    }
+  }
+
+  /* The column's head again, where the head is not drawn. */
+  td:not(:nth-child(2))::before {
+    @media (max-width: 760px) {
+      content: attr(data-of);
+      display: block;
+      color: var(--ink-2);
+      font-size: 13px;
+    }
+  }
+}
