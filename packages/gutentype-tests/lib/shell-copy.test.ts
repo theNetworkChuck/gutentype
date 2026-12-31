@@ -65,8 +65,20 @@ const preaching =
   /\b(pray\w*|devotion\w*|worship\w*|church\w*|sermon\w*|reading plan\w*|bless\w*|amen|salvation|saved|gospel|jesus|christ\w*|lord|god|holy|faith\w*|repent\w*|sin|sins|heaven\w*|ministr\w*|verse of the day|spiritual\w*)\b/i;
 
 function preachingHits(texts: readonly string[]): string[] {
-  return texts.filter((s) => preaching.test(s));
+  // ISC-204: the plan gives this storage wording word for word. It is not devotional copy, and ISC-46 is unchanged.
+  return texts.filter((s) =>
+    preaching.test(s.replaceAll("Saved to your account", "")),
+  );
 }
+
+test("ISC-204: the storage wording alone is no hit", () => {
+  equal(preachingHits(["Saved to your account"]).length, 0);
+});
+
+test("ISC-46: the same word still preaches elsewhere, also beside the storage wording", () => {
+  const texts = ["You are saved", "Saved to your account. You are saved"];
+  equal(preachingHits(texts).join("\n"), texts.join("\n"));
+});
 
 test("the Shell lane ships source to scan", () => {
   equal(sources.length > 5, true);

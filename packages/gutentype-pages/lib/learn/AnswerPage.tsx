@@ -13,6 +13,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ContinueReading } from "./ContinueReading.tsx";
 import * as styles from "./Engine.module.less";
+import { KeysLine } from "./KeysLine.tsx";
 import {
   type Answer,
   answerOf,
@@ -57,7 +58,12 @@ export function AnswerPage({
             <TheAnswer answer={answer} />
           </div>
           <div className="gt-front__go">
-            <ScoreReadout view={score} size="side" showBest={false} />
+            <ScoreReadout
+              view={score}
+              size="side"
+              showBest={false}
+              keysAt="line"
+            />
             {next != null ? (
               <Link
                 className="gt-btn gt-btn--main gt-btn--lg gt-go"
@@ -80,6 +86,7 @@ export function AnswerPage({
             <WeeksChart weeks={weeks} />
           </>
         )}
+        <KeysLine />
         <SettingsButton />
       </div>
     </div>
