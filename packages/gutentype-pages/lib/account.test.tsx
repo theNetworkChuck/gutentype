@@ -20,7 +20,14 @@ import {
   type SignInDoors,
   signInDoorsPath,
 } from "@gutentype/content";
-import { keysAgreement, missingTotal } from "@gutentype/engine";
+import {
+  createDrillStore,
+  type DrillResult,
+  drillStore,
+  keptStore,
+  keysAgreement,
+  missingTotal,
+} from "@gutentype/engine";
 import { IdbReadRows } from "@gutentype/read";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
@@ -635,6 +642,101 @@ test("ISC-205: deleting the account takes its verses out of this browser, or say
   await press(again, "Continue");
   equal(other.calls.at(-1), "goTo /");
   again.unmount();
+});
+
+const learned: DrillResult = {
+  id: "d1",
+  at: 1,
+  request: { kind: "clean" },
+  finished: true,
+  passed: true,
+  items: [],
+};
+const chosen = { lever: "speed", at: 500, above: true } as const;
+const weekGoal = { week: "2027-03-01", mark: chosen, chapters: 2 } as const;
+
+/** What Learn keeps in this browser for `user`, for somebody else and signed out. */
+async function browserWithDrills(t: { after: (fn: () => unknown) => void }) {
+  t.after(async () => {
+    for (const owner of ["u1", "u2", null]) {
+      await drillStore.forget(owner);
+      keptStore.forget(owner);
+    }
+  });
+  for (const owner of ["u1", "u2"]) {
+    await drillStore.keep(owner, { ...learned, id: owner });
+    keptStore.chooseMark(owner, chosen);
+    keptStore.keepGoal(owner, weekGoal);
+  }
+  /** Read from storage by a page of its own. */
+  return async (owner: string | null) => {
+    const store = createDrillStore();
+    await store.load(owner);
+    return {
+      drills: store.view(owner).results.map(({ id }) => id),
+      mark: keptStore.mark(owner),
+      goal: keptStore.goal(owner, weekGoal.week),
+    };
+  };
+}
+const nothingLeft = { drills: [], mark: null, goal: null };
+
+for (const [name, url] of [
+  ["Sign out", "/auth/logout"],
+  ["Delete account", "/"],
+] as const) {
+  test(`ISC-199: "${name}" takes the account's drills, its mark and its goal out of this browser, and nobody else's`, async (t) => {
+    await browserWithVerses(t);
+    const left = await browserWithDrills(t);
+    const { service, calls } = fakeService();
+    const r = await renderSignedIn(service);
+    // Nothing leaves before the person does.
+    deepEqual(await left("u1"), {
+      drills: ["u1"],
+      mark: chosen,
+      goal: weekGoal,
+    });
+    await press(r, name);
+    equal(calls.at(-1), `goTo ${url}`);
+    deepEqual(await left("u1"), nothingLeft);
+    deepEqual(await left("u2"), {
+      drills: ["u2"],
+      mark: chosen,
+      goal: weekGoal,
+    });
+    deepEqual(await left(null), nothingLeft);
+    r.unmount();
+  });
+
+  test(`ISC-199: "${name}" says so when the browser did not let the drills go`, async (t) => {
+    await browserWithVerses(t);
+    await browserWithDrills(t);
+    const { service, calls } = fakeService();
+    const r = await renderSignedIn(service);
+    const refused = t.mock.method(drillStore, "forget", async () => {
+      throw new Error("blocked");
+    });
+    await press(r, name);
+    refused.mock.restore();
+    isNotNull(r.queryByText(/remove its copy of your drills/));
+    equal(keptStore.mark("u1"), null, "the rest is gone all the same");
+    await press(r, "Continue");
+    equal(calls.at(-1), `goTo ${url}`);
+    r.unmount();
+  });
+}
+
+test("ISC-199: signing out takes along the drills done signed out before, and leaves none to the next account", async (t) => {
+  await browserWithVerses(t);
+  const left = await browserWithDrills(t);
+  await createDrillStore().keep(null, { ...learned, id: "guest" });
+  const { service } = fakeService();
+  const r = await renderSignedIn(service);
+  await press(r, "Sign out");
+  deepEqual((await left(null)).drills, []);
+  deepEqual((await left("u1")).drills, []);
+  deepEqual((await left("u2")).drills, ["u2"]);
+  r.unmount();
 });
 
 test("ISC-205: verses typed after a session ran out are the account's as soon as it is back on this page", async (t) => {
