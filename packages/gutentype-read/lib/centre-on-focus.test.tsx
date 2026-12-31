@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import { FakeIntlProvider } from "@keybr/intl";
 import { FakeSettingsContext } from "@keybr/settings";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { deepEqual, equal, isNotNull } from "rich-assert";
 import { ReadChapterPage } from "./pages/ReadChapterPage.tsx";
@@ -57,7 +57,9 @@ test("ISC-176: the line is followed after its caret is drawn, even when a frame 
   );
   const box = await r.findByRole("textbox", { name: "Verse" });
   equal(document.activeElement, box);
-  isNotNull(caret());
+  // The box has its name and the focus one render before the caret is drawn, and a busy machine can stop in between.
+  // The render that draws the caret must also follow the line, so that is checked at once and not waited for.
+  await waitFor(() => isNotNull(caret()));
   equal(followed.at(-1), true);
 
   // The focus coming back follows the line again, once, and so does a tap, which takes the focus away and returns it.
