@@ -174,7 +174,7 @@ test("ISC-161, ISC-162: front page score readout renders pending and waiting sta
 
   const waiting = show(viewOf(newPersonRows()), {
     state: "waiting",
-    remaining: 10,
+    remaining: 25,
     touchOnly: false,
   });
   const waitingEl = waiting.one(".gt-front > [data-gt=score]");

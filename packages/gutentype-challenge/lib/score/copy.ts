@@ -17,8 +17,14 @@ export const scoreCopy = {
   label: "Gutentype score",
   pending: "Reading your verses",
   unavailable: "Not available",
-  keyboard: () => "A score needs a keyboard. Type a verse in Read.",
-  waiting: () => "Type a verse in Read on a keyboard.",
+  keyboard: (remaining: number) =>
+    remaining >= 25
+      ? "A score needs a keyboard. Type a verse in Read."
+      : `A score needs a keyboard. Type ${rankVerses(remaining)} in Read.`,
+  waiting: (remaining: number) =>
+    remaining >= 25
+      ? "Type a verse in Read on a keyboard."
+      : `Type ${rankVerses(remaining)} in Read on a keyboard.`,
   fromVerses: (count: number) =>
     `from ${formatCount(count)} ${count === 1 ? "verse" : "verses"}`,
   toRank: (remaining: number) => `${rankVerses(remaining)} to be ranked`,

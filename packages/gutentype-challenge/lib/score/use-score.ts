@@ -174,7 +174,7 @@ export function useScore(
     return () => abort.abort();
   }, [guest]);
 
-  const agreed = owner != null && keysAgreement.has(owner);
+  const agreed = ready && owner != null && keysAgreement.has(owner);
 
   // The store publishes an acknowledgement even if the rows themselves did not change.
   useEffect(() => {

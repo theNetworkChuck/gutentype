@@ -142,7 +142,7 @@ test("ISC-162, ISC-179: score alone before the ranking opens or when unavailable
 test("ISC-161, ISC-182: waiting state asks for one keyboard verse, including touch-only typing", () => {
   for (const [remaining, touchOnly, words] of [
     [25, false, "Type a verse in Read on a keyboard."],
-    [1, false, "Type a verse in Read on a keyboard."],
+    [1, false, "Type 1 more verse in Read on a keyboard."],
     [25, true, "A score needs a keyboard. Type a verse in Read."],
   ] as const) {
     const { part, text, links } = show({

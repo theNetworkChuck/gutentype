@@ -188,7 +188,9 @@ function detailOf(
     case "unavailable":
       return scoreCopy.unavailable;
     case "waiting":
-      return view.touchOnly ? scoreCopy.keyboard() : scoreCopy.waiting();
+      return view.touchOnly
+        ? scoreCopy.keyboard(view.remaining)
+        : scoreCopy.waiting(view.remaining);
     case "ready": {
       const rankPart = rankDetail(view, showBest, keysAt);
       if (view.detail == null) return rankPart;
