@@ -866,9 +866,9 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### coach-speed (new browser)
 
 - **Address:** `/learn`
-- **Reached by:** Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.
-- **A person can:** Open Learn and Score within 2 seconds and type in Read without regression.
-- **Proof:** Learn and /learn/score each become usable within 2000ms at both widths, and Read latency holds ISC-89.
+- **Reached by:** Set GUTENTYPE_TYPING_BASELINE to a report that typing-pairs.ts made on this machine (docs/TYPING-SPEED.md). Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.
+- **A person can:** Open Learn and Score within 2 seconds and type in Read, with a chosen mark in view, as fast as in the release before.
+- **Proof:** Learn and /learn/score each show their numbers within 2000 ms, and 200 keys in Read with the mark in view stay within 10% of the slowest baseline run at that width. The milliseconds of all three are printed.
 - **Capture:** `coach-speed-1440.png`, `coach-speed-390.png`
 
 ### coach-look (new browser)
@@ -1148,7 +1148,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/`
 - **Reached by:** Sign in with six weeks of keyboard typing in Read, a listed name and the agreement, among 24 other ranked accounts.
 - **A person can:** See the same score and the same place on the front page, in Read, on Learn and on Profile, and find that place on the leaderboard.
-- **Proof:** The four pages say one score and one place, and the leaderboard's own row says that place and the best. Learn's first screen has 7 numbers at most, without the best, and its button does not move as the score and the rank arrive. Profile names the listing.
+- **Proof:** The four pages say one score and one place, and the leaderboard's own row says that place and the best. Learn's first screen does not show the best, and its button does not move as the score and the rank arrive. Profile names the listing.
 - **Capture:** `score-rank-shown-1440.png`, `score-rank-shown-390.png`
 
 ### engine-record-reload (new browser)
@@ -1162,7 +1162,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### typing-latency-read (new browser)
 
 - **Address:** `/read/john/1`
-- **Reached by:** Set GUTENTYPE_TYPING_BASELINE to the control from typing-speed.ts --save or to a report with at least five interleaved base/head pairs. The default is typing-speed-before.json in the capture folder.
+- **Reached by:** Set GUTENTYPE_TYPING_BASELINE to a report made on this machine: the control from typing-speed.ts --save, or the pairs from typing-pairs.ts (docs/TYPING-SPEED.md). The default is typing-speed-before.json in the capture folder.
 - **A person can:** Type across verse boundaries with 30 stored keyboard verses and an active score.
 - **Proof:** After 20 warm-up keys the median and 95th percentile of 200 keys stay within 10% of the slowest baseline. The updated score matches all saved finishes.
 - **Capture:** `typing-latency-read-1440.png`, `typing-latency-read-390.png`

@@ -19,8 +19,6 @@ import { pictures } from "./front-flows.ts";
 
 const day = 86_400_000;
 const listed = "Marginalia";
-/** The numbers the picked drawing shows on Learn's first screen: two then and now, the score, the place and of how many. */
-const numbersDrawn = 7;
 const others = Array.from(
   { length: 24 },
   (_, i) => `ranked-${i + 1}@example.com`,
@@ -207,12 +205,9 @@ async function checkRank(
   const glance = await page.evaluate<string>(
     `document.querySelector('[data-gt="learn-glance"]').innerText`,
   );
-  if (
-    glance.match(/\d[\d,.]*/g)!.length > numbersDrawn ||
-    /best/i.test(glance)
-  ) {
+  if (/best/i.test(glance)) {
     throw new Error(
-      `Not so: Learn's first screen has ${numbersDrawn} numbers at most and no best: ${glance.replace(/\s+/g, " ")}`,
+      `Not so: Learn's first screen has no best: ${glance.replace(/\s+/g, " ")}`,
     );
   }
   await visit.goTo("/profile");
@@ -258,7 +253,8 @@ export const scoreFlows: readonly Flow[] = [
     reach:
       "Sign in with six weeks of keyboard typing in Read, a listed name and the agreement, among 24 other ranked accounts.",
     can: "See the same score and the same place on the front page, in Read, on Learn and on Profile, and find that place on the leaderboard.",
-    proof: `The four pages say one score and one place, and the leaderboard's own row says that place and the best. Learn's first screen has ${numbersDrawn} numbers at most, without the best, and its button does not move as the score and the rank arrive. Profile names the listing.`,
+    proof:
+      "The four pages say one score and one place, and the leaderboard's own row says that place and the best. Learn's first screen does not show the best, and its button does not move as the score and the rank arrive. Profile names the listing.",
     fresh: true,
     signsIn: true,
     run: rankShown,

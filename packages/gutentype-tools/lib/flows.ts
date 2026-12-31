@@ -240,6 +240,27 @@ const captured = (
   };
 })`;
 
+/**
+ * The made-up scores as HTML, from a process of its own. The signed-in flows run with the server's settings, and with
+ * NODE_ENV=production among them Bun cannot load React's server half ("Expected CommonJS module to have a function
+ * wrapper").
+ */
+export function scoreExamples(): string {
+  return execFileSync(
+    "bun",
+    [
+      "-e",
+      'import { scoreExamples } from "@gutentype/challenge/lib/score/fixtures.tsx"; process.stdout.write(scoreExamples());',
+    ],
+    {
+      cwd: import.meta.dirname,
+      encoding: "utf8",
+      env: { ...process.env, NODE_ENV: "development" },
+      timeout: 30_000,
+    },
+  );
+}
+
 export const flows: readonly Flow[] = [
   ...frontFlows,
   {
@@ -1747,7 +1768,7 @@ export const flows: readonly Flow[] = [
     fresh: true,
     windowOnly: true,
     reach:
-      "Set GUTENTYPE_TYPING_BASELINE to the control from typing-speed.ts --save or to a report with at least five interleaved base/head pairs. The default is typing-speed-before.json in the capture folder.",
+      "Set GUTENTYPE_TYPING_BASELINE to a report made on this machine: the control from typing-speed.ts --save, or the pairs from typing-pairs.ts (docs/TYPING-SPEED.md). The default is typing-speed-before.json in the capture folder.",
     can: `Type across verse boundaries with ${latencyHistorySize} stored keyboard verses and an active score.`,
     proof:
       "After 20 warm-up keys the median and 95th percentile of 200 keys stay within 10% of the slowest baseline. The updated score matches all saved finishes.",
@@ -1924,11 +1945,10 @@ export const flows: readonly Flow[] = [
       "All three sizes link only the rank to the leaderboard. The estimate links to sign-in. The words and numbers fit at both widths, in Night, Kraft and grayscale.",
     fresh: true,
     run: async (visit, out) => {
-      const { scoreExamples } =
-        await import("@gutentype/challenge/lib/score/fixtures.tsx");
+      const examples = scoreExamples();
       await visit.goTo("/");
       await visit.page.evaluate(
-        `document.body.innerHTML = ${JSON.stringify(scoreExamples())}`,
+        `document.body.innerHTML = ${JSON.stringify(examples)}`,
       );
       await visit.page.evaluate("document.fonts.ready.then(() => true)");
       await visit.sees(
