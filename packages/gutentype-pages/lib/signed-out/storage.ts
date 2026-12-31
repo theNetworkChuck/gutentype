@@ -1,3 +1,4 @@
+import { accountHeader } from "@gutentype/content";
 import { request } from "@keybr/request";
 import { type Result } from "@keybr/result";
 import { type ResultStorage } from "@keybr/result-loader/lib/internal/types.ts";
@@ -16,6 +17,11 @@ export const STORAGE_KEY = "settings";
 /** The server's answer to a page of someone who is no longer signed in. */
 export function isSignedOut(err: unknown): boolean {
   return (err as { status?: unknown } | null)?.status === 403;
+}
+
+/** The server's answer to a page of an account when another one is signed in by now (ISC-205). */
+function isSomeoneElse(err: unknown): boolean {
+  return (err as { status?: unknown } | null)?.status === 409;
 }
 
 export function openSettingsStorage(
@@ -44,6 +50,7 @@ export function openSettingsStorage(
   const send = async (settings: Settings) => {
     const response = await request
       .PUT("/_/sync/settings")
+      .header(accountHeader, userId)
       .send(settings.toJSON());
     await response.blob(); // Ignore.
   };
@@ -66,7 +73,7 @@ export function openSettingsStorage(
           storage.set(STORAGE_KEY, null);
         }
       } catch (err) {
-        if (!isSignedOut(err)) {
+        if (!isSignedOut(err) && !isSomeoneElse(err)) {
           throw err;
         }
         signedOut = true;

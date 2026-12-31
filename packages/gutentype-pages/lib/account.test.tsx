@@ -21,6 +21,7 @@ import {
   signInDoorsPath,
 } from "@gutentype/content";
 import { keysAgreement, missingTotal } from "@gutentype/engine";
+import { IdbReadRows } from "@gutentype/read";
 import { type UserDetails } from "@keybr/pages-shared";
 import {
   act,
@@ -562,6 +563,97 @@ test("signed in: sign out, delete account, and one Read sync per sign-in", async
     "goTo /",
   ]);
   again.unmount();
+});
+
+/** The page of `user` in a browser that holds a verse of theirs, one of somebody else's, and the server's answers. */
+async function browserWithVerses(t: { after: (fn: () => unknown) => void }) {
+  const verse = { book: "john", chapter: 1, speed: 200, accuracy: 1, ts: 1 };
+  const page = globalThis as { __PAGE_DATA__?: unknown };
+  const saved = globalThis.fetch;
+  const server = { down: false };
+  const sent: unknown[] = [];
+  globalThis.fetch = (async (_: unknown, init: RequestInit) => {
+    if (server.down) throw new TypeError("Failed to fetch");
+    if (init.method !== "PUT") return Response.json({ rows: [] });
+    sent.push(...JSON.parse(String(init.body)).rows);
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+  t.after(async () => {
+    globalThis.fetch = saved;
+    delete page.__PAGE_DATA__;
+    await new IdbReadRows().clear();
+  });
+  localStorage.clear();
+  page.__PAGE_DATA__ = { user };
+  await new IdbReadRows("u1").put([{ ...verse, pack: "bsb", verse: 1 }]);
+  await new IdbReadRows("u2").put([{ ...verse, pack: "bsb", verse: 2 }]);
+  const left = async (owner: string) =>
+    (await new IdbReadRows(owner).read("bsb")).map(({ verse }) => verse);
+  return { server, sent, left };
+}
+
+test("ISC-205: Sign out sends the verses the account lacks and takes them out of this browser", async (t) => {
+  const { sent, left } = await browserWithVerses(t);
+  const { service, calls } = fakeService();
+  const r = await renderSignedIn(service);
+  await press(r, "Sign out");
+  equal(calls.at(-1), "goTo /auth/logout");
+  equal(sent.length, 1);
+  deepEqual(await left("u1"), []);
+  deepEqual(await left("u2"), [2]);
+  r.unmount();
+});
+
+test("ISC-205: verses that could not be sent at sign-out stay for their account", async (t) => {
+  const { server, left } = await browserWithVerses(t);
+  const { service, calls } = fakeService();
+  const r = await renderSignedIn(service);
+  server.down = true;
+  await press(r, "Sign out");
+  equal(calls.at(-1), "goTo /auth/logout");
+  deepEqual(await left("u1"), [1]);
+  r.unmount();
+});
+
+test("ISC-205: deleting the account takes its verses out of this browser, or says that it could not", async (t) => {
+  const { left } = await browserWithVerses(t);
+  const { service, calls } = fakeService();
+  const r = await renderSignedIn(service);
+  await press(r, "Delete account");
+  equal(calls.at(-1), "goTo /");
+  deepEqual(await left("u1"), []);
+  deepEqual(await left("u2"), [2]);
+  r.unmount();
+
+  const other = fakeService();
+  const again = await renderSignedIn(other.service);
+  t.mock.method(IdbReadRows.prototype, "erase", async () => {
+    throw new Error("blocked");
+  });
+  await press(again, "Delete account");
+  isNotNull(again.queryByText(/remove its copy of the verses you typed/));
+  await press(again, "Continue");
+  equal(other.calls.at(-1), "goTo /");
+  again.unmount();
+});
+
+test("ISC-205: verses typed after a session ran out are the account's as soon as it is back on this page", async (t) => {
+  const { left } = await browserWithVerses(t);
+  const { service } = fakeService();
+  (await renderSignedIn(service)).unmount(); // The mark of the first sync is set.
+  const [verse] = await new IdbReadRows("u2").read("bsb");
+  await new IdbReadRows().put([{ ...verse, pack: "kjv" }]);
+  const r = render(
+    <TestProviders user={user} path="/account">
+      <AccountView service={service} thisYear={2026} />
+    </TestProviders>,
+  );
+  await settle();
+  const guests = await new IdbReadRows().read("kjv");
+  r.unmount();
+  deepEqual(guests, []);
+  deepEqual(await left("u1"), [1]);
+  equal((await new IdbReadRows("u1").read("kjv")).length, 1);
 });
 
 test("signing out clears the sync mark so the next sign-in merges again", async () => {

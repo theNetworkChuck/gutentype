@@ -43,12 +43,6 @@ const getRead: Middleware<RouterState & AuthState> = async (ctx) => {
   ctx.response.headers.set("Cache-Control", "private, no-cache");
 };
 
-/** Refuses a signed-out PUT before its body is read. */
-const signedIn: Middleware<RouterState & AuthState> = async (ctx, next) => {
-  requireUser(ctx);
-  await next();
-};
-
 /** `PUT /_/gutentype/read` with `{rows}`: merged, newest `ts` wins; 204. */
 const putRead: Middleware<RouterState & AuthState & JsonBodyState> = async (
   ctx,
@@ -79,7 +73,7 @@ async function daysOr503(
 }
 
 /**
- * The day records and private engine routes belong to the account that opened the page.
+ * The Read rows, the day records and the private engine routes belong to the account that opened the page.
  * Refuse a missing session (403) or a stale page (409) before reading the body.
  */
 const ownAccount: Middleware<RouterState & AuthState> = async (ctx, next) => {
@@ -178,12 +172,16 @@ const countEmpty: Middleware<RouterState> = async (ctx) => {
 export function apiRoutes(): RouteOptions[] {
   const account = [engineReply, ownAccount as Middleware];
   return [
-    { path: "/_/gutentype/read", method: "GET", middleware: getRead as any },
+    {
+      path: "/_/gutentype/read",
+      method: "GET",
+      middleware: [ownAccount as any, getRead as any],
+    },
     {
       path: "/_/gutentype/read",
       method: "PUT",
       middleware: [
-        signedIn as any,
+        ownAccount as any,
         expectJson("application/json", { maxLength: 4 * 1024 * 1024 }) as any,
         putRead as any,
       ],

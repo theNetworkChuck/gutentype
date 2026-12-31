@@ -116,7 +116,7 @@ const allOf = (
     rows.onerror = () => { db.close(); reject(rows.error); };
   };
 })`;
-const readRows = allOf("gutentype-read", "rows");
+const readRows = allOf("gutentype-read-owned", "rows");
 const recordRows = allOf(keysDbName, keysStoreName);
 const lessonRows = allOf("history", "history");
 

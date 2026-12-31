@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fortyDaysRows } from "@gutentype/challenge/lib/fixtures.ts";
 import { type Flow, type Visit } from "./flows.ts";
-import { makeSeed, type ReadRow, seedExpression } from "./seed.ts";
+import {
+  accountVerses,
+  makeSeed,
+  type ReadRow,
+  seedExpression,
+} from "./seed.ts";
 import { wearSkin } from "./typing-line.ts";
 import { currentText } from "./typing-speed.ts";
 
@@ -375,7 +380,7 @@ export const frontFlows: readonly Flow[] = [
       await visit.goTo("/");
       await visit.check(
         "the progress is kept with the account",
-        `fetch("/_/gutentype/read?pack=bsb").then((r) => r.json()).then(({ rows }) => rows.length === 67)`,
+        `${accountVerses}.then((n) => n === 67)`,
       );
       const before = await serverFront(visit, out, "front-signed-in-server");
       await visit.check(
@@ -496,7 +501,7 @@ export const frontFlows: readonly Flow[] = [
 async function emptyRead(visit: Visit): Promise<void> {
   await visit.goTo("/robots.txt");
   await visit.page.evaluate(`new Promise((resolve, reject) => {
-    const request = indexedDB.deleteDatabase("gutentype-read");
+    const request = indexedDB.deleteDatabase("gutentype-read-owned");
     request.onsuccess = () => resolve(true);
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(new Error("The verses are still open"));
