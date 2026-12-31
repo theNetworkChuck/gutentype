@@ -374,13 +374,12 @@ function ScoreChart({
   const current = moves[currentIndex];
 
   const layout = useMemo(() => {
-    const scores = moves.map((m) => m.score);
-    const steady = scores.length > 30 ? scores.slice(20) : scores;
+    // The first verses too, though each of them moves the score far.
     let min = Infinity;
     let max = -Infinity;
-    for (const value of steady) {
-      if (value < min) min = value;
-      if (value > max) max = value;
+    for (const { score } of moves) {
+      if (score < min) min = score;
+      if (score > max) max = score;
     }
     const lo = Math.floor(min / 10) * 10 - 10;
     const hi = Math.max(lo + 20, Math.ceil(max / 10) * 10 + 10);
@@ -415,10 +414,8 @@ function ScoreChart({
     }
 
     const indices = sampleIndices(moves.length);
-    const startAt = moves.length > 60 ? 20 : 0;
     const path = many
       ? indices
-          .filter((i) => i >= startAt)
           .map(
             (i, pos) =>
               `${pos === 0 ? "M" : "L"}${n1(x(i))} ${n1(y(moves[i].score))}`,

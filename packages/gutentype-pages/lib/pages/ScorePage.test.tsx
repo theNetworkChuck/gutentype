@@ -247,7 +247,11 @@ test("ISC-195, ISC-196, ISC-192, ISC-209: full history renders line chart with d
   const chart = view.container.querySelector<HTMLElement>(
     '[data-gt="score-chart"]',
   )!;
-  isNotNull(chart.querySelector("svg path"));
+  const line = [...chart.querySelectorAll("svg path")]
+    .map((el) => el.getAttribute("d")!)
+    .find((d) => d.includes("L"))!;
+  equal(line.match(/[ML]/g)!.length, moves.length, "every verse is drawn");
+  isTrue(line.startsWith("M42.0 "), "from the first one, at the left edge");
   const svgTexts = [...chart.querySelectorAll("svg text")].map(
     (el) => el.textContent!,
   );
