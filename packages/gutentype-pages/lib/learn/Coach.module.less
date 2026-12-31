@@ -44,7 +44,8 @@
 
     @media (max-width: 760px) {
       grid-template-columns: minmax(0, 1fr) 20px;
-      padding-block: 14px;
+      min-block-size: 0;
+      padding-block: 9px;
     }
 
     &::-webkit-details-marker {
@@ -72,8 +73,10 @@
     > span {
       font: 400 17px / 1.45 var(--sans);
 
+      /* Under the arrow as well, so that a line stays one line: a second one can push the last row off the first screen. */
       @media (max-width: 760px) {
-        grid-area: 2 / 1;
+        grid-area: 2 / 1 / auto / -1;
+        font-size: 15px;
       }
     }
   }
