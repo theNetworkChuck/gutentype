@@ -335,6 +335,39 @@ const learn: Page = {
   }),
 };
 
+/** The score's rule in one sentence. What a person's own score did is drawn in their browser. */
+const learnScore: Page = {
+  path: GutentypePaths.learnScore,
+  render: () => ({
+    title: "Why your score moved",
+    noindex: true,
+    body: (
+      <>
+        <h1>Why your score moved</h1>
+        <p className="gt-lead">
+          Your score is the average speed of your latest 100 verses, cut down
+          for missed keys; each new verse pushes out the oldest one.
+        </p>
+      </>
+    ),
+  }),
+};
+
+/** A drill is made in the browser, from the person's own typing. */
+const learnDrill: Page = {
+  path: GutentypePaths.learnDrill,
+  render: () => ({
+    title: "Drill",
+    noindex: true,
+    body: (
+      <>
+        <h1>Drill</h1>
+        <p className="gt-lead">A drill does not change your score.</p>
+      </>
+    ),
+  }),
+};
+
 const leaderboard: Page = {
   path: GutentypePaths.leaderboard,
   render: () => ({
@@ -738,6 +771,8 @@ const account: Page = {
 export const gutentypePages: readonly Page[] = [
   home,
   learn,
+  learnScore,
+  learnDrill,
   leaderboard,
   readIndex,
   readBook,

@@ -24,6 +24,5 @@ export * from "./store.ts";
 export * from "./sync/index.ts";
 export * from "./trend.ts";
 export * from "./typist.ts";
-export * from "./verdict.ts";
 export * from "./wire.ts";
 export * from "./words.ts";

@@ -14,6 +14,8 @@ import { useActivePack } from "../pack.ts";
 /** Gutentype's own pages by the path their route has. A book's and a chapter's name come from the translation. */
 const names: Readonly<Record<string, string>> = {
   [GutentypePaths.learn]: "Learn",
+  [GutentypePaths.learnScore]: "Why your score moved",
+  [GutentypePaths.learnDrill]: "Drill",
   [GutentypePaths.leaderboard]: "Leaderboard",
   [GutentypePaths.read]: "Read",
   [GutentypePaths.share]: "Finished",

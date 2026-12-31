@@ -45,7 +45,7 @@ Text rule: verses are stored exactly as the source has them. Keybr's text input 
 
 ## 3. Routes
 
-One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, `/leaderboard`, each also under `/{locale}`.
+One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, `/learn/score`, `/learn/drill`, `/leaderboard`, each also under `/{locale}`.
 
 - `/leaderboard` is the all-time Gutentype leaderboard (§ 9). It is public and independent of Keybr's disabled `/high-scores`.
 
@@ -130,3 +130,14 @@ For `keys`, `score` and `name`, send `X-Gutentype-Account` as in § 8. The serve
 - `PUT /_/gutentype/name` takes JSON `{name}` up to 1 KiB and answers 200 with `{name}`. `DELETE /_/gutentype/name` removes the name and answers 200 with `{name: null}`. If a name is too short or too long, uses disallowed characters, is taken or contains a blocked word, the handler writes 400 with `{reason}` directly. The reason is a plain sentence. Throwing an application error would change the response shape.
 
 The handlers read and write the four tables above. A stored batch updates the account's score in the same transaction. The pace bounds are one function, `plausiblePace` in `@gutentype/engine`: the server stores no verse that fails it, and the browser keeps such a verse and leaves it out of its own score. The stored record and score handlers are in `keys.ts` and `score.ts`. Ranking and names use `rank.ts`, `spread.ts`, `leaderboard.ts` and `name.ts`.
+
+## 10. Learn past the letters (the coach)
+
+`LearnScreen.tsx` shows `CoachPage` to a person past the letters, and Keybr's practice to everybody else. All of it is in `packages/gutentype-pages/lib/learn/`, except the score page in `lib/pages/`. What it says is measured on Read; a lesson of the letters is not in it.
+
+- The shell, `CoachPage.tsx`, places the parts: `CoachNote` in the band, then the rows `now` (`RowDoing`), `chart` (`RowImproving`), `work` (`RowWork`) and `ways` (`RowWays`), then the keystroke line, then the way to Learn's settings. A part never edits the shell. The stage is `coach` and the shell's marker is `data-gt="learn-coach"`.
+- `Coach` (`coach.ts`) is what every part is given: `records`, `lesson` (with `corpus.pack` and `corpus.blocklist`), `today` and `score`. The note is `<CoachNote coach />`. A row is `<Row coach open onToggle />` (`RowProps`), and draws itself with `<CoachRow row line open onToggle>`, which has the names of the rows. What is inside a row is on the page only while it is open, so slow work belongs in a component among its children.
+- One row is open at a time, and it is in the address: `/learn#work`. Link to one with `learnRowPath(row)`, and to the keystroke line with `learnKeysPath`.
+- `/learn/score` is `pages/ScorePage.tsx` and `/learn/drill` is `learn/DrillPage.tsx`. Neither is indexed. The server sends the heading and one sentence; what is the person's own is drawn in the browser.
+- A drill is named by its address alone, `drillPath(query)` in `@gutentype/content`, so a reload or Back finds the same one.
+- Numbers, days and places are said through `format.ts`: speed in words a minute and accuracy in percent, each to one decimal, from the units of § 2. A change is a `WayMark` (`WayMark.tsx`): a shape and its words, never a colour alone.

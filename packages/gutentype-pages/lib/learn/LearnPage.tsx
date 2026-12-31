@@ -42,7 +42,7 @@ export function LearnView({ practice }: { readonly practice: ReactNode }) {
 
   return (
     <div className={styles.learn} data-gt="learn" data-stage={stage}>
-      {stage !== "answer" && <PageName>Learn</PageName>}
+      {stage !== "coach" && <PageName>Learn</PageName>}
       {(stage === "letters" || stage === "settings") && (
         <>
           <BandAside>

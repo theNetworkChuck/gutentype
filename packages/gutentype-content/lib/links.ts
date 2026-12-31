@@ -12,6 +12,8 @@ export const GutentypePaths = {
   account: "/account",
   help: "/help",
   learn: "/learn",
+  learnScore: "/learn/score",
+  learnDrill: "/learn/drill",
   leaderboard: "/leaderboard",
 } as const;
 
@@ -24,6 +26,19 @@ export const sharePictureVersion = "ink";
 export const readBookPath = (book: string) => `/read/${book}`;
 export const readChapterPath = (book: string, chapter: number) =>
   `/read/${book}/${chapter}`;
+
+/** The four rows of Learn past the letters, in order. Learn's address with one of them after the `#` opens it. */
+export const learnRows = ["now", "chart", "work", "ways"] as const;
+export type LearnRow = (typeof learnRows)[number];
+export const learnRowPath = (row: LearnRow) => `${GutentypePaths.learn}#${row}`;
+
+/** Where Learn says whether the keystrokes are saved. */
+export const learnKeysId = "keys";
+export const learnKeysPath = `${GutentypePaths.learn}#${learnKeysId}`;
+
+/** A drill's address. The query is the engine's `drillQuery`, so a reload or Back finds the same drill. */
+export const drillPath = (query: string) =>
+  `${GutentypePaths.learnDrill}?${query}`;
 
 export const repoUrl = "https://github.com/theNetworkChuck/gutentype";
 

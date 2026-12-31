@@ -6,12 +6,13 @@ import { test } from "node:test";
 import {
   activePack,
   donateCopy,
+  drillPath,
   Pack,
   translationLabel,
 } from "@gutentype/content";
 import { type PageInfo } from "@keybr/pages-shared";
 import { useSettings } from "@keybr/settings";
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { type ReactNode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { equal, isNotNull, isNull, isTrue } from "rich-assert";
@@ -68,6 +69,26 @@ test("Learn and the Read routes render inside the Template", () => {
     const r = renderAt(path);
     isNotNull(r.queryByTestId("template"), path);
     isNull(r.queryByText("Keybr fallback"), path);
+    r.unmount();
+  }
+});
+
+test("the score page and the drill page have addresses of their own under Learn", async () => {
+  for (const [path, part, title] of [
+    ["/learn/score", "learn-score", "Why your score moved"],
+    [drillPath("drill=clean"), "learn-drill", "Drill"],
+  ]) {
+    titles.length = 0;
+    const r = renderAt(path);
+    await waitFor(() =>
+      isNotNull(r.container.querySelector(`[data-gt="${part}"]`)),
+    );
+    isTrue(titles.includes(title), path);
+    isNull(r.queryByText("Page not found."), path);
+    equal(
+      r.getByRole("link", { name: "Back to Learn" }).getAttribute("href"),
+      "/learn",
+    );
     r.unmount();
   }
 });

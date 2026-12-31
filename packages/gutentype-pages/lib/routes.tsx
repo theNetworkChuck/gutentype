@@ -6,7 +6,7 @@ import {
   SharePage,
 } from "@gutentype/read";
 import { LoadingProgress, type PageInfo } from "@keybr/pages-shared";
-import { type ComponentType, type ReactNode, Suspense } from "react";
+import { type ComponentType, lazy, type ReactNode, Suspense } from "react";
 import { Navigate, Route, useLocation } from "react-router";
 import { LearnPage } from "./learn/LearnPage.tsx";
 import { DonatePage } from "./pages/DonatePage.tsx";
@@ -15,6 +15,14 @@ import { LeaderboardPage } from "./pages/LeaderboardPage.tsx";
 import { NotFoundPage } from "./pages/NotFoundPage.tsx";
 import { PrivacyPage } from "./pages/PrivacyPage.tsx";
 import { TranslationsPage } from "./pages/TranslationsPage.tsx";
+
+// Chunks of their own: no other page waits for them.
+const ScorePage = lazy(async () => ({
+  default: (await import("./pages/ScorePage.tsx")).ScorePage,
+}));
+const DrillPage = lazy(async () => ({
+  default: (await import("./learn/DrillPage.tsx")).DrillPage,
+}));
 
 export type TemplateComponent = ComponentType<{
   readonly path: string;
@@ -84,6 +92,16 @@ export const gutentypeRouteTable: readonly GutentypeRoute[] = [
     path: GutentypePaths.learn,
     page: page(GutentypePaths.learn, "learn", "Learn"),
     element: () => <LearnPage />,
+  },
+  {
+    path: GutentypePaths.learnScore,
+    page: page(GutentypePaths.learnScore, "learnScore", "Why your score moved"),
+    element: () => <ScorePage />,
+  },
+  {
+    path: GutentypePaths.learnDrill,
+    page: page(GutentypePaths.learnDrill, "learnDrill", "Drill"),
+    element: () => <DrillPage />,
   },
   {
     path: GutentypePaths.leaderboard,
