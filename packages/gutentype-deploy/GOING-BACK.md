@@ -56,6 +56,8 @@ docker compose -f packages/gutentype-deploy/compose.yaml run --rm --no-deps gute
 - Read progress is not changed. A verse typed on the newer version with a stop in it keeps the speed it was given.
 - Going forward again, or if you call off the rollback after running it: once the newer version is serving, run the
   same command without `--as-typed`. It says how many verses it leaves out of the rank.
+- Drill results, the chosen mark and the week's goal stay in the browser. Signing out or deleting an account on the
+  earlier version does not erase them.
 
 ## The release that keeps verses in the browser by account
 
