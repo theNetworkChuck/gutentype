@@ -76,7 +76,7 @@ test("Learn and the Read routes render inside the Template", () => {
 test("the score page and the drill page have addresses of their own under Learn", async () => {
   for (const [path, part, title] of [
     ["/learn/score", "learn-score", "Why your score moved"],
-    [drillPath("drill=clean"), "learn-drill", "Drill"],
+    [drillPath({ kind: "clean" }), "learn-drill", "Drill"],
   ]) {
     titles.length = 0;
     const r = renderAt(path);

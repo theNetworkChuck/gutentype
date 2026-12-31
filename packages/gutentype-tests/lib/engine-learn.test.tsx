@@ -264,6 +264,14 @@ test("ISC-184: past the letters Learn is the note, then the four rows in order, 
   const buttons = glance.querySelectorAll("a.gt-btn");
   equal(buttons.length, 1);
   isTrue(buttons[0].getAttribute("href")!.startsWith("/read"));
+  const keys = part("keys-line")!;
+  isTrue(
+    Boolean(
+      part("coach-rows")!.compareDocumentPosition(keys) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    ),
+  );
+  equal(keys.id, "keys");
   isNotNull(r.queryByRole("button", { name: "Learn settings" }));
 });
 

@@ -1,4 +1,5 @@
 import { Pack } from "@gutentype/content";
+import { asShown } from "@gutentype/engine";
 
 /*
  * How the coach's pages say a number, a day and a place, so that the same thing reads the same on each of them. The
@@ -16,11 +17,11 @@ export const oneDecimal = (value: number): string =>
 
 /** `97.3`, from characters a minute. */
 export const speedText = (charactersAMinute: number): string =>
-  oneDecimal(wpmOf(charactersAMinute));
+  asShown("speed", charactersAMinute).toFixed(1);
 
 /** `97.3%`, from a fraction. */
 export const percentText = (fraction: number): string =>
-  `${oneDecimal(fraction * 100)}%`;
+  `${asShown("accuracy", fraction).toFixed(1)}%`;
 
 /** `31,102`. */
 export const countText = (count: number): string =>
