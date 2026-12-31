@@ -21,6 +21,12 @@ export const speedText = (cpm: number): string =>
 export const percentText = (accuracy: number): string =>
   `${asShown("accuracy", accuracy).toFixed(1)}%`;
 
+/** What each number of a chapter's result is a number of. */
+const unit: Readonly<Record<Lever, string>> = {
+  speed: "words a minute",
+  accuracy: "of keys right",
+};
+
 const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 
@@ -139,6 +145,14 @@ export const markText = {
     const speed = value.toFixed(1);
     return above ? `faster than ${speed}` : `${speed} or faster`;
   },
+  /** The same on a chapter's result, where the number stands among others: `faster than 97.3 words a minute`. */
+  atWithUnit(mark: Mark): string {
+    const { lever, at, above } = mark;
+    const value = asShown(lever, at);
+    if (lever === "accuracy" || value === 0) return markText.at(mark);
+    const speed = `${value.toFixed(1)} ${unit.speed}`;
+    return above ? `faster than ${speed}` : `${speed} or faster`;
+  },
   soFar: (lever: Lever, numbers: Pair | null) =>
     numbers == null
       ? "nothing typed yet"
@@ -146,7 +160,7 @@ export const markText = {
   met: "mark met",
   notMet: "mark not met",
   chapter: (met: boolean, lever: Lever, numbers: Pair) =>
-    `${met ? "made it" : "did not make it"}, at ${leverText(lever, numbers)}`,
+    `${met ? "made it" : "did not make it"}, at ${leverText(lever, numbers)} ${unit[lever]}`,
 } as const;
 
 /**
@@ -172,8 +186,8 @@ function against(
     accuracy.way !== "same" &&
     speed.way !== accuracy.way;
   return (
-    `${fast} the ${which} (${speedText(now.speed)} against ${speedText(before.speed)}), ` +
-    `${differ ? "but" : "and"} ${misses} (${percentText(now.accuracy)} against ${percentText(before.accuracy)})`
+    `${fast} the ${which} (${speedText(now.speed)} against ${speedText(before.speed)} ${unit.speed}), ` +
+    `${differ ? "but" : "and"} ${misses} (${percentText(now.accuracy)} against ${percentText(before.accuracy)} ${unit.accuracy})`
   );
 }
 
@@ -215,7 +229,8 @@ export const resultText = {
   /** Under a chapter of which the history does not hold every verse. */
   leftOut: (counted: number, typed: number) =>
     `These numbers are from ${counted} of its ${plural(typed, "verse")}. Typing on a touch screen, or faster than hands can, is left out.`,
-  usual: (value: string) => `Your usual is ${value}.`,
+  usual: (lever: Lever, usual: Pair) =>
+    `Your usual is ${leverText(lever, usual)} ${unit[lever]}.`,
   noUsual: "No usual yet.",
   verseByVerse: "Verse by verse",
   usualSpeed: "your usual speed",

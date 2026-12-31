@@ -273,14 +273,14 @@ export function OutcomeView({
         <Stat
           name={readCopy.speed}
           value={speedText(numbers.speed)}
-          usual={usual && speedText(usual.speed)}
+          usual={usual && resultText.usual("speed", usual)}
           way={compared?.speed.way}
           words={resultText.speedWay}
         />
         <Stat
           name={readCopy.keysRight}
           value={percentText(numbers.accuracy)}
-          usual={usual && percentText(usual.accuracy)}
+          usual={usual && resultText.usual("accuracy", usual)}
           way={compared?.accuracy.way}
           words={resultText.accuracyWay}
         />
@@ -311,9 +311,7 @@ function Stat({
       <h3>{name}</h3>
       <p className={styles.big}>{value}</p>
       {way != null && <WayWords way={way}>{words[way]}</WayWords>}
-      <p className={styles.small}>
-        {usual == null ? resultText.noUsual : resultText.usual(usual)}
-      </p>
+      <p className={styles.small}>{usual ?? resultText.noUsual}</p>
     </div>
   );
 }

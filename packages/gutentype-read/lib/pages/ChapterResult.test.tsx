@@ -172,12 +172,18 @@ test("ISC-193: one sentence, and both numbers with the usual and a word with a s
     `You typed it faster than usual, with more misses: ${missed} missed keys in 52 verses.`,
   );
   includes(text, `Words a minute${speedText(numbers.speed)}faster than usual`);
-  includes(text, `Your usual is ${speedText(mean(in12, "speed"))}.`);
+  includes(
+    text,
+    `Your usual is ${speedText(mean(in12, "speed"))} words a minute.`,
+  );
   includes(
     text,
     `Keys right${percentText(numbers.accuracy)}more misses than usual`,
   );
-  includes(text, `Your usual is ${percentText(mean(in12, "accuracy"))}.`);
+  includes(
+    text,
+    `Your usual is ${percentText(mean(in12, "accuracy"))} of keys right.`,
+  );
   // Every direction has a shape beside its words.
   for (const [speed, accuracy, sentence] of [
     ["up", "down", "faster than usual, with more misses"],
@@ -270,8 +276,8 @@ test("ISC-193: what the score did and why, the verses that came in against the o
   const down = say({ from: 855, to: 854, came, left });
   equal(
     down.textContent,
-    "Your score: 855 to 854down 1These 52 verses were faster than the 52 older ones they replaced (97.3 against 91.4), " +
-      "but with more misses (97.4% against 97.8%). Why the score moves",
+    "Your score: 855 to 854down 1These 52 verses were faster than the 52 older ones they replaced (97.3 against 91.4 words a minute), " +
+      "but with more misses (97.4% against 97.8% of keys right). Why the score moves",
   );
   isNotNull(down.querySelector('[data-sym="down"]'));
   equal(down.querySelector("a")!.getAttribute("href"), "/learn/score");
@@ -300,8 +306,8 @@ test("ISC-193: the score's sentence names no difference that the engine calls th
   isFalse(named.test(early.text));
   includes(
     early.part("score-moved").textContent!,
-    `These 52 verses were about as fast as the ${in12.length} before (91.4 against 93.5), ` +
-      "and with about as many misses (96.0% against 96.1%). " +
+    `These 52 verses were about as fast as the ${in12.length} before (91.4 against 93.5 words a minute), ` +
+      "and with about as many misses (96.0% against 96.1% of keys right). " +
       "A difference this small still moves the score. None is pushed out until you have 100.",
   );
   const still = draw({
