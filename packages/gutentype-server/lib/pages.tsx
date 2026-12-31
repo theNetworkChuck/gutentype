@@ -335,7 +335,10 @@ const learn: Page = {
   }),
 };
 
-/** The score's rule in one sentence. What a person's own score did is drawn in their browser. */
+/**
+ * The score's rule in one sentence, true of any person: how many verses they have, and what their own score did, is
+ * drawn in their browser.
+ */
 const learnScore: Page = {
   path: GutentypePaths.learnScore,
   render: () => ({
@@ -345,8 +348,9 @@ const learnScore: Page = {
       <>
         <h1>Why your score moved</h1>
         <p className="gt-lead">
-          Your score is the average speed of your latest 100 verses, cut down
-          for missed keys; each new verse pushes out the oldest one.
+          Your score is the average speed of your latest 100 verses typed on a
+          keyboard, cut down for missed keys; once you have 100, each new one
+          pushes out the oldest one.
         </p>
       </>
     ),
