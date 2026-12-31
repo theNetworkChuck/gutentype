@@ -173,6 +173,23 @@ test("ISC-199: a signed-in person's history is theirs before the server answers,
   equal(result.current.owner, "reader");
 });
 
+test("ISC-181: a part of a page that asks for texts and one that does not get the same history", async () => {
+  // A book no other test here loads: its text comes while both are on the page.
+  const row = { ...rowOf(typed(1, 1)), book: "2-john", accuracy: 0.9 };
+  stored = [row];
+  answer();
+  const plain = renderHook(() => useHistory());
+  const texts = renderHook(() => useHistory({ texts: true }));
+  await waitFor(() => equal(texts.result.current.pending, false));
+  const { history } = texts.result.current;
+  equal(typeof history.typings[0].missed, "number");
+  equal(plain.result.current.history, history);
+  plain.rerender();
+  texts.rerender();
+  equal(texts.result.current.history, history);
+  equal(plain.result.current.history, history);
+});
+
 test("a page waits for the rows no longer than a few seconds, and says that they are not all there", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { result } = renderHook(() => useHistory());
