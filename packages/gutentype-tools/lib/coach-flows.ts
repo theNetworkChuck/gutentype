@@ -289,6 +289,31 @@ async function coachNote(visit: Visit, out: string): Promise<void> {
     );
   }
   await pictures(visit, out, "coach-note");
+  // A phone's first screen holds the closed rows down to the last one's rule. The longest note is put in last, because
+  // it writes over the page's own.
+  if (visit.width < 640) {
+    await visit.page.resize({ width: visit.width, height: 844 });
+    await rowsInFirstScreen(visit, "with this note");
+    await visit.page.evaluate(
+      `${coachNoteEl}.textContent = ${JSON.stringify(longestNote)}`,
+    );
+    await rowsInFirstScreen(visit, "with the longest note");
+  }
+}
+
+/** The most the coach's note can come to, with dates, both levers and a goal not met yet. */
+const longestNote =
+  "You type 100.3 words a minute with 97.5% of keys right, from your latest 100 verses. That is slipping since Dec 28, 2025. The last day you typed, Dec 29, 2026, was faster than usual, with the usual misses. This week, do one thing: finish one chapter at 97 words a minute or faster. This week’s one chapter has not made it yet.";
+
+async function rowsInFirstScreen(visit: Visit, when: string): Promise<void> {
+  const [bottom, height] = await visit.page.evaluate<[number, number]>(
+    `[document.querySelector('[data-gt="coach-rows"]').getBoundingClientRect().bottom + scrollY, innerHeight]`,
+  );
+  if (bottom > height) {
+    throw new Error(
+      `Not so: the four closed rows end inside the first screen ${when} (at ${bottom.toFixed(1)} of ${height})`,
+    );
+  }
 }
 
 /* ---------- ISC-185: How you're doing ---------- */
@@ -958,7 +983,7 @@ export const coachFlows: readonly Flow[] = [
     reach: "Seed 530 verses past the letters and open Learn.",
     can: "Read the coach's note, score with Why it moved link, next-chapter button, and four closed rows.",
     proof:
-      "The note, score, button and four closed rows in his order appear at the top; [data-row='work'] summary has 2 grid columns at 390 and 3 at 1440.",
+      "The note, score, button and four closed rows in his order appear at the top; [data-row='work'] summary has 2 grid columns at 390 and 3 at 1440. At 390 by 844 the last closed row ends inside the first screen, also with the longest note there is.",
     fresh: true,
     run: coachNote,
   },

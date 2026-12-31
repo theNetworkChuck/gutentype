@@ -780,7 +780,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/learn`
 - **Reached by:** Seed 530 verses past the letters and open Learn.
 - **A person can:** Read the coach's note, score with Why it moved link, next-chapter button, and four closed rows.
-- **Proof:** The note, score, button and four closed rows in his order appear at the top; [data-row='work'] summary has 2 grid columns at 390 and 3 at 1440.
+- **Proof:** The note, score, button and four closed rows in his order appear at the top; [data-row='work'] summary has 2 grid columns at 390 and 3 at 1440. At 390 by 844 the last closed row ends inside the first screen, also with the longest note there is.
 - **Capture:** `coach-note-1440.png`, `coach-note-390.png`
 
 ### coach-doing (new browser)
@@ -850,9 +850,9 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### drill-result (new browser, signed in)
 
 - **Address:** `/learn/drill?kind=clean`
-- **Reached by:** Complete a clean-verse drill signed out, reload Learn, then check signed-in isolation across two accounts.
-- **A person can:** See before and in-drill numbers, keep the result across reload, and keep accounts isolated.
-- **Proof:** Result persists across reload, writes 0 rows to gutentype-read-owned / keys / history, leaves at sign-out and is never shown to account B.
+- **Reached by:** Signed out, drill a clean verse, leave a drill of a chapter's words partway, and finish one. Then sign in, out, in as a second account, and as the first again, and delete that account.
+- **A person can:** See each word's speed and misses before and in the drill, find the result again, and keep it from everybody else.
+- **Proof:** Each word has its numbers before and in the drill, with a word and a shape. The drill left partway says so and which word had passed. The result reads the same after a reload and for the account that signs in. It is gone after signing out and after the account is deleted, and a second account is not shown it while its rows are in the browser. The drills add no verse, no keystroke record and no lesson.
 - **Capture:** `drill-result-1440.png`, `drill-result-390.png`
 
 ### read-mark (new browser)
