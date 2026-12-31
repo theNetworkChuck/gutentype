@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { Application } from "@fastr/core";
 import { type ScoreView, type TypedVerse } from "@gutentype/challenge";
 import {
+  accountHeader,
   donateCopy,
   Pack,
   privacyCopy,
@@ -55,6 +56,20 @@ async function page(path: string, as: string | null = null) {
     type: response.headers.get("Content-Type"),
     $: load(await response.body.text()),
   };
+}
+
+/** Sends rows as the page of the person who is signed in does. */
+async function putRows(
+  request: ReturnType<typeof startApp>,
+  email: string,
+  rows: readonly unknown[],
+) {
+  const { id } = (await findUser(email)).toDetails();
+  const response = await request
+    .PUT("/_/gutentype/read")
+    .header(accountHeader, id)
+    .send({ rows });
+  equal(response.status, 204);
 }
 
 const gutentypePages = [
@@ -168,7 +183,7 @@ test("signed in, the front page counts the verses of every translation and says 
     { ...row, pack: "kjv", book: "ruth", chapter: 1, verse: 1, ts: 2 },
     { ...row, pack: "bsb", book: "ruth", chapter: 1, verse: 1, ts: 3 },
   ];
-  equal((await request.PUT("/_/gutentype/read").send({ rows })).status, 204);
+  await putRows(request, "user3@keybr.com", rows);
   const { $ } = await page("/", "user3@keybr.com");
   match($(".gt-band").text(), /2\s*of 31,086 verses typed/);
   const go = $(".gt-band a");
@@ -325,7 +340,7 @@ test("signed in, /read and /read/:book reflect done and partial progress in the 
       ts: 2,
     },
   ];
-  equal((await request.PUT("/_/gutentype/read").send({ rows })).status, 204);
+  await putRows(request, "user1@keybr.com", rows);
 
   const { $ } = await page("/read", "user1@keybr.com");
   match($("body").text(), /King James Version \(KJV\)/);
@@ -384,7 +399,7 @@ test("signed in, the top card of /read offers a book with verses left, and says 
         })),
       ),
     );
-    equal((await request.PUT("/_/gutentype/read").send({ rows })).status, 204);
+    await putRows(request, "user2@keybr.com", rows);
     return (await page("/read", "user2@keybr.com")).$("[data-gt=keep]");
   };
 
@@ -415,7 +430,7 @@ test("signed in, /read counts a verse typed in both translations once", async ()
     { ...row, pack: "kjv", verse: 1, ts: 2 },
     { ...row, pack: "kjv", verse: 2, ts: 3 },
   ];
-  equal((await request.PUT("/_/gutentype/read").send({ rows })).status, 204);
+  await putRows(request, "user3@keybr.com", rows);
   const { $ } = await page("/read", "user3@keybr.com");
   match($(".gt-bible").text(), /^2 of 31,086 verses typed/);
   equal($("[data-gt=keep] a").text(), "Continue at John 5:3");

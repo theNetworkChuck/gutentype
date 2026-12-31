@@ -357,7 +357,7 @@ test("the PNG is drawn in the browser with every card field and exported as imag
 });
 
 test("typing the last verse of a book records it, shows the card and bumps book-finished once", async () => {
-  const store = new ReadProgressStore({ signedIn: () => false });
+  const store = new ReadProgressStore({ owner: () => null });
   await store.load("bsb");
   // Two verses typed in the other translation: one is in Jude as well, so it counts once.
   store.record({ ...judeRows()[0], pack: "kjv" });

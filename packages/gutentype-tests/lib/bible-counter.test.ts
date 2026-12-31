@@ -76,10 +76,18 @@ test("the total is what the active pack can be typed in", () => {
   }
 });
 
+/** A browser that holds these rows, and keeps nothing else. */
+const holding = (rows: readonly VerseRow[]) => ({
+  read: async (pack: string) => rows.filter((r) => r.pack === pack),
+  put: async () => {},
+  drop: async () => {},
+  erase: async () => {},
+});
+
 test("ISC-99: a new verse adds exactly 1 and a retyped verse adds 0, through Read's own store", () => {
   const store = new read.ReadProgressStore({
-    local: { read: async () => [], put: async () => {} },
-    signedIn: () => false,
+    local: () => holding([]),
+    owner: () => null,
   });
   const now = () =>
     [...Pack.ALL].flatMap((pack) => [...store.rows(pack.id)]) as VerseRow[];
@@ -98,11 +106,8 @@ test("ISC-99: a new verse adds exactly 1 and a retyped verse adds 0, through Rea
 test("ISC-99: the pages' hook reads Read's own store, every pack of it, and follows it", async () => {
   const kept = [row("john", 1, 1, BSB), row("ruth", 1, 1, KJV)];
   const store = new read.ReadProgressStore({
-    local: {
-      read: async (pack) => kept.filter((r) => r.pack === pack),
-      put: async () => {},
-    },
-    signedIn: () => false,
+    local: () => holding(kept),
+    owner: () => null,
   });
   const { result, unmount } = renderHook(() => useBibleView(store, BSB));
   equal(result.current.pending, true);

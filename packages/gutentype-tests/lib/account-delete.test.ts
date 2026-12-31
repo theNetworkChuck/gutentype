@@ -89,6 +89,7 @@ async function seedPerson(email: string) {
     (
       await request
         .PUT("/_/gutentype/read")
+        .header(accountHeader, user.toDetails().id)
         .send({ rows: [verse("john", 1), verse("john", 2)] })
     ).status,
     204,

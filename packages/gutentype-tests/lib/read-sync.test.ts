@@ -1,11 +1,13 @@
 /*
  * ISC-22 and ISC-42, server side: signed-in Read progress follows the person to another browser. The API is
- * `GET /_/gutentype/read?pack=<id>` and `PUT /_/gutentype/read` with `{rows}`; both answer 403 without a session.
+ * `GET /_/gutentype/read?pack=<id>` and `PUT /_/gutentype/read` with `{rows}`; both answer 403 without a session, and
+ * 409 when the request does not name the account whose session it carries (ISC-205, in `shared-browser.test.ts`).
  * Rows merge by (pack, book, chapter, verse) and the newest `ts` wins; bad rows are refused.
  */
 import { deepEqual, equal } from "node:assert/strict";
 import { test } from "node:test";
 import { Application } from "@fastr/core";
+import { accountHeader } from "@gutentype/content";
 import { findUser, kMain, startApp, TestContext } from "./server-harness.ts";
 
 const context = new TestContext();
@@ -22,10 +24,16 @@ const row = (
   } = {},
 ) => ({ pack, book, chapter, verse, speed, accuracy, ts });
 
+/** A page made for this person, in a browser of its own: each request names their account, as Read's do. */
 async function signedIn(email: string) {
   const request = startApp(context.get(Application, kMain));
-  await request.become((await findUser(email)).id!);
-  return request;
+  const user = await findUser(email);
+  await request.become(user.id!);
+  const { id } = user.toDetails();
+  return {
+    GET: (path: string) => request.GET(path).header(accountHeader, id),
+    PUT: (path: string) => request.PUT(path).header(accountHeader, id),
+  };
 }
 
 async function rows(
