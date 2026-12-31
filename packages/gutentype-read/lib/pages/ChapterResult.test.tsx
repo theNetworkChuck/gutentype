@@ -169,7 +169,7 @@ test("ISC-193: one sentence, and both numbers with the usual and a word with a s
   const { missed, numbers } = chapterOutcome(history, place)!;
   equal(
     part("result-sentence").textContent,
-    `You typed it faster than usual, with more misses for their length: ${missed} missed keys in 52 verses.`,
+    `You typed it faster than usual, with more misses for its length: ${missed} missed keys in 52 verses.`,
   );
   includes(text, `Words a minute${speedText(numbers.speed)}faster than usual`);
   includes(
@@ -186,8 +186,8 @@ test("ISC-193: one sentence, and both numbers with the usual and a word with a s
   );
   // Every direction has a shape beside its words.
   for (const [speed, accuracy, sentence] of [
-    ["up", "down", "faster than usual, with more misses for their length"],
-    ["down", "up", "slower than usual, with fewer misses for their length"],
+    ["up", "down", "faster than usual, with more misses for its length"],
+    ["down", "up", "slower than usual, with fewer misses for its length"],
     ["same", "same", "as fast as usual, with the usual misses"],
   ] as const) {
     const r = draw({ compared: compared(speed, accuracy) });
@@ -403,14 +403,14 @@ async function going(seed: number, from: Step, to: Step) {
 const missesEach = (typings: readonly Typing[]) =>
   typings.reduce((sum, { missed }) => sum + missed!, 0) / typings.length;
 
-/** Whether what a sentence says of the misses is so: of their number, unless it says that it is for their length. */
+/** Whether what a sentence says of the misses is so: of their number, unless it says that it is for the length. */
 function isSo(
   sentence: string,
   now: readonly Typing[],
   before: readonly Typing[],
 ): boolean {
   const [, word, share] =
-    /with (fewer|more) misses( for their length)?/.exec(sentence) ?? [];
+    /with (fewer|more) misses( for (?:their|its) length)?/.exec(sentence) ?? [];
   isTrue(word != null, sentence);
   const by =
     share != null

@@ -216,8 +216,8 @@ export const resultText = {
     };
     const accuracy = {
       same: "with the usual misses",
-      up: "with fewer misses for their length",
-      down: "with more misses for their length",
+      up: "with fewer misses for its length",
+      down: "with more misses for its length",
     };
     const went =
       compared == null
