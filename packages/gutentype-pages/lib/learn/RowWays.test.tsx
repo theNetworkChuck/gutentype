@@ -280,7 +280,7 @@ const drilled = (
     ...{ id: `${word}`, at: now - 2 * day, request, finished, passed },
     items: [item],
   };
-  return { result, item, times: 0, since: null, ...rest };
+  return { result, item, times: 0, since: null, change: null, ...rest };
 };
 
 test("ISC-200: each drilled thing says when, whether it passed, and how it has gone in Read since", () => {
@@ -319,14 +319,63 @@ test("ISC-200: each drilled thing says when, whether it passed, and how it has g
   isTrue(items[0].textContent!.includes("Passed, drilled Dec 28"));
   isTrue(items[1].textContent!.includes("Not passed that time"));
   isTrue(items[2].textContent!.includes("Left before it passed"));
-  // Nothing says how it went until Read has shown it.
+  // The numbers are there, and nothing says that it got better or worse until there is enough typing to tell.
   deepEqual(
     items.map((li) => li.querySelector("[data-way]")?.textContent ?? null),
-    ["faster in Read", null, null, "more misses in Read"],
+    ["too little typing to tell", null, null, "too little typing to tell"],
   );
   deepEqual(
     items.map((li) => li.querySelector("[data-sym]")!.getAttribute("data-sym")),
     ["tick", "ring", "ring", "tick"],
+  );
+});
+
+test("ISC-200: better or worse is said only where the change is beyond the person's own swing", () => {
+  const faster = { speed: 390, misses: 0 };
+  const clean = { kind: "clean" } as const;
+  const { container } = render(
+    <Drilled
+      today={now}
+      things={[
+        drilled("up", {
+          ...{ times: 40, since: faster },
+          change: { speed: "up", misses: "same" },
+        }),
+        drilled("down", {
+          ...{ times: 40, since: { speed: 200, misses: 2 } },
+          change: { speed: "down", misses: "same" },
+        }),
+        // The number is higher, and by no more than it swings.
+        drilled("same", {
+          ...{ times: 40, since: faster },
+          change: { speed: "same", misses: "down" },
+        }),
+        // Too small a change for the page's own numbers to show.
+        drilled("small", {
+          ...{ times: 9000, since: { speed: 255.1, misses: 2 } },
+          change: { speed: "up", misses: "same" },
+        }),
+        drilled(
+          null,
+          {
+            ...{ times: 9, since: faster },
+            change: { speed: "same", misses: "down" },
+          },
+          clean,
+        ),
+      ]}
+    />,
+  );
+  const ways = [...container.querySelectorAll("[data-way]")];
+  deepEqual(
+    ways.map((way) => [way.getAttribute("data-way"), way.textContent]),
+    [
+      ["up", "faster in Read"],
+      ["down", "slower in Read"],
+      ["same", "no clear change in Read"],
+      ["same", "no clear change in Read"],
+      ["up", "fewer misses in Read"],
+    ],
   );
 });
 

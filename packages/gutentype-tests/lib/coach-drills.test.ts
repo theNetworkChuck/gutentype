@@ -519,6 +519,17 @@ test("a chapter's drill is its words that cost most, in their order, as far as t
   const { texts } = bibleOf(await versesOf(Pack.BSB, "acts"));
   if (drill != null) check(drill, history, lists, texts);
   const places = costly.map((one) => `${at(one)} ${one.word}`);
+  // ISC-199: a costly word adds up its places in the chapter, and the drill has the misses each time.
+  let several = 0;
+  for (const { word, before } of items) {
+    const { misses } = costly.find((one) => one.word === word)!;
+    const times = typingsIn(history, chapter)
+      .flatMap((typing) => facts.textOf(typing)!.match(/[A-Za-z]+/g) ?? [])
+      .filter((one) => one.toLowerCase() === word.toLowerCase()).length;
+    ok(Math.abs(before.misses - misses / times) < 1e-9, word);
+    if (times > 1 && misses > 0) several++;
+  }
+  ok(several > 0, "one of them comes several times and was missed");
   const found = items.map((one) => places.indexOf(`${at(one)} ${one.word}`));
   ok(found.every((place) => place >= 0));
   deepEqual(

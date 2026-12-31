@@ -171,7 +171,7 @@ const keyOf = ({ result, item }: DrilledThing) =>
   `${result.id}/${item.word}/${item.pack}/${item.book}/${item.chapter}/${item.verse}`;
 
 function DrilledItem({
-  thing: { result, item, times, since },
+  thing: { result, item, times, since, change },
   today,
 }: {
   readonly thing: DrilledThing;
@@ -216,31 +216,38 @@ function DrilledItem({
         </p>
       </div>
       {since != null && times > 0 && (
-        <Since clean={clean} before={before} since={since} />
+        <Since clean={clean} before={before} since={since} change={change} />
       )}
     </li>
   );
 }
 
+/** Better or worse only where the engine finds a change beyond the person's own swing, with enough typing to tell. */
 function Since({
   clean,
   before,
   since,
+  change,
 }: {
   readonly clean: boolean;
   readonly before: DrilledThing["item"]["before"];
   readonly since: NonNullable<DrilledThing["since"]>;
+  readonly change: DrilledThing["change"];
 }): ReactNode {
-  // Told by the numbers as the page shows them, so that the word never contradicts them.
-  const direction = clean
+  if (change == null)
+    return <WayMark direction="same">too little typing to tell</WayMark>;
+  // The numbers as the page shows them, so that the word never contradicts them. Fewer misses is up.
+  const shown = clean
     ? directionOf(tenths(before.misses) - tenths(since.misses))
     : directionOf(tenths(wpmOf(since.speed)) - tenths(wpmOf(before.speed)));
+  const found = clean ? change.misses : change.speed;
+  const direction = found === "same" ? "same" : shown;
   const words = clean
     ? { up: "fewer misses in Read", down: "more misses in Read" }
     : { up: "faster in Read", down: "slower in Read" };
   return (
     <WayMark direction={direction}>
-      {direction === "same" ? "no change in Read" : words[direction]}
+      {direction === "same" ? "no clear change in Read" : words[direction]}
     </WayMark>
   );
 }
