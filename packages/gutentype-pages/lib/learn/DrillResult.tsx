@@ -163,12 +163,23 @@ function Row({
   readonly item: DrillResultItem;
 }): ReactNode {
   if (drilled == null) {
+    // The drill is finished, so it was typed, and no round of it could be timed.
     return (
       <tr>
         <th scope="row">{name}</th>
-        <td>{speedText(before.speed)}</td>
-        <td>{missesText(before.misses)}</td>
-        <td>not reached</td>
+        <td>
+          {speedText(before.speed)}{" "}
+          <span className={styles.whole}>a minute before</span>
+        </td>
+        <td>
+          {missesText(before.misses)}{" "}
+          <span className={styles.whole}>misses before</span>
+        </td>
+        <td>
+          <WayMark direction="same">
+            {passed ? "clean, but not timed" : "not timed, not passed"}
+          </WayMark>
+        </td>
       </tr>
     );
   }

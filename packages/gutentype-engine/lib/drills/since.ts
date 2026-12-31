@@ -42,7 +42,8 @@ export function drilledSince(
   for (const result of [...results].sort((a, b) => b.at - a.at)) {
     const drilled = new Map<string, DrillResultItem[]>();
     for (const item of result.items) {
-      if (item.drilled == null) continue; // Not reached, so not drilled.
+      // Not reached before the drill was left. Without numbers in a finished drill, it was typed and not timed.
+      if (item.drilled == null && !item.passed && !result.finished) continue;
       const key = thingOf(result, item);
       drilled.set(key, [...(drilled.get(key) ?? []), item]);
     }
@@ -82,7 +83,7 @@ function together(items: readonly DrillResultItem[]): DrillResultItem {
   return {
     ...items[0],
     before: mean(items.map(({ before }) => before))!,
-    drilled: mean(items.map(({ drilled }) => drilled!)),
+    drilled: mean(items.flatMap(({ drilled }) => drilled ?? [])),
     passed: items.every(({ passed }) => passed),
   };
 }

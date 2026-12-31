@@ -20,8 +20,13 @@ export type WordState = {
   readonly passed: boolean;
   /** Its count went back to 0 the last time it was typed. */
   readonly sentBack: boolean;
-  /** How it went in the drill so far. Null before it was typed. */
+  /** How it went in the drill so far. Null before a typing of it could be timed. */
   readonly drilled: DrillNumbers | null;
+  /**
+   * How many typings `drilled` is the mean of. A key typed right after a skipped one has no time of its own, so there
+   * can be fewer of them than rounds.
+   */
+  readonly timed: number;
 };
 
 /** A drill of words while it is typed. A new object for each phrase typed; nothing in it changes. */
@@ -41,6 +46,7 @@ export function startWords({ items }: WordDrill): WordRun {
       passed: false,
       sentBack: false,
       drilled: null,
+      timed: 0,
     })),
     at: items.length > 0 ? 0 : null,
     round: 1,
@@ -54,7 +60,7 @@ export function startWords({ items }: WordDrill): WordRun {
 export function typeWord(run: WordRun, keys: readonly Keystroke[]): WordRun {
   const { at, round } = run;
   if (at == null) return run;
-  const { item, clean: before, drilled } = run.words[at];
+  const { item, clean: before, drilled, timed } = run.words[at];
   const { text, mark } = item.phrase;
   if (keys.length !== [...text].length)
     throw new RangeError("Expected one keystroke for each character");
@@ -66,7 +72,8 @@ export function typeWord(run: WordRun, keys: readonly Keystroke[]): WordRun {
     clean,
     passed: clean === cleanRuns,
     sentBack: missed,
-    drilled: numbers == null ? drilled : include(drilled, numbers, round),
+    drilled: numbers == null ? drilled : include(drilled, numbers, timed + 1),
+    timed: numbers == null ? timed : timed + 1,
   };
   const words = run.words.map((word, i) => (i === at ? typed : word));
   const later = words.findIndex(({ passed }, i) => i > at && !passed);
@@ -77,16 +84,16 @@ export function typeWord(run: WordRun, keys: readonly Keystroke[]): WordRun {
     : { words, at: null, round };
 }
 
-/** The mean with one more typing. A word that has not passed is typed once a round, so this one is number `round`. */
+/** The mean with one more typing, which makes it a mean of `count`. */
 function include(
   mean: DrillNumbers | null,
   { speed, misses }: DrillNumbers,
-  round: number,
+  count: number,
 ): DrillNumbers {
   if (mean == null) return { speed, misses };
   return {
-    speed: mean.speed + (speed - mean.speed) / round,
-    misses: mean.misses + (misses - mean.misses) / round,
+    speed: mean.speed + (speed - mean.speed) / count,
+    misses: mean.misses + (misses - mean.misses) / count,
   };
 }
 

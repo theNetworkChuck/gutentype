@@ -153,6 +153,44 @@ test("the drill's numbers are the marked part's, a mean of its typings, without 
   equal(run.words[0].drilled!.misses, 1 / 3);
 });
 
+/** The phrase typed clean, and the marked part in no time: Keybr does that to a key typed right after a skipped one. */
+const untimed = (run: WordRun): WordRun => {
+  const { mark } = run.words[run.at!].item.phrase;
+  return typeWord(
+    run,
+    keys(run).map((key, i) =>
+      i >= mark[0] && i < mark[1] ? { ...key, ms: 0 } : key,
+    ),
+  );
+};
+/** 300 a minute, then 600. */
+const slow = (run: WordRun) => clean(run, 200);
+const quick = (run: WordRun) => clean(run, 100);
+
+test("ISC-199: a round that could not be timed is not in the mean, wherever it comes", () => {
+  for (const rounds of [
+    [slow, untimed, quick],
+    [untimed, slow, quick],
+    [slow, quick, untimed],
+  ]) {
+    let run = startWords(drillOf("vanquished"));
+    for (const type of rounds) run = type(run);
+    const [{ passed, drilled }] = run.words;
+    equal(passed, true, "a round without a time is still clean");
+    equal(Math.round(drilled!.speed), 450);
+  }
+  // The misses are a mean over the same rounds.
+  let run = startWords(drillOf("vanquished"));
+  for (const type of [untimed, miss, slow]) run = type(run);
+  equal(run.words[0].drilled!.misses, 1 / 2);
+});
+
+test("ISC-199: a word that no round could time has no numbers, and passes all the same", () => {
+  let run = startWords(drillOf("vanquished"));
+  while (run.at != null) run = untimed(run);
+  deepEqual([run.words[0].passed, run.words[0].drilled], [true, null]);
+});
+
 test("what was typed has to be the phrase, and nothing in a run changes", () => {
   const run = startWords(drillOf("vanquished"));
   const before = JSON.stringify(run);
