@@ -2,21 +2,26 @@
 // drill and from nothing else (ISC-158).
 import { deepEqual, equal, ok } from "node:assert/strict";
 import { test } from "node:test";
-import { loadBook, Pack } from "@gutentype/content";
+import { loadBook, loadLearn, Pack } from "@gutentype/content";
 import {
   drilledSince,
+  type DrilledThing,
   type DrillNumbers,
   type DrillRequest,
   type DrillResult,
   type DrillResultItem,
+  type History,
   historyOf,
   type HistoryRow,
+  makeDrill,
   spotPlaces,
   type TypedVerse,
   typeHistory,
   type VerseFacts,
+  type VerseLocation,
   verseNumbers,
 } from "@gutentype/engine";
+import { coachVerses } from "@gutentype/tools/lib/seed.ts";
 
 const place = { pack: "bsb", book: "acts", chapter: 13 };
 const chapter = (await loadBook(Pack.BSB, "acts")).chapters[12];
@@ -90,7 +95,14 @@ test("the count, the speed and the misses since are those of the Read typing aft
     equal(times, typed.length, item.word!);
     close(since!.speed, average(typed.map(({ speed }) => speed)), "speed");
     close(since!.misses, average(typed.map(({ misses }) => misses)), "misses");
-    deepEqual(item.before, was);
+    // Before is each time in the latest 32 verses up to the drill that have it, not the moment it was drilled for.
+    const usual = before
+      .map((record) => typingsOf([record], item.word!.toLowerCase()))
+      .filter((typed) => typed.length > 0)
+      .slice(-32)
+      .flat();
+    close(item.before.speed, average(usual.map(({ speed }) => speed)), "was");
+    close(item.before.misses, average(usual.map((o) => o.misses)), "missed");
     equal(result.at, drilledAt);
   }
 });
@@ -206,7 +218,18 @@ test("the places of a spot count wherever the spot comes with the same character
   );
   ok(typed.length > 20);
   equal(comma.times, typed.length);
-  deepEqual(comma.item.before, { speed: 200, misses: 1 });
+  // Before is every comma of the latest 32 verses that have one, and not the two that were drilled.
+  const commas = before
+    .map(({ keys, verse }) => {
+      const text = chapter[verse - 1];
+      return spotPlaces(text, spot)
+        .filter(([start, end]) => text.slice(start, end) === ", ")
+        .map(([start]) => 120_000 / (keys[start].ms + keys[start + 1].ms));
+    })
+    .filter((speeds) => speeds.length > 0)
+    .slice(-32);
+  equal(commas.length, 32);
+  close(comma.item.before.speed, average(commas.flat()), "before");
   equal(comma.item.passed, false);
   // A capital is another thing than the same letter in a word.
   const capitals = { level: "symbol", value: "capitals" } as const;
@@ -231,4 +254,198 @@ test("a stop is not slow typing, here either", () => {
   equal(Math.round(since(even)), 400);
   const stopped = even.with(start, { ...even[start], ms: 20_000 });
   equal(Math.round(since(stopped)), 400);
+});
+
+/* ---------- Nothing says a drill worked until Read typing after it shows it ---------- */
+
+const read = (await coachVerses(530)).slice(-300);
+const readTexts = new Map(read.map((verse) => [verseAt(verse), verse.text]));
+const readFacts: VerseFacts = {
+  versesIn: () => 0,
+  textOf: (verse) => readTexts.get(verseAt(verse)) ?? null,
+};
+const lists = { pack: "bsb", ...(await loadLearn(Pack.BSB)) };
+const last = read.at(-1)!;
+const kinds: Readonly<Record<string, DrillRequest>> = {
+  "a letter": { kind: "spot", spot: { level: "letter", value: "t" } },
+  "a word": { kind: "spot", spot: { level: "word", value: "the" } },
+  "capitals": { kind: "spot", spot: { level: "symbol", value: "capitals" } },
+  "the words of a chapter": {
+    ...{ kind: "words", pack: "bsb" },
+    ...{ book: last.book, chapter: last.chapter },
+  },
+  "the clean verse": { kind: "clean" },
+  "the faster verse": { kind: "fast" },
+};
+
+function verseAt({ book, chapter, verse }: VerseLocation) {
+  return `${book} ${chapter}:${verse}`;
+}
+
+/** The drill that a button on Learn would start, done and passed. */
+function doneDrill(request: DrillRequest, history: History): DrillResult {
+  const made = makeDrill(request, history, lists)!;
+  const items: readonly Omit<DrillResultItem, "drilled" | "passed">[] =
+    "items" in made ? made.items : [{ ...made, word: null }];
+  return {
+    ...{ id: "d", at: drilledAt, request, finished: true, passed: true },
+    items: items.map(({ pack, book, chapter, verse, word, before }) => ({
+      ...{ pack, book, chapter, verse, word, before },
+      ...{ drilled: before, passed: true },
+    })),
+  };
+}
+
+/** Twenty typists read 300 verses, do one drill of each kind and read the same verses again, so much faster. */
+function drilledByTwenty(faster: number) {
+  const found = new Map<string, DrilledThing[]>();
+  for (let seed = 1; seed <= 20; seed++) {
+    const first = typeHistory(read, {
+      until: drilledAt - 1,
+      seed: seed * 10_000,
+    });
+    const again = typeHistory(read, {
+      until: drilledAt + 20 * day,
+      seed: seed * 10_000 + 1000,
+      wpm: 90 * faster,
+    });
+    const history = historyOf([], first, readFacts);
+    const later = historyOf([], [...first, ...again], readFacts);
+    for (const [kind, request] of Object.entries(kinds)) {
+      const things = drilledSince([doneDrill(request, history)], later);
+      found.set(kind, [...(found.get(kind) ?? []), ...things]);
+    }
+  }
+  return found;
+}
+
+/**
+ * How many of so many looks may say "better" by chance. A change is named beyond 2.5 standard errors. A person who does
+ * not change passes that upward 6 times in 1,000 with many verses, and 13 times in 1,000 with the fewest that are looked
+ * at, 8 on each side (Student's t with 14 degrees of freedom). The bound is the number that a chance of 13 in 1,000 goes
+ * over less than once in 1,000 tries.
+ */
+function byChance(looks: number): number {
+  const chance = 0.013;
+  let term = (1 - chance) ** looks;
+  let sum = term;
+  let most = 0;
+  while (1 - sum >= 0.001) {
+    term *= ((looks - most) / (most + 1)) * (chance / (1 - chance));
+    sum += term;
+    most++;
+  }
+  return most;
+}
+
+test("ISC-200: a person who has not changed is told better no more often than by chance", () => {
+  // Written out, so that the bound cannot grow unseen.
+  deepEqual([20, 100].map(byChance), [3, 6]);
+  for (const [kind, things] of drilledByTwenty(1)) {
+    ok(things.length >= 20, kind);
+    ok(
+      things.every(({ times }) => times > 0),
+      `${kind}: all of it was typed again`,
+    );
+    const looked = things.filter(({ change }) => change != null);
+    if (kind.endsWith("verse")) {
+      equal(looked.length, 0, `${kind}: one verse typed again says nothing`);
+      continue;
+    }
+    ok(looked.length >= 20, `${kind}: ${looked.length} had enough typing`);
+    const most = byChance(looked.length);
+    const faster = looked.filter(({ change }) => change!.speed === "up");
+    const cleaner = looked.filter(({ change }) => change!.misses === "down");
+    for (const better of [faster, cleaner])
+      ok(
+        better.length <= most,
+        `${kind}: ${better.length} of ${looked.length}, by chance ${most}`,
+      );
+  }
+});
+
+test("ISC-200: a person who got a third faster is told so, where there is enough typing to tell", () => {
+  for (const [kind, things] of drilledByTwenty(4 / 3)) {
+    const looked = things.filter(({ change }) => change != null);
+    if (kind.endsWith("verse")) {
+      equal(looked.length, 0, kind);
+      continue;
+    }
+    ok(looked.length >= 20, kind);
+    const faster = looked.filter(({ change }) => change!.speed === "up");
+    ok(
+      faster.length >= 0.95 * looked.length,
+      `${kind}: ${faster.length} of ${looked.length}`,
+    );
+  }
+});
+
+test("ISC-200: a verse is told better only once it was typed often enough, before the drill and since", () => {
+  const verse = { ...place, verse: 9, text: chapter[8] };
+  const typed = (count: number, until: number, wpm: number, missRate: number) =>
+    typeHistory(Array<typeof verse>(count).fill(verse), {
+      ...{ until, wpm, missRate, seed: wpm },
+    });
+  const told = (earlier: number, later: number) =>
+    drilledSince(
+      [drill([item(null, { verse: 9 })], { request: { kind: "clean" } })],
+      historyOf(
+        [],
+        [
+          ...typed(earlier, drilledAt - 1, 60, 0.15),
+          ...typed(later, drilledAt + day, 120, 0.01),
+        ],
+        facts,
+      ),
+    )[0];
+  for (const [earlier, later] of [
+    [1, 1],
+    [1, 20],
+    [20, 1],
+    [7, 8],
+    [8, 7],
+  ]) {
+    const { change, times, since } = told(earlier, later);
+    equal(change, null, `${earlier} before, ${later} since`);
+    equal(times, later);
+    ok(since != null, "the numbers are there all the same");
+  }
+  deepEqual(told(12, 12).change, { speed: "up", misses: "down" });
+});
+
+test("ISC-200: a chapter's words are compared with how they went in other chapters", () => {
+  const { book, chapter } = last;
+  const isThere = (verse: VerseLocation) =>
+    verse.book === book && verse.chapter === chapter;
+  // Slow in that chapter and nowhere else.
+  const first = typeHistory(read, { until: drilledAt - 1, swing: 0 }).map(
+    (record) =>
+      isThere(record)
+        ? {
+            ...record,
+            keys: record.keys.map((key) => ({ ...key, ms: key.ms * 2 })),
+          }
+        : record,
+  );
+  const result = drill([item("the", { book, chapter, verse: last.verse })], {
+    request: { kind: "words", pack: "bsb", book, chapter },
+  });
+  const [the] = drilledSince([result], historyOf([], first, readFacts));
+  const elsewhere = typingsOf(
+    first.filter((record) => !isThere(record)),
+    "the",
+  );
+  const usual = average(elsewhere.map(({ speed }) => speed));
+  ok(Math.abs(the.item.before.speed / usual - 1) < 0.05);
+  // Typed in no other chapter, it has its numbers and nothing is said of a change.
+  const only = [
+    ...first.filter(isThere),
+    ...typeHistory(read.filter(isThere), {
+      ...{ until: drilledAt + 5 * day, wpm: 200, swing: 0 },
+    }),
+  ];
+  const [alone] = drilledSince([result], historyOf([], only, readFacts));
+  ok(alone.times >= 8);
+  ok(alone.since!.speed > 2 * alone.item.before.speed);
+  equal(alone.change, null);
 });
