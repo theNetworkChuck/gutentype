@@ -119,5 +119,11 @@ test("coach-lines-check.sh passes on this checkout", () => {
   const script = join(import.meta.dirname, "../scripts/coach-lines-check.sh");
   const out = execFileSync("bash", [script], { encoding: "utf8" });
   isTrue(out.includes("ok   thin-fork-check.sh passed"));
-  isTrue(out.includes("ok   no model API key setting in server source"));
+  // The count says that the search ran.
+  for (const what of [
+    "model API key setting in server source",
+    "model provider host in gutentype source",
+  ]) {
+    isTrue(new RegExp(`^ok   no ${what} \\([1-9]\\d* files`, "m").test(out));
+  }
 });
