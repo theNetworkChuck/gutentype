@@ -2,6 +2,7 @@ import { plausiblePace } from "./pace.ts";
 import { type TypedVerse } from "./record.ts";
 import { replay } from "./replay.ts";
 
+/** The keyboard verses a rank needs. The score itself shows from the first one (ISC-182). */
 export const scoreMinimum = 25;
 export const scoreWindow = 100;
 
@@ -24,13 +25,16 @@ export type ScoreNumbers = {
 export type Score = {
   /** Across all packs and repeat typings, even beyond the scoring window. */
   readonly keyboardVerses: number;
+  /** Still to type before the server gives a rank. */
   readonly remaining: number;
   /** Everything so far was typed on a touch screen. */
   readonly needsKeyboard: boolean;
-} & (
-  | ScoreNumbers
-  | { readonly speed: null; readonly accuracy: null; readonly score: null }
-);
+} &
+  // From the first keyboard verse on. Only the rank waits for `remaining`.
+  (
+    | ScoreNumbers
+    | { readonly speed: null; readonly accuracy: null; readonly score: null }
+  );
 
 export function scoreOf(speed: number, accuracy: number): number {
   return Math.round(10 * (speed / 5) * accuracy ** 3);
@@ -63,7 +67,7 @@ export function score(rows: readonly ScoreRow[]): Score {
   const remaining = Math.max(0, scoreMinimum - keyboardVerses);
   const needsKeyboard = rows.length > 0 && rows.every((row) => row.touch);
   const numbers =
-    remaining > 0
+    keyboardVerses === 0
       ? { speed: null, accuracy: null, score: null }
       : measure(keyboard.slice(-scoreWindow));
   return { keyboardVerses, remaining, needsKeyboard, ...numbers };
