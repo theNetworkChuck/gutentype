@@ -29,7 +29,7 @@ import {
 import { TextInput, textInputSettings } from "@keybr/textinput";
 import { accountFlows } from "./account-flows.ts";
 import { type Browser, type Page } from "./browser.ts";
-import { syncFlows } from "./challenge-sync.ts";
+import { named, syncFlows } from "./challenge-sync.ts";
 import { firstPaintFlows } from "./first-paint-flows.ts";
 import { frontFlows, pictures } from "./front-flows.ts";
 import { keysSyncFlows } from "./keys-sync-flows.ts";
@@ -1541,7 +1541,7 @@ export const flows: readonly Flow[] = [
       await delay(1000);
       await visit.check(
         "the progress is kept with the account",
-        `fetch("/_/gutentype/read?pack=bsb").then((r) => r.json()).then(({ rows }) => rows.length === 67)`,
+        `fetch("/_/gutentype/read?pack=bsb", { ${named} }).then((r) => r.json()).then(({ rows }) => rows.length === 67)`,
       );
     },
   },
@@ -1718,7 +1718,7 @@ export const flows: readonly Flow[] = [
         }
         const [progress] = await page.until<
           { ts: number; speed: number; accuracy: number }[]
-        >(captured("gutentype-read", "rows", 1));
+        >(captured("gutentype-read-owned", "rows", 1));
         const stats = replay(expandVerse(after[1]));
         if (
           progress.ts !== after[1].finishedAt ||
@@ -1818,11 +1818,11 @@ export const flows: readonly Flow[] = [
         speed: number;
         accuracy: number;
       }>(`new Promise((resolve,reject) => {
-        const request = indexedDB.open("gutentype-read");
+        const request = indexedDB.open("gutentype-read-owned");
         request.onerror = () => reject(request.error);
         request.onsuccess = () => {
           const db = request.result;
-          const get = db.transaction("rows").objectStore("rows").get(["bsb","john",1,1]);
+          const get = db.transaction("rows").objectStore("rows").get([0,"bsb","john",1,1]); // 0: typed signed out.
           get.onsuccess = () => resolve(get.result);
           get.onerror = () => reject(get.error);
           db.close();

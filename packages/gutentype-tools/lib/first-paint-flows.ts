@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { type Flow, type Visit } from "./flows.ts";
 import { pictures } from "./front-flows.ts";
+import { accountVerses } from "./seed.ts";
 
 /*
  * No number is shown that is not known yet, in a real browser: a person who comes back signed in, on a browser that
@@ -162,7 +163,7 @@ async function comeBack(visit: Visit): Promise<void> {
   await visit.goTo("/");
   await visit.check(
     "the progress is kept with the account",
-    `fetch("/_/gutentype/read?pack=bsb").then((r) => r.json()).then(({ rows }) => rows.length === 67)`,
+    `${accountVerses}.then((n) => n === 67)`,
   );
   await page.call("Page.addScriptToEvaluateOnNewDocument", {
     source: keepWhatWasSaid,
@@ -173,7 +174,7 @@ async function comeBack(visit: Visit): Promise<void> {
 async function forget(visit: Visit): Promise<void> {
   await visit.goTo("/robots.txt");
   await visit.page.evaluate(`new Promise((resolve, reject) => {
-    const request = indexedDB.open("gutentype-read", 1);
+    const request = indexedDB.open("gutentype-read-owned", 1);
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const { result: db } = request;

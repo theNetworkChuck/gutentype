@@ -32,9 +32,9 @@ test("the seed is an expression a page can run", () => {
 // The two stores as the app makes them; the test environment has a whole IndexedDB.
 const stores = {
   read: [
-    "gutentype-read",
+    "gutentype-read-owned",
     "rows",
-    { keyPath: ["pack", "book", "chapter", "verse"] },
+    { keyPath: ["owner", "pack", "book", "chapter", "verse"] },
   ],
   lessons: ["history", "history", { autoIncrement: true }],
 } as const;
@@ -82,7 +82,14 @@ const seedInto = (
   new Function("indexedDB", `return ${seedExpression(...args)}`)(factory);
 
 const seed = makeSeed(0);
-const john = { pack: "bsb", book: "john", chapter: 1, verse: 1, mine: true };
+const john = {
+  owner: 0,
+  pack: "bsb",
+  book: "john",
+  chapter: 1,
+  verse: 1,
+  mine: true,
+};
 const lesson = { mine: true };
 
 test("the seed goes into an empty browser", async () => {

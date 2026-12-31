@@ -4,7 +4,9 @@
  * what a signed-out person's browser holds, so it goes straight into the page's two IndexedDB databases.
  */
 
-/** A row of Read progress, as `@gutentype/read` stores it. */
+import { accountHeader } from "@gutentype/content";
+
+/** A row of Read progress, as `@gutentype/read` stores it beside its owner. */
 export type ReadRow = {
   readonly pack: string;
   readonly book: string;
@@ -96,6 +98,9 @@ export function makeSeed(now: number): Seed {
   return { read, lessons };
 }
 
+/** How many BSB verses the server has for the account the page was made for, which the request has to name. */
+export const accountVerses = `fetch("/_/gutentype/read?pack=bsb", { headers: { "${accountHeader}": __PAGE_DATA__.user?.id ?? "" } }).then((r) => r.json()).then(({ rows }) => rows.length)`;
+
 /**
  * The expression that writes a seed into the databases of the page it runs in, before the app opens them. In a browser
  * that already has verses or lessons of somebody's it writes nothing and throws, unless told to go over them.
@@ -111,19 +116,25 @@ export function seedExpression(
 ): string {
   return `(async () => {
     const seed = ${JSON.stringify(seed)};
-    const open = (name, store, options) => new Promise((resolve, reject) => {
+    const open = (name, stores) => new Promise((resolve, reject) => {
+      const [[store]] = stores;
       const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains(store)) {
-          request.result.createObjectStore(store, options);
+        for (const [store, options] of stores) {
+          if (!request.result.objectStoreNames.contains(store)) {
+            request.result.createObjectStore(store, options);
+          }
         }
       };
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve({ db: request.result, store });
     });
-    const verses = await open("gutentype-read", "rows", { keyPath: ["pack", "book", "chapter", "verse"] });
-    const lessons = await open("history", "history", { autoIncrement: true });
-    verses.rows = seed.read;
+    const verses = await open("gutentype-read-owned", [
+      ["rows", { keyPath: ["owner", "pack", "book", "chapter", "verse"] }],
+      ["marks", {}],
+    ]);
+    const lessons = await open("history", [["history", { autoIncrement: true }]]);
+    verses.rows = seed.read.map((row) => ({ ...row, owner: 0 })); // Typed signed out.
     lessons.rows = seed.lessons;
     const both = [verses, lessons];
     for (const one of both) one.step = 0;
