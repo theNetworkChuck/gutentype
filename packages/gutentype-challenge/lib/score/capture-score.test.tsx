@@ -87,16 +87,16 @@ test("ISC-161, ISC-179: a guest's place updates from a single anonymous request,
     touchOnly: true,
   });
   act(() => records.slice(0, 24).forEach(keysStore.record));
-  // Faster than the server counts: no nearer to a score.
+  // Faster than the server counts: it changes no score and is no nearer to a rank.
   act(() =>
     keysStore.record(
       makeTypist({ seed: 4, wpm: 400 }).verse(ref, "Too fast a line.", 2),
     ),
   );
   deepStrictEqual(result.current, {
-    state: "waiting",
-    remaining: 1,
-    touchOnly: false,
+    state: "ready",
+    score: score(records.slice(0, 24)).score,
+    rank: null,
   });
   equal(get.mock.callCount(), 0);
   act(() => keysStore.record(records[24]));
