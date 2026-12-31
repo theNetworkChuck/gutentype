@@ -121,9 +121,12 @@ test("ISC-165: a non-text name gets a plain reason directly in the 400 body", as
   deepEqual(await response.body.json(), { reason: "Enter a display name." });
 });
 
+// A server that waits for the rest of a body over the limit never answers: the timeout makes that a failure.
 test(
   "ISC-165, ISC-167: upload limits apply before parsing and failed uploads stay private",
-  { timeout: 30_000 },
+  {
+    timeout: 30_000,
+  },
   async () => {
     const request = app();
     const user = await findUser("user1@keybr.com");
@@ -138,25 +141,23 @@ test(
         .PUT(path)
         .header(accountHeader, user.toDetails().id)
         .header("Content-Type", "application/json");
-    // The server refuses by the stated length and closes the connection at once. A client still writing then sees
-    // a broken pipe instead of the answer, so this one states the length, sends the start and holds the rest back.
-    const sendStart = async (path: string, start: string, length: number) => {
+    const broken = '{"rows":["private-fixture"';
+    // The server refuses by the length alone and closes the connection. A client still sending then can get a write
+    // error (EPIPE) in place of the answer, so this one gives the length, sends the start of the body, and waits.
+    const sendStart = async (path: string, length: number) => {
       const body = new Readable({ read() {} });
-      body.push(start);
+      body.push(broken);
       try {
-        return await put(path)
-          .header("Content-Length", String(length))
-          .send(body);
+        return await put(path).header("Content-Length", length).send(body);
       } finally {
         body.destroy();
       }
     };
-    const broken = '{"rows":["private-fixture"';
     for (const [path, limit] of [
       [keys, 4 * 1024 * 1024],
       [name, 1024],
     ] as const) {
-      equal((await sendStart(path, broken, limit + 1)).status, 413);
+      equal((await sendStart(path, limit + 1)).status, 413);
       equal((await put(path).send(broken.padEnd(limit))).status, 400);
     }
     equal(JSON.stringify(messages).includes("private-fixture"), false);
