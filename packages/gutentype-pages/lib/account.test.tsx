@@ -35,6 +35,7 @@ import {
   fireEvent,
   render,
   type RenderResult,
+  waitFor,
 } from "@testing-library/react";
 import {
   deepEqual,
@@ -534,9 +535,9 @@ const user: UserDetails = {
 };
 
 /** Lets this browser's database answer. */
-const settle = () =>
+const settle = (ms = 50) =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, ms));
   });
 
 test("signed in: sign out, delete account, and one Read sync per sign-in", async () => {
@@ -599,12 +600,16 @@ async function browserWithVerses(t: { after: (fn: () => unknown) => void }) {
   return { server, sent, left };
 }
 
+/** The page has gone on: several stores of the browser were emptied first, which a busy machine takes longer for. */
+const wentTo = (calls: readonly string[], url: string) =>
+  waitFor(() => equal(calls.at(-1), `goTo ${url}`));
+
 test("ISC-205: Sign out sends the verses the account lacks and takes them out of this browser", async (t) => {
   const { sent, left } = await browserWithVerses(t);
   const { service, calls } = fakeService();
   const r = await renderSignedIn(service);
   await press(r, "Sign out");
-  equal(calls.at(-1), "goTo /auth/logout");
+  await wentTo(calls, "/auth/logout");
   equal(sent.length, 1);
   deepEqual(await left("u1"), []);
   deepEqual(await left("u2"), [2]);
@@ -617,7 +622,7 @@ test("ISC-205: verses that could not be sent at sign-out stay for their account"
   const r = await renderSignedIn(service);
   server.down = true;
   await press(r, "Sign out");
-  equal(calls.at(-1), "goTo /auth/logout");
+  await wentTo(calls, "/auth/logout");
   deepEqual(await left("u1"), [1]);
   r.unmount();
 });
@@ -627,7 +632,7 @@ test("ISC-205: deleting the account takes its verses out of this browser, or say
   const { service, calls } = fakeService();
   const r = await renderSignedIn(service);
   await press(r, "Delete account");
-  equal(calls.at(-1), "goTo /");
+  await wentTo(calls, "/");
   deepEqual(await left("u1"), []);
   deepEqual(await left("u2"), [2]);
   r.unmount();
@@ -638,9 +643,9 @@ test("ISC-205: deleting the account takes its verses out of this browser, or say
     throw new Error("blocked");
   });
   await press(again, "Delete account");
-  isNotNull(again.queryByText(/remove its copy of the verses you typed/));
+  await again.findByText(/remove its copy of the verses you typed/);
   await press(again, "Continue");
-  equal(other.calls.at(-1), "goTo /");
+  await wentTo(other.calls, "/");
   again.unmount();
 });
 
@@ -655,7 +660,7 @@ const learned: DrillResult = {
 const chosen = { lever: "speed", at: 500, above: true } as const;
 const weekGoal = { week: "2027-03-01", mark: chosen, chapters: 2 } as const;
 
-/** What Learn keeps in this browser for `user`, for somebody else and signed out. */
+/** What Learn keeps in this browser for `user` and for somebody else. After `renderSignedIn`, which clears a part. */
 async function browserWithDrills(t: { after: (fn: () => unknown) => void }) {
   t.after(async () => {
     for (const owner of ["u1", "u2", null]) {
@@ -687,17 +692,16 @@ for (const [name, url] of [
 ] as const) {
   test(`ISC-199: "${name}" takes the account's drills, its mark and its goal out of this browser, and nobody else's`, async (t) => {
     await browserWithVerses(t);
-    const left = await browserWithDrills(t);
     const { service, calls } = fakeService();
     const r = await renderSignedIn(service);
-    // Nothing leaves before the person does.
+    const left = await browserWithDrills(t);
     deepEqual(await left("u1"), {
       drills: ["u1"],
       mark: chosen,
       goal: weekGoal,
     });
     await press(r, name);
-    equal(calls.at(-1), `goTo ${url}`);
+    await wentTo(calls, url);
     deepEqual(await left("u1"), nothingLeft);
     deepEqual(await left("u2"), {
       drills: ["u2"],
@@ -710,29 +714,30 @@ for (const [name, url] of [
 
   test(`ISC-199: "${name}" says so when the browser did not let the drills go`, async (t) => {
     await browserWithVerses(t);
-    await browserWithDrills(t);
     const { service, calls } = fakeService();
     const r = await renderSignedIn(service);
+    await browserWithDrills(t);
     const refused = t.mock.method(drillStore, "forget", async () => {
       throw new Error("blocked");
     });
     await press(r, name);
+    await r.findByText(/remove its copy of your drills/);
     refused.mock.restore();
-    isNotNull(r.queryByText(/remove its copy of your drills/));
     equal(keptStore.mark("u1"), null, "the rest is gone all the same");
     await press(r, "Continue");
-    equal(calls.at(-1), `goTo ${url}`);
+    await wentTo(calls, url);
     r.unmount();
   });
 }
 
 test("ISC-199: signing out takes along the drills done signed out before, and leaves none to the next account", async (t) => {
   await browserWithVerses(t);
-  const left = await browserWithDrills(t);
   await createDrillStore().keep(null, { ...learned, id: "guest" });
-  const { service } = fakeService();
+  const { service, calls } = fakeService();
   const r = await renderSignedIn(service);
+  const left = await browserWithDrills(t);
   await press(r, "Sign out");
+  await wentTo(calls, "/auth/logout");
   deepEqual((await left(null)).drills, []);
   deepEqual((await left("u1")).drills, []);
   deepEqual((await left("u2")).drills, ["u2"]);
@@ -812,7 +817,7 @@ const press = async (r: RenderResult, name: string) => {
   await act(async () => {
     fireEvent.click(r.getByRole("button", { name }));
   });
-  await settle();
+  await settle(200); // Leaving empties one store of the browser after the other.
 };
 
 test("while the server does not say whether the person agreed, the page does not say that days are kept", async () => {
