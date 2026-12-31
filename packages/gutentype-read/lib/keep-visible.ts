@@ -83,7 +83,12 @@ export function centerLine(
     visible &&
     Math.round(Math.abs(top)) <= Math.ceil(lineHeight) &&
     !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  window.scrollBy({ top, behavior: slide ? "smooth" : "instant" });
+  // A slide goes whole pixels, and from half a pixel to the nearer one. The browser goes to the farther one, a frame
+  // after the line has settled in the middle, and the next key then lands on a line that is still moving.
+  const whole = Math.sign(top) * Math.ceil(Math.abs(top) - 0.5);
+  window.scrollBy(
+    slide ? { top: whole, behavior: "smooth" } : { top, behavior: "instant" },
+  );
 }
 
 /** After the cursor has placed itself, skip layout reads while both the row and viewport are unchanged. */

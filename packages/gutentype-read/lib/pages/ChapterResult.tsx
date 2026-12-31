@@ -16,6 +16,7 @@ import {
   type History,
   type Mark,
   type Pair,
+  scoreMoves,
   scoreOver,
   type ScoreSpan,
   type Typing,
@@ -54,6 +55,8 @@ export type ChapterOutcome = {
   /** Against everything else typed before the chapter was finished. Null where there is nothing. */
   readonly compared: Comparison | null;
   readonly span: ScoreSpan | null;
+  /** Against the verses that it pushed out of the score. Null where it pushed out none. */
+  readonly replaced: Comparison | null;
   /** Nothing has been typed since. */
   readonly latest: boolean;
   /** The dearest first. */
@@ -74,6 +77,8 @@ export function chapterOutcome(
   const then = { ...history, typings: history.typings.slice(0, end + 1) };
   const own = new Set(typingsIn(then, place));
   const count = typings.length;
+  const moves = scoreMoves(then);
+  const first = Math.min(...typings.map(({ index }) => index));
   const sum = (of: (typing: Typing) => number) =>
     typings.reduce((total, typing) => total + of(typing), 0);
   return {
@@ -90,6 +95,13 @@ export function chapterOutcome(
       then.typings.filter((typing) => !own.has(typing)),
     ),
     span: scoreOver(then, typings),
+    // The same verses that `scoreOver` counts as pushed out: none of the run's own.
+    replaced: compare(
+      typings,
+      typings
+        .flatMap(({ index }) => moves[index].out ?? [])
+        .filter(({ index }) => index < first),
+    ),
     latest: end === history.typings.length - 1,
     words: costlyWords(typings, then),
   };
@@ -243,7 +255,7 @@ export function OutcomeView({
   readonly typed: number;
   readonly mark?: Mark | null;
 }): ReactNode {
-  const { typings, numbers, compared, span, latest } = outcome;
+  const { typings, numbers, compared, span } = outcome;
   const usual = compared?.before ?? null;
   return (
     <>
@@ -261,21 +273,21 @@ export function OutcomeView({
         <Stat
           name={readCopy.speed}
           value={speedText(numbers.speed)}
-          usual={usual && speedText(usual.speed)}
+          usual={usual && resultText.usual("speed", usual)}
           way={compared?.speed.way}
           words={resultText.speedWay}
         />
         <Stat
           name={readCopy.keysRight}
           value={percentText(numbers.accuracy)}
-          usual={usual && percentText(usual.accuracy)}
+          usual={usual && resultText.usual("accuracy", usual)}
           way={compared?.accuracy.way}
           words={resultText.accuracyWay}
         />
       </div>
       {mark != null && <ChapterMark mark={mark} numbers={numbers} />}
       <VerseBars typings={typings} name={name} usual={usual?.speed ?? null} />
-      {span != null && <ScoreMoved span={span} usual={usual} latest={latest} />}
+      {span != null && <ScoreMoved span={span} outcome={outcome} />}
       <Words outcome={outcome} name={name} />
     </>
   );
@@ -299,9 +311,7 @@ function Stat({
       <h3>{name}</h3>
       <p className={styles.big}>{value}</p>
       {way != null && <WayWords way={way}>{words[way]}</WayWords>}
-      <p className={styles.small}>
-        {usual == null ? resultText.noUsual : resultText.usual(usual)}
-      </p>
+      <p className={styles.small}>{usual ?? resultText.noUsual}</p>
     </div>
   );
 }
@@ -416,12 +426,10 @@ function VerseBars({
 
 function ScoreMoved({
   span,
-  usual,
-  latest,
+  outcome: { replaced, compared, latest },
 }: {
   readonly span: ScoreSpan;
-  readonly usual: Comparison["before"] | null;
-  readonly latest: boolean;
+  readonly outcome: ChapterOutcome;
 }): ReactNode {
   const { from, to } = span;
   const by = from == null ? 0 : to - from;
@@ -436,7 +444,7 @@ function ScoreMoved({
         )}
       </h3>
       <p className={styles.plain}>
-        {resultText.why(span, usual)}{" "}
+        {resultText.why(span, replaced, compared)}{" "}
         <Link className={styles.lk} to={GutentypePaths.learnScore}>
           {resultText.whyLink}
         </Link>

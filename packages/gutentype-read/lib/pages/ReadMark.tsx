@@ -114,7 +114,7 @@ export function ChapterMark({
   return (
     <p className={styles.chapterMark} data-gt="chapter-mark" data-met={met}>
       <span>
-        <b>{markText.lever(mark.lever)}:</b> {markText.at(mark)}
+        <b>{markText.lever(mark.lever)}:</b> {markText.atWithUnit(mark)}
       </span>
       <span className={styles.way}>
         <Sym name={met ? "tick" : "ring"} />

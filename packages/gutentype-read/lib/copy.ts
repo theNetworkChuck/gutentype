@@ -9,7 +9,6 @@ import {
   type Mark,
   type Pair,
   type ScoreSpan,
-  type Stretch,
   type Way,
 } from "@gutentype/engine";
 import { type Summary } from "./progress/rows.ts";
@@ -21,6 +20,12 @@ export const speedText = (cpm: number): string =>
 /** `97.3%`, from a fraction. */
 export const percentText = (accuracy: number): string =>
   `${asShown("accuracy", accuracy).toFixed(1)}%`;
+
+/** What each number of a chapter's result is a number of. */
+const unit: Readonly<Record<Lever, string>> = {
+  speed: "words a minute",
+  accuracy: "of keys right",
+};
 
 const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
@@ -140,6 +145,14 @@ export const markText = {
     const speed = value.toFixed(1);
     return above ? `faster than ${speed}` : `${speed} or faster`;
   },
+  /** The same on a chapter's result, where the number stands among others: `faster than 97.3 words a minute`. */
+  atWithUnit(mark: Mark): string {
+    const { lever, at, above } = mark;
+    const value = asShown(lever, at);
+    if (lever === "accuracy" || value === 0) return markText.at(mark);
+    const speed = `${value.toFixed(1)} ${unit.speed}`;
+    return above ? `faster than ${speed}` : `${speed} or faster`;
+  },
   soFar: (lever: Lever, numbers: Pair | null) =>
     numbers == null
       ? "nothing typed yet"
@@ -147,28 +160,34 @@ export const markText = {
   met: "mark met",
   notMet: "mark not met",
   chapter: (met: boolean, lever: Lever, numbers: Pair) =>
-    `${met ? "made it" : "did not make it"}, at ${leverText(lever, numbers)}`,
+    `${met ? "made it" : "did not make it"}, at ${leverText(lever, numbers)} ${unit[lever]}`,
 } as const;
 
-/** Some verses against others, in the words of a sentence, with both pairs of numbers. */
-function against(now: Stretch, others: Stretch, which: string): string {
-  const speed = asShown("speed", now.speed) - asShown("speed", others.speed);
-  const right =
-    asShown("accuracy", now.accuracy) - asShown("accuracy", others.accuracy);
-  // Under half a word a minute is not a difference to name.
-  const level = Math.abs(speed) < 0.5;
-  const fast = level ? "as fast as" : speed > 0 ? "faster than" : "slower than";
-  const misses =
-    right === 0
-      ? "with as many misses"
-      : right > 0
-        ? "with fewer misses"
-        : "with more misses";
-  const joint =
-    !level && right !== 0 && speed > 0 !== right > 0 ? "but" : "and";
+/**
+ * Some verses against others, in the words of a sentence, with both pairs of numbers. Whether there is a difference to
+ * name is the engine's to say, as in the sentence at the top of the result.
+ */
+function against(
+  { now, before, speed, accuracy }: Comparison,
+  which: string,
+): string {
+  const fast = {
+    same: "about as fast as",
+    up: "faster than",
+    down: "slower than",
+  }[speed.way];
+  const misses = {
+    same: "with about as many misses",
+    up: "with fewer misses",
+    down: "with more misses",
+  }[accuracy.way];
+  const differ =
+    speed.way !== "same" &&
+    accuracy.way !== "same" &&
+    speed.way !== accuracy.way;
   return (
-    `${fast} the ${which} (${speedText(now.speed)} against ${speedText(others.speed)}), ` +
-    `${joint} ${misses} (${percentText(now.accuracy)} against ${percentText(others.accuracy)})`
+    `${fast} the ${which} (${speedText(now.speed)} against ${speedText(before.speed)} ${unit.speed}), ` +
+    `${differ ? "but" : "and"} ${misses} (${percentText(now.accuracy)} against ${percentText(before.accuracy)} ${unit.accuracy})`
   );
 }
 
@@ -210,7 +229,8 @@ export const resultText = {
   /** Under a chapter of which the history does not hold every verse. */
   leftOut: (counted: number, typed: number) =>
     `These numbers are from ${counted} of its ${plural(typed, "verse")}. Typing on a touch screen, or faster than hands can, is left out.`,
-  usual: (value: string) => `Your usual is ${value}.`,
+  usual: (lever: Lever, usual: Pair) =>
+    `Your usual is ${leverText(lever, usual)} ${unit[lever]}.`,
   noUsual: "No usual yet.",
   verseByVerse: "Verse by verse",
   usualSpeed: "your usual speed",
@@ -236,20 +256,29 @@ export const resultText = {
   moved: (by: number) =>
     by === 0 ? "no change" : `${by > 0 ? "up" : "down"} ${Math.abs(by)}`,
   /** The verses that came in against the ones they pushed out, or against those before while none is pushed out. */
-  why({ came, left }: ScoreSpan, usual: Stretch | null): string {
-    const others = left ?? usual;
-    if (others == null) return "It is worked out from these verses alone.";
-    const these =
-      came.verses === 1 ? "This verse was" : `These ${came.verses} verses were`;
-    if (left != null) {
-      const older =
-        left.verses === 1 ? "older one" : `${left.verses} older ones`;
-      const they = came.verses === 1 ? "it" : "they";
-      return `${these} ${against(came, others, `${older} ${they} replaced`)}.`;
+  why(
+    { from, to }: ScoreSpan,
+    replaced: Comparison | null,
+    usual: Comparison | null,
+  ): string {
+    const compared = replaced ?? usual;
+    if (compared == null) return "It is worked out from these verses alone.";
+    const { now, before, speed, accuracy } = compared;
+    const one = now.verses === 1;
+    const these = one ? "This verse was" : `These ${now.verses} verses were`;
+    const others =
+      replaced == null
+        ? before.verses === 1
+          ? "one before"
+          : `${before.verses} before`
+        : `${before.verses === 1 ? "older one" : `${before.verses} older ones`} ${one ? "it" : "they"} replaced`;
+    const said = [`${these} ${against(compared, others)}.`];
+    // Else the score goes up or down beside a sentence in which nothing did.
+    if (from !== to && speed.way === "same" && accuracy.way === "same") {
+      said.push("A difference this small still moves the score.");
     }
-    const before =
-      others.verses === 1 ? "one before" : `${others.verses} before`;
-    return `${these} ${against(came, others, before)}. None is pushed out until you have 100.`;
+    if (replaced == null) said.push("None is pushed out until you have 100.");
+    return said.join(" ");
   },
   whyLink: "Why the score moves",
   words: "The words that cost you most",

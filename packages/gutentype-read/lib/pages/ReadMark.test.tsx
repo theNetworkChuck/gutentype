@@ -201,7 +201,7 @@ test("ISC-203: the chapter's result says whether it made the mark, and Read has 
   });
   equal(
     line.textContent,
-    "For accuracy: 98% right or betterdid not make it, at 95.2%",
+    "For accuracy: 98% right or betterdid not make it, at 95.2% of keys right",
   );
   isNotNull(line.querySelector('[data-sym="ring"]'));
   isTrue(line.closest('[data-gt="chapter-result"]') != null);
@@ -213,7 +213,12 @@ test("ISC-203: the chapter's result says whether it made the mark, and Read has 
   });
   includes(
     container.querySelector('[data-gt="chapter-mark"]')!.textContent!,
-    "For speed: faster than 70.0made it, at ",
+    "For speed: faster than 70.0 words a minutemade it, at ",
+  );
+  isTrue(
+    /, at \d+\.\d words a minute$/.test(
+      container.querySelector('[data-gt="chapter-mark"]')!.textContent!,
+    ),
   );
   isNotNull(
     container.querySelector('[data-gt="chapter-mark"] [data-sym="tick"]'),
