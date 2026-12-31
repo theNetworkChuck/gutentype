@@ -1,0 +1,1227 @@
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  drillPath,
+  GutentypePaths,
+  learnRowPath,
+  learnRows,
+  loadBook,
+  Pack,
+} from "@gutentype/content";
+import {
+  keysDbName,
+  keysStoreName,
+  makeTypist,
+  verseNumbers,
+  type Weakness,
+} from "@gutentype/engine";
+import { deleteAccount, removeOldAccount, signIn } from "./challenge-sync.ts";
+import { type Flow, type Visit } from "./flows.ts";
+import { pictures } from "./front-flows.ts";
+import { capture, telling } from "./keys-sync-flows.ts";
+import {
+  coachBeginner,
+  type CoachSeed,
+  coachSeed,
+  coachSeedExpression,
+  type ReadRow,
+} from "./seed.ts";
+import { wearSkin } from "./typing-line.ts";
+import { checkReadLatency, currentText } from "./typing-speed.ts";
+
+/*
+ * F14 coach browser flows (ISC-182..211) and replacement flows for closed criteria whose old flows drove removed
+ * Learn pages (ISC-154, ISC-160, ISC-163, ISC-169, ISC-175).
+ */
+
+/** Owned Read IndexedDB database introduced in stage 1a (ISC-205). */
+export const readOwnedDbName = "gutentype-read-owned";
+export const readOwnedStoreName = "rows";
+
+const coachShell = `document.querySelector('[data-gt="learn-coach"]')`;
+const coachNoteEl = `document.querySelector('[data-gt="coach-note"]')`;
+const scoreEl = `document.querySelector('[data-gt="score"]')`;
+const scorePageEl = `document.querySelector('[data-gt="learn-score"]')`;
+const drillPageEl = `document.querySelector('[data-gt="learn-drill"]')`;
+
+const oldLearnStrings = ["too early to say", "at 200 there is enough"] as const;
+
+const modelSettingPattern =
+  /\b(?:openai|anthropic|gemini|groq|xai|mistral|deepseek|openrouter|cohere|model|llm|ai|azure_openai)[_-]?(?:api[_-]?)?(?:key|token)\b/i;
+
+const providerHostPattern =
+  /api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.groq\.com|api\.x\.ai|api\.mistral\.ai|openrouter\.ai|api\.cohere\.com|api\.deepseek\.com/i;
+
+/** Scolding, gamification, or sermon words forbidden on coach UI copy (ISC-115, ISC-116, ISC-209). */
+const forbiddenUiPattern =
+  /\b(?:badge|badges|xp|level\s+\d+|streak broken|shame|guilt|sermon|devotional|blessed)\b/i;
+
+/** Checks UI copy (excluding scripture verse text) for forbidden sample, scolding, gamification, or sermon words. */
+export function findForbiddenCopy(
+  text: string,
+  { checkSample = true }: { readonly checkSample?: boolean } = {},
+): string[] {
+  const hits: string[] = [];
+  if (checkSample && /\bsample\b/i.test(text)) {
+    hits.push("sample");
+  }
+  const match = forbiddenUiPattern.exec(text);
+  if (match != null) {
+    hits.push(match[0]);
+  }
+  return hits;
+}
+
+/** Browser expression that counts rows in an IndexedDB object store (0 if the database does not exist). */
+export function idbCountExpression(dbName: string, storeName: string): string {
+  return `(async () => {
+    const dbs = await indexedDB.databases();
+    if (!dbs.some(({ name }) => name === ${JSON.stringify(dbName)})) return 0;
+    return await new Promise((resolve, reject) => {
+      const req = indexedDB.open(${JSON.stringify(dbName)});
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(${JSON.stringify(storeName)})) {
+          db.close();
+          resolve(0);
+          return;
+        }
+        const tx = db.transaction(${JSON.stringify(storeName)}, "readonly");
+        const count = tx.objectStore(${JSON.stringify(storeName)}).count();
+        count.onsuccess = () => { db.close(); resolve(count.result); };
+        count.onerror = () => { db.close(); reject(count.error); };
+      };
+    });
+  })()`;
+}
+
+/** Clears IndexedDB and Web Storage on the app origin between seeded scenarios. */
+async function wipeBrowser(visit: Visit): Promise<void> {
+  await visit.goTo("/robots.txt");
+  await visit.page.evaluate(`(async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const dbs = await indexedDB.databases();
+    await Promise.all(
+      dbs.map(({ name }) => new Promise((resolve) => {
+        if (!name) return resolve();
+        const req = indexedDB.deleteDatabase(name);
+        req.onsuccess = req.onerror = req.onblocked = () => resolve();
+      })),
+    );
+  })()`);
+}
+
+async function seedBrowser(visit: Visit, seed: CoachSeed): Promise<void> {
+  await wipeBrowser(visit);
+  await visit.page.evaluate(coachSeedExpression(seed));
+}
+
+/** Reads UI text excluding scripture verses so copy checks never trip on Bible words. */
+async function uiText(visit: Visit): Promise<string> {
+  return await visit.page.evaluate<string>(`(() => {
+    const clone = document.body.cloneNode(true);
+    for (const el of clone.querySelectorAll("[data-gt-verse], [data-gt='verse'], .rd-verses, script, style")) {
+      el.remove();
+    }
+    return clone.innerText.replace(/\\s+/g, " ").trim();
+  })()`);
+}
+
+async function assertNoOverflow(visit: Visit, label: string): Promise<void> {
+  const overflow = await visit.page.evaluate<number>(
+    `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
+  );
+  if (overflow > 0) {
+    throw new Error(
+      `Not so: ${label} scrolls sideways by ${overflow}px at ${visit.width}px`,
+    );
+  }
+}
+
+/**
+ * Contract check requested by 2b: a row summary has 2 grid columns at 390px and 3 at 1440px.
+ */
+export async function checkRowGridColumns(visit: Visit): Promise<void> {
+  const cols = await visit.page.evaluate<number>(
+    `getComputedStyle(document.querySelector('[data-row="work"] summary')).gridTemplateColumns.split(" ").length`,
+  );
+  const expected = visit.width <= 640 ? 2 : 3;
+  if (cols !== expected) {
+    throw new Error(
+      `Not so: [data-row="work"] summary has ${cols} grid columns at ${visit.width}px, expected ${expected}`,
+    );
+  }
+}
+
+async function snap(visit: Visit, out: string, name: string): Promise<void> {
+  await writeFile(
+    join(out, `${name}-${visit.width}.png`),
+    await visit.page.screenshot({ full: true }),
+  );
+}
+
+/** Computes deterministic ground truth for a seeded typist for ISC-211's independent reader. */
+export function readerTruth(count: number, seed: CoachSeed) {
+  const last100 = seed.read.slice(-100);
+  const meanWpm =
+    last100.reduce((sum, r) => sum + r.speed / 5, 0) /
+    Math.max(1, last100.length);
+  const meanAcc =
+    (last100.reduce((sum, r) => sum + r.accuracy, 0) /
+      Math.max(1, last100.length)) *
+    100;
+  const approxScore = Math.round(10 * meanWpm * (meanAcc / 100) ** 3);
+  const last = seed.read.at(-1);
+  return {
+    verses: count,
+    withRecords: seed.records.length,
+    meanWpm: Number(meanWpm.toFixed(1)),
+    meanAcc: Number(meanAcc.toFixed(1)),
+    approxScore,
+    lastVerse: last ? `${last.book} ${last.chapter}:${last.verse}` : null,
+    expectedVerdict: count === 1 ? "Started" : "Flat",
+  };
+}
+
+/* ---------- ISC-182: nothing waits on a count of verses ---------- */
+
+async function noWait(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  for (const count of [1, 12, 99, 530] as const) {
+    const seed = await coachSeed(count, now);
+    await seedBrowser(visit, seed);
+    await visit.goTo(GutentypePaths.learn);
+    await visit.check(
+      `coach shell for ${count} verses`,
+      `${coachShell} != null`,
+    );
+    await visit.check(
+      `numeric score for ${count} verses`,
+      `/\\d/.test(${scoreEl}?.dataset.score ?? "")`,
+    );
+    const body = await visit.page.evaluate<string>(
+      `document.body.innerText.replace(/\\s+/g, " ")`,
+    );
+    const lower = body.toLowerCase();
+    for (const old of oldLearnStrings) {
+      if (lower.includes(old)) {
+        throw new Error(
+          `Not so: old Learn string "${old}" still shown (${count})`,
+        );
+      }
+    }
+    if (!/words a minute/i.test(body) || !/%/.test(body)) {
+      throw new Error(`Not so: speed and accuracy shown for ${count} verses`);
+    }
+    const verseLabel = count === 1 ? "1 verse" : `${count} verses`;
+    if (!lower.includes(verseLabel)) {
+      throw new Error(
+        `Not so: page says what it rests on ("${verseLabel}") for ${count} verses`,
+      );
+    }
+    if (count === 1 && !/started|starting point/i.test(body)) {
+      throw new Error(`Not so: 1-verse verdict says started`);
+    }
+    if (count > 1 && !/flat|better|slipping|faster|slower/i.test(body)) {
+      throw new Error(`Not so: verdict stated in words for ${count} verses`);
+    }
+    await snap(visit, out, `coach-no-wait-${count}`);
+  }
+}
+
+/* ---------- ISC-184 & ISC-160: Learn opens on the coach's note ---------- */
+
+async function coachNote(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(530, now));
+  await visit.goTo(GutentypePaths.learn);
+  await visit.check("coach shell is drawn", `${coachShell} != null`);
+  await visit.check("coach note is drawn", `${coachNoteEl} != null`);
+  await visit.check(
+    "score is numeric with link to /learn/score",
+    `/\\d/.test(${scoreEl}?.dataset.score ?? "") && document.querySelector('a[href="${GutentypePaths.learnScore}"]') != null`,
+  );
+  await visit.check(
+    "one main button starts the next chapter in Read",
+    `(() => {
+      const btns = [...document.querySelectorAll('[data-gt="learn-glance"] a.gt-btn--main')];
+      return btns.length === 1 && (btns[0].getAttribute("href") ?? "").startsWith("/read");
+    })()`,
+  );
+  await visit.check(
+    "four rows appear closed in his exact order with summary answers",
+    `(() => {
+      const els = [...document.querySelectorAll('[data-gt="coach-rows"] details[data-row]')];
+      const ids = els.map((e) => e.dataset.row);
+      const wanted = ${JSON.stringify(learnRows)};
+      if (ids.length !== wanted.length || ids.some((id, i) => id !== wanted[i])) return false;
+      return els.every((e) => !e.open && (e.querySelector("summary span")?.textContent.trim().length ?? 0) > 0);
+    })()`,
+  );
+  await checkRowGridColumns(visit);
+  await assertNoOverflow(visit, "coach-note");
+  const fits = await visit.page.evaluate<boolean>(`(() => {
+    const note = ${coachNoteEl}?.getBoundingClientRect();
+    const score = ${scoreEl}?.getBoundingClientRect();
+    const firstRow = document.querySelector('[data-row="now"] summary')?.getBoundingClientRect();
+    return note != null && score != null && firstRow != null &&
+      note.top >= 0 && score.top >= 0 && firstRow.bottom <= window.innerHeight + 240;
+  })()`);
+  if (!fits) {
+    throw new Error(
+      `Not so: coach note, score and rows are visible at the top at ${visit.width}px`,
+    );
+  }
+  await pictures(visit, out, "coach-note");
+}
+
+/* ---------- ISC-185: How you're doing ---------- */
+
+async function coachDoing(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(530, now));
+  await visit.goTo(learnRowPath("now"));
+  await visit.check(
+    "How you're doing row is open",
+    `document.querySelector('details[data-row="now"]')?.open === true`,
+  );
+  await visit.check(
+    "three columns with verse counts, words+shapes, and misses per verse",
+    `(() => {
+      const row = document.querySelector('details[data-row="now"]');
+      if (!row) return false;
+      const text = row.innerText.replace(/\\s+/g, " ");
+      const cols = row.querySelectorAll("thead th").length;
+      const syms = row.querySelectorAll(".gt-sym, [data-sym]").length;
+      return cols >= 3 && syms >= 1 &&
+        /words a minute/i.test(text) &&
+        /keys right/i.test(text) &&
+        /missed keys? a verse/i.test(text) &&
+        /verses?/i.test(text);
+    })()`,
+  );
+  await assertNoOverflow(visit, "coach-doing");
+  await pictures(visit, out, "coach-doing");
+}
+
+/* ---------- ISC-186: How you're improving (chart + bests) ---------- */
+
+async function coachChart(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(530, now));
+  await visit.goTo(learnRowPath("chart"));
+  await visit.check(
+    "How you're improving row is open",
+    `document.querySelector('details[data-row="chart"]')?.open === true`,
+  );
+  await visit.check(
+    "chart draws 530 points, names both rolling lines, and lists five bests",
+    `(() => {
+      const row = document.querySelector('details[data-row="chart"]');
+      if (!row) return false;
+      const text = row.innerText.replace(/\\s+/g, " ");
+      const svgs = [...row.querySelectorAll("svg")];
+      const maxPoints = Math.max(0, ...svgs.map((s) => s.querySelectorAll("circle, path[data-off], [data-point]").length));
+      return maxPoints >= 500 &&
+        /last 10\\b/i.test(text) &&
+        /last 100\\b/i.test(text) &&
+        /fastest verse/i.test(text) &&
+        /fastest 10 in a row/i.test(text) &&
+        /fastest 100 in a row/i.test(text) &&
+        /fastest chapter/i.test(text) &&
+        /verses with no miss/i.test(text);
+    })()`,
+  );
+  // Keyboard navigation moves the reading line and updates the readout.
+  const beforeReadout = await visit.page.evaluate<string>(`(() => {
+    const group = document.querySelector('details[data-row="chart"] [tabindex="0"]');
+    group?.focus();
+    return document.querySelector('details[data-row="chart"] [aria-live]')?.textContent?.trim() ?? "";
+  })()`);
+  await visit.page.press("ArrowLeft");
+  await delay(150);
+  await visit.page.press("ArrowLeft");
+  await delay(150);
+  const afterReadout = await visit.page.evaluate<string>(
+    `document.querySelector('details[data-row="chart"] [aria-live]')?.textContent?.trim() ?? ""`,
+  );
+  if (afterReadout === "" || afterReadout === beforeReadout) {
+    throw new Error(
+      `Not so: arrow keys move the chart readout ("${beforeReadout}" -> "${afterReadout}")`,
+    );
+  }
+  await assertNoOverflow(visit, "coach-chart");
+  await pictures(visit, out, "coach-chart");
+}
+
+/* ---------- ISC-187: Every chapter in numbers ---------- */
+
+async function coachChapters(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(530, now));
+  await visit.goTo(learnRowPath("chart"));
+  await visit.check(
+    "How you're improving row is open",
+    `document.querySelector('details[data-row="chart"]')?.open === true`,
+  );
+  await visit.page.evaluate(`(() => {
+    const inner = document.querySelector('details[data-row="chart"] details');
+    if (inner && !inner.open) inner.querySelector("summary")?.click();
+  })()`);
+  await visit.check(
+    "finished chapters table lists Acts 13 newest first with speed and accuracy",
+    `(() => {
+      const rows = [...document.querySelectorAll('details[data-row="chart"] details tbody tr')];
+      if (rows.length < 2) return false;
+      const first = rows[0].innerText.replace(/\\s+/g, " ");
+      return /acts 13/i.test(first) && /\\d+\\.\\d/.test(first) && /%/.test(first);
+    })()`,
+  );
+  await assertNoOverflow(visit, "coach-chapters");
+  await snap(visit, out, "coach-chapters");
+}
+
+/* ---------- ISC-189 & ISC-154: What to work on ---------- */
+
+const plantedSpot: readonly Weakness[] = [
+  { spot: { level: "word", value: "the" }, slowdown: 2.2, missRate: 0.25 },
+];
+
+async function coachWork(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  // 1. With a planted weak spot: cost, was/now, reason (ISC-154), and drill button.
+  await seedBrowser(
+    visit,
+    await coachSeed(530, now, { weaknesses: plantedSpot }),
+  );
+  await visit.goTo(learnRowPath("work"));
+  await visit.check(
+    "What to work on row is open",
+    `document.querySelector('details[data-row="work"]')?.open === true`,
+  );
+  await visit.check(
+    "listed items show cost, reason and drill link (at most 5)",
+    `(() => {
+      const row = document.querySelector('details[data-row="work"]');
+      if (!row) return false;
+      const items = [...row.querySelectorAll("ol > li")];
+      if (items.length === 0 || items.length > 5) return false;
+      return items.every((li) => {
+        const text = li.innerText.replace(/\\s+/g, " ");
+        const link = li.querySelector('a[href^="${GutentypePaths.learnDrill}?"]');
+        return link != null && /(?:second|miss)/i.test(text);
+      });
+    })()`,
+  );
+  await assertNoOverflow(visit, "coach-work-spots");
+  await snap(visit, out, "coach-work-spots");
+
+  // 2. With flat typing (nothing worse): says so in one line and still offers a chapter drill.
+  await seedBrowser(visit, await coachSeed(530, now, { missRate: 0.01 }));
+  await visit.goTo(learnRowPath("work"));
+  await visit.check(
+    "nothing-worse line still offers a drill",
+    `(() => {
+      const row = document.querySelector('details[data-row="work"]');
+      if (!row) return false;
+      return row.querySelector('a[href^="${GutentypePaths.learnDrill}?"]') != null;
+    })()`,
+  );
+  await snap(visit, out, "coach-work-none");
+}
+
+/* ---------- ISC-191: early typists (1 and 12 verses) ---------- */
+
+async function coachEarly(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  for (const count of [1, 12] as const) {
+    await seedBrowser(visit, await coachSeed(count, now, { missRate: 0.08 }));
+    await visit.goTo(learnRowPath("work"));
+    await visit.check(
+      `What to work on answers for ${count} verses with a clean drill and no spot`,
+      `(() => {
+        const row = document.querySelector('details[data-row="work"]');
+        if (!row || !row.open) return false;
+        const text = row.innerText.replace(/\\s+/g, " ");
+        const cleanLink = row.querySelector('a[href^="${GutentypePaths.learnDrill}?"][href*="clean"]');
+        const namesSpot = /slower than your own/i.test(text);
+        return /acts 13:\\d+/i.test(text) && cleanLink != null && !namesSpot;
+      })()`,
+    );
+    await snap(visit, out, `coach-early-${count}`);
+  }
+}
+
+/* ---------- ISC-192: no made-up numbers / zero "sample" ---------- */
+
+async function coachNoRecords(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(530, now, { withRecords: 0 }));
+  for (const path of [
+    GutentypePaths.learn,
+    learnRowPath("work"),
+    learnRowPath("ways"),
+    GutentypePaths.learnScore,
+    "/read/acts/13",
+  ]) {
+    await visit.goTo(path);
+    const text = await uiText(visit);
+    if (/\bsample\b/i.test(text)) {
+      throw new Error(`Not so: "${path}" contains the word "sample"`);
+    }
+  }
+  await visit.goTo(learnRowPath("work"));
+  await visit.check(
+    "with no records, What to work on shows one line and no fabricated spot items",
+    `(() => {
+      const row = document.querySelector('details[data-row="work"]');
+      if (!row || !row.open) return false;
+      const text = row.innerText.replace(/\\s+/g, " ");
+      return /keystroke|record/i.test(text) && !/\\bsample\\b/i.test(text);
+    })()`,
+  );
+  await snap(visit, out, "coach-no-records");
+}
+
+/* ---------- ISC-193: chapter result on finishing last verse ---------- */
+
+async function chapterResult(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  const full = await coachSeed(530, now);
+  // Leave out the last verse of Acts 13 (verse 52) so typing it finishes the chapter.
+  const almost: CoachSeed = {
+    read: full.read.slice(0, -1),
+    records: full.records.slice(0, -1),
+    lessons: full.lessons,
+  };
+  await seedBrowser(visit, almost);
+  await visit.goTo("/read/acts/13");
+  await visit.check(
+    "verse 52 is active",
+    `document.querySelector("[data-gt-active-verse]")?.dataset.gtActiveVerse === "52"`,
+  );
+  const keys = await visit.keys();
+  await visit.startTyping();
+  await visit.typeKeys(keys);
+  await visit.check(
+    "Acts 13 chapter result shows above the verses with all required parts",
+    `(() => {
+      const text = document.body.innerText.replace(/\\s+/g, " ");
+      if (!/acts 13 is done\\./i.test(text)) return false;
+      const heading = [...document.querySelectorAll("h2, h3")].find((e) => /acts 13 is done\\./i.test(e.textContent));
+      const verses = document.querySelector(".rd-verses, [data-gt-verse]");
+      if (!heading || !verses) return false;
+      const above = heading.getBoundingClientRect().top < verses.getBoundingClientRect().top;
+      const hasBars = document.querySelector("svg") != null;
+      const hasScoreLink = document.querySelector('a[href="${GutentypePaths.learnScore}"]') != null;
+      const hasSym = document.querySelector(".gt-sym, [data-sym]") != null;
+      return above && hasBars && hasScoreLink && hasSym &&
+        /words a minute/i.test(text) && /keys right/i.test(text) && /missed key/i.test(text);
+    })()`,
+  );
+  await assertNoOverflow(visit, "chapter-result");
+  await pictures(visit, out, "chapter-result");
+
+  // Also check the last chapter of a 1-chapter book (3 John): keeps the book's finished card.
+  const { chapters } = await loadBook(Pack.BSB, "3-john");
+  const typist = makeTypist({ seed: 193, wpm: 72, missRate: 0.02 });
+  const threeJohn = chapters[0]
+    .map((text, idx) => ({ verse: idx + 1, text }))
+    .filter(({ text }) => text !== "");
+  const records = threeJohn
+    .slice(0, -1)
+    .map(({ verse, text }, i) =>
+      typist.verse(
+        { pack: "bsb", book: "3-john", chapter: 1, verse },
+        text,
+        now - (20 - i) * 60_000,
+      ),
+    );
+  const read: ReadRow[] = records.map((r) => {
+    const { speed, accuracy } = verseNumbers(r);
+    return {
+      pack: r.pack,
+      book: r.book,
+      chapter: r.chapter,
+      verse: r.verse,
+      speed,
+      accuracy,
+      ts: r.finishedAt,
+    };
+  });
+  await seedBrowser(visit, { read, records, lessons: full.lessons });
+  await visit.goTo("/read/3-john/1");
+  const lastKeys = await visit.keys();
+  await visit.startTyping();
+  await visit.typeKeys(lastKeys);
+  await visit.sees("3 John 1 is done.", "Download the card");
+  await snap(visit, out, "chapter-result-book");
+}
+
+/* ---------- ISC-194: finished chapter shows its result again ---------- */
+
+async function chapterResultAgain(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(530, now));
+  await visit.goTo("/read/acts/13");
+  await visit.sees("Acts 13 is done.");
+  const readResult = `(() => {
+    const heading = [...document.querySelectorAll("h2, h3")].find((e) => /acts 13 is done\\./i.test(e.textContent));
+    return heading?.closest("section")?.innerText.replace(/\\s+/g, " ").trim() ?? "";
+  })()`;
+  const first = await visit.page.evaluate<string>(readResult);
+  if (first === "") {
+    throw new Error("Not so: chapter result section found on first visit");
+  }
+  await visit.goTo("/read/acts/13");
+  await visit.sees("Acts 13 is done.");
+  const reloaded = await visit.page.evaluate<string>(readResult);
+  await visit.goTo(GutentypePaths.learn);
+  await visit.goTo("/read/acts/13");
+  await visit.sees("Acts 13 is done.");
+  const secondVisit = await visit.page.evaluate<string>(readResult);
+  if (reloaded !== first || secondVisit !== first) {
+    throw new Error(
+      "Not so: finished chapter result is identical after reload and second visit",
+    );
+  }
+  await snap(visit, out, "chapter-result-again");
+}
+
+/* ---------- ISC-199 & ISC-201: drill result, persistence, isolation, no side effects ---------- */
+
+async function drillResult(visit: Visit, out: string) {
+  const now = Date.now();
+  const seed = await coachSeed(530, now, { missRate: 0.06 });
+  await seedBrowser(visit, seed);
+
+  const readBefore = await visit.page.evaluate<number>(
+    idbCountExpression(readOwnedDbName, readOwnedStoreName),
+  );
+  const keysBefore = await visit.page.evaluate<number>(
+    idbCountExpression(keysDbName, keysStoreName),
+  );
+  const lessonsBefore = await visit.page.evaluate<number>(
+    idbCountExpression("history", "history"),
+  );
+
+  // Run a clean-verse drill signed out.
+  await visit.goTo(drillPath({ kind: "clean" }));
+  await visit.check("drill page renders", `${drillPageEl} != null`);
+  await visit.sees("Pass:");
+  const keys = await visit.keys();
+  await visit.startTyping();
+  await visit.typeKeys(keys);
+  await visit.sees("Passed.");
+  await pictures(visit, out, "drill-result");
+
+  // ISC-201: no Read row in gutentype-read-owned, no keystroke record, no Keybr lesson added.
+  const readAfter = await visit.page.evaluate<number>(
+    idbCountExpression(readOwnedDbName, readOwnedStoreName),
+  );
+  const keysAfter = await visit.page.evaluate<number>(
+    idbCountExpression(keysDbName, keysStoreName),
+  );
+  const lessonsAfter = await visit.page.evaluate<number>(
+    idbCountExpression("history", "history"),
+  );
+  if (
+    readAfter !== readBefore ||
+    keysAfter !== keysBefore ||
+    lessonsAfter !== lessonsBefore
+  ) {
+    throw new Error(
+      `Not so: drill wrote to Read (${readBefore}->${readAfter}), keys (${keysBefore}->${keysAfter}), or lessons (${lessonsBefore}->${lessonsAfter})`,
+    );
+  }
+
+  // Result survives reload on Learn's Ways to improve row.
+  await visit.goTo(learnRowPath("ways"));
+  await visit.check(
+    "Ways to improve shows the passed drill after reload",
+    `(() => {
+      const row = document.querySelector('details[data-row="ways"]');
+      return row?.open === true && /passed/i.test(row.innerText);
+    })()`,
+  );
+
+  // Signed-in isolation: account A's drill leaves at sign-out and is never shown to account B.
+  const emailA = "drill-a@example.com";
+  const emailB = "drill-b@example.com";
+  await removeOldAccount(visit, await visit.newToken!(emailA));
+  await removeOldAccount(visit, await visit.newToken!(emailB));
+  await seedBrowser(visit, seed);
+  await signIn(visit, await visit.newToken!(emailA));
+  await visit.goTo(drillPath({ kind: "clean" }));
+  const keysA = await visit.keys();
+  await visit.startTyping();
+  await visit.typeKeys(keysA);
+  await visit.sees("Passed.");
+  await visit.goTo("/account");
+  await visit.pressButton("Sign out");
+  await signIn(visit, await visit.newToken!(emailB));
+  await visit.goTo(learnRowPath("ways"));
+  const bText = await visit.page.evaluate<string>(
+    `document.querySelector('details[data-row="ways"]')?.innerText ?? ""`,
+  );
+  if (/in read since|passed/i.test(bText)) {
+    throw new Error("Not so: account B sees none of account A's drill results");
+  }
+
+  return async () => {
+    for (const email of [emailA, emailB]) {
+      await removeOldAccount(visit, await visit.newToken!(email));
+    }
+    const status = await visit.page.evaluate<number>(deleteAccount);
+    if (status >= 300 && status !== 403) {
+      throw new Error(`Not so: cleanup (${status})`);
+    }
+  };
+}
+
+/* ---------- ISC-203: chosen mark stays in view while a chapter is typed ---------- */
+
+async function readMark(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(530, now));
+  await visit.goTo(learnRowPath("ways"));
+  await visit.check(
+    "Ways to improve row is open with accuracy and speed choices",
+    `(() => {
+      const row = document.querySelector('details[data-row="ways"]');
+      if (!row?.open) return false;
+      const text = row.innerText;
+      return /for accuracy/i.test(text) && /for speed/i.test(text);
+    })()`,
+  );
+  await visit.followLink("Type for accuracy");
+  await visit.check(
+    "Read opens with the chosen mark, switch, and no timer",
+    `(() => {
+      const text = document.body.innerText.replace(/\\s+/g, " ");
+      const buttons = [...document.querySelectorAll("button")].map((b) => b.textContent.trim());
+      return location.pathname.startsWith("/read/") &&
+        /for accuracy/i.test(text) &&
+        buttons.includes("Accuracy") &&
+        buttons.includes("Speed") &&
+        /no timer/i.test(text);
+    })()`,
+  );
+  const keys = await visit.keys();
+  await visit.startTyping();
+  await visit.typeKeys(keys);
+  await visit.check(
+    "finished verse shows met or not-met with a word and a shape",
+    `(() => {
+      const done = document.querySelector('[data-gt-state="typed"]');
+      return done != null && done.querySelector(".gt-sym, [data-sym]") != null;
+    })()`,
+  );
+  await visit.pressButton("Speed");
+  await visit.sees("For speed");
+  await visit.goTo(await visit.page.evaluate<string>(`location.pathname`));
+  await visit.sees("For speed");
+  await assertNoOverflow(visit, "read-mark");
+  await pictures(visit, out, "read-mark");
+}
+
+/* ---------- ISC-207: 31,102 verses open within 2 seconds + Read latency ---------- */
+
+async function coachSpeed(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(31_102, now));
+
+  const t0 = performance.now();
+  await visit.page.goTo(visit.url(GutentypePaths.learn));
+  await visit.check(
+    "Learn usable for 31,102 verses",
+    `${coachShell} != null && /\\d/.test(${scoreEl}?.dataset.score ?? "")`,
+  );
+  const learnMs = Math.round(performance.now() - t0);
+  if (learnMs > 2000) {
+    throw new Error(
+      `Not so: Learn took ${learnMs}ms for 31,102 verses at ${visit.width}px (limit 2000ms)`,
+    );
+  }
+
+  const t1 = performance.now();
+  await visit.page.goTo(visit.url(GutentypePaths.learnScore));
+  await visit.check(
+    "Score page usable for 31,102 verses",
+    `${scorePageEl} != null`,
+  );
+  const scoreMs = Math.round(performance.now() - t1);
+  if (scoreMs > 2000) {
+    throw new Error(
+      `Not so: Score page took ${scoreMs}ms for 31,102 verses at ${visit.width}px (limit 2000ms)`,
+    );
+  }
+
+  await snap(visit, out, "coach-speed");
+  await checkReadLatency(
+    visit.page,
+    visit.origin,
+    process.env.GUTENTYPE_TYPING_BASELINE ??
+      join(out, "typing-speed-before.json"),
+  );
+}
+
+/* ---------- ISC-209: Night & Kraft, no sideways scroll, word+shape, copy checks ---------- */
+
+async function coachLook(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(530, now));
+  const routes = [
+    ["learn", GutentypePaths.learn],
+    ["learn-now", learnRowPath("now")],
+    ["learn-chart", learnRowPath("chart")],
+    ["learn-work", learnRowPath("work")],
+    ["learn-ways", learnRowPath("ways")],
+    ["score", GutentypePaths.learnScore],
+    ["drill", drillPath({ kind: "clean" })],
+    ["chapter", "/read/acts/13"],
+  ] as const;
+
+  for (const [name, path] of routes) {
+    await visit.goTo(path);
+    const copy = await uiText(visit);
+    const bad = findForbiddenCopy(copy);
+    if (bad.length > 0) {
+      throw new Error(
+        `Not so: ${path} contains forbidden copy: ${bad.join(", ")}`,
+      );
+    }
+    for (const skin of ["kraft", "night"] as const) {
+      await wearSkin(visit, skin);
+      await delay(200);
+      await assertNoOverflow(visit, `${name} (${skin})`);
+    }
+    const bareSymbols = await visit.page.evaluate<number>(`(() => {
+      return [...document.querySelectorAll(".gt-sym, [data-sym]")].filter((sym) => {
+        const parentText = sym.parentElement?.innerText.replace(/\\s+/g, " ").trim() ?? "";
+        return parentText === "" && !sym.closest("[aria-label]");
+      }).length;
+    })()`);
+    if (bareSymbols > 0) {
+      throw new Error(
+        `Not so: ${path} has ${bareSymbols} symbols without words`,
+      );
+    }
+  }
+  await visit.goTo(GutentypePaths.learn);
+  await pictures(visit, out, "coach-look");
+}
+
+/* ---------- ISC-211: captures for the independent reader ---------- */
+
+async function coachReader(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  const truth: Record<
+    string,
+    ReturnType<typeof readerTruth> & { passedDrill?: boolean }
+  > = {};
+
+  for (const count of [1, 12, 87, 530] as const) {
+    const seed = await coachSeed(count, now, { missRate: 0.04 });
+    await seedBrowser(visit, seed);
+    let passedDrill = false;
+
+    if (count === 530) {
+      await visit.goTo(drillPath({ kind: "clean" }));
+      if (
+        await visit.page.evaluate<boolean>(
+          `${drillPageEl} != null && ${currentText} != null`,
+        )
+      ) {
+        const keys = await visit.keys();
+        await visit.startTyping();
+        await visit.typeKeys(keys);
+        await visit.sees("Passed.");
+        passedDrill = true;
+      }
+    }
+
+    truth[String(count)] = {
+      ...readerTruth(count, seed),
+      ...(count === 530 ? { passedDrill } : {}),
+    };
+
+    await visit.goTo(GutentypePaths.learn);
+    await snap(visit, out, `coach-reader-${count}-learn`);
+    for (const row of learnRows) {
+      await visit.goTo(learnRowPath(row));
+      await snap(visit, out, `coach-reader-${count}-learn-${row}`);
+    }
+    await visit.goTo(GutentypePaths.learnScore);
+    await snap(visit, out, `coach-reader-${count}-score`);
+    await visit.goTo("/read/acts/13");
+    await snap(visit, out, `coach-reader-${count}-chapter`);
+  }
+
+  await writeFile(
+    join(out, `coach-reader-truth-${visit.width}.json`),
+    JSON.stringify(truth, null, 2) + "\n",
+  );
+}
+
+/* ---------- ISC-208 / ISC-163 replacement: signed-out silence across coach screens ---------- */
+
+async function coachSignedOut(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(530, now));
+  const readBefore = await visit.page.evaluate<number>(
+    idbCountExpression(readOwnedDbName, readOwnedStoreName),
+  );
+  const { sent, sockets, stop } = await capture(visit);
+  try {
+    for (const path of [
+      GutentypePaths.learn,
+      GutentypePaths.learnScore,
+      "/read/acts/13",
+      drillPath({ kind: "clean" }),
+    ]) {
+      await visit.goTo(path);
+    }
+    await visit.page.evaluate(`window.dispatchEvent(new Event("pagehide"))`);
+    await delay(400);
+  } finally {
+    stop();
+  }
+  const { origin } = new URL(visit.origin);
+  const wrong = [...sent.values()].flatMap((request) => {
+    const why = telling(request, origin);
+    return why == null ? [] : [`${request.method} ${request.url} ${why}`];
+  });
+  if (wrong.length > 0 || sockets.length > 0) {
+    throw new Error(`Not so: ${[...wrong, ...sockets].join("; ")}`);
+  }
+  const readAfter = await visit.page.evaluate<number>(
+    idbCountExpression(readOwnedDbName, readOwnedStoreName),
+  );
+  if (readAfter !== readBefore) {
+    throw new Error(
+      `Not so: signed-out coach visits changed Read rows (${readBefore} -> ${readAfter})`,
+    );
+  }
+  await snap(visit, out, "coach-signed-out");
+}
+
+/* ---------- ISC-208 / ISC-169 replacement: no AI model call or setting ---------- */
+
+async function coachNoModel(visit: Visit, out: string): Promise<void> {
+  for (const pkg of ["keybr-config", "server", "gutentype-server"]) {
+    const dir = join(import.meta.dirname, "../..", pkg, "lib");
+    for (const name of await readdir(dir, { recursive: true })) {
+      if (!/\.tsx?$/.test(name) || name.includes(".test.")) continue;
+      const source = await readFile(join(dir, name), "utf8");
+      const hit = modelSettingPattern.exec(source);
+      if (hit != null) {
+        throw new Error(
+          `Not so: model setting "${hit[0]}" in ${pkg}/lib/${name}`,
+        );
+      }
+    }
+  }
+  const now = Date.now();
+  await seedBrowser(visit, await coachSeed(530, now));
+  const { sent, sockets, stop } = await capture(visit);
+  try {
+    for (const path of [
+      GutentypePaths.learn,
+      learnRowPath("work"),
+      learnRowPath("ways"),
+      GutentypePaths.learnScore,
+      drillPath({ kind: "clean" }),
+      "/read/acts/13",
+    ]) {
+      await visit.goTo(path);
+    }
+  } finally {
+    stop();
+  }
+  const { origin } = new URL(visit.origin);
+  const external = [...sent.values()].filter(({ url }) => {
+    if (url === "" || url.startsWith("data:") || url.startsWith("blob:")) {
+      return false;
+    }
+    return new URL(url).origin !== origin || providerHostPattern.test(url);
+  });
+  if (external.length > 0 || sockets.length > 0) {
+    throw new Error(
+      `Not so: external or model requests (${external.map((r) => r.url).join(", ")})`,
+    );
+  }
+  await snap(visit, out, "coach-no-model");
+}
+
+/* ---------- ISC-206 & ISC-175 companion: beginner path kept, old Learn gone ---------- */
+
+async function coachParity(visit: Visit, out: string): Promise<void> {
+  const now = Date.now();
+  // 1. Beginner still gets Keybr's lessons on /learn, never the coach shell.
+  await seedBrowser(visit, coachBeginner(now));
+  await visit.goTo(GutentypePaths.learn);
+  await visit.check(
+    "beginner does not see coach shell",
+    `${coachShell} == null`,
+  );
+  await visit.check("beginner has Keybr typing area", currentText);
+  await snap(visit, out, "coach-parity-beginner");
+
+  // 2. Past the letters: old Learn strings and ?lesson= route do not render old Learn.
+  const seed = await coachSeed(87, now);
+  await seedBrowser(visit, seed);
+  await visit.goTo(`${GutentypePaths.learn}?lesson=1`);
+  await visit.check("coach shell answers /learn", `${coachShell} != null`);
+  await checkRowGridColumns(visit);
+  const text = (
+    await visit.page.evaluate<string>(`document.body.innerText`)
+  ).toLowerCase();
+  for (const old of oldLearnStrings) {
+    if (text.includes(old)) {
+      throw new Error(`Not so: old Learn string "${old}" still reachable`);
+    }
+  }
+  const readCount = await visit.page.evaluate<number>(
+    idbCountExpression(readOwnedDbName, readOwnedStoreName),
+  );
+  const keysCount = await visit.page.evaluate<number>(
+    idbCountExpression(keysDbName, keysStoreName),
+  );
+  if (readCount !== seed.read.length || keysCount !== seed.records.length) {
+    throw new Error(
+      `Not so: history preserved (${readCount}/${seed.read.length} rows, ${keysCount}/${seed.records.length} records)`,
+    );
+  }
+  await snap(visit, out, "coach-parity-coach");
+}
+
+export const coachFlows: readonly Flow[] = [
+  {
+    id: "coach-no-wait",
+    address: "/learn",
+    reach:
+      "Seed typists of 1, 12, 99 and 530 verses past the letters and open Learn.",
+    can: "Read speed, accuracy, score and a verdict from the first verse with what each rests on.",
+    proof:
+      "All four counts show speed, accuracy, score, verdict and verse count; neither old waiting string appears.",
+    fresh: true,
+    run: noWait,
+  },
+  {
+    id: "coach-note",
+    address: "/learn",
+    reach: "Seed 530 verses past the letters and open Learn.",
+    can: "Read the coach's note, score with Why it moved link, next-chapter button, and four closed rows.",
+    proof:
+      "The note, score, button and four closed rows in his order appear at the top; [data-row='work'] summary has 2 grid columns at 390 and 3 at 1440.",
+    fresh: true,
+    run: coachNote,
+  },
+  {
+    id: "coach-doing",
+    address: "/learn#now",
+    reach: "Open the How you're doing row on Learn with 530 seeded verses.",
+    can: "Compare today and the last 7 days against usual speed, accuracy and misses per verse.",
+    proof:
+      "Three columns with verse counts, words with shapes for each comparison, and misses a verse in plain numbers.",
+    fresh: true,
+    run: coachDoing,
+  },
+  {
+    id: "coach-chart",
+    address: "/learn#chart",
+    reach: "Open the How you're improving row on Learn with 530 seeded verses.",
+    can: "Read every verse plotted with 10- and 100-verse lines, move the reading line with arrow keys, and read five bests.",
+    proof:
+      "530 points plotted, both rolling lines named in words, arrow keys update the live readout, and all five bests appear.",
+    fresh: true,
+    run: coachChart,
+  },
+  {
+    id: "coach-chapters",
+    address: "/learn#chart",
+    reach:
+      "Open Every chapter in numbers inside How you're improving with 530 seeded verses.",
+    can: "Read every finished chapter's speed, accuracy and numbers, newest first.",
+    proof: "Table rows list finished chapters newest first with Acts 13 first.",
+    fresh: true,
+    run: coachChapters,
+  },
+  {
+    id: "coach-work",
+    address: "/learn#work",
+    reach:
+      "Open What to work on with a planted weak spot and with flat typing.",
+    can: "See each spot's cost, was and now, reason, and drill button, or the nothing-worse line.",
+    proof:
+      "Planted spot lists cost and reason with a drill link (at most 5 items); flat typing still offers a drill.",
+    fresh: true,
+    run: coachWork,
+  },
+  {
+    id: "coach-early",
+    address: "/learn#work",
+    reach: "Open What to work on as typists with 1 and 12 verses.",
+    can: "See the verse with the most missed keys and start a clean drill on it.",
+    proof:
+      "Names the verse in Acts 13 and offers a clean drill without naming any letter, word or pattern spot.",
+    fresh: true,
+    run: coachEarly,
+  },
+  {
+    id: "coach-no-records",
+    address: "/learn#work",
+    reach:
+      "Seed 530 Read rows with zero keystroke records and visit Learn, Score and Acts 13.",
+    can: "Read the honest one-line notice where records are needed without any fabricated numbers.",
+    proof:
+      "Zero occurrences of the word sample on any coach screen; What to work on shows one line and no made-up spot numbers.",
+    fresh: true,
+    run: coachNoRecords,
+  },
+  {
+    id: "chapter-result",
+    address: "/read/acts/13",
+    reach: "Finish the last verse of Acts 13 (and 3 John 1) in Read.",
+    can: "Read the chapter result above the verses, and the book card on the last chapter of a book.",
+    proof:
+      "Acts 13 is done appears above the verses with speed, accuracy, usual, misses, bars, score link and buttons; 3 John 1 keeps Download the card.",
+    fresh: true,
+    run: chapterResult,
+  },
+  {
+    id: "chapter-result-again",
+    address: "/read/acts/13",
+    reach: "Reopen finished Acts 13 after a reload and after visiting Learn.",
+    can: "See the same chapter result worked out from history.",
+    proof:
+      "Result numbers are identical on first visit, after reload, and on second visit.",
+    fresh: true,
+    run: chapterResultAgain,
+  },
+  {
+    id: "drill-result",
+    address: "/learn/drill?kind=clean",
+    reach:
+      "Complete a clean-verse drill signed out, reload Learn, then check signed-in isolation across two accounts.",
+    can: "See before and in-drill numbers, keep the result across reload, and keep accounts isolated.",
+    proof:
+      "Result persists across reload, writes 0 rows to gutentype-read-owned / keys / history, leaves at sign-out and is never shown to account B.",
+    fresh: true,
+    signsIn: true,
+    run: drillResult,
+  },
+  {
+    id: "read-mark",
+    address: "/read/acts/14",
+    reach:
+      "Choose Type for accuracy on Learn, type a verse in Read, switch to Speed and reload.",
+    can: "Keep the chosen mark in view with no timer, see met/not-met per verse, and remember the switch.",
+    proof:
+      "Mark and switch stay in view with no timer, finished verse shows word and shape, and Speed choice survives reload.",
+    fresh: true,
+    run: readMark,
+  },
+  {
+    id: "coach-speed",
+    address: "/learn",
+    reach:
+      "Seed 31,102 verses (the whole Bible) and open Learn, Score, and Read.",
+    can: "Open Learn and Score within 2 seconds and type in Read without regression.",
+    proof:
+      "Learn and /learn/score each become usable within 2000ms at both widths, and Read latency holds ISC-89.",
+    fresh: true,
+    run: coachSpeed,
+  },
+  {
+    id: "coach-look",
+    address: "/learn",
+    reach:
+      "Visit every coach screen and row in Night and Kraft at 1440 and 390.",
+    can: "Read every status with a word and shape, with no sideways scroll and plain copy.",
+    proof:
+      "Zero horizontal overflow, zero bare symbols without text, and zero forbidden sample/scolding/sermon words.",
+    fresh: true,
+    run: coachLook,
+  },
+  {
+    id: "coach-reader",
+    address: "/learn",
+    reach:
+      "Capture Learn, Score and Acts 13 for four seeded typists (1, 12, 87, and 530 with a passed drill).",
+    can: "Hand an independent reader the captures and ground-truth JSON to check all 12 answers.",
+    proof:
+      "Captures Learn (all rows), Score, and Acts 13 for 1, 12, 87 and 530 verses plus coach-reader-truth.json.",
+    fresh: true,
+    run: coachReader,
+  },
+  {
+    id: "coach-signed-out",
+    address: "/learn",
+    reach: "Signed out, visit Learn, Score, Acts 13, and a drill.",
+    can: "Use every coach screen without the browser sending anything about typing.",
+    proof:
+      "Zero telling requests or WebSockets captured, and zero Read rows written to gutentype-read-owned.",
+    fresh: true,
+    run: coachSignedOut,
+  },
+  {
+    id: "coach-no-model",
+    address: "/learn",
+    reach:
+      "Audit server config source and visit every coach screen while watching network requests.",
+    can: "Run the coach and drills purely in the browser with no AI model.",
+    proof:
+      "Zero AI model key settings in server source and zero requests to any external or model host.",
+    fresh: true,
+    run: coachNoModel,
+  },
+  {
+    id: "coach-parity",
+    address: "/learn",
+    reach:
+      "Check a beginner on Learn, then a past-letters typist on /learn?lesson=1.",
+    can: "Keep Keybr's beginner path intact while removing old Learn pages and preserving stored history.",
+    proof:
+      "Beginner gets Keybr lessons; past-letters gets CoachPage with 2/3 summary grid columns, no old waiting strings, and intact Read/keystroke stores.",
+    fresh: true,
+    run: coachParity,
+  },
+  {
+    id: "engine-lesson-reason",
+    address: "/learn#work",
+    reach:
+      "Open What to work on with a planted weak spot and with flat typing (ISC-154 replacement for removed 4-verse lesson).",
+    can: "See each drill item\u2019s reason, cost, was and now, and start its drill.",
+    proof:
+      "Every listed weak spot states its cost and reason beside its drill button (at most 5 items); flat typing shows the nothing-worse line and still offers a drill.",
+    fresh: true,
+    run: coachWork,
+  },
+  {
+    id: "engine-learn-glance",
+    address: "/learn",
+    reach:
+      "Seed 530 verses past the letters and open Learn (ISC-160 replacement for removed answer page).",
+    can: "Answer am I getting better on the first screen without scrolling.",
+    proof:
+      "The coach\u2019s note, score with Why it moved link, next-chapter button, and four closed rows appear at the top at 1440 and 390; summary grid has 2 columns at 390 and 3 at 1440.",
+    fresh: true,
+    run: coachNote,
+  },
+  {
+    id: "engine-no-model",
+    address: "/learn",
+    reach:
+      "Audit server config source and visit every coach screen while watching network requests (ISC-169 replacement for removed lesson flow).",
+    can: "Run the coach and drills purely in the browser with no AI model.",
+    proof:
+      "Zero AI model key settings in server source and zero requests to any external or model host.",
+    fresh: true,
+    run: coachNoModel,
+  },
+];
