@@ -1,0 +1,279 @@
+/* A drill and its result (ISC-198, ISC-199), on the look's own tokens. */
+
+:root .page p {
+  margin: 0;
+}
+
+:root .plain {
+  max-inline-size: 62ch;
+  font: 400 18px / 1.5 var(--sans);
+  text-wrap: pretty;
+
+  @media (max-width: 760px) {
+    font-size: 17px;
+  }
+}
+
+:root .small {
+  color: var(--ink-2);
+  font: 400 15px / 1.45 var(--sans);
+
+  @media (max-width: 760px) {
+    font-size: 16px;
+  }
+}
+
+.verse,
+.result {
+  inline-size: 100%;
+}
+
+/* The text, and the mark drawn over it. */
+
+.text {
+  position: relative;
+}
+
+.aim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  @media (forced-colors: active) {
+    > i {
+      background: CanvasText;
+    }
+
+    > i:first-child::before {
+      border-block-start-color: CanvasText;
+    }
+  }
+
+  > i {
+    position: absolute;
+    block-size: 3px;
+    background: var(--accent);
+  }
+
+  > i:first-child::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 1px;
+    inset-block-end: 1.42em;
+    border: 6px solid transparent;
+    border-block-start: 8px solid var(--accent);
+    border-block-end: 0;
+    font-size: 24px;
+
+    @media (max-width: 760px) {
+      font-size: 19px;
+    }
+  }
+}
+
+:root .passMark {
+  margin-block-start: 12px;
+  color: var(--screen-hi);
+  font: 600 15px / 1.4 var(--mono);
+}
+
+/* The words beside the text. */
+
+.words {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 26px 40px;
+  align-items: start;
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 14px;
+    align-items: center;
+    box-sizing: border-box;
+    min-block-size: 52px;
+    padding: 9px 10px;
+    border-block-end: 1.5px dashed var(--dash);
+
+    &[aria-current] {
+      border: 2.5px solid var(--ink);
+      border-radius: var(--r-sm);
+      background: var(--card);
+    }
+  }
+
+  b {
+    font: 700 20px / 1.2 var(--hand);
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    grid-column: 1 / -1;
+    color: var(--ink-2);
+    font: 500 13px / 1.35 var(--mono);
+  }
+}
+
+.pips {
+  display: inline-flex;
+  gap: 5px;
+
+  i {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    inline-size: 22px;
+    block-size: 22px;
+    border: 1.5px dashed var(--ink-2);
+    border-radius: 2px;
+    font-size: 13px;
+  }
+
+  i[data-on] {
+    border: 1.5px solid var(--ink);
+  }
+}
+
+.notice {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+
+  > :global(.gt-sym) {
+    flex: none;
+  }
+}
+
+/* The result. */
+
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 26px;
+}
+
+:root .top {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  font: 700 34px / 1.1 var(--hand);
+
+  @media (max-width: 760px) {
+    font-size: 29px;
+  }
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+
+  /* On a phone each word is a block: its name and its change, then its two numbers. */
+  @media (max-width: 760px) {
+    &,
+    tbody {
+      display: block;
+    }
+
+    thead {
+      display: none;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 3px 14px;
+      padding-block: 11px;
+      border-block-end: 1.5px dashed var(--dash);
+    }
+
+    th,
+    td {
+      padding: 0;
+      border: 0;
+    }
+
+    td {
+      grid-column: 1;
+      font-size: 14px;
+    }
+
+    td:last-child {
+      grid-area: 1 / 2;
+    }
+  }
+
+  th,
+  td {
+    padding: 9px 12px 9px 0;
+    border-block-end: 1.5px dashed var(--dash);
+    font: 500 15px / 1.35 var(--mono);
+    text-align: start;
+  }
+
+  thead th {
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  tbody th {
+    font: 700 18px / 1.2 var(--hand);
+    overflow-wrap: anywhere;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-inline-end: 0;
+  }
+}
+
+.thenNow {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+
+  :global(.gt-sym) {
+    flex: none;
+    font-size: 12px;
+  }
+
+  b {
+    font-weight: 600;
+  }
+}
+
+.whole {
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+
+  @media (max-width: 760px) {
+    :global(.gt-btn) {
+      min-block-size: 44px;
+    }
+  }
+}
+
+.result .actions {
+  @media (max-width: 760px) {
+    :global(.gt-btn) {
+      inline-size: 100%;
+    }
+  }
+}
