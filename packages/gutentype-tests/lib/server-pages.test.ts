@@ -60,6 +60,8 @@ async function page(path: string, as: string | null = null) {
 const gutentypePages = [
   "/",
   "/learn",
+  "/learn/score",
+  "/learn/drill",
   "/read",
   "/read/john",
   "/read/john/1",

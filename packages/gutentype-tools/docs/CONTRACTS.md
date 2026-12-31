@@ -45,7 +45,7 @@ Text rule: verses are stored exactly as the source has them. Keybr's text input 
 
 ## 3. Routes
 
-One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, `/leaderboard`, each also under `/{locale}`.
+One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, `/learn/score`, `/learn/drill`, `/leaderboard`, each also under `/{locale}`.
 
 - `/leaderboard` is the all-time Gutentype leaderboard (§ 9). It is public and independent of Keybr's disabled `/high-scores`.
 
