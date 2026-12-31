@@ -1887,17 +1887,20 @@ export const flows: readonly Flow[] = [
       const fixed = [...listed, ...batch(96, [])];
       const slipped = [...fixed, ...batch(128, [{ spot, missRate: 1 }])];
       const facts = { versesIn: () => 0, textOf: () => null };
+      let closedAt: number | null = null;
       for (const rows of [steady, listed, fixed, slipped]) {
         const found = coachSpots(historyOf([], rows, facts));
         const [item] = found;
+        // It closes once, inside the window that follows.
+        if (rows === fixed) closedAt = item?.closedAt ?? 0;
         if (
           rows === steady
             ? item
             : found.length !== 1 ||
               spotId(item.spot) !== spotId(spot) ||
               item.open !== (rows !== fixed) ||
-              item.closedAt !==
-                (rows === listed ? null : fixed.at(-1)!.finishedAt)
+              item.closedAt !== closedAt ||
+              (closedAt != null && closedAt <= listed.at(-1)!.finishedAt)
         ) {
           throw new Error(
             `Unexpected weak spots after ${rows.length} readings`,

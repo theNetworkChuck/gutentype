@@ -14,8 +14,8 @@ export const spotWindow = 32;
 
 /**
  * A spot is worse when it is so by more than two standard errors of the difference in each half of its window, and by
- * more than 3.5 over the whole of it. Some 60 spots are looked at after every verse, so two alone come up by chance:
- * seeded typists who never change then had four spots named and closed again in 530 verses.
+ * more than 3.5 over the whole of it. Some 60 spots are looked at after every verse, so two alone come up by chance.
+ * Seeded typists who never change still have about one spot named and closed again in 530 verses.
  */
 const halfErrors = 2;
 const wholeErrors = 3.5;
