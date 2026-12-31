@@ -293,7 +293,7 @@ test("ISC-195, ISC-196, ISC-192, ISC-209: full history renders line chart with d
   const jumpsEl = view.container.querySelector('[data-gt="score-jumps"]')!;
   isTrue(jumpsEl.textContent!.includes("Acts 1:16"));
   // The list holds drops only, so its words never offer it as the biggest moves of all.
-  isTrue(jumpsEl.textContent!.includes("Verses that came out low"));
+  isTrue(jumpsEl.textContent!.includes("Your low verses"));
   isTrue(jumpsEl.textContent!.includes("furthest below your score"));
   isTrue(
     jumpsEl.textContent!.includes("raised your score are not in this list"),

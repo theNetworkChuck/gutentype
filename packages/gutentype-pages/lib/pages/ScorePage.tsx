@@ -154,7 +154,7 @@ export function ScorePageView({
 
           {jumps.length > 0 && (
             <section className={styles.sec} data-gt="score-jumps">
-              <Heading>Verses that came out low</Heading>
+              <Heading>Your low verses</Heading>
               <p className={styles.plain}>
                 These came out the furthest below your score at the time: slower
                 than you type, or with more missed keys. Each took points off
