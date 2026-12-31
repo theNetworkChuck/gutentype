@@ -30,6 +30,14 @@ export type Reworked = {
 
 const batchSize = 200;
 
+/** What one read of the table gives. A database can answer with a number as text. */
+type Row = {
+  readonly finished_at: number | string;
+  readonly speed: number | string;
+  readonly accuracy: number | string;
+  readonly keys: string;
+};
+
 export async function reworkNumbers(
   db: Knex,
   { asTyped = false }: { readonly asTyped?: boolean } = {},
@@ -42,14 +50,14 @@ export async function reworkNumbers(
   for (const userId of users) {
     // Small batches, so an upload never waits long for its turn to write.
     for (let after = -1; ;) {
-      const rows = await db(keystrokesTable)
+      const rows: Row[] = await db(keystrokesTable)
         .where({ user_id: userId })
         .where("finished_at", ">", after)
         .orderBy("finished_at")
         .limit(batchSize)
         .select("finished_at", "speed", "accuracy", "keys");
       if (rows.length === 0) break;
-      const updates = [];
+      const updates: Pick<Row, "finished_at" | "speed" | "accuracy">[] = [];
       for (const row of rows) {
         const record = { keys: expandKeys(JSON.parse(row.keys)) };
         const { speed, accuracy } = (asTyped ? replayAsTyped : replay)(record);
@@ -104,9 +112,9 @@ if (import.meta.main) {
     );
   } catch (err) {
     // A database error can include the whole query with its arguments, so only its kind is printed.
-    const kind = (err as { code?: unknown } | null)?.code ?? "unknown";
+    const { code, name } = err as { code?: unknown; name?: unknown };
     console.error(
-      `Stopped before the end (${String(kind)}). No keys were changed. Run it again.`,
+      `Stopped before the end (${String(code ?? name)}). No keys were changed. It is safe to run again.`,
     );
     process.exitCode = 1;
   } finally {
