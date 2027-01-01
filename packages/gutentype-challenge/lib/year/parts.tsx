@@ -129,6 +129,26 @@ export function YearCard({
 }
 
 /**
+ * Where the day goes on once its part of this chapter is typed. Null while some of that is open, once the day is done,
+ * for any other chapter, and for someone who has not joined.
+ */
+export function yearOnward(
+  view: BibleView,
+  start: string,
+  book: string,
+  chapter: number,
+): PartStanding | null {
+  const today = dayToday(start);
+  const marks = view.typed;
+  if (today == null || marks == null) return null;
+  const { pack } = view.count;
+  const day = dayOfChapter(today, book, chapter, pack, marks);
+  return day != null && chapterDone(day, book, chapter, pack, marks)
+    ? day.next
+    : null;
+}
+
+/**
  * On a chapter that is part of an open day: how far the day is, and the way to its next part once this chapter's is
  * typed (ISC-219). Nothing for someone who has not joined, or on any other chapter.
  */
@@ -137,11 +157,14 @@ export function YearLine({
   start,
   book,
   chapter,
+  finished,
 }: {
   readonly view: BibleView;
   readonly start: string;
   readonly book: string;
   readonly chapter: number;
+  /** The chapter's result is on the page, and its button goes on with the day. */
+  readonly finished: boolean;
 }): ReactNode {
   const today = dayToday(start);
   const marks = view.typed;
@@ -150,7 +173,7 @@ export function YearLine({
   const day = dayOfChapter(today, book, chapter, pack, marks);
   if (day == null) return null;
   const { next } = day;
-  const here = next != null && !chapterDone(day, book, chapter, pack, marks);
+  const onward = finished ? null : yearOnward(view, start, book, chapter);
   return (
     <div className="gt-year-line" data-gt="year-line" data-day={day.day}>
       <span>
@@ -164,10 +187,10 @@ export function YearLine({
           `${yearCopy.day(day.day)} · ${yearCopy.verses(day.typed, day.total)}`
         )}
       </span>
-      {next != null && !here && (
-        <Link className="gt-btn gt-btn--main" to={partPath(next)}>
+      {onward != null && (
+        <Link className="gt-btn gt-btn--main" to={partPath(onward)}>
           {yearCopy.next(
-            `${pack.book(next.part.book)!.name} ${next.at.chapter}:${next.at.verse}`,
+            `${pack.book(onward.part.book)!.name} ${onward.at.chapter}:${onward.at.verse}`,
           )}
         </Link>
       )}

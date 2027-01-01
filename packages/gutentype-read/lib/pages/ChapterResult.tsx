@@ -1,8 +1,14 @@
-import { type BibleView, ContinueLink, versePath } from "@gutentype/challenge";
+import {
+  type BibleView,
+  ContinueLink,
+  versePath,
+  yearOnward,
+} from "@gutentype/challenge";
 import {
   type BookInfo,
   drillPath,
   GutentypePaths,
+  gutentypeProps,
   learnKeysPath,
   type Pack,
 } from "@gutentype/content";
@@ -24,6 +30,7 @@ import {
   type Way,
 } from "@gutentype/engine";
 import { Sym } from "@gutentype/ink";
+import { useSettings } from "@keybr/settings";
 import { clsx } from "clsx";
 import {
   type CSSProperties,
@@ -211,33 +218,49 @@ export function ChapterResult({
             {readCopy.drillWords(words)}
           </Link>
         )}
-        <GoOn info={info} bible={bible} main={words === 0} />
+        <GoOn info={info} chapter={chapter} bible={bible} main={words === 0} />
       </div>
     </section>
   );
 }
 
-/** On to the next chapter of the book, at the verse every page names; with none left in it, to wherever that verse is. */
+/**
+ * On to the next part of the day for someone in Bible in a Year (ISC-219). Else to the next chapter of the book, at the
+ * verse every page names; with none left in it, to wherever that verse is.
+ */
 function GoOn({
   info,
+  chapter,
   bible,
   main,
 }: {
   readonly info: BookInfo;
+  readonly chapter: number;
   readonly bible: BibleView;
   readonly main: boolean;
 }): ReactNode {
-  const { next, pending } = bible;
-  if (pending || next?.book.id !== info.id) {
+  const { settings } = useSettings();
+  const { next, pending, count } = bible;
+  const onward = yearOnward(
+    bible,
+    settings.get(gutentypeProps.year),
+    info.id,
+    chapter,
+  );
+  const to =
+    onward != null
+      ? { book: count.pack.book(onward.part.book)!, ...onward.at }
+      : next;
+  if (pending || to == null || (onward == null && to.book.id !== info.id)) {
     return <ContinueLink view={bible} className={styles.resumeBtn} />;
   }
   return (
     <Link
       className={clsx("gt-btn gt-btn--lg", main && "gt-btn--main")}
-      to={versePath(info.id, next.chapter, next.verse)}
+      to={versePath(to.book.id, to.chapter, to.verse)}
       data-gt="continue"
     >
-      {readCopy.goOn(info.name, next.chapter, next.verse)}
+      {readCopy.goOn(to.book.name, to.chapter, to.verse)}
     </Link>
   );
 }

@@ -99,7 +99,10 @@ export function versesTyped(
     has(book, chapter, verse) {
       const at = verses.books.get(book)?.[chapter - 1];
       return (
-        at != null && verse <= at.verses && typed[at.from + verse - 1] === 1
+        at != null &&
+        verse >= 1 &&
+        verse <= at.verses &&
+        typed[at.from + verse - 1] === 1
       );
     },
   };

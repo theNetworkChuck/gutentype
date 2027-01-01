@@ -83,6 +83,13 @@ test("ISC-216: no day is more than 1.3 times the average to type", async () => {
   isTrue(Math.max(...sizes) <= 1.3 * average);
 });
 
+test("a verse is looked up in its own chapter only", () => {
+  const marks = marksOf([["john", 1, 51]]);
+  isTrue(marks.has("john", 1, 51));
+  isTrue(!marks.has("john", 2, 0));
+  isTrue(!marks.has("john", 1, 52));
+});
+
 test("the day a person is on, by their own calendar", () => {
   isNull(dayToday(""));
   isNull(dayToday("not a date"));

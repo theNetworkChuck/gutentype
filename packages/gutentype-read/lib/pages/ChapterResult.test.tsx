@@ -3,8 +3,9 @@
  * person's typing; the page test types a chapter's last verse and looks at what comes.
  */
 import { afterEach, beforeEach, test } from "node:test";
+import { localDate } from "@gutentype/challenge";
 import { readChapterPath } from "@gutentype/content";
-import { loadBook, Pack } from "@gutentype/content";
+import { gutentypeProps, loadBook, Pack } from "@gutentype/content";
 import {
   compare,
   type Comparison,
@@ -22,7 +23,7 @@ import {
   type Way,
 } from "@gutentype/engine";
 import { FakeIntlProvider } from "@keybr/intl";
-import { FakeSettingsContext } from "@keybr/settings";
+import { FakeSettingsContext, Settings } from "@keybr/settings";
 import {
   act,
   cleanup,
@@ -514,10 +515,10 @@ test.after(async () => {
   await new IdbReadRows().clear();
 });
 
-const app = (book: string, chapter: number) =>
+const app = (book: string, chapter: number, settings = new Settings()) =>
   render(
     <FakeIntlProvider>
-      <FakeSettingsContext>
+      <FakeSettingsContext initialSettings={settings}>
         <MemoryRouter initialEntries={[readChapterPath(book, chapter)]}>
           <Routes>
             <Route path="/read/:book/:chapter" element={<ReadChapterPage />} />
@@ -608,6 +609,42 @@ test("ISC-193: the last chapter of a book shows its result and then the book's c
     result.querySelector('a[data-gt="continue"]')!.textContent!,
     "Continue at",
   );
+});
+
+test("ISC-219: in Bible in a Year a finished chapter goes on with the day, and only for someone who joined", async () => {
+  for (const [chapter, count] of [
+    [1, 31],
+    [2, 25],
+  ]) {
+    for (let verse = 1; verse <= count; verse++) {
+      readProgress.record({
+        ...{ pack: "bsb", book: "genesis", chapter, verse },
+        ...{
+          speed: 400,
+          accuracy: 0.95,
+          ts: Date.now() + chapter * 100 + verse,
+        },
+      });
+    }
+  }
+  const go = async (settings?: Settings) => {
+    const { container } = app("genesis", 2, settings);
+    const link = await waitFor(() => {
+      const found = container.querySelector('a[data-gt="continue"]');
+      isNotNull(found);
+      return found!;
+    });
+    const said = [link.textContent, link.getAttribute("href")];
+    const buttons = container.querySelectorAll('[data-gt="year-line"] .gt-btn');
+    cleanup();
+    return [...said, buttons.length];
+  };
+  deepEqual(await go(), ["Go on to Genesis 3", "/read/genesis/3?verse=1", 0]);
+  deepEqual(await go(new Settings().set(gutentypeProps.year, localDate())), [
+    "Go on to Matthew 1",
+    "/read/matthew/1?verse=1",
+    0,
+  ]);
 });
 
 test("ISC-194: a finished chapter opened again shows the same result, and takes no focus", async () => {

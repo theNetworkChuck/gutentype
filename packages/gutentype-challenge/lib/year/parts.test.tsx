@@ -47,7 +47,13 @@ function card(view: BibleView, start: string) {
 function line(view: BibleView, start: string, book: string, chapter: number) {
   const { container } = render(
     <MemoryRouter>
-      <YearLine view={view} start={start} book={book} chapter={chapter} />
+      <YearLine
+        finished={false}
+        view={view}
+        start={start}
+        book={book}
+        chapter={chapter}
+      />
     </MemoryRouter>,
   );
   return container;

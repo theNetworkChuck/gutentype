@@ -1004,7 +1004,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Address:** `/read/genesis/2, /read/matthew/1`
 - **Reached by:** On Day 1, type the last verse of Genesis 2, go on to Matthew 1 from there, and type its last verse.
 - **A person can:** Be led from one part of the day to the next, and told when the day is done.
-- **Proof:** After Genesis 2:25 a link goes to Matthew 1:1. After Matthew 1:25 the chapter, the plan and the front page say that Day 1 is done. The days behind, when there are some, are links.
+- **Proof:** After Genesis 2:25 the chapter's button goes to Matthew 1:1. After Matthew 1:25 the chapter, the plan and the front page say that Day 1 is done. The days behind, when there are some, are links.
 - **Capture:** `year-read-1440.png`, `year-read-390.png`
 
 ### read-middle (new browser)

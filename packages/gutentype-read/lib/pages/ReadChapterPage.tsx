@@ -439,6 +439,7 @@ export function Chapter({
           start={settings.get(gutentypeProps.year)}
           book={info.id}
           chapter={chapter}
+          finished={done}
         />
 
         {done ? (

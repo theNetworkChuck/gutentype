@@ -41,6 +41,8 @@ const barSays = (visit: Visit, words: string) =>
     `${bar}?.textContent.trim() === ${JSON.stringify(words)}`,
   );
 
+const onward = `document.querySelector('[data-gt="chapter-result"] [data-gt="continue"]')`;
+
 const lineSays = (visit: Visit, words: string) =>
   visit.check(
     `the plan's line says "${words}"`,
@@ -120,7 +122,7 @@ export const yearFlows: readonly Flow[] = [
       await visit.page.click(`${card}.querySelector('[data-gt="year-go"]')`);
       await visit.check(
         "Genesis 1 opens",
-        `location.pathname === "/read/genesis/1"`,
+        `location.pathname + location.search === "/read/genesis/1?verse=1"`,
       );
       await lineSays(visit, "Day 1 · 0 of 81 verses");
       await visit.goTo("/year");
@@ -145,7 +147,7 @@ export const yearFlows: readonly Flow[] = [
       "On Day 1, type the last verse of Genesis 2, go on to Matthew 1 from there, and type its last verse.",
     can: "Be led from one part of the day to the next, and told when the day is done.",
     proof:
-      "After Genesis 2:25 a link goes to Matthew 1:1. After Matthew 1:25 the chapter, the plan and the front page say that Day 1 is done. The days behind, when there are some, are links.",
+      "After Genesis 2:25 the chapter's button goes to Matthew 1:1. After Matthew 1:25 the chapter, the plan and the front page say that Day 1 is done. The days behind, when there are some, are links.",
     fresh: true,
     run: async (visit, out) => {
       const ts = Date.now() - 3 * 86_400_000; // Typed before joining: they count all the same.
@@ -158,12 +160,16 @@ export const yearFlows: readonly Flow[] = [
       await visit.goTo("/read/genesis/2");
       await lineSays(visit, "Day 1 · 78 of 81 verses");
       await typeVerse(visit);
-      await lineSays(visit, "Next: Matthew 1:1");
+      await lineSays(visit, "Day 1 · 79 of 81 verses");
+      await visit.check(
+        "the result goes on with the day",
+        `${onward}?.textContent === "Go on to Matthew 1"`,
+      );
       await capture(visit, out, "year-chapter-next", "/read/genesis/2");
-      await visit.page.click(`${line}.querySelector(".gt-btn")`);
+      await visit.page.click(onward);
       await visit.check(
         "Matthew 1 opens",
-        `location.pathname === "/read/matthew/1"`,
+        `location.pathname + location.search === "/read/matthew/1?verse=1"`,
       );
       await typeVerse(visit);
       await lineSays(visit, "Day 1 · 80 of 81 verses");
@@ -177,7 +183,8 @@ export const yearFlows: readonly Flow[] = [
       // Ten days in, with one done.
       await visit.page.evaluate(`(() => {
         const settings = JSON.parse(localStorage.getItem("settings"));
-        const start = new Date(Date.now() - 9 * 86_400_000);
+        const start = new Date();
+        start.setDate(start.getDate() - 9);
         settings["gutentype.year"] = start.toLocaleDateString("sv-SE");
         localStorage.setItem("settings", JSON.stringify(settings));
       })()`);
@@ -192,6 +199,13 @@ export const yearFlows: readonly Flow[] = [
         })()`,
       );
       await capture(visit, out, "year-ten-days", "/year");
+      await visit.page.click(
+        `document.querySelector('[data-gt="year-open"] a')`,
+      );
+      await visit.check(
+        "Day 2 opens where it starts",
+        `location.pathname + location.search === "/read/genesis/3?verse=1"`,
+      );
     },
   },
 ];

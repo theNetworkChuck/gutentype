@@ -129,6 +129,18 @@ export const helpCopy: {
       ],
     },
     {
+      heading: "Your streak",
+      paragraphs: [
+        "A day counts when you type 5 verses in Read, or type for 10 minutes. Days in a row make your streak.",
+      ],
+    },
+    {
+      heading: "Bible in a Year",
+      paragraphs: [
+        "An optional program: the whole Bible in 365 days, with some of the Old Testament and some of the New each day. The day you join is Day 1. Your streak does not depend on it.",
+      ],
+    },
+    {
       heading: "Quotes and dashes",
       paragraphs: [
         "Verses keep the punctuation of their source. Type a plain ' or \" for curly quotes and a plain - for any dash.",

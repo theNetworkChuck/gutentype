@@ -277,7 +277,7 @@ async function runPersists(visit: Visit, out: string): Promise<void> {
   };
   try {
     const before = await inBrowser(async (first) => {
-      await putDays(first, await atNoon(first.page), 24);
+      await putDays(first, await atNoon(first.page), 5);
       await first.goTo("/read/3-john/1");
       const keys = await first.keys();
       await first.startTyping();
@@ -290,7 +290,7 @@ async function runPersists(visit: Visit, out: string): Promise<void> {
       );
       const known = await first.page.until<string>(standing);
       const { days, streak } = JSON.parse(known);
-      if (streak !== "1" || days.length !== 2 || !(days[1].minutes > 24)) {
+      if (streak !== "1" || days.length !== 2 || !(days[1].minutes > 5)) {
         throw new Error(`Not so: the typing is added to today (${known})`);
       }
       await first.page.reload();
