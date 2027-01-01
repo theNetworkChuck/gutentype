@@ -131,7 +131,7 @@ export const helpCopy: {
     {
       heading: "Your streak",
       paragraphs: [
-        "A day counts when you type 5 verses in Read, or type for 10 minutes. Days in a row make your streak.",
+        "A day counts when you type 5 verses in Read, or type for 10 minutes (or the number of minutes you set yourself). Days in a row make your streak.",
       ],
     },
     {
