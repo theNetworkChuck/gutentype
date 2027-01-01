@@ -3,6 +3,7 @@ import { seedBrowser } from "./coach-flows.ts";
 import { type Flow, type Visit } from "./flows.ts";
 import { capture } from "./read-counter-flows.ts";
 import { coachSeed, seedExpression } from "./seed.ts";
+import { currentText } from "./typing-speed.ts";
 
 /*
  * The letter lessons again and back to the coach (ISC-223 to ISC-225), and the keyboard line on a phone (ISC-226), in a
@@ -30,8 +31,13 @@ const kept = `(async () => {
     }
     db.close();
   }
-  return JSON.stringify(out, (_, v) => ArrayBuffer.isView(v) ? [...v] : v);
+  const { "history/history": lessons = [], ...rest } = out;
+  delete rest["gutentype-daily/days"]; // Today's minutes go up with the lesson.
+  const text = (v) => JSON.stringify(v, (_, v) => ArrayBuffer.isView(v) ? [...v] : v);
+  return { lessons: lessons.map(text), rest: text(rest) };
 })()`;
+
+type Kept = { readonly lessons: readonly string[]; readonly rest: string };
 
 const lesson = `document.querySelector('[data-gt="letters-again"]') != null && document.querySelector("textarea") != null`;
 const coach = `document.querySelector('[data-gt="learn-coach"]') != null`;
@@ -48,17 +54,19 @@ export const lettersFlows: readonly Flow[] = [
     id: "letters-again",
     address: "/learn",
     reach:
-      "Past the letters, press Practice from the first letters at the end of Learn, reload, and press Back to the coach.",
+      "Past the letters, press Practice from the first letters at the end of Learn, reload, type a lesson, and press Back to the coach.",
     can: "Go through Keybr's lessons from the first six letters, and go back to the coach whenever you like.",
     proof:
-      "The lesson has at most six different letters though all 26 were unlocked; a reload keeps it; the coach comes back; every stored verse, lesson and keystroke is the same as before.",
+      "The lesson has only the first six letters though all 26 were unlocked; a reload keeps it; the typed lesson is added; the coach comes back; every earlier verse, lesson and keystroke is the same as before.",
     fresh: true,
     run: async (visit, out) => {
       await seedBrowser(visit, await coachSeed(530, Date.now()));
       await visit.goTo("/learn");
       await visit.check("the coach is on the screen", coach);
-      const before = await visit.page.evaluate<string>(kept);
-      if (before.length < 10_000) throw new Error("Nothing was seeded");
+      const before = await visit.page.evaluate<Kept>(kept);
+      if (before.lessons.length !== 30 || before.rest.length < 10_000) {
+        throw new Error("Nothing was seeded");
+      }
       await capture(visit, out, "letters-coach", "/learn");
       await visit.pressButton(toLetters);
       await visit.check("the lesson is on the screen", lesson);
@@ -66,8 +74,13 @@ export const lettersFlows: readonly Flow[] = [
         const letters = new Set(
           (await visit.keys()).filter((key) => /[a-z]/i.test(key)),
         );
-        if (letters.size === 0 || letters.size > 6) {
-          throw new Error(`Not six letters: ${[...letters].join("")}`);
+        if (
+          letters.size === 0 ||
+          [...letters].some((l) => !"etoahn".includes(l))
+        ) {
+          throw new Error(
+            `Not the first six letters: ${[...letters].join("")}`,
+          );
         }
       };
       await six();
@@ -75,9 +88,21 @@ export const lettersFlows: readonly Flow[] = [
       await visit.goTo("/learn");
       await visit.check("a reload keeps the lesson", lesson);
       await six();
+      await visit.startTyping();
+      const typed = await visit.page.evaluate<string>(currentText);
+      await visit.typeKeys(await visit.keys(), 60); // A lesson typed faster than a person can is not counted.
+      await visit.check(
+        "a new lesson appears",
+        `(${currentText}) !== ${JSON.stringify(typed)}`,
+      );
       await visit.pressButton(toCoach);
       await visit.check("the coach is back", coach);
-      if ((await visit.page.evaluate<string>(kept)) !== before) {
+      const after = await visit.page.evaluate<Kept>(kept);
+      if (
+        after.rest !== before.rest ||
+        after.lessons.length !== 31 ||
+        before.lessons.some((row, i) => row !== after.lessons[i])
+      ) {
         throw new Error("What the person typed is not as it was");
       }
     },

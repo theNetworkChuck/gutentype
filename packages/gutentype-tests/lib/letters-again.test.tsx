@@ -30,7 +30,7 @@ test("ISC-223: every letter unlocked before, the lessons start from six again an
   equal(inPlay(before, results), 26);
   const again = await scriptureLesson(
     Pack.BSB,
-    toLetters(new Settings(), last + 1),
+    toLetters(new Settings(), before, results, last + 1),
   );
   equal(inPlay(again, results), 6);
   // The same lessons typed once more, after the button was pressed.
@@ -58,9 +58,9 @@ test("ISC-223: every letter unlocked before, the lessons start from six again an
 });
 
 test("ISC-224: back to the coach and to the letters again keeps the place", () => {
-  const first = toLetters(new Settings(), 1000);
-  const again = toLetters(toCoach(first), 2000);
-  equal(again.get(gutentypeProps.lettersSince), 1000);
+  const first = toLetters(new Settings(), before, results, last + 1);
+  const again = toLetters(toCoach(first), before, results, last + 2);
+  equal(again.get(gutentypeProps.lettersSince), last + 1);
   isTrue(again.get(gutentypeProps.letters));
   isFalse(toCoach(first).get(gutentypeProps.letters));
 });
@@ -68,10 +68,18 @@ test("ISC-224: back to the coach and to the letters again keeps the place", () =
 test("ISC-225: on the letters the person is still past them, and off them every lesson counts", async () => {
   const on = await scriptureLesson(
     Pack.BSB,
-    toLetters(new Settings(), last + 1),
+    toLetters(new Settings(), before, results, last + 1),
   );
   isTrue(pastLetters(on, results, []));
   const off = await scriptureLesson(Pack.BSB, toCoach(on.settings));
   deepEqual(off.filter(results), before.filter(results));
   equal(off.filter(results).length, results.length);
+});
+
+test("ISC-224: once all the letters were unlocked again, the button starts from six once more", async () => {
+  // Started before the lessons that unlocked all 26.
+  const first = toLetters(new Settings(), before, [], 1);
+  const again = toLetters(toCoach(first), before, results, last + 1);
+  equal(again.get(gutentypeProps.lettersSince), last + 1);
+  equal(inPlay(await scriptureLesson(Pack.BSB, again), results), 6);
 });

@@ -4,6 +4,7 @@ import { type HistoryView, type TypedVerse } from "@gutentype/engine";
 import { views } from "@gutentype/ink/lib/practice-kit.ts";
 import { type ScriptureLesson } from "@gutentype/lesson";
 import { useHistory } from "@gutentype/read";
+import { useResults } from "@keybr/result";
 import { useSettings } from "@keybr/settings";
 import { useView } from "@keybr/widget";
 import {
@@ -73,7 +74,7 @@ export function CoachPage({
         </div>
         <KeysLine />
         <div className="gt-row">
-          <LettersButton />
+          <LettersButton lesson={lesson} />
           <SettingsButton />
         </div>
       </div>
@@ -113,14 +114,19 @@ function useOpenRow(): readonly [LearnRow | null, (row: LearnRow) => void] {
 }
 
 /** The way back to the letter lessons, for someone who types fast and wants to learn the keys (ISC-223). */
-function LettersButton(): ReactNode {
+function LettersButton({
+  lesson,
+}: {
+  readonly lesson: ScriptureLesson;
+}): ReactNode {
   const { settings, updateSettings } = useSettings();
+  const { results } = useResults();
   return (
     <button
       type="button"
       className="gt-chipbtn"
       onClick={() => {
-        updateSettings(toLetters(settings, Date.now()));
+        updateSettings(toLetters(settings, lesson, results, Date.now()));
         globalThis.scrollTo?.(0, 0);
       }}
     >

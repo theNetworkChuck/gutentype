@@ -1010,9 +1010,9 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### letters-again (new browser)
 
 - **Address:** `/learn`
-- **Reached by:** Past the letters, press Practice from the first letters at the end of Learn, reload, and press Back to the coach.
+- **Reached by:** Past the letters, press Practice from the first letters at the end of Learn, reload, type a lesson, and press Back to the coach.
 - **A person can:** Go through Keybr's lessons from the first six letters, and go back to the coach whenever you like.
-- **Proof:** The lesson has at most six different letters though all 26 were unlocked; a reload keeps it; the coach comes back; every stored verse, lesson and keystroke is the same as before.
+- **Proof:** The lesson has only the first six letters though all 26 were unlocked; a reload keeps it; the typed lesson is added; the coach comes back; every earlier verse, lesson and keystroke is the same as before.
 - **Capture:** `letters-again-1440.png`, `letters-again-390.png`
 
 ### phone-keyboard-note (new browser)
