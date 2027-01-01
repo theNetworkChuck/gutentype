@@ -38,6 +38,7 @@ import { keysLineFlows } from "./keys-line-flows.ts";
 import { keysSyncFlows } from "./keys-sync-flows.ts";
 import { leadCounterFlows } from "./lead-counter.ts";
 import { learnEngineFlows } from "./learn-engine-flows.ts";
+import { lettersFlows } from "./letters-flows.ts";
 import { nextVerseFlows } from "./next-verse-flows.ts";
 import { profileAccountFlows } from "./profile-account.ts";
 import { profileBibleFlows } from "./profile-bible.ts";
@@ -1666,6 +1667,7 @@ export const flows: readonly Flow[] = [
   ...profileAccountFlows,
   ...readCounterFlows,
   ...yearFlows,
+  ...lettersFlows,
   ...readMiddleFlows,
   ...stripFlows,
   ...nextVerseFlows,

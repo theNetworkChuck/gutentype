@@ -474,6 +474,15 @@
 
 /* Notice */
 
+/* Phones only: a narrow window on a computer has its keyboard. */
+.gt-notice.gt-phone-note {
+  display: none;
+
+  @media (max-width: 760px) and (hover: none) and (pointer: coarse) {
+    display: block;
+  }
+}
+
 .gt-notice {
   display: block;
   padding: 10px 14px;

@@ -7,6 +7,7 @@ import {
   challengeCopy,
   ContinueLink,
   type NextVerse,
+  PhoneNote,
   type TestamentCount,
   useBibleView,
   Waiting,
@@ -63,6 +64,8 @@ export function ReadIndexPage(): ReactNode {
         <BibleCounter view={view} size="line" />
         <BibleStrip view={view} />
       </div>
+
+      <PhoneNote view={view} />
 
       <AccountVersesLine />
 

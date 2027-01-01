@@ -1007,6 +1007,22 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** After Genesis 2:25 the chapter's button goes to Matthew 1:1. After Matthew 1:25 the chapter, the plan and the front page say that Day 1 is done. The days behind, when there are some, are links.
 - **Capture:** `year-read-1440.png`, `year-read-390.png`
 
+### letters-again (new browser)
+
+- **Address:** `/learn`
+- **Reached by:** Past the letters, press Practice from the first letters at the end of Learn, reload, and press Back to the coach.
+- **A person can:** Go through Keybr's lessons from the first six letters, and go back to the coach whenever you like.
+- **Proof:** The lesson has at most six different letters though all 26 were unlocked; a reload keeps it; the coach comes back; every stored verse, lesson and keystroke is the same as before.
+- **Capture:** `letters-again-1440.png`, `letters-again-390.png`
+
+### phone-keyboard-note (new browser)
+
+- **Address:** `/, /read, /read/john/3`
+- **Reached by:** Open the front page, Read and a chapter on a phone with nothing typed, then with a verse typed.
+- **A person can:** See that the site works best with a real keyboard, and type on the phone all the same.
+- **Proof:** The line shows on a phone for someone with no verse, on all three pages. It is not there on a computer, nor once a verse is typed.
+- **Capture:** `phone-keyboard-note-1440.png`, `phone-keyboard-note-390.png`
+
 ### read-middle (new browser)
 
 - **Address:** `/read/john/1`

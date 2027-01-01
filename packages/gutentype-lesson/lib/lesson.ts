@@ -1,3 +1,4 @@
+import { gutentypeProps } from "@gutentype/content";
 import { type Keyboard } from "@keybr/keyboard";
 import {
   GuidedLesson,
@@ -7,6 +8,7 @@ import {
 } from "@keybr/lesson";
 import { Filter, Letter, type PhoneticModel } from "@keybr/phonetic-model";
 import { type RNGStream } from "@keybr/rand";
+import { type Result } from "@keybr/result";
 import { type Settings } from "@keybr/settings";
 import { type CodePoint } from "@keybr/unicode";
 import {
@@ -58,6 +60,19 @@ export class ScriptureLesson extends GuidedLesson {
     );
     this.corpus = corpus;
     this.#fragments = corpus.fragments.map(toFragment);
+  }
+
+  /** On the letter lessons again, only the lessons since then unlock letters (ISC-223). The rest stay stored. */
+  override filter(results: readonly Result[]): readonly Result[] {
+    const every = this.everyResult(results);
+    if (!this.settings.get(gutentypeProps.letters)) return every;
+    const since = this.settings.get(gutentypeProps.lettersSince);
+    return every.filter(({ timeStamp }) => timeStamp >= since);
+  }
+
+  /** Every lesson on this keyboard layout, whenever it was. */
+  everyResult(results: readonly Result[]): readonly Result[] {
+    return super.filter(results);
   }
 
   override generate(lessonKeys: LessonKeys, rng: RNGStream): string {

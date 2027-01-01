@@ -119,6 +119,7 @@ export const helpCopy: {
       paragraphs: [
         "Learn teaches touch typing with Keybr's adaptive lessons. You start with six letters. When every letter in play reaches your target speed, the next letter unlocks, and the lesson focuses on the letter you are slowest at.",
         "Every word in a lesson is a real word from the translation you picked, and each lesson includes a short run of words taken straight from a verse.",
+        "Once you know every letter, Learn becomes a coach that works from your typing in Read. To go through the letters again, press Practice from the first letters at the bottom of Learn. Nothing you have typed is lost.",
       ],
     },
     {

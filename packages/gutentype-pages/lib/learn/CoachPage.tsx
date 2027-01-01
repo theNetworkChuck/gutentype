@@ -4,6 +4,7 @@ import { type HistoryView, type TypedVerse } from "@gutentype/engine";
 import { views } from "@gutentype/ink/lib/practice-kit.ts";
 import { type ScriptureLesson } from "@gutentype/lesson";
 import { useHistory } from "@gutentype/read";
+import { useSettings } from "@keybr/settings";
 import { useView } from "@keybr/widget";
 import {
   type ComponentType,
@@ -17,6 +18,7 @@ import * as styles from "./Coach.module.less";
 import { type Coach, type RowProps } from "./coach.ts";
 import { CoachNote } from "./CoachNote.tsx";
 import { KeysLine } from "./KeysLine.tsx";
+import { toLetters } from "./letters-again.ts";
 import { RowDoing } from "./RowDoing.tsx";
 import { RowImproving } from "./RowImproving.tsx";
 import { RowWays } from "./RowWays.tsx";
@@ -70,7 +72,10 @@ export function CoachPage({
           })}
         </div>
         <KeysLine />
-        <SettingsButton />
+        <div className="gt-row">
+          <LettersButton />
+          <SettingsButton />
+        </div>
       </div>
     </div>
   );
@@ -105,6 +110,23 @@ function useOpenRow(): readonly [LearnRow | null, (row: LearnRow) => void] {
     );
   };
   return [open, toggle];
+}
+
+/** The way back to the letter lessons, for someone who types fast and wants to learn the keys (ISC-223). */
+function LettersButton(): ReactNode {
+  const { settings, updateSettings } = useSettings();
+  return (
+    <button
+      type="button"
+      className="gt-chipbtn"
+      onClick={() => {
+        updateSettings(toLetters(settings, Date.now()));
+        globalThis.scrollTo?.(0, 0);
+      }}
+    >
+      Practice from the first letters
+    </button>
+  );
 }
 
 /** The way to the keyboard, the target speed and a text of one's own, as on the practice screen. */

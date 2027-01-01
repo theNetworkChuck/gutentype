@@ -4,6 +4,7 @@ import {
   type BibleView,
   challengeCopy,
   ContinueLink,
+  PhoneNote,
   ScoreReadout,
   type ScoreView,
   TodaySide,
@@ -72,6 +73,7 @@ export function HomeView({
           <ScoreReadout view={score} />
           <div className="gt-front__go">
             <ContinueLink view={view} />
+            <PhoneNote view={view} />
             <TodaySide />
           </div>
         </div>

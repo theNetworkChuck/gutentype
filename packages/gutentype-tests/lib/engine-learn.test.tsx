@@ -342,3 +342,22 @@ test("the address of a lesson that was on Learn once shows the coach, and nothin
   }
   isNull(document.querySelector("textarea"));
 });
+
+test("ISC-223: past the letters a button opens Keybr's lessons, and another leads back to the coach", async () => {
+  withRecords(typedInRead(60));
+  const r = render(<App>{learn}</App>);
+  await settled();
+  act(() => {
+    fireEvent.click(
+      r.getByRole("button", { name: "Practice from the first letters" }),
+    );
+  });
+  isNotNull(await r.findByText("Lesson score"));
+  isNull(part("learn-coach"));
+  isNotNull(r.queryByRole("button", { name: "Start typing" }));
+  act(() => {
+    fireEvent.click(r.getByRole("button", { name: "Back to the coach" }));
+  });
+  await settled();
+  isNull(r.queryByText("Lesson score"));
+});

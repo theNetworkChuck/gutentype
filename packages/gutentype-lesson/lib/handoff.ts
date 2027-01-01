@@ -2,6 +2,7 @@ import { type TypedVerse } from "@gutentype/engine";
 import { type Lesson, type LessonKeys, lessonProps } from "@keybr/lesson";
 import { type Letter } from "@keybr/phonetic-model";
 import { MutableKeyStatsMap, type Result } from "@keybr/result";
+import { ScriptureLesson } from "./lesson.ts";
 
 /** How many of a letter's latest keys its speed in Read is taken over, and the fewest that say anything. */
 export const readLetterWindow = 10;
@@ -28,7 +29,11 @@ export function lettersOnceUnlocked(
   results: readonly Result[],
 ): boolean {
   const stats = new MutableKeyStatsMap(lesson.letters);
-  for (const result of lesson.filter(results)) {
+  const every =
+    lesson instanceof ScriptureLesson
+      ? lesson.everyResult(results)
+      : lesson.filter(results);
+  for (const result of every) {
     stats.append(result);
     if (lettersUnlocked(lesson.update(stats))) return true;
   }

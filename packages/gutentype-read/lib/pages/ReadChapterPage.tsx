@@ -1,6 +1,7 @@
 import {
   accountOfPage,
   type BibleView,
+  PhoneNote,
   ProgressFailed,
   ScoreReadout,
   TodayLine,
@@ -434,6 +435,8 @@ export function Chapter({
           done && styles.finished,
         )}
       >
+        <PhoneNote view={bible} />
+
         <YearLine
           view={bible}
           start={settings.get(gutentypeProps.year)}

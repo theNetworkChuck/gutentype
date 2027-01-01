@@ -21,6 +21,8 @@ const markWords = {
 } satisfies Record<BookMark, string>;
 
 export const challengeCopy = {
+  phoneNote:
+    "Gutentype works best with a real keyboard. Open gutentype.app on your computer.",
   /** The challenge in one line: the front page's first heading. */
   title: "Type the whole Bible",
   /** Over the counter where it stands among other numbers, on Profile. */
