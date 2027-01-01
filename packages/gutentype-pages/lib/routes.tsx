@@ -1,3 +1,4 @@
+import { yearCopy } from "@gutentype/challenge";
 import { GutentypePaths, leaderboardCopy } from "@gutentype/content";
 import {
   ReadBookPage,
@@ -19,6 +20,9 @@ import { TranslationsPage } from "./pages/TranslationsPage.tsx";
 // Chunks of their own: no other page waits for them.
 const ScorePage = lazy(async () => ({
   default: (await import("./pages/ScorePage.tsx")).ScorePage,
+}));
+const YearPage = lazy(async () => ({
+  default: (await import("./pages/YearPage.tsx")).YearPage,
 }));
 const DrillPage = lazy(async () => ({
   default: (await import("./learn/DrillPage.tsx")).DrillPage,
@@ -111,6 +115,11 @@ export const gutentypeRouteTable: readonly GutentypeRoute[] = [
       leaderboardCopy.title,
     ),
     element: () => <LeaderboardPage />,
+  },
+  {
+    path: GutentypePaths.year,
+    page: page(GutentypePaths.year, "year", yearCopy.title),
+    element: () => <YearPage />,
   },
 ];
 

@@ -7,7 +7,7 @@ import {
   type LocalDate,
   type LocalDays,
 } from "../daily/contract.ts";
-import { defaultGoal, isGoal } from "../daily/daily-goal.ts";
+import { defaultGoal, isGoal, verseGoal } from "../daily/daily-goal.ts";
 import { localDate } from "../daily/dates.ts";
 import {
   firstDailyDate,
@@ -24,11 +24,15 @@ import {
 import { browserErasures, type Erasures } from "./erasures.ts";
 import { HttpDays, type RemoteDays, type RemoteRead } from "./remote.ts";
 
+export type VersesOfDay = { readonly date: LocalDate; readonly count: number };
+
 /** What the pages show: hand it to `GoalBar`, or its `days` and `goal` to `streak`. */
 export type DaysView = {
   /** Minutes a day, 0 when switched off, null until it is known. */
   readonly goal: number | null;
   readonly days: readonly DayRecord[];
+  /** Different verses finished in Read on one day, as `useVersesToday` counted them. */
+  readonly verses?: VersesOfDay;
   /** True until this browser's records are read; show no number before that. */
   readonly pending: boolean;
   /**
@@ -268,6 +272,35 @@ export class DaysStore {
     const day = await this.#local.setGoal(goal);
     this.#set({ goal });
     this.#changed(day);
+    await this.#meet(false); // The verses can be counted before the goal is known.
+  }
+
+  /** Verses finished in Read today, each once. The fifth makes the day count (ISC-213). */
+  async setVerses(verses: VersesOfDay): Promise<void> {
+    const before = this.#view.verses;
+    if (before?.date === verses.date && before.count === verses.count) return;
+    this.#set({ verses });
+    // One more than before is a verse typed just now. A page that opens, or hears from the account, jumps.
+    await this.#meet(
+      before?.date === verses.date && before.count === verses.count - 1,
+    );
+  }
+
+  async #meet(typed: boolean): Promise<void> {
+    const met = () =>
+      this.#view.verses?.date === localDate() &&
+      this.#view.verses.count >= verseGoal;
+    if (!met()) return;
+    await this.#bind();
+    // The verses are the page's person's. Once the days are someone else's they say nothing about them.
+    if (this.#view.moved || this.#view.pending || !met()) return;
+    const { date } = this.#view.verses!;
+    if (this.#view.days.some((day) => day.date === date && day.met)) return;
+    this.#changed(
+      await this.#local.meet((day) => {
+        if (typed) this.#reached = day.date;
+      }),
+    );
   }
 
   /** The person read the sentence that names days and agreed. */

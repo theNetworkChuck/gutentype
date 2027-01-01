@@ -9,11 +9,13 @@ import {
   useScore,
   verseFromQuery,
   waitText,
+  YearLine,
 } from "@gutentype/challenge";
 import {
   type BookInfo,
   type BookText,
   GutentypePaths,
+  gutentypeProps,
   type Pack,
   readBookPath,
   readChapterPath,
@@ -160,7 +162,7 @@ function ChapterLoader({
 }): ReactNode {
   const text = useBookText(pack, info.id);
   const bible = useBibleView(readProgress, pack);
-  useDailyGoal(useSettings().settings);
+  useDailyGoal(useSettings().settings, readProgress);
   // Once open it stays open: Try again reads the verses anew, and must not take away what is being typed.
   const [opened, setOpened] = useState(false);
   const opens = opened || !rowsLoading();
@@ -432,6 +434,13 @@ export function Chapter({
           done && styles.finished,
         )}
       >
+        <YearLine
+          view={bible}
+          start={settings.get(gutentypeProps.year)}
+          book={info.id}
+          chapter={chapter}
+        />
+
         {done ? (
           <ChapterResult
             pack={pack}

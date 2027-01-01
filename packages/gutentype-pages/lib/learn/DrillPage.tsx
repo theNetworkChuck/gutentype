@@ -32,7 +32,7 @@ import {
   type WordState,
 } from "@gutentype/engine";
 import { BandAside, PageName, Sym } from "@gutentype/ink";
-import { historyPatienceMs, useHistory } from "@gutentype/read";
+import { historyPatienceMs, readProgress, useHistory } from "@gutentype/read";
 import { LoadingProgress } from "@keybr/pages-shared";
 import { useSettings } from "@keybr/settings";
 import { clsx } from "clsx";
@@ -79,7 +79,7 @@ export function DrillPage({
 }): ReactNode {
   const { search } = useLocation();
   const { settings } = useSettings();
-  useDailyGoal(settings);
+  useDailyGoal(settings, readProgress);
   const request = useMemo(
     () => parseDrillQuery(new URLSearchParams(search)),
     [search],

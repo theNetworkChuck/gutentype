@@ -45,8 +45,9 @@ Text rule: verses are stored exactly as the source has them. Keybr's text input 
 
 ## 3. Routes
 
-One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, `/learn/score`, `/learn/drill`, `/leaderboard`, each also under `/{locale}`.
+One list, `GutentypePaths`: `/`, `/read`, `/read/:book`, `/read/:book/:chapter`, `/share`, `/share.png`, `/translations`, `/privacy`, `/donate`, `/account`, `/help`, `/learn`, `/learn/score`, `/learn/drill`, `/leaderboard`, `/year`, each also under `/{locale}`.
 
+- `/year` is Bible in a Year: the plan is `packages/gutentype-challenge/lib/year/plan.json`, and who joined, and when, is the setting `gutentype.year`.
 - `/leaderboard` is the all-time Gutentype leaderboard (§ 9). It is public and independent of Keybr's disabled `/high-scores`.
 
 - Learn lives at `/learn`. Its old address `/index` (and `/{locale}/index`) goes there, on the server and in the browser.

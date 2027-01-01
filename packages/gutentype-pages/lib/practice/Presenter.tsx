@@ -78,7 +78,7 @@ const propView = enumProp("prefs.practice.view", View, View.Normal);
 const TYPING_FOOT = (
   <>
     <TypingLegend />
-    <TodayLine id={names.dailyGoal} />
+    <TodayLine id={names.dailyGoal} learn={true} />
   </>
 );
 const EMPTY_KEYS: readonly string[] = [];

@@ -211,6 +211,27 @@ export class IdbDays implements LocalDays {
     return this.#update(parts, undefined, reached);
   }
 
+  async meet(reached?: (day: DayRecord) => void): Promise<DayRecord | null> {
+    const owner = this.#owner;
+    const date = this.today();
+    // A write that failed is run again when storage recovers, long after this.
+    let again = false;
+    return this.#store.run("readwrite", [date], (data) => {
+      if (data.owner !== owner || !data.goal) return null;
+      const have = data.days.get(date);
+      const day =
+        have?.met === true
+          ? have
+          : { date, minutes: have?.minutes ?? 0, goal: data.goal, met: true };
+      if (day !== have) {
+        data.set(day, false);
+        if (!again) reached?.(day);
+      }
+      again = true;
+      return day;
+    });
+  }
+
   async setGoal(goal: number): Promise<DayRecord | null> {
     if (!isGoal(goal)) throw new RangeError();
     return this.#update([{ date: this.today(), elapsedMs: 0 }], goal);

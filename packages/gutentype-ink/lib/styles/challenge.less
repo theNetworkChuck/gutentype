@@ -633,3 +633,114 @@ div.gt-score .gt-score__parts {
     padding: 10px 24px;
   }
 }
+
+/* Bible in a Year: the card on the front page and on its own page, and the line over a chapter in Read. */
+
+.gt-year {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 32px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 22px;
+
+  @media (max-width: 760px) {
+    padding: 16px;
+
+    > .gt-btn,
+    > .gt-year__go {
+      inline-size: 100%;
+    }
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+@media (scripting: enabled) {
+  .gt-year--held > * {
+    visibility: hidden;
+  }
+}
+
+.gt-year__text {
+  display: grid;
+  flex: 1 1 420px;
+  gap: 12px;
+  min-inline-size: 0;
+
+  @media (max-width: 760px) {
+    flex-basis: 100%;
+  }
+
+  > p {
+    max-inline-size: 64ch;
+    font: 400 16px / 1.5 var(--sans);
+  }
+}
+
+.gt-year__go {
+  display: grid;
+  gap: 10px;
+  min-inline-size: 250px;
+}
+
+.gt-year__done {
+  font: 700 22px / 1.2 var(--hand);
+}
+
+.gt-year__parts {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 150px;
+    gap: 12px;
+    align-items: center;
+    min-block-size: 40px;
+
+    @media (max-width: 760px) {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
+
+  a {
+    color: var(--ink);
+    font: 700 19px / 1.2 var(--hand);
+    text-underline-offset: 3px;
+  }
+
+  .gt-goal__bar {
+    block-size: 10px;
+
+    @media (max-width: 760px) {
+      display: none;
+    }
+  }
+
+  small {
+    color: var(--ink-2);
+    font: 500 13px / 1 var(--mono);
+    text-align: end;
+  }
+}
+
+.gt-year-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 44px;
+  font: 500 15px / 1.4 var(--sans);
+
+  a:not(.gt-btn) {
+    color: var(--ink);
+    text-underline-offset: 3px;
+  }
+}

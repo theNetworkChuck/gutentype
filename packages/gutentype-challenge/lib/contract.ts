@@ -97,6 +97,12 @@ export type NextVerse = {
   readonly verse: number;
 };
 
+/** Single verses, for Bible in a Year, whose days do not end where chapters do. */
+export type VerseMarks = {
+  /** Typed in any translation and not left out by the active one. */
+  has(book: string, chapter: number, verse: number): boolean;
+};
+
 export type BibleView = {
   readonly count: BibleCount;
   /** Null when every verse is typed, and while `pending`. */
@@ -111,6 +117,8 @@ export type BibleView = {
    * view that is not `pending` is what the server counted, and the store's own rows may be only some of them.
    */
   readonly complete?: boolean;
+  /** Which verses are typed, in any translation. Only once every source has answered. */
+  readonly typed?: VerseMarks;
   /** The account's verses could not be read. `retry` asks again. */
   readonly failed?: boolean;
   readonly retry?: () => void;

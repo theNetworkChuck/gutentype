@@ -173,6 +173,9 @@ function PageLinks({ onClick }: { readonly onClick?: () => void }): ReactNode {
       <NavLink to={GutentypePaths.learn} onClick={onClick}>
         Learn
       </NavLink>
+      <NavLink to={GutentypePaths.year} onClick={onClick}>
+        Bible in a Year
+      </NavLink>
       <KeybrLink page={Pages.typingTest} onClick={onClick} />
       <KeybrLink page={Pages.layouts} onClick={onClick} />
       <KeybrLink page={Pages.profile} onClick={onClick} />

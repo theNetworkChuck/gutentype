@@ -8,6 +8,7 @@ import {
   type TestamentCount,
   type TestamentId,
   type TypedVerse,
+  type VerseMarks,
 } from "./contract.ts";
 
 /*
@@ -85,6 +86,23 @@ function markTyped(rows: readonly TypedVerse[], verses: Verses): Uint8Array {
     if (i != null && verses.omitted[i] === 0) typed[i] = 1;
   }
   return typed;
+}
+
+/** The same by address. */
+export function versesTyped(
+  rows: readonly TypedVerse[],
+  pack: Pack,
+): VerseMarks {
+  const verses = versesOf(pack);
+  const typed = markTyped(rows, verses);
+  return {
+    has(book, chapter, verse) {
+      const at = verses.books.get(book)?.[chapter - 1];
+      return (
+        at != null && verse <= at.verses && typed[at.from + verse - 1] === 1
+      );
+    },
+  };
 }
 
 /** Verses typed out of the Bible's total, whole, by testament and by book. `rows` holds every pack's rows. */

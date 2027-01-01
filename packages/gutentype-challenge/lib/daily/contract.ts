@@ -100,6 +100,11 @@ export type LocalDays = {
     endedAtMs?: number,
     reached?: (day: DayRecord) => void,
   ): Promise<DayRecord | null>;
+  /**
+   * Today's goal was met by its verses: the day is kept as met, with whatever minutes it has. Null, and nothing is
+   * kept, with the goal switched off or not known yet. `reached` as in `add`.
+   */
+  meet(reached?: (day: DayRecord) => void): Promise<DayRecord | null>;
   /** Resolved setting 0..120. Recheck today only, without inventing a day. */
   setGoal(goal: number): Promise<DayRecord | null>;
   /**

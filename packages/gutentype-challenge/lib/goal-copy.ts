@@ -10,6 +10,9 @@ export const goalCopy = {
   /** The goal bar before the goal is met. */
   minutesToday: (minutes: number, goal: number) =>
     `${minutes} of ${plural(goal, "minute", "minutes")} today`,
+  versesToday: (verses: number, goal: number) =>
+    `${verses} of ${plural(goal, "verse", "verses")} today`,
+  versesTyped: (verses: number) => `${plural(verses, "verse", "verses")} today`,
   /** After the mark, once it is met. */
   met: "Goal met",
   minutesTyped: (minutes: number) =>

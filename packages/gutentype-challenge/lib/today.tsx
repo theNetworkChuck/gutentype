@@ -1,5 +1,6 @@
 import { clsx } from "clsx";
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
+import { type VerseSource } from "./contract.ts";
 import { localDate } from "./daily/dates.ts";
 import { streak } from "./daily/streak.ts";
 import {
@@ -11,13 +12,15 @@ import {
 } from "./days/store.ts";
 import { GoalBar } from "./goal-bar.tsx";
 import { goalCopy } from "./goal-copy.ts";
+import { useVersesToday } from "./verses-today.ts";
 
 /**
  * Every page that shows or adds to today calls this with Keybr's settings, where the goal lives, so that the goal is
- * known before a minute is counted. The goal-met notice lasts until the page that calls it is left.
+ * known before a minute is counted, and with where the verses come from, which count too. The goal-met notice lasts until the page that calls it is left.
  */
 export function useDailyGoal(
   settings: { toJSON(): unknown },
+  verses: VerseSource | null = null,
   store: DaysStore = daysStore,
 ): void {
   const goal = goalOfSettings(settings.toJSON());
@@ -26,10 +29,13 @@ export function useDailyGoal(
     void store.setGoal(goal);
   }, [goal, store]);
   useEffect(() => store.seen, [store]);
+  useVersesToday(verses, store);
 }
 
 export type TodayProps = {
   readonly id?: string;
+  /** On Learn's own typing screens: see `GoalBar`. */
+  readonly learn?: boolean;
   readonly store?: DaysStore;
 };
 
@@ -38,7 +44,11 @@ export type TodayProps = {
  * reach the goal the line says so, in a band of the same height, so nothing moves and the keys stay in the text. It
  * has no props that change, so a keystroke never draws it. Nothing at all with the goal switched off.
  */
-export function TodayLine({ id, store = daysStore }: TodayProps): ReactNode {
+export function TodayLine({
+  id,
+  learn,
+  store = daysStore,
+}: TodayProps): ReactNode {
   const view = useDays(store);
   const reached = useSyncExternalStore(
     store.subscribe,
@@ -61,7 +71,7 @@ export function TodayLine({ id, store = daysStore }: TodayProps): ReactNode {
             data-streak={current}
             data-now={now}
           >
-            <GoalBar view={view} />
+            <GoalBar view={view} learn={learn} />
             <span className="gt-today__streak">{goalCopy.streak(current)}</span>
           </div>
         )

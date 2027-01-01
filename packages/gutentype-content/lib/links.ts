@@ -17,6 +17,7 @@ export const GutentypePaths = {
   learnScore: "/learn/score",
   learnDrill: "/learn/drill",
   leaderboard: "/leaderboard",
+  year: "/year",
 } as const;
 
 /**

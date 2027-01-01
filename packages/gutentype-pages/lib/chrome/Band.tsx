@@ -17,6 +17,7 @@ const names: Readonly<Record<string, string>> = {
   [GutentypePaths.learnScore]: "Why your score moved",
   [GutentypePaths.learnDrill]: "Drill",
   [GutentypePaths.leaderboard]: "Leaderboard",
+  [GutentypePaths.year]: "Bible in a Year",
   [GutentypePaths.read]: "Read",
   [GutentypePaths.share]: "Finished",
   [GutentypePaths.translations]: "Translations",

@@ -983,6 +983,30 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 - **Proof:** The card says 1,872 of 31,086 verses; `/share.png` with the same fields is a PNG, another one than for a link made before the card had the count, which still answers.
 - **Capture:** `share-standing-1440.png`, `share-standing-390.png`
 
+### five-verses (new browser)
+
+- **Address:** `/read/john/11`
+- **Reached by:** With four verses typed today, type a fifth.
+- **A person can:** See the day count at the fifth verse, and the streak with it.
+- **Proof:** The bar goes from 4 of 5 verses to Goal met, the line announces it, and the front page says the same after it is loaded anew.
+- **Capture:** `five-verses-1440.png`, `five-verses-390.png`
+
+### year-join (new browser)
+
+- **Address:** `/, /year`
+- **Reached by:** From the front page open the plan of Bible in a Year, join it, reload, and leave it again.
+- **A person can:** See what the program is and all its days before joining, join with one button, and leave.
+- **Proof:** 365 days are listed. Joining makes today Day 1 with Genesis 1–2 and Matthew 1; a reload and the front page keep it; the button opens Genesis 1:1. Leaving takes the front page back to the offer.
+- **Capture:** `year-join-1440.png`, `year-join-390.png`
+
+### year-read (new browser)
+
+- **Address:** `/read/genesis/2, /read/matthew/1`
+- **Reached by:** On Day 1, type the last verse of Genesis 2, go on to Matthew 1 from there, and type its last verse.
+- **A person can:** Be led from one part of the day to the next, and told when the day is done.
+- **Proof:** After Genesis 2:25 a link goes to Matthew 1:1. After Matthew 1:25 the chapter, the plan and the front page say that Day 1 is done. The days behind, when there are some, are links.
+- **Capture:** `year-read-1440.png`, `year-read-390.png`
+
 ### read-middle (new browser)
 
 - **Address:** `/read/john/1`
@@ -1106,7 +1130,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### goal-met-learn (new browser)
 
 - **Address:** `/learn`
-- **Reached by:** Signed out, with yesterday's goal met and a few seconds of today's 30 minutes left, type a lesson to its end.
+- **Reached by:** Signed out, with yesterday's goal met and a few seconds of today's 10 minutes left, type a lesson to its end.
 - **A person can:** Read under the text that the goal is met and how long the streak is, and go straight on typing.
 - **Proof:** The line at the foot of the typing screen turns into a band with a mark, the words and the new streak. It is as high as before, covers no text and leaves the keys in the typing: the next lesson takes them without a click. After a reload it does not announce the goal again.
 - **Capture:** `goal-met-learn-1440.png`, `goal-met-learn-390.png`
@@ -1114,7 +1138,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### goal-met-read (new browser)
 
 - **Address:** `/read/john/1`
-- **Reached by:** Signed out, with yesterday's goal met and a few seconds of today's 30 minutes left, type into a verse.
+- **Reached by:** Signed out, with yesterday's goal met and a few seconds of today's 10 minutes left, type into a verse.
 - **A person can:** Read under the verse that the goal is met and how long the streak is, and go straight on typing.
 - **Proof:** As in Learn, in the middle of a verse: the letters go on from where they were.
 - **Capture:** `goal-met-read-1440.png`, `goal-met-read-390.png`
@@ -1122,9 +1146,9 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### one-goal (new browser)
 
 - **Address:** `/`
-- **Reached by:** Signed out in a new browser, spend ten minutes on a lesson and twenty on verses.
+- **Reached by:** Signed out in a new browser, spend three minutes on a lesson and seven on verses.
 - **A person can:** See the same goal, minutes and words on Learn, on a chapter and on the front page.
-- **Proof:** The goal of 30 minutes is met by the two together, and all three pages say so in the same words.
+- **Proof:** The goal of 10 minutes is met by the two together, and all three pages say so in the same words.
 - **Capture:** `one-goal-1440.png`, `one-goal-390.png`
 
 ### challenge-persists (new browser)

@@ -18,7 +18,7 @@ import { calendar, type CalendarDay, type DayState } from "./calendar.ts";
 import * as styles from "./streak.module.less";
 import { dayLabel, dayMinutes, dayNumber, streakCopy } from "./streak-copy.ts";
 
-const propDailyGoal = numberProp("lesson.dailyGoal", 30, { min: 0, max: 120 });
+const propDailyGoal = numberProp("lesson.dailyGoal", 10, { min: 0, max: 120 });
 
 /** The goal is Keybr's setting; the store does not know it in a browser where nobody has typed yet. */
 function useGoal({ goal }: DaysView): number {

@@ -32,6 +32,7 @@ const {
   findNextVerse,
   ScoreReadout,
   TodaySide,
+  YearCard,
 } = await import("@gutentype/challenge");
 const { readServed } = await import("@gutentype/challenge/lib/served.ts");
 const { createElement } = await import("react");
@@ -152,6 +153,7 @@ function appParts(
         createElement(ScoreReadout, { view: scoreView }),
         createElement(ContinueLink, { view }),
         createElement(TodaySide),
+        createElement(YearCard, { view, start: "" }),
         createElement(BibleShelf, { view }),
       ),
     ),
@@ -164,6 +166,9 @@ test("signed out, the front page waits as the app does, and claims nothing of th
   const { $ } = await page("/");
   const app = appParts([], true);
   equal($.html("[data-gt=bible-shelf]"), app.html("[data-gt=bible-shelf]"));
+  // Whether someone has joined Bible in a Year is the browser's to tell too.
+  equal($("[data-gt=year-card]").hasClass("gt-year--held"), true);
+  equal($("[data-gt=year-card]").html(), app("[data-gt=year-card]").html());
   equal($.html(".gt-front .gt-bible__parts"), app.html(".gt-bible__parts"));
   equal($(".gt-front .gt-go").text(), app(".gt-go").text());
   equal($(".gt-front .gt-go").attr("class"), app(".gt-go").attr("class"));
@@ -193,6 +198,7 @@ test("signed in, the front page counts the verses of every translation and says 
   equal(go.attr("href"), "/read/ruth/1?verse=2");
   const app = appParts(rows);
   equal($.html("[data-gt=bible-shelf]"), app.html("[data-gt=bible-shelf]"));
+  equal($.html("[data-gt=year-card]"), app.html("[data-gt=year-card]"));
   equal($(".gt-front .gt-bible--lead").html(), app(".gt-bible--lead").html());
   equal($(".gt-front > [data-gt=score]").length, 1);
   equal($.html(".gt-front [data-gt=score]"), app.html("[data-gt=score]"));
@@ -269,6 +275,32 @@ test("ISC-195: the score page says the score's rule, true for a person with fewe
   equal(
     $("p.gt-lead").text(),
     "Your score is the average speed of your latest 100 verses typed on a keyboard, cut down for missed keys; once you have 100, each new one pushes out the oldest one.",
+  );
+});
+
+test("Bible in a Year says what it is, and that no streak depends on it", async () => {
+  const { $ } = await page("/year");
+  equal($("h1").text(), "Bible in a Year");
+  match($("main").text(), /365 days.*The day you join is Day 1/);
+  match($("main").text(), /Your streak does not depend on it/);
+});
+
+test("ISC-217: the account keeps the start of Bible in a Year, and another browser is handed it", async () => {
+  const request = startApp(context.get(Application, kMain));
+  await request.become((await findUser("user1@keybr.com")).id!);
+  const card = async () =>
+    (await page("/", "user1@keybr.com")).$("[data-gt=year-card]");
+  equal((await card()).attr("data-joined"), "no");
+  const response = await request
+    .PUT("/_/sync/settings")
+    .send({ "gutentype.year": "2027-01-01" });
+  equal(response.status, 204);
+  const joined = await card();
+  equal(joined.attr("data-joined"), "yes");
+  ok(joined.hasClass("gt-year--held"));
+  match(
+    (await page("/year", "user1@keybr.com")).$.html(),
+    /"gutentype\.year":"2027-01-01"/,
   );
 });
 

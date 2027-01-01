@@ -13,12 +13,14 @@ import {
   writeServed,
 } from "@gutentype/challenge/lib/served.ts";
 import { stripFrom, titleLetters } from "@gutentype/challenge/lib/strip.ts";
+import { yearCopy } from "@gutentype/challenge/lib/year/year-copy.ts";
 import {
   activePackFromJson,
   type BookInfo,
   challengeLine,
   donateCopy,
   GutentypePaths,
+  gutentypeProps,
   helpCopy,
   leaderboardCopy,
   learnLine,
@@ -61,7 +63,7 @@ import {
   type IntlShape,
   RawIntlProvider,
 } from "react-intl";
-import { FrontBand, FrontShelf, LearnLink } from "./front.tsx";
+import { FrontBand, FrontShelf, LearnLink, YearOffer } from "./front.tsx";
 import { loadReadProgress, type VerseRow } from "./read.ts";
 import { markOf, ReadIndexBody, symOf } from "./read-index.tsx";
 import {
@@ -279,6 +281,12 @@ async function loadAllRows(ctx: Ctx): Promise<readonly VerseRow[] | null> {
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+/** The account's settings hold a start of Bible in a Year. */
+const joinedYear = (settings: unknown): boolean =>
+  Boolean(
+    (settings as Record<string, unknown> | null)?.[gutentypeProps.year.key],
+  );
+
 // The pages.
 
 /**
@@ -291,6 +299,7 @@ const home: Page = {
     const rows = await loadAllRows(ctx);
     const count = countBible(rows ?? [], pack);
     const known = rows != null;
+    const joined = known ? joinedYear(await userSettings(ctx)) : null;
     const description = challengeLine(pack, formatCount(count.total));
     return {
       title: challengeCopy.title,
@@ -309,6 +318,7 @@ const home: Page = {
       ),
       body: (
         <>
+          <YearOffer href={localeBase(ctx) + year.path} joined={joined} />
           <FrontShelf count={count} known={known} />
           <LearnLink
             isNew={known && count.typed === 0}
@@ -380,6 +390,25 @@ const leaderboard: Page = {
       <>
         <h1 className="gt-h2">{leaderboardCopy.heading}</h1>
         <p className="gt-lead">{leaderboardCopy.intro}</p>
+      </>
+    ),
+  }),
+};
+
+/** Who has joined, and how far they are, is drawn in the browser. */
+const year: Page = {
+  path: GutentypePaths.year,
+  render: () => ({
+    title: yearCopy.title,
+    meta: [
+      { name: "description", content: yearCopy.offer },
+      { property: "og:description", content: yearCopy.offer },
+    ],
+    body: (
+      <>
+        <h1 className="gt-h2">{yearCopy.title}</h1>
+        <p className="gt-lead">{yearCopy.offer}</p>
+        <p className="gt-lead">{yearCopy.optional}</p>
       </>
     ),
   }),
@@ -778,6 +807,7 @@ export const gutentypePages: readonly Page[] = [
   learnScore,
   learnDrill,
   leaderboard,
+  year,
   readIndex,
   readBook,
   readChapter,

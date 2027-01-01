@@ -1,7 +1,10 @@
 import { type DailyFunctions } from "./contract.ts";
 import { isLocalDate, localDate } from "./dates.ts";
 
-export const defaultGoal = 30;
+/** Minutes that make a day count for someone who types no verse in Read, as in Learn, unless they set their own. */
+export const defaultGoal = 10;
+/** Different verses finished in Read that make a day count, however long they took (ISC-213). */
+export const verseGoal = 5;
 export const maxMinutes = 1440;
 
 export function isGoal(value: unknown): value is number {

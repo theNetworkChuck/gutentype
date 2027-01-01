@@ -8,7 +8,7 @@ import { type Flow, Visit } from "./flows.ts";
 import { pictures } from "./front-flows.ts";
 
 /*
- * The daily goal on the pages (ISC-103, 104, 106 and 111). Nobody waits for half an hour: the keys are real, and the
+ * The daily goal on the pages (ISC-103, 104, 106 and 111). Nobody waits for ten minutes: the keys are real, and the
  * page is told that they are further apart than they were.
  */
 
@@ -69,14 +69,14 @@ async function putDays(
       { timeZone },
     ),
     minutes,
-    goal: 30,
-    met: minutes >= 30,
+    goal: 10,
+    met: minutes >= 10,
   });
   await visit.goTo("/robots.txt"); // The app's own origin, and nothing running.
   await visit.page.evaluate(
     inDatabase(
       "readwrite",
-      `(store) => { for (const day of ${JSON.stringify([row(1, 31), row(0, todayMinutes)])}) store.put(day); }`,
+      `(store) => { for (const day of ${JSON.stringify([row(1, 11), row(0, todayMinutes)])}) store.put(day); }`,
     ),
   );
 }
@@ -116,7 +116,7 @@ async function checkNotice(
   await visit.check("the page says so the moment the goal is met", isNow);
   await visit.check(
     "it says the streak is one day longer",
-    says("Goal met: 30 minutes today Streak: 2 days"),
+    says("Goal met: 10 minutes today Streak: 2 days"),
   );
   await visit.check(
     "a screen reader is told once",
@@ -139,17 +139,17 @@ async function checkNotice(
   await page.reload();
   await visit.check(
     "after a reload the goal is met and nothing announces it",
-    `${says("Goal met: 30 minutes today Streak: 2 days")} && !(${isNow})`,
+    `${says("Goal met: 10 minutes today Streak: 2 days")} && !(${isNow})`,
   );
 }
 
 async function runLearn(visit: Visit, out: string): Promise<void> {
   const { page } = visit;
-  await putDays(visit, await atNoon(page), 29.95);
+  await putDays(visit, await atNoon(page), 9.95);
   await visit.learn();
   await visit.check(
     "today so far",
-    says("29 of 30 minutes today Streak: 1 day"),
+    says("9 of 10 minutes today Streak: 1 day"),
   );
   const height = await page.evaluate<number>(heightOf);
   const keys = await visit.keys();
@@ -167,12 +167,12 @@ async function runLearn(visit: Visit, out: string): Promise<void> {
 
 async function runRead(visit: Visit, out: string): Promise<void> {
   const { page } = visit;
-  await putDays(visit, await atNoon(page), 29.95);
+  await putDays(visit, await atNoon(page), 9.95);
   await visit.goTo("/read/john/1");
   const keys = await visit.keys(); // Waits for the text.
   await visit.check(
     "today so far",
-    says("29 of 30 minutes today Streak: 1 day"),
+    says("9 of 10 minutes today Streak: 1 day"),
   );
   const height = await page.evaluate<number>(heightOf);
   await visit.startTyping();
@@ -200,20 +200,20 @@ async function runOneGoal(visit: Visit, out: string): Promise<void> {
   await visit.learn();
   const lesson = await visit.keys();
   await visit.startTyping();
-  await typeApart(page, lesson, (10.02 * 60_000) / (lesson.length - 1));
+  await typeApart(page, lesson, (3.02 * 60_000) / (lesson.length - 1));
   await visit.check(
-    "a lesson of ten minutes counts",
-    `${bar}?.dataset.minutes === "10"`,
+    "a lesson of three minutes counts",
+    `${bar}?.dataset.minutes === "3"`,
   );
 
   await visit.goTo("/read/john/1");
   await visit.check(
     "Read shows Learn's minutes",
-    `${bar}?.dataset.minutes === "10"`,
+    `${bar}?.dataset.minutes === "3"`,
   );
   await visit.startTyping();
   // Between two keys ten seconds count, between two verses nothing.
-  for (let gaps = 120; gaps > 0;) {
+  for (let gaps = 42; gaps > 0;) {
     const verse = await page.evaluate<string>(
       `document.querySelector("[data-gt-active-verse]").dataset.gtActiveVerse`,
     );
@@ -227,7 +227,7 @@ async function runOneGoal(visit: Visit, out: string): Promise<void> {
       );
     }
   }
-  await visit.check("ten and twenty minutes meet the goal of thirty", isNow);
+  await visit.check("three and seven minutes meet the goal of ten", isNow);
   const seen: string[] = [];
   for (const path of ["/read/john/1", "/learn", "/"]) {
     await visit.goTo(path);
@@ -235,10 +235,10 @@ async function runOneGoal(visit: Visit, out: string): Promise<void> {
     seen.push(await page.evaluate<string>(barSays));
   }
   const wanted = JSON.stringify({
-    minutes: "30",
-    goal: "30",
+    minutes: "10",
+    goal: "10",
     met: "true",
-    words: "Goal met: 30 minutes today",
+    words: "Goal met: 10 minutes today",
   });
   if (seen.some((each) => each !== wanted)) {
     throw new Error(`Not so: every page says the same (${seen.join(" ")})`);
@@ -339,8 +339,8 @@ async function runKeptPage(
   await visit.pressButton("Sign out");
   await visit.sees("You do not need an account to type");
 
-  await putDays(visit, zone, 12);
-  const guests = says("12 of 30 minutes today Streak: 1 day");
+  await putDays(visit, zone, 8);
+  const guests = says("8 of 10 minutes today Streak: 1 day");
   for (const [path, html] of copies) {
     await visit.goTo(path);
     await visit.check("the days are a guest's", guests);
@@ -404,7 +404,7 @@ export const todayFlows: readonly Flow[] = [
     id: "goal-met-learn",
     address: "/learn",
     reach:
-      "Signed out, with yesterday's goal met and a few seconds of today's 30 minutes left, type a lesson to its end.",
+      "Signed out, with yesterday's goal met and a few seconds of today's 10 minutes left, type a lesson to its end.",
     can: "Read under the text that the goal is met and how long the streak is, and go straight on typing.",
     proof:
       "The line at the foot of the typing screen turns into a band with a mark, the words and the new streak. It is as high as before, covers no text and leaves the keys in the typing: the next lesson takes them without a click. After a reload it does not announce the goal again.",
@@ -415,7 +415,7 @@ export const todayFlows: readonly Flow[] = [
     id: "goal-met-read",
     address: "/read/john/1",
     reach:
-      "Signed out, with yesterday's goal met and a few seconds of today's 30 minutes left, type into a verse.",
+      "Signed out, with yesterday's goal met and a few seconds of today's 10 minutes left, type into a verse.",
     can: "Read under the verse that the goal is met and how long the streak is, and go straight on typing.",
     proof:
       "As in Learn, in the middle of a verse: the letters go on from where they were.",
@@ -426,10 +426,10 @@ export const todayFlows: readonly Flow[] = [
     id: "one-goal",
     address: "/",
     reach:
-      "Signed out in a new browser, spend ten minutes on a lesson and twenty on verses.",
+      "Signed out in a new browser, spend three minutes on a lesson and seven on verses.",
     can: "See the same goal, minutes and words on Learn, on a chapter and on the front page.",
     proof:
-      "The goal of 30 minutes is met by the two together, and all three pages say so in the same words.",
+      "The goal of 10 minutes is met by the two together, and all three pages say so in the same words.",
     fresh: true,
     run: runOneGoal,
   },

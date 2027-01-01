@@ -56,6 +56,7 @@ import {
   keysFor,
   latencyHistorySize,
 } from "./typing-speed.ts";
+import { yearFlows } from "./year-flows.ts";
 
 /*
  * ISC-93: every address the site served and every state a person could reach before the ink look, as a list that
@@ -1664,6 +1665,7 @@ export const flows: readonly Flow[] = [
   ...coachFlows,
   ...profileAccountFlows,
   ...readCounterFlows,
+  ...yearFlows,
   ...readMiddleFlows,
   ...stripFlows,
   ...nextVerseFlows,

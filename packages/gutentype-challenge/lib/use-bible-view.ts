@@ -1,6 +1,6 @@
 import { Pack } from "@gutentype/content";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { countBible, findNextVerse } from "./bible-count.ts";
+import { countBible, findNextVerse, versesTyped } from "./bible-count.ts";
 import {
   type BibleView,
   type TypedVerse,
@@ -69,6 +69,7 @@ export const useBibleView: UseBibleView = (source, pack) => {
       return {
         count: countBible(rows, pack),
         next: findNextVerse(rows, pack),
+        typed: versesTyped(rows, pack),
         pending: false,
         ...rest,
       };

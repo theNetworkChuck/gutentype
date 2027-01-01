@@ -60,7 +60,7 @@ function lesson(minutes: number): Result {
   });
 }
 
-test("10 minutes of Learn and 20 of Read meet the goal of 30, and each page reads the same", async () => {
+test("4 minutes of Learn and 6 of Read meet the goal of 10, and each page reads the same", async () => {
   await loadBook(Pack.BSB, "john");
   const history = new ResultFaker().nextResultList(5);
   const learn = app(
@@ -72,10 +72,10 @@ test("10 minutes of Learn and 20 of Read meet the goal of 30, and each page read
   await settle();
   equal(daysStore.view().days.length, 0, "the history was counted before");
   await act(async () => {
-    append([lesson(10)]);
+    append([lesson(4)]);
   });
   await settle();
-  equal(daysStore.view().days[0].minutes, 10);
+  equal(daysStore.view().days[0].minutes, 4);
   learn.unmount();
 
   const chapter = app("/read/john/1");
@@ -83,8 +83,8 @@ test("10 minutes of Learn and 20 of Read meet the goal of 30, and each page read
   const box = chapter.container.querySelector("textarea")!;
   const line = () => chapter.container.querySelector("[data-gt=today]")!;
   equal(line().getAttribute("data-now"), "false");
-  // 121 keys 10 seconds apart: 20 minutes between the first and the last.
-  for (let i = 0; i <= 120; i++) {
+  // 37 keys 10 seconds apart: 6 minutes between the first and the last.
+  for (let i = 0; i <= 36; i++) {
     const event = new InputEvent("input", {
       inputType: "insertText",
       data: "x",
@@ -96,7 +96,7 @@ test("10 minutes of Learn and 20 of Read meet the goal of 30, and each page read
   }
   await settle();
   deepEqual(daysStore.view().days, [
-    { date: localDate(), minutes: 30, goal: 30, met: true },
+    { date: localDate(), minutes: 10, goal: 10, met: true },
   ]);
   equal(line().getAttribute("data-now"), "true");
   equal(document.activeElement, box, "the keys stay in the verse");
@@ -111,6 +111,6 @@ test("10 minutes of Learn and 20 of Read meet the goal of 30, and each page read
   const front = app("/");
   await settle();
   deepEqual(bar(front.container), read);
-  equal(read.words, "Goal met: 30 minutes today");
+  equal(read.words, "Goal met: 10 minutes today");
   cleanup();
 });

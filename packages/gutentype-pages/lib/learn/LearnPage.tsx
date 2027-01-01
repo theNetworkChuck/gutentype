@@ -1,6 +1,7 @@
 import { useDailyGoal } from "@gutentype/challenge";
 import { activePack, GutentypePaths, learnLine } from "@gutentype/content";
 import { BandAside, PageName } from "@gutentype/ink";
+import { readProgress } from "@gutentype/read";
 import { LoadingProgress } from "@keybr/pages-shared";
 import { useSettings } from "@keybr/settings";
 import {
@@ -32,7 +33,7 @@ export function LearnView({ practice }: { readonly practice: ReactNode }) {
   const practiceRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<LearnStage>("letters");
   const startTyping = useStartTyping(practiceRef, stage);
-  useDailyGoal(settings);
+  useDailyGoal(settings, readProgress);
 
   useEffect(() => {
     if (settings.isNew) {

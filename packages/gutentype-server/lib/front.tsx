@@ -6,6 +6,7 @@ import {
 } from "@gutentype/challenge/lib/contract.ts";
 import { challengeCopy, formatCount } from "@gutentype/challenge/lib/copy.ts";
 import { scoreCopy } from "@gutentype/challenge/lib/score/copy.ts";
+import { yearCopy } from "@gutentype/challenge/lib/year/year-copy.ts";
 import { readBookPath, translationLabel } from "@gutentype/content";
 import { Pages, usePageData } from "@keybr/pages-shared";
 import { type CSSProperties, type ReactNode } from "react";
@@ -168,6 +169,39 @@ export function FrontShelf({
         </section>
       ))}
     </div>
+  );
+}
+
+/**
+ * Bible in a Year, as the app offers it. Signed out, only the browser knows whether someone has joined, so it is held
+ * back as the count is. For an account that has, its place is kept: which day it is depends on where they are.
+ */
+export function YearOffer({
+  href,
+  joined,
+}: {
+  readonly href: string;
+  /** Null when signed out. */
+  readonly joined: boolean | null;
+}): ReactNode {
+  return (
+    <section
+      className={
+        joined === false ? "gt-year gt-card" : "gt-year gt-card gt-year--held"
+      }
+      data-gt="year-card"
+      data-joined={joined ? "yes" : "no"}
+    >
+      <div className="gt-year__text">
+        <div className="gt-head">
+          <h2 className="gt-h2 gt-h2--sm">{yearCopy.title}</h2>
+        </div>
+        <p>{yearCopy.offer}</p>
+      </div>
+      <a className="gt-btn gt-btn--lg" href={href}>
+        {yearCopy.see}
+      </a>
+    </section>
   );
 }
 

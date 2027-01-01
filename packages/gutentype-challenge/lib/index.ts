@@ -12,3 +12,5 @@ export * from "./score/index.ts";
 export * from "./strip.ts";
 export * from "./today.tsx";
 export * from "./use-bible-view.ts";
+export * from "./verses-today.ts";
+export * from "./year/index.ts";

@@ -42,7 +42,7 @@ async function show(store: DaysStore, goal: number | null = 30) {
     toJSON: () => (goal == null ? {} : { "lesson.dailyGoal": goal }),
   };
   const Page = () => {
-    useDailyGoal(settings, store);
+    useDailyGoal(settings, null, store);
     return (
       <>
         <TodayLine id="here" store={store} />
@@ -74,7 +74,7 @@ test("the moment the goal is met by typing the line says so once, with the new s
   await local.put([{ ...before, met: true }]);
 
   const p = await show(page(storage));
-  equal(p.words("today"), "0 of 30 minutes todayStreak: 1 day");
+  equal(p.words("today"), "0 of 5 verses todayStreak: 1 day");
   equal(p.one("today")!.id, "here");
   equal(p.words("goal-met"), "");
   await p.type(29.99);
@@ -96,6 +96,42 @@ test("the moment the goal is met by typing the line says so once, with the new s
   equal(reloaded.one("today")!.dataset.now, "false");
   await reloaded.type(5);
   equal(reloaded.words("goal-met"), "", "once that day");
+});
+
+test("the fifth verse of the day meets the goal and says so, whatever the minutes (ISC-213)", async () => {
+  const storage = new IDBFactory();
+  const store = page(storage);
+  const p = await show(store);
+  const verses = (count: number) =>
+    act(() => store.setVerses({ date: localDate(), count }));
+  await verses(4);
+  equal(p.words("today"), "4 of 5 verses todayStreak: 0 days");
+  equal(store.view().days.length, 0, "no day is made of four");
+  await verses(5);
+  equal(p.words("today"), "Goal met: 5 verses todayStreak: 1 day");
+  equal(p.words("goal-met"), "Goal met. Streak: 1 day.");
+  equal(store.view().days[0].minutes, 0);
+  p.unmount();
+
+  const again = page(storage);
+  const reloaded = await show(again);
+  await act(() => again.setVerses({ date: localDate(), count: 6 }));
+  equal(reloaded.words("today"), "Goal met: 6 verses todayStreak: 1 day");
+  equal(reloaded.words("goal-met"), "", "once that day");
+});
+
+test("verses counted before the goal is known, or from elsewhere, count and are not announced; with the goal off they do not", async () => {
+  const early = page(new IDBFactory());
+  await early.setVerses({ date: localDate(), count: 7 });
+  const p = await show(early);
+  equal(p.words("today"), "Goal met: 7 verses todayStreak: 1 day");
+  equal(p.words("goal-met"), "");
+  p.unmount();
+
+  const off = page(new IDBFactory());
+  await off.setGoal(0);
+  await off.setVerses({ date: localDate(), count: 7 });
+  equal(off.view().days.length, 0);
 });
 
 test("the notice goes with the page that was left", async () => {
@@ -146,8 +182,8 @@ test("no goal: no bar, no streak and no notice, and the minutes still count", as
 
 test("a goal nobody changed is the default one", async () => {
   const p = await show(page(new IDBFactory()), null);
-  equal(p.words("today"), "0 of 30 minutes todayStreak: 0 days");
-  equal(p.words("today-side"), "No streak yet0 of 30 minutes today");
+  equal(p.words("today"), "0 of 5 verses todayStreak: 0 days");
+  equal(p.words("today-side"), "No streak yet0 of 5 verses today");
 });
 
 test("before the days are read their place is kept and nothing is claimed", () => {
