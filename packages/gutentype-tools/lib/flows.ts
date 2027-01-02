@@ -1400,7 +1400,8 @@ export const flows: readonly Flow[] = [
   {
     id: "leaderboard-route",
     address: "/leaderboard",
-    reach: "Open the address while signed out.",
+    reach:
+      "Press Leaderboard in the top bar of the front page while signed out; on a phone, in the Menu.",
     can: "See the all-time leaderboard without signing in.",
     proof:
       "The server answers at `/leaderboard` and `/de/leaderboard`. The browser shows Leaderboard and Best scores ever.",
@@ -1408,7 +1409,21 @@ export const flows: readonly Flow[] = [
     run: async (visit, out) => {
       await visit.answers("/leaderboard", 200, "text/html");
       await visit.answers("/de/leaderboard", 200, "text/html");
-      await visit.goTo("/leaderboard");
+      await visit.goTo("/");
+      if (visit.width < 980) {
+        await visit.pressButton("Menu");
+        await visit.page.click(`${one("#gt-drawer a[href='/leaderboard']")}`);
+      } else {
+        for (const width of [1280, visit.width]) {
+          await visit.page.resize({ width, height: 800 });
+          await visit.check(
+            `the bar shows its links at ${width}`,
+            `${one(".gt-nav")}?.offsetWidth > 0`,
+          );
+        }
+        await visit.page.click(`${one(".gt-nav a[href='/leaderboard']")}`);
+      }
+      await visit.check("Leaderboard opened", at("/leaderboard"));
       await visit.check(
         "the browser shows the leaderboard title and all-time heading",
         `${one('[data-gt="band"] h1')}?.textContent === "Leaderboard" &&

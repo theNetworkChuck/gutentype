@@ -474,7 +474,7 @@ bun -e 'import { makeSeed, seedExpression } from "./packages/gutentype-tools/lib
 ### leaderboard-route (new browser)
 
 - **Address:** `/leaderboard`
-- **Reached by:** Open the address while signed out.
+- **Reached by:** Press Leaderboard in the top bar of the front page while signed out; on a phone, in the Menu.
 - **A person can:** See the all-time leaderboard without signing in.
 - **Proof:** The server answers at `/leaderboard` and `/de/leaderboard`. The browser shows Leaderboard and Best scores ever.
 - **Capture:** `leaderboard-route-1440.png`, `leaderboard-route-390.png`

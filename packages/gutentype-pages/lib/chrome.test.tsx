@@ -36,11 +36,13 @@ test("the nav has Learn, Read and the Keybr pages that stay; never multiplayer o
   // Read comes first, and the wordmark is the way home.
   deepEqual(
     [...r.container.querySelectorAll(".gt-nav a")]
-      .slice(0, 2)
+      .slice(0, 4)
       .map((a) => [a.textContent, a.getAttribute("href")]),
     [
       ["Read", "/read"],
       ["Learn", "/learn"],
+      ["Bible in a Year", "/year"],
+      ["Leaderboard", "/leaderboard"],
     ],
   );
   equal(
@@ -113,6 +115,7 @@ test("the bar folds into the Menu wherever its links do not fit", ({
   for (const name of [
     "Learn",
     "Read",
+    "Leaderboard",
     "Typing Test",
     "Layouts",
     "Profile",
